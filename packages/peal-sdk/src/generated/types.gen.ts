@@ -279,6 +279,289 @@ export type AuditLogActor = {
     id: string;
 };
 
+export type ConversationNotFoundEncoded = {
+    _tag: 'ConversationNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    conversationId?: string;
+};
+
+export type ConsentNeededEncoded = {
+    _tag: 'ConsentNeeded';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    clientId?: string;
+};
+
+/**
+ * Result of marking a direct conversation read in Peal.
+ */
+export type MarkConversationReadResult = {
+    conversationId: string;
+    readAt: string;
+    unread: boolean;
+};
+
+export type NotUnconfirmedEncoded = {
+    _tag: 'NotUnconfirmed';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    status?: string;
+};
+
+export type MessageNotFoundEncoded = {
+    _tag: 'MessageNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    messageId?: string;
+};
+
+/**
+ * Result of confirming an unconfirmed direct message.
+ */
+export type ConfirmMessageResult = {
+    conversationId: string;
+    messageId: string;
+    /**
+     * Final settled delivery status.
+     */
+    status: 'sent' | 'failed';
+};
+
+/**
+ * Request body for settling an unconfirmed direct message.
+ */
+export type ConfirmMessageRequest = {
+    found: boolean;
+};
+
+export type ReplyTooLongEncoded = {
+    _tag: 'ReplyTooLong';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    length?: number;
+    maximum?: number;
+};
+
+export type ReplyEmptyEncoded = {
+    _tag: 'ReplyEmpty';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+export type MessagePendingEncoded = {
+    _tag: 'MessagePending';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    messageId?: string;
+};
+
+export type WindowClosedEncoded = {
+    _tag: 'WindowClosed';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    closedAt?: string | null;
+};
+
+export type MessagesUnavailableEncoded = {
+    _tag: 'MessagesUnavailable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    standing?: 'available' | 'reconnect' | 'unsupported';
+};
+
+export type MessagesOffEncoded = {
+    _tag: 'MessagesOff';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+/**
+ * Receipt for a direct message queued for at-most-once delivery.
+ */
+export type MessageAccepted = {
+    messageId: string;
+    conversationId: string;
+    status: OutgoingMessageStatus & unknown;
+    platformMessageId: string | null;
+};
+
+/**
+ * At-most-once delivery state of a message sent through Peal: `pending`, `sent`, `failed`, or `unconfirmed`.
+ */
+export type OutgoingMessageStatus = 'pending' | 'sent' | 'failed' | 'unconfirmed';
+
+/**
+ * Request body for sending a direct message in an existing conversation.
+ */
+export type SendMessageRequest = {
+    text: string;
+};
+
+/**
+ * One page of messages in a direct conversation.
+ */
+export type ConversationMessagesPage = {
+    conversation: Conversation & unknown;
+    items: Array<ConversationMessage>;
+    outgoingMessages: Array<OutgoingMessage>;
+    nextCursor: string | null;
+};
+
+/**
+ * A direct message initiated through Peal and its at-most-once delivery status.
+ */
+export type OutgoingMessage = {
+    id: string;
+    text: string;
+    status: OutgoingMessageStatus & unknown;
+    writtenAt: string;
+    settledAt: string | null;
+    platformMessageId: string | null;
+    failureReason: string | null;
+    unconfirmedReason: string | null;
+};
+
+/**
+ * A message inside a direct conversation.
+ */
+export type ConversationMessage = {
+    platformMessageId: string;
+    fromSocialAccount: boolean;
+    senderId: string | null;
+    text: string;
+    sentAt: string;
+    attachmentCount: number;
+};
+
+/**
+ * A direct message conversation on one connected social account.
+ */
+export type Conversation = {
+    id: string;
+    platformConversationId: string;
+    socialAccountId: string;
+    platform: Platform & unknown;
+    status: ConversationStatus & unknown;
+    folder: ConversationFolder & unknown;
+    request: boolean;
+    participants: Array<ConversationParticipant>;
+    lastMessageAt: string;
+    lastFromOthersAt: string | null;
+    readAt: string | null;
+    unread: boolean;
+    replyWindow: ReplyWindow & unknown;
+    canSend: boolean;
+};
+
+/**
+ * Platform reply window for this conversation (for example, Meta's 24-hour customer service window).
+ */
+export type ReplyWindow = {
+    state: ReplyWindowState & unknown;
+    closesAt: string | null;
+};
+
+/**
+ * Reply window state for the caller: `open` (no expiry), `until` (open until `closesAt`), or `shut` (cannot send).
+ */
+export type ReplyWindowState = 'open' | 'until' | 'shut';
+
+/**
+ * Public profile details of another participant in a direct conversation.
+ */
+export type ConversationParticipant = {
+    platformId: string;
+    handle: string;
+    displayName: string | null;
+};
+
+/**
+ * `inbox` for accepted conversations, or `requests` for message requests waiting to be accepted.
+ */
+export type ConversationFolder = 'inbox' | 'requests';
+
+/**
+ * Lifecycle status of a direct conversation: `active` or `archived`.
+ */
+export type ConversationStatus = 'active' | 'archived';
+
+/**
+ * A social network a channel connects to.
+ */
+export type Platform = 'x' | 'linkedin' | 'bluesky' | 'mastodon' | 'threads' | 'instagram' | 'facebook' | 'tiktok' | 'youtube' | 'pinterest' | 'googleBusiness' | 'discord' | 'telegram' | 'slack' | 'snapchat';
+
+/**
+ * A direct conversation with its reply window and Peal outgoing delivery statuses.
+ */
+export type ConversationDetails = {
+    id: string;
+    platformConversationId: string;
+    socialAccountId: string;
+    platform: Platform & unknown;
+    status: ConversationStatus & unknown;
+    folder: ConversationFolder & unknown;
+    request: boolean;
+    participants: Array<ConversationParticipant>;
+    lastMessageAt: string;
+    lastFromOthersAt: string | null;
+    readAt: string | null;
+    unread: boolean;
+    replyWindow: ReplyWindow & unknown;
+    canSend: boolean;
+    outgoingMessages: Array<OutgoingMessage>;
+};
+
+/**
+ * Unread direct conversation counts for the workspace.
+ */
+export type UnreadCount = {
+    total: number;
+    bySocialAccount: Array<UnreadCountByAccount>;
+};
+
+/**
+ * Unread conversation count for one connected social account.
+ */
+export type UnreadCountByAccount = {
+    socialAccountId: string;
+    platform: Platform & unknown;
+    count: number;
+};
+
+/**
+ * One page of direct conversations plus partial-failure metadata.
+ */
+export type ConversationPage = {
+    items: Array<Conversation>;
+    nextCursor: string | null;
+    partialFailures: Array<AccountPartialFailure>;
+};
+
+/**
+ * Metadata for a connected social account that needs attention while listing comments.
+ */
+export type AccountPartialFailure = {
+    socialAccountId: string;
+    platform: Platform & unknown;
+    reason: AccountPartialFailureReason & unknown;
+};
+
+/**
+ * Why comments for a social account could not be refreshed: `reconnectNeeded` (expired or revoked token) or `disabled` (account turned off).
+ */
+export type AccountPartialFailureReason = 'reconnectNeeded' | 'disabled';
+
 export type ModerationUnavailableEncoded = {
     _tag: 'ModerationUnavailable';
     code?: string;
@@ -346,22 +629,6 @@ export type AttachmentNotSupportedEncoded = {
     message?: string;
     requestId?: string;
     platform?: string;
-};
-
-export type ReplyTooLongEncoded = {
-    _tag: 'ReplyTooLong';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    length?: number;
-    maximum?: number;
-};
-
-export type ReplyEmptyEncoded = {
-    _tag: 'ReplyEmpty';
-    code?: string;
-    message?: string;
-    requestId?: string;
 };
 
 export type ReplyUnavailableEncoded = {
@@ -540,11 +807,6 @@ export type ThreadTrackingStatus = 'reading' | 'ended';
  * `open` while the thread has unarchived comments (or is still reading with none yet); `archived` once every comment is archived or reading ended with none.
  */
 export type InboxThreadStatus = 'open' | 'archived';
-
-/**
- * A social network a channel connects to.
- */
-export type Platform = 'x' | 'linkedin' | 'bluesky' | 'mastodon' | 'threads' | 'instagram' | 'facebook' | 'tiktok' | 'youtube' | 'pinterest' | 'googleBusiness' | 'discord' | 'telegram' | 'slack' | 'snapchat';
 
 export type ReactionPendingEncoded = {
     _tag: 'ReactionPending';
@@ -878,28 +1140,12 @@ export type CommentAutomationList = {
     items: Array<CommentAutomation>;
 };
 
-export type NotUnconfirmedEncoded = {
-    _tag: 'NotUnconfirmed';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    status?: string;
-};
-
 export type ReplyNotFoundEncoded = {
     _tag: 'ReplyNotFound';
     code?: string;
     message?: string;
     requestId?: string;
     replyId?: string;
-};
-
-export type ConsentNeededEncoded = {
-    _tag: 'ConsentNeeded';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    clientId?: string;
 };
 
 /**
@@ -948,13 +1194,6 @@ export type PrivateReplyUnavailableEncoded = {
     message?: string;
     requestId?: string;
     standing?: 'available' | 'reconnect' | 'unsupported';
-};
-
-export type MessagesOffEncoded = {
-    _tag: 'MessagesOff';
-    code?: string;
-    message?: string;
-    requestId?: string;
 };
 
 export type PrivateReplyNotPossibleEncoded = {
@@ -1051,20 +1290,6 @@ export type CommentThreadPage = {
     nextCursor: string | null;
     partialFailures: Array<AccountPartialFailure>;
 };
-
-/**
- * Metadata for a connected social account that needs attention while listing comments.
- */
-export type AccountPartialFailure = {
-    socialAccountId: string;
-    platform: Platform & unknown;
-    reason: AccountPartialFailureReason & unknown;
-};
-
-/**
- * Why comments for a social account could not be refreshed: `reconnectNeeded` (expired or revoked token) or `disabled` (account turned off).
- */
-export type AccountPartialFailureReason = 'reconnectNeeded' | 'disabled';
 
 /**
  * Paid numbers across every boost of one post in the workspace.
@@ -5368,6 +5593,22 @@ export type LookupField = 'cursor' | 'boardId' | 'videoId' | 'regionCode' | 'lan
 
 export type LookupName = 'pinterestBoards' | 'pinterestBoardSections' | 'youtubePlaylists' | 'youtubeCaptions' | 'youtubeVideoCategories' | 'linkedinOrganizations' | 'tiktokCreator';
 
+/**
+ * Direct messaging opt-in state for a connected social account.
+ */
+export type SocialAccountMessagesStatus = {
+    socialAccountId: string;
+    enabled: boolean;
+    nextReadAt: string | null;
+};
+
+/**
+ * Request body for turning direct messages on or off for a social account.
+ */
+export type SetSocialAccountMessages = {
+    enabled: boolean;
+};
+
 export type SocialAccountDefaults = {
     socialAccountId: string;
     options: TargetOptions | null;
@@ -6204,6 +6445,63 @@ export type SocialAccountsSetDefaultsResponses = {
 };
 
 export type SocialAccountsSetDefaultsResponse = SocialAccountsSetDefaultsResponses[keyof SocialAccountsSetDefaultsResponses];
+
+export type SocialAccountsSetMessagesData = {
+    body: SetSocialAccountMessages;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        socialAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/social-accounts/{socialAccountId}/messages';
+};
+
+export type SocialAccountsSetMessagesErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: MessagesUnavailableEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type SocialAccountsSetMessagesError = SocialAccountsSetMessagesErrors[keyof SocialAccountsSetMessagesErrors];
+
+export type SocialAccountsSetMessagesResponses = {
+    /**
+     * Direct messaging opt-in state for a connected social account.
+     */
+    200: SocialAccountMessagesStatus;
+};
+
+export type SocialAccountsSetMessagesResponse = SocialAccountsSetMessagesResponses[keyof SocialAccountsSetMessagesResponses];
 
 export type LookupsListData = {
     body?: never;
@@ -16622,6 +16920,422 @@ export type AdCommentsDeleteResponses = {
 };
 
 export type AdCommentsDeleteResponse = AdCommentsDeleteResponses[keyof AdCommentsDeleteResponses];
+
+export type MessagesListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+        /**
+         * Filter conversations to one connected social account.
+         */
+        socialAccountId?: string;
+        platform?: Platform & unknown;
+        status?: ConversationStatus & unknown;
+        /**
+         * Filter to unread (`true`) or read (`false`) conversations.
+         */
+        unread?: 'true' | 'false';
+        updatedSince?: string;
+        folder?: ConversationFolder & unknown;
+    };
+    url: '/api/v1/inbox/conversations';
+};
+
+export type MessagesListErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why. | The workspace has not allowed this application to send messages.
+     */
+    403: ForbiddenEncoded | ConsentNeededEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type MessagesListError = MessagesListErrors[keyof MessagesListErrors];
+
+export type MessagesListResponses = {
+    /**
+     * One page of direct conversations plus partial-failure metadata.
+     */
+    200: ConversationPage;
+};
+
+export type MessagesListResponse = MessagesListResponses[keyof MessagesListResponses];
+
+export type MessagesUnreadCountData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Filter unread counts to one connected social account.
+         */
+        socialAccountId?: string;
+        platform?: Platform & unknown;
+    };
+    url: '/api/v1/inbox/unread-count';
+};
+
+export type MessagesUnreadCountErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why. | The workspace has not allowed this application to send messages.
+     */
+    403: ForbiddenEncoded | ConsentNeededEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type MessagesUnreadCountError = MessagesUnreadCountErrors[keyof MessagesUnreadCountErrors];
+
+export type MessagesUnreadCountResponses = {
+    /**
+     * Unread direct conversation counts for the workspace.
+     */
+    200: UnreadCount;
+};
+
+export type MessagesUnreadCountResponse = MessagesUnreadCountResponses[keyof MessagesUnreadCountResponses];
+
+export type MessagesGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * The URL-safe conversation identifier (`id` from list conversations).
+         */
+        conversationId: string;
+    };
+    query?: never;
+    url: '/api/v1/inbox/conversations/{conversationId}';
+};
+
+export type MessagesGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why. | The workspace has not allowed this application to send messages.
+     */
+    403: ForbiddenEncoded | ConsentNeededEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No direct conversation of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ConversationNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type MessagesGetError = MessagesGetErrors[keyof MessagesGetErrors];
+
+export type MessagesGetResponses = {
+    /**
+     * A direct conversation with its reply window and Peal outgoing delivery statuses.
+     */
+    200: ConversationDetails;
+};
+
+export type MessagesGetResponse = MessagesGetResponses[keyof MessagesGetResponses];
+
+export type MessagesListMessagesData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * The URL-safe conversation identifier (`id` from list conversations).
+         */
+        conversationId: string;
+    };
+    query?: {
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/inbox/conversations/{conversationId}/messages';
+};
+
+export type MessagesListMessagesErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why. | The workspace has not allowed this application to send messages.
+     */
+    403: ForbiddenEncoded | ConsentNeededEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No direct conversation of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ConversationNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type MessagesListMessagesError = MessagesListMessagesErrors[keyof MessagesListMessagesErrors];
+
+export type MessagesListMessagesResponses = {
+    /**
+     * One page of messages in a direct conversation.
+     */
+    200: ConversationMessagesPage;
+};
+
+export type MessagesListMessagesResponse = MessagesListMessagesResponses[keyof MessagesListMessagesResponses];
+
+export type MessagesSendData = {
+    body: SendMessageRequest;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The URL-safe conversation identifier (`id` from list conversations).
+         */
+        conversationId: string;
+    };
+    query?: never;
+    url: '/api/v1/inbox/conversations/{conversationId}/messages';
+};
+
+export type MessagesSendErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why. | The workspace has not allowed this application to send messages.
+     */
+    403: ForbiddenEncoded | ConsentNeededEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No direct conversation of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ConversationNotFoundEncoded;
+    /**
+     * Direct messages are turned off for this social account: turn them on first. | Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | The platform's reply window for this conversation is closed, or nobody else has written in it yet. | A message in this conversation is already on its way or waiting to be confirmed. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: MessagesOffEncoded | MessagesUnavailableEncoded | WindowClosedEncoded | MessagePendingEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The reply has no text. | The reply is longer than this platform allows (`maximum`).
+     */
+    422: ReplyEmptyEncoded | ReplyTooLongEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type MessagesSendError = MessagesSendErrors[keyof MessagesSendErrors];
+
+export type MessagesSendResponses = {
+    /**
+     * Receipt for a direct message queued for at-most-once delivery.
+     */
+    200: MessageAccepted;
+};
+
+export type MessagesSendResponse = MessagesSendResponses[keyof MessagesSendResponses];
+
+export type MessagesConfirmData = {
+    body: ConfirmMessageRequest;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The URL-safe conversation identifier (`id` from list conversations).
+         */
+        conversationId: string;
+        /**
+         * The URL-safe outgoing message identifier (`id` or `messageId`).
+         */
+        messageId: string;
+    };
+    query?: never;
+    url: '/api/v1/inbox/conversations/{conversationId}/messages/{messageId}/confirm';
+};
+
+export type MessagesConfirmErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why. | The workspace has not allowed this application to send messages.
+     */
+    403: ForbiddenEncoded | ConsentNeededEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No direct conversation of the workspace has this id. | This conversation has no message sent from Peal with this id.
+     */
+    404: WorkspaceNotFoundEncoded | ConversationNotFoundEncoded | MessageNotFoundEncoded;
+    /**
+     * Only an unconfirmed reply can be confirmed. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: NotUnconfirmedEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type MessagesConfirmError = MessagesConfirmErrors[keyof MessagesConfirmErrors];
+
+export type MessagesConfirmResponses = {
+    /**
+     * Result of confirming an unconfirmed direct message.
+     */
+    200: ConfirmMessageResult;
+};
+
+export type MessagesConfirmResponse = MessagesConfirmResponses[keyof MessagesConfirmResponses];
+
+export type MessagesMarkReadData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * The URL-safe conversation identifier (`id` from list conversations).
+         */
+        conversationId: string;
+    };
+    query?: never;
+    url: '/api/v1/inbox/conversations/{conversationId}/read';
+};
+
+export type MessagesMarkReadErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why. | The workspace has not allowed this application to send messages.
+     */
+    403: ForbiddenEncoded | ConsentNeededEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No direct conversation of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ConversationNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: IdempotencyKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type MessagesMarkReadError = MessagesMarkReadErrors[keyof MessagesMarkReadErrors];
+
+export type MessagesMarkReadResponses = {
+    /**
+     * Result of marking a direct conversation read in Peal.
+     */
+    200: MarkConversationReadResult;
+};
+
+export type MessagesMarkReadResponse = MessagesMarkReadResponses[keyof MessagesMarkReadResponses];
 
 export type AuditLogsListData = {
     body?: never;

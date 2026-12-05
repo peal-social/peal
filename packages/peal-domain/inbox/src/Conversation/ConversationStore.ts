@@ -105,6 +105,32 @@ export type ConversationRow = typeof ConversationRow.Type;
 export interface ConversationFilter {
   readonly socialAccountId?: SocialAccountId;
   readonly conversationId?: ConversationId;
+  readonly platform?: Platform;
+  readonly status?: "active" | "archived";
+  readonly unread?: boolean;
+  readonly updatedSince?: DateTime.Utc;
+  readonly folder?: "inbox" | "requests";
+}
+
+/** Per-social-account unread conversation count. */
+export const UnreadCountByAccount = Schema.Struct({
+  socialAccountId: SocialAccountId,
+  platform: Platform,
+  count: Schema.Int,
+});
+export type UnreadCountByAccount = typeof UnreadCountByAccount.Type;
+
+/** Workspace unread conversation counts, overall and per social account. */
+export const UnreadCountResult = Schema.Struct({
+  total: Schema.Int,
+  bySocialAccount: Schema.Array(UnreadCountByAccount),
+});
+export type UnreadCountResult = typeof UnreadCountResult.Type;
+
+/** Filter for unread conversation counts. */
+export interface UnreadCountFilter {
+  readonly socialAccountId?: SocialAccountId;
+  readonly platform?: Platform;
 }
 
 /** A message on its conversation's page. */
@@ -184,6 +210,11 @@ export class ConversationStore extends Context.Service<
       conversationId: ConversationId,
       page: { readonly after: Option.Option<PageEnd>; readonly take: number },
     ) => Effect.Effect<Domain.Query.Page<MessageRow>>;
+    /** Unread conversation counts across the workspace (optionally filtered by account or platform). */
+    readonly unreadCount: (
+      workspaceId: WorkspaceId,
+      filter?: UnreadCountFilter,
+    ) => Effect.Effect<UnreadCountResult>;
   }
 >()("Peal/Inbox/ConversationStore") {}
 
@@ -339,6 +370,9 @@ export const memoryConversationStore = () => {
       }),
     page: (workspaceId, filter, page) =>
       Effect.sync(() => {
+        if (filter.status === "archived") {
+          return { entries: [], cursor: null };
+        }
         const all = [...rows.conversations.values()]
           .filter(
             (fact) =>
@@ -346,9 +380,15 @@ export const memoryConversationStore = () => {
               (filter.socialAccountId === undefined ||
                 fact.socialAccountId === filter.socialAccountId) &&
               (filter.conversationId === undefined ||
-                fact.conversationId === filter.conversationId),
+                fact.conversationId === filter.conversationId) &&
+              (filter.platform === undefined || fact.platform === filter.platform) &&
+              (filter.updatedSince === undefined ||
+                ms(fact.lastMessageAt) >= ms(filter.updatedSince)) &&
+              (filter.folder === undefined ||
+                (filter.folder === "requests" ? fact.request : !fact.request)),
           )
           .map((fact) => ({ at: fact.lastMessageAt, id: fact.conversationId, row: rowOf(fact) }))
+          .filter((entry) => filter.unread === undefined || entry.row.unread === filter.unread)
           .sort(newestFirst)
           .filter((entry) =>
             Option.match(page.after, { onNone: () => true, onSome: (end) => afterEnd(end)(entry) }),
@@ -358,6 +398,42 @@ export const memoryConversationStore = () => {
         return {
           entries: entries.map((entry) => entry.row),
           cursor: all.length > page.take && last !== undefined ? cursorOf(last) : null,
+        };
+      }),
+    unreadCount: (workspaceId, filter = {}) =>
+      Effect.sync(() => {
+        const counts = new Map<
+          SocialAccountId,
+          { readonly socialAccountId: SocialAccountId; readonly platform: Platform; count: number }
+        >();
+        let total = 0;
+        for (const fact of rows.conversations.values()) {
+          if (fact.workspaceId !== workspaceId) continue;
+          if (
+            filter.socialAccountId !== undefined &&
+            fact.socialAccountId !== filter.socialAccountId
+          )
+            continue;
+          if (filter.platform !== undefined && fact.platform !== filter.platform) continue;
+          const row = rowOf(fact);
+          if (!row.unread) continue;
+          total += 1;
+          const existing = counts.get(fact.socialAccountId);
+          if (existing !== undefined) {
+            existing.count += 1;
+          } else {
+            counts.set(fact.socialAccountId, {
+              socialAccountId: fact.socialAccountId,
+              platform: fact.platform,
+              count: 1,
+            });
+          }
+        }
+        return {
+          total,
+          bySocialAccount: [...counts.values()].toSorted((a, b) =>
+            a.socialAccountId.localeCompare(b.socialAccountId),
+          ),
         };
       }),
     messages: (conversationId, page) =>

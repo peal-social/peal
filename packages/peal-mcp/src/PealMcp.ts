@@ -148,6 +148,7 @@ export const inboxTools = [
   "Comments",
   "Conversations",
   "Messages",
+  "UnreadCount",
   "Automations",
   "Reviews",
   "Abilities",

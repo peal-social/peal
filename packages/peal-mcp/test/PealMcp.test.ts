@@ -71,6 +71,7 @@ describe("the MCP tools", () => {
         "inbox_SendMessage_send",
         "inbox_ThreadHandling_get",
         "inbox_Threads_ask",
+        "inbox_UnreadCount_ask",
         "media_DescribeAsset_send",
         "media_Details_get",
         "media_List_ask",

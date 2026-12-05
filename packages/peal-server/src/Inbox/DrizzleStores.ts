@@ -1,5 +1,17 @@
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
-import { and, desc, eq, inArray, isNotNull, isNull, lt, lte, notInArray, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  notInArray,
+  sql,
+} from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -32,9 +44,11 @@ import {
   type MessageRow,
 } from "peal-domain-inbox/Conversation/ConversationStore";
 import { cursorOf, type PageEnd } from "peal-domain-inbox/Page";
+import type { Platform } from "peal-domain-inbox/Platform";
 import { reviewsKeptFor, ReviewStore, type ReviewFact } from "peal-domain-inbox/Review/ReviewStore";
 import { MailboxIndex, type MailboxRow } from "peal-domain-inbox/SocialAccount/MailboxIndex";
 import { type DueRow, ThreadIndex, type ThreadRow } from "peal-domain-inbox/Thread/ThreadIndex";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { dateAt } from "../Dates.ts";
 import { ReviewLocations } from "./ReviewLocations.ts";
 import {
@@ -843,6 +857,11 @@ export const DrizzleConversationStore = <E, R>(
           ).pipe(Effect.asVoid),
         page: (workspaceId, filter, page) =>
           Effect.gen(function* () {
+            if (filter.status === "archived") {
+              return { entries: [], cursor: null };
+            }
+            const unreadCondition = sql`(${conversations.lastFromOthersAt} is not null and (${conversations.readAt} is null or ${conversations.readAt} < ${conversations.lastFromOthersAt}))`;
+            const readCondition = sql`(${conversations.lastFromOthersAt} is null or (${conversations.readAt} is not null and ${conversations.readAt} >= ${conversations.lastFromOthersAt}))`;
             const rows = yield* run(
               db
                 .select()
@@ -856,6 +875,18 @@ export const DrizzleConversationStore = <E, R>(
                     ...(filter.conversationId === undefined
                       ? []
                       : [eq(conversations.conversationId, filter.conversationId)]),
+                    ...(filter.platform === undefined
+                      ? []
+                      : [eq(conversations.platform, filter.platform)]),
+                    ...(filter.updatedSince === undefined
+                      ? []
+                      : [gte(conversations.lastMessageAt, dateOf(filter.updatedSince))]),
+                    ...(filter.folder === undefined
+                      ? []
+                      : [eq(conversations.request, filter.folder === "requests")]),
+                    ...(filter.unread === undefined
+                      ? []
+                      : [filter.unread ? unreadCondition : readCondition]),
                     ...afterPage(
                       conversations.lastMessageAt,
                       conversations.conversationId,
@@ -888,6 +919,42 @@ export const DrizzleConversationStore = <E, R>(
               at: row.lastMessageAt,
               id: row.conversationId,
             }));
+          }),
+        unreadCount: (workspaceId, filter = {}) =>
+          Effect.gen(function* () {
+            const unreadCondition = sql`(${conversations.lastFromOthersAt} is not null and (${conversations.readAt} is null or ${conversations.readAt} < ${conversations.lastFromOthersAt}))`;
+            const rows = yield* run(
+              db
+                .select({
+                  socialAccountId: conversations.socialAccountId,
+                  platform: conversations.platform,
+                  count: sql<number>`count(*)::int`,
+                })
+                .from(conversations)
+                .where(
+                  and(
+                    eq(conversations.workspaceId, workspaceId),
+                    unreadCondition,
+                    ...(filter.socialAccountId === undefined
+                      ? []
+                      : [eq(conversations.socialAccountId, filter.socialAccountId)]),
+                    ...(filter.platform === undefined
+                      ? []
+                      : [eq(conversations.platform, filter.platform)]),
+                  ),
+                )
+                .groupBy(conversations.socialAccountId, conversations.platform)
+                .orderBy(conversations.socialAccountId),
+            );
+            const bySocialAccount = rows.map((row) => ({
+              socialAccountId: row.socialAccountId as SocialAccountId,
+              platform: row.platform as Platform,
+              count: Number(row.count),
+            }));
+            return {
+              total: bySocialAccount.reduce((sum, row) => sum + row.count, 0),
+              bySocialAccount,
+            };
           }),
         messages: (conversationId, page) =>
           Effect.gen(function* () {

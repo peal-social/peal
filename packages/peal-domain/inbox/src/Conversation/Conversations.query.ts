@@ -8,6 +8,7 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { memberActing } from "../Acting.ts";
 import { defaultPageSize, InvalidCursor, maxPageSize, parseCursor } from "../Page.ts";
 import { readMessages } from "../Permissions.ts";
+import { Platform } from "../Platform.ts";
 import { Workspace } from "../Workspace/Workspace.aggregate.ts";
 import { ConsentNeeded } from "./ConsentNeeded.rejection.ts";
 import { ConversationId } from "./Conversation.id.ts";
@@ -26,6 +27,11 @@ export class Conversations extends Domain.Query(
     input: {
       socialAccountId: Schema.optionalKey(SocialAccountId),
       conversationId: Schema.optionalKey(ConversationId),
+      platform: Schema.optionalKey(Platform),
+      status: Schema.optionalKey(Schema.Literals(["active", "archived"])),
+      unread: Schema.optionalKey(Schema.Boolean),
+      updatedSince: Schema.optionalKey(Schema.DateTimeUtc),
+      folder: Schema.optionalKey(Schema.Literals(["inbox", "requests"])),
     },
     success: ConversationRow,
     paged: true,

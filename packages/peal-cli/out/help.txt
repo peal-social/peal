@@ -2150,6 +2150,7 @@ SUBCOMMANDS
   misses              Lists recent non-matching comment samples for an automation so members can debug keywords. Needs inbox:read.
   conversations       Lists the workspace's direct conversations, latest message first: who is in each, whether it is a request, and whether it waits to be read. Filters by social account, or reads the one a conversation's id names. Needs messages:read.
   messages            Lists one conversation's messages, latest first: who sent each, its text, when, and how many files it carried. Needs messages:read.
+  unread-count        Counts unread direct conversations across the workspace, optionally filtered by social account or platform. Needs messages:read.
   automations         Lists the workspace's automations still running or paused, oldest first: where each answers, its keywords and actions, whether it is paused and today's replies. Needs inbox:read.
   reviews             Lists the reviews of the workspace's business locations from the last 29 days, latest first: who wrote each, the stars, the text, the location's reply, Peal's replies, and whether it waits. Filters by location, or reads one review. Needs inbox:read.
   abilities           Says what the inbox can do for one social account now: answer its comments, hide or delete them, answer an author in private, its direct messages and automations, each available, needing a reconnect, or unsupported. Needs inbox:read.
@@ -3006,6 +3007,11 @@ FLAGS
   --json json                   The flags as one JSON object. Flags given as well override its fields.
   --social-account-id string    
   --conversation-id string      
+  --platform choice             (choices: x, linkedin, bluesky, mastodon, threads, instagram, facebook, tiktok, youtube, pinterest, googleBusiness, discord, telegram, slack, snapchat)
+  --status choice               (choices: active, archived)
+  --unread                      
+  --updated-since json          A JSON value.
+  --folder choice               (choices: inbox, requests)
   --at-least json               A JSON value.
   --after string                
   --take number                 
@@ -3030,6 +3036,26 @@ FLAGS
   --at-least json             A JSON value.
   --after string              
   --take number               
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal inbox unread-count --help
+DESCRIPTION
+  Counts unread direct conversations across the workspace, optionally filtered by social account or platform. Needs messages:read.
+
+USAGE
+  peal inbox unread-count [flags]
+
+FLAGS
+  --json json                   The flags as one JSON object. Flags given as well override its fields.
+  --social-account-id string    
+  --platform choice             (choices: x, linkedin, bluesky, mastodon, threads, instagram, facebook, tiktok, youtube, pinterest, googleBusiness, discord, telegram, slack, snapchat)
+  --at-least json               A JSON value.
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information

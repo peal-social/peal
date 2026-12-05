@@ -59,6 +59,7 @@ export class MemberApi extends Domain.Api(
       "Misses",
       "Conversations",
       "Messages",
+      "UnreadCount",
       "Automations",
       "Reviews",
       "Abilities",

@@ -31,6 +31,8 @@ import {
   feedsUpdate,
   lookupsCreatePinterestBoard,
   lookupsCreateYouTubePlaylist,
+  messagesList,
+  messagesUnreadCount,
   oauthAppsCreate,
   oauthAppsList,
   oauthAppsRemove,
@@ -129,6 +131,7 @@ describe("the TypeScript SDK", () => {
           "ads:read",
           "analytics:read",
           "inbox:read",
+          "messages:read",
           "post:schedule",
           "post:publish",
         ]);
@@ -707,6 +710,16 @@ describe("the TypeScript SDK", () => {
           }),
         );
         assert.strictEqual(feedDeleted.response?.status, 204);
+
+        const convsRes = yield* Effect.promise(() => messagesList({ client }));
+        assert.strictEqual(convsRes.response?.status, 200);
+        assert.deepStrictEqual(convsRes.data?.items, []);
+        assert.deepStrictEqual(convsRes.data?.partialFailures, []);
+
+        const unreadRes = yield* Effect.promise(() => messagesUnreadCount({ client }));
+        assert.strictEqual(unreadRes.response?.status, 200);
+        assert.strictEqual(unreadRes.data?.total, 0);
+        assert.deepStrictEqual(unreadRes.data?.bySocialAccount, []);
       }).pipe(Effect.provide(served())),
     60_000,
   );

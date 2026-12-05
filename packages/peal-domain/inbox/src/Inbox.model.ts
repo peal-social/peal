@@ -53,6 +53,7 @@ import { Messages, MessagesLive } from "./Conversation/Messages.query.ts";
 import { Outbox, OutboxLive } from "./Conversation/Outbox.view.ts";
 import { Reading, ReadingLive } from "./Conversation/Reading.projection.ts";
 import { MessageTelling, MessageTellingLive } from "./Conversation/Telling.policy.ts";
+import { UnreadCount, UnreadCountLive } from "./Conversation/UnreadCount.query.ts";
 import { DropReview } from "./Review/DropReview.rewrite.ts";
 import { Review } from "./Review/Review.aggregate.ts";
 import { ReviewCheck, ReviewCheckLive } from "./Review/ReviewCheck.saga.ts";
@@ -197,6 +198,7 @@ export class Inbox extends Domain.Model(
       Misses,
       Conversations,
       Messages,
+      UnreadCount,
       Automations,
       Reviews,
       Abilities,
@@ -273,6 +275,7 @@ export const InboxHandlers = Layer.mergeAll(
   MissesLive,
   ConversationsLive,
   MessagesLive,
+  UnreadCountLive,
   DeliveryLive,
   PostCommentDeliveryLive,
   ErasureLive,

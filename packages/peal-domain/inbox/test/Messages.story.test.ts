@@ -21,6 +21,7 @@ import {
   ConversationFacts,
 } from "../src/Conversation/ConversationFacts.context.ts";
 import { ConversationNotFound } from "../src/Conversation/ConversationNotFound.rejection.ts";
+import { Conversations } from "../src/Conversation/Conversations.query.ts";
 import { MessageSent, MessageUnconfirmed } from "../src/Conversation/EndMessage.command.ts";
 import {
   ConversationMarkedRead,
@@ -37,6 +38,7 @@ import {
   WindowClosed,
 } from "../src/Conversation/SendMessage.command.ts";
 import { MessageAttempted } from "../src/Conversation/StartMessage.command.ts";
+import { UnreadCount } from "../src/Conversation/UnreadCount.query.ts";
 import { Gate, ReplyRefused } from "../src/Gate.external.ts";
 import { type AccountFactsValue, AccountFacts } from "../src/SocialAccount/AccountFacts.context.ts";
 import {
@@ -916,6 +918,97 @@ describe("reading a conversation, and its retention", () => {
       as(["messages:read"], { _tag: "OAuth", clientId: "client-synthetic" }),
       conversationFacts(),
       Story.when(MarkConversationRead.make({ conversationId })),
+      Story.rejected(ConsentNeeded.make({ clientId: "client-synthetic" })),
+    ),
+  );
+});
+
+describe("filtering conversations and counting unread conversations", () => {
+  it.effect(
+    "filters conversations by platform, status, unread, updatedSince, and folder, and counts unread per account",
+    () => {
+      const { story, memory } = makeStory();
+      const convIg = ConversationId.make(`${instagram}/ig-conv-1`);
+      const convMastodonReq = ConversationId.make(`${mastodon}/masto-req-1`);
+      memory.conversations.conversations.set(conversationId, {
+        conversationId,
+        workspaceId: ws,
+        socialAccountId: mastodon,
+        platform: "mastodon",
+        platformConversationId: "masto-1",
+        participants: [{ platformId: "p1", handle: "@one", displayName: "One" }],
+        request: false,
+        revision: "r1",
+        lastMessageAt: at(noon),
+        lastFromOthersAt: at(noon),
+        unlistedAt: null,
+      });
+      memory.conversations.conversations.set(convMastodonReq, {
+        conversationId: convMastodonReq,
+        workspaceId: ws,
+        socialAccountId: mastodon,
+        platform: "mastodon",
+        platformConversationId: "masto-req-1",
+        participants: [{ platformId: "p2", handle: "@two", displayName: "Two" }],
+        request: true,
+        revision: "r2",
+        lastMessageAt: at("2026-11-29T12:00:00Z"),
+        lastFromOthersAt: at("2026-11-29T12:00:00Z"),
+        unlistedAt: null,
+      });
+      memory.conversations.conversations.set(convIg, {
+        conversationId: convIg,
+        workspaceId: ws,
+        socialAccountId: instagram,
+        platform: "instagram",
+        platformConversationId: "ig-conv-1",
+        participants: [{ platformId: "p3", handle: "@three", displayName: "Three" }],
+        request: false,
+        revision: "r3",
+        lastMessageAt: at("2026-11-30T11:00:00Z"),
+        lastFromOthersAt: at("2026-11-30T11:00:00Z"),
+        unlistedAt: null,
+      });
+      memory.conversations.reads.set(convIg, at(noon));
+      return story(
+        Story.clock(noon),
+        as(["messages:read"]),
+        Story.query(Conversations, { platform: "instagram" }, [{ conversationId: convIg }]),
+        Story.query(Conversations, { folder: "requests" }, [{ conversationId: convMastodonReq }]),
+        Story.query(Conversations, { unread: true }, [
+          { conversationId },
+          { conversationId: convMastodonReq },
+        ]),
+        Story.query(Conversations, { status: "archived" }, []),
+        Story.query(Conversations, { updatedSince: at("2026-11-30T00:00:00Z") }, [
+          { conversationId },
+          { conversationId: convIg },
+        ]),
+        Story.query(
+          UnreadCount,
+          {},
+          {
+            total: 2,
+            bySocialAccount: [{ socialAccountId: mastodon, platform: "mastodon", count: 2 }],
+          },
+        ),
+        Story.query(UnreadCount, { platform: "instagram" }, { total: 0, bySocialAccount: [] }),
+        Story.query(
+          UnreadCount,
+          { socialAccountId: mastodon },
+          {
+            total: 2,
+            bySocialAccount: [{ socialAccountId: mastodon, platform: "mastodon", count: 2 }],
+          },
+        ),
+      );
+    },
+  );
+
+  it.effect("an application without consent cannot read UnreadCount", () =>
+    makeStory().story(
+      as(["messages:read"], { _tag: "OAuth", clientId: "client-synthetic" }),
+      Story.query(UnreadCount, {}),
       Story.rejected(ConsentNeeded.make({ clientId: "client-synthetic" })),
     ),
   );

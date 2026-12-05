@@ -7,8 +7,10 @@ import {
   ConnectLinkNotFound,
   ContentRejected,
   Forbidden,
+  IdempotencyKeyReused,
   InvalidCursor,
   InvalidRequest,
+  MessagesUnavailable,
   PlatformNotSupported,
   SocialAccountNotFound,
   TooManyConnectLinks,
@@ -20,6 +22,7 @@ import {
 } from "peal-contract/LookupsGroup";
 import { PublicApi } from "peal-contract/PublicApi";
 import { defaultSocialAccountPageSize } from "peal-contract/SocialAccountsGroup";
+import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import { readPosts, updatePosts } from "peal-domain-publishing/Permissions";
 import { TargetOptionsSchema } from "peal-domain-publishing/Rules/TargetOptions";
@@ -57,6 +60,7 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
     Effect.gen(function* () {
       const socialAccounts = yield* SocialAccountsApi.Client;
       const publishing = yield* PublishingApi.Client;
+      const inbox = yield* InboxApi.Client;
       // A command answers the account it changed through `answers` (`Answering.ts`).
       const answers = yield* SocialAccountAnswers;
       const calls = yield* PlatformCalls;
@@ -470,6 +474,44 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
                 }),
                 Effect.catchTag("SocialAccountNotFound", () => Effect.void),
               );
+          }),
+        )
+        .handle(
+          "setMessages",
+          Effect.fn(function* ({ headers, params, payload, request }) {
+            const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+            const socialAccountId = SocialAccountId.make(params.socialAccountId);
+            const options = commandOptions(
+              workspaceId,
+              "socialAccounts.setMessages",
+              headers,
+              request.headers,
+              { params, payload },
+            );
+            if (payload.enabled) {
+              yield* inbox.TurnOnMessages({ socialAccountId, workspaceId }, options).pipe(
+                answer({
+                  SocialAccountNotFound,
+                  MessagesUnavailable,
+                  CommandIdReused: () => IdempotencyKeyReused.make({}),
+                }),
+              );
+            } else {
+              yield* inbox.TurnOffMessages({ socialAccountId }, options).pipe(
+                answer({
+                  SocialAccountNotFound,
+                  CommandIdReused: () => IdempotencyKeyReused.make({}),
+                }),
+              );
+            }
+            const state = yield* inbox.Messaging.get(socialAccountId, {
+              headers: atSurface("api", request.headers),
+            }).pipe(Effect.orElseSucceed(() => null));
+            return {
+              socialAccountId: params.socialAccountId,
+              enabled: state !== null ? state._tag === "On" : payload.enabled,
+              nextReadAt: state?._tag === "On" ? state.nextReadAt : null,
+            };
           }),
         );
     }),

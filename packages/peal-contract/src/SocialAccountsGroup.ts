@@ -8,7 +8,9 @@ import {
   commandHeaders,
   ConnectLinkNotFound,
   ContentRejected,
+  IdempotencyKeyReused,
   InvalidCursor,
+  MessagesUnavailable,
   PlatformNotSupported,
   SocialAccountNotFound,
   TooManyConnectLinks,
@@ -93,6 +95,26 @@ export const SetSocialAccountDefaultsSchema = Schema.Struct({
   /** Platform-specific options to save as defaults for this social account (must match its platform and name no media library files). */
   options: TargetOptionsSchema,
 }).annotate({ identifier: "SetSocialAccountDefaults" });
+
+export const SetSocialAccountMessagesSchema = Schema.Struct({
+  /** `true` to turn direct message ingestion and replies on; `false` to turn them off and forget stored conversations. */
+  enabled: Schema.Boolean,
+}).annotate({
+  identifier: "SetSocialAccountMessages",
+  description: "Request body for turning direct messages on or off for a social account.",
+});
+
+export const SocialAccountMessagesStatusSchema = Schema.Struct({
+  /** The connected social account id. */
+  socialAccountId: Schema.String,
+  /** Whether direct messages are currently turned on for this social account. */
+  enabled: Schema.Boolean,
+  /** When Peal next reads direct messages for this social account; null when turned off. */
+  nextReadAt: Schema.NullOr(Schema.DateTimeUtc),
+}).annotate({
+  identifier: "SocialAccountMessagesStatus",
+  description: "Direct messaging opt-in state for a connected social account.",
+});
 
 export const ReconnectReasonSchema = Schema.Literals(["tokenRejected", "tokenExpired"]).annotate({
   identifier: "ReconnectReason",
@@ -338,6 +360,21 @@ export class SocialAccountsGroup extends HttpApiGroup.make("socialAccounts")
         summary: "Clear a social account's default options",
         description:
           "Removes any default platform options saved for this social account. Clearing an account that has no saved defaults succeeds without changes. Needs post:update.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.put("setMessages", "/:socialAccountId/messages", {
+      headers: commandHeaders,
+      params: socialAccountId,
+      payload: SetSocialAccountMessagesSchema,
+      success: SocialAccountMessagesStatusSchema,
+      error: [...accountErrors, MessagesUnavailable, IdempotencyKeyReused],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Turn direct messages on or off for a social account",
+        description:
+          "Turns direct message reading and sending on (`enabled: true`) or off (`enabled: false`, immediately forgetting stored conversations) for a connected social account. Requires a human session (`messages:manage`).",
       }),
     ),
   )

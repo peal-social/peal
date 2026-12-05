@@ -186,6 +186,7 @@ export const inboxCommands = [
   "Misses",
   "Conversations",
   "Messages",
+  "UnreadCount",
   "Automations",
   "Reviews",
   "Abilities",

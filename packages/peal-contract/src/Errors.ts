@@ -1305,3 +1305,52 @@ export class TooManyAutomations extends Schema.TaggedError<TooManyAutomations>()
       "This workspace already has the maximum number of active or paused comment automations; delete one first.",
   },
 ) {}
+
+// Inbox direct messages.
+
+export class ConversationNotFound extends Schema.TaggedError<ConversationNotFound>()(
+  "ConversationNotFound",
+  { ...errorEnvelope, conversationId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No direct conversation of the workspace has this id." },
+) {}
+
+export class MessageNotFound extends Schema.TaggedError<MessageNotFound>()(
+  "MessageNotFound",
+  { ...errorEnvelope, messageId: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 404,
+    description: "This conversation has no message sent from Peal with this id.",
+  },
+) {}
+
+export class MessagePending extends Schema.TaggedError<MessagePending>()(
+  "MessagePending",
+  { ...errorEnvelope, messageId: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description: "A message in this conversation is already on its way or waiting to be confirmed.",
+  },
+) {}
+
+export class MessagesUnavailable extends Schema.TaggedError<MessagesUnavailable>()(
+  "MessagesUnavailable",
+  {
+    ...errorEnvelope,
+    standing: Schema.optionalKey(Schema.Literals(["available", "reconnect", "unsupported"])),
+  },
+  {
+    httpApiStatus: 409,
+    description:
+      "Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server.",
+  },
+) {}
+
+export class WindowClosed extends Schema.TaggedError<WindowClosed>()(
+  "WindowClosed",
+  { ...errorEnvelope, closedAt: Schema.DateTimeUtc.pipe(Schema.NullOr, Schema.optionalKey) },
+  {
+    httpApiStatus: 409,
+    description:
+      "The platform's reply window for this conversation is closed, or nobody else has written in it yet.",
+  },
+) {}

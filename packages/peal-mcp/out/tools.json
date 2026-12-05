@@ -37143,6 +37143,46 @@
             },
             "conversationId": {
               "type": "string"
+            },
+            "platform": {
+              "type": "string",
+              "enum": [
+                "x",
+                "linkedin",
+                "bluesky",
+                "mastodon",
+                "threads",
+                "instagram",
+                "facebook",
+                "tiktok",
+                "youtube",
+                "pinterest",
+                "googleBusiness",
+                "discord",
+                "telegram",
+                "slack",
+                "snapchat"
+              ]
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "active",
+                "archived"
+              ]
+            },
+            "unread": {
+              "type": "boolean"
+            },
+            "updatedSince": {
+              "type": "string"
+            },
+            "folder": {
+              "type": "string",
+              "enum": [
+                "inbox",
+                "requests"
+              ]
             }
           },
           "additionalProperties": true
@@ -37598,6 +37638,197 @@
       "required": [
         "entries",
         "cursor"
+      ],
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "inbox_UnreadCount_ask",
+    "description": "Ask the UnreadCount query. Counts unread direct conversations across the workspace, optionally filtered by social account or platform. Needs messages:read.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "socialAccountId": {
+              "type": "string"
+            },
+            "platform": {
+              "type": "string",
+              "enum": [
+                "x",
+                "linkedin",
+                "bluesky",
+                "mastodon",
+                "threads",
+                "instagram",
+                "facebook",
+                "tiktok",
+                "youtube",
+                "pinterest",
+                "googleBusiness",
+                "discord",
+                "telegram",
+                "slack",
+                "snapchat"
+              ]
+            }
+          },
+          "additionalProperties": true
+        },
+        "atLeast": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "stream": {
+                  "type": "string"
+                },
+                "version": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ]
+                    }
+                  ]
+                },
+                "sig": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "stream",
+                "version"
+              ],
+              "additionalProperties": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "stream": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      }
+                    ]
+                  },
+                  "sig": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "stream",
+                  "version"
+                ],
+                "additionalProperties": true
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "input"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "bySocialAccount": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "socialAccountId": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string",
+                "enum": [
+                  "x",
+                  "linkedin",
+                  "bluesky",
+                  "mastodon",
+                  "threads",
+                  "instagram",
+                  "facebook",
+                  "tiktok",
+                  "youtube",
+                  "pinterest",
+                  "googleBusiness",
+                  "discord",
+                  "telegram",
+                  "slack",
+                  "snapchat"
+                ]
+              },
+              "count": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "socialAccountId",
+              "platform",
+              "count"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "required": [
+        "total",
+        "bySocialAccount"
       ],
       "additionalProperties": true
     }

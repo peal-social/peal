@@ -6,6 +6,7 @@ import * as AnalyticsExport from "peal-contract/AnalyticsGroup";
 import * as AuditLogs from "peal-contract/AuditLogsGroup";
 import * as Comments from "peal-contract/CommentsGroup";
 import { retentionPeriods } from "peal-contract/data-processing";
+import * as Messages from "peal-contract/MessagesGroup";
 import * as Posts from "peal-contract/PostsGroup";
 import * as ShortLinks from "peal-contract/ShortLinksGroup";
 import * as Validate from "peal-contract/ValidateGroup";
@@ -33,6 +34,7 @@ import { EntryActor, Surface } from "peal-domain-audit-logs/Entry";
 import * as AuditLogList from "peal-domain-audit-logs/List.query";
 import { retentionDays } from "peal-domain-audit-logs/Retention";
 import { maxReplyLength } from "peal-domain-inbox/Comment/Reply";
+import { maxMessageLength } from "peal-domain-inbox/Conversation/Message";
 import * as InboxPage from "peal-domain-inbox/Page";
 import * as LegalRetention from "peal-domain-legal/Retention";
 import { maxImportLength } from "peal-domain-publishing/Import/ImportPosts.command";
@@ -230,6 +232,18 @@ describe("the contract keeps the models' promises", () => {
       defaultCommentPageSize: InboxPage.defaultPageSize,
       maxCommentPageSize: InboxPage.maxPageSize,
       maxCommentReplyLength: maxReplyLength,
+    });
+  });
+
+  it("the messages' limits", () => {
+    expect({
+      defaultConversationPageSize: Messages.defaultConversationPageSize,
+      maxConversationPageSize: Messages.maxConversationPageSize,
+      maxMessageLength: Messages.maxMessageLength,
+    }).toStrictEqual({
+      defaultConversationPageSize: InboxPage.defaultPageSize,
+      maxConversationPageSize: InboxPage.maxPageSize,
+      maxMessageLength,
     });
   });
 });

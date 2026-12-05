@@ -21,6 +21,7 @@ import {
 } from "./LibraryGroupsLive.ts";
 import { LookupsGroupLive } from "./LookupsGroupLive.ts";
 import { MediaGroupLive } from "./MediaGroupLive.ts";
+import { MessagesGroupLive } from "./MessagesGroupLive.ts";
 import { PublicMiddlewareLive } from "./Middleware.ts";
 import { OAuthAppsGroupLive } from "./OAuthAppsGroupLive.ts";
 import { ApprovalsGroupLive, PendingApprovalsGroupLive, PostsGroupLive } from "./PostsGroupLive.ts";
@@ -58,6 +59,7 @@ export const PublicGroupsLive = Layer.mergeAll(
   CommentAutomationsGroupLive,
   AdCommentsGroupLive,
   InboxPostsGroupLive,
+  MessagesGroupLive,
   AuditLogsLive,
   WebhooksGroupLive,
 ).pipe(Layer.provideMerge(PublicMiddlewareLive));
