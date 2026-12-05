@@ -471,6 +471,7 @@
         "@distilled.cloud/meta-threads": "1.0.0-rc.23",
         "@distilled.cloud/pinterest": "1.0.0-rc.23",
         "@distilled.cloud/posthog": "1.0.0-rc.23",
+        "@distilled.cloud/reddit-ads": "https://pkg.distilled.cloud/@distilled.cloud/reddit-ads/pr:2423:a69df5d",
         "@distilled.cloud/resend": "1.0.0-rc.23",
         "@distilled.cloud/s3": "1.0.0-rc.23",
         "@distilled.cloud/slack": "1.0.0-rc.23",
@@ -1153,6 +1154,8 @@
     "@distilled.cloud/pinterest": ["@distilled.cloud/pinterest@1.0.0-rc.23", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.23" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-yXg+lZOCN2A6LKb8p5mdb5gIxq8idR5S5mnMb1GqRKwovfGeOlCodkUOoZxcO7DQhG1OLdoDeIxDrekyGkk6sg=="],
 
     "@distilled.cloud/posthog": ["@distilled.cloud/posthog@1.0.0-rc.23", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.23" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-Wxqh780PlRDTM91/LSLGR8q6W5XvR8YcJ/dJLFFyCHG7pV1hSo728oIZwC6L+QrMJgbcQG4uaXfQZPBjv3hysg=="],
+
+    "@distilled.cloud/reddit-ads": ["@distilled.cloud/reddit-ads@https://pkg.distilled.cloud/@distilled.cloud/reddit-ads/pr:2423:a69df5d", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/65b9b616c170c0cfae650def304a5404687f751826a183b2ca9bb12a390be706.tgz" }, "peerDependencies": { "effect": "~4.2.0" } }, "sha512-GXHBYq2CVUCnf/s29cHU2142eUQr/gnrNx9VujDir+Ahw4vPHKoztdRNF/TBcYG5EdoXCpmXCdBao9FcjhmTdg=="],
 
     "@distilled.cloud/resend": ["@distilled.cloud/resend@1.0.0-rc.23", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.23" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-D95APYJOVtswbmwgHEmYRzdkxJ8x+zCGJ/Dotl3+qW973YVQ1q8Ijxk3/8aA/LfW+Ap40cNXhLdrlXsePUF1dA=="],
 
@@ -4767,6 +4770,8 @@
     "@distilled.cloud/linkedin/@distilled.cloud/core": ["@distilled.cloud/core@https://pkg.distilled.cloud/@distilled.cloud/core/-/487527796ec4d2bae311b64475cd3fdf24e95a624111fcaec68aa2cae39f60c4.tgz", { "peerDependencies": { "effect": "~4.2.0" } }, "sha512-PI7EPEYkGVNHh7VzWDy6WCE9x35XLYkPqzNIfDSJJF6x/aWLb2ZpzPNALGT4tgsT5mlmo4352/w09ZHrbdj3Fw=="],
 
     "@distilled.cloud/meta-business/@distilled.cloud/core": ["@distilled.cloud/core@https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz", { "peerDependencies": { "effect": "~4.1.7" } }, "sha512-GkrE5Gzf9CWRzX0pZIQ1aFzk7juy9bBlU8FROCdaD5gNQ5H5cPFBxF/DZa4SIpp+UYzmOslzWLglNF4oUDEBBA=="],
+
+    "@distilled.cloud/reddit-ads/@distilled.cloud/core": ["@distilled.cloud/core@https://pkg.distilled.cloud/@distilled.cloud/core/-/65b9b616c170c0cfae650def304a5404687f751826a183b2ca9bb12a390be706.tgz", { "peerDependencies": { "effect": "~4.2.0" } }, "sha512-HIGAJoRk2HJtvTX10xM0QaKm5VdUGtw+INlBITZY44uD57NwoSqfNMKShkbV7IPy4EkveZdDjIJ6vG0WkQb3ZQ=="],
 
     "@distilled.cloud/tiktok-business/@distilled.cloud/core": ["@distilled.cloud/core@https://pkg.distilled.cloud/@distilled.cloud/core/-/487527796ec4d2bae311b64475cd3fdf24e95a624111fcaec68aa2cae39f60c4.tgz", { "peerDependencies": { "effect": "~4.2.0" } }, "sha512-PI7EPEYkGVNHh7VzWDy6WCE9x35XLYkPqzNIfDSJJF6x/aWLb2ZpzPNALGT4tgsT5mlmo4352/w09ZHrbdj3Fw=="],
 
