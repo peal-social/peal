@@ -307,6 +307,32 @@ export interface MentionCalls {
   ) => Effect.Effect<Sending, InboxRefused>;
 }
 
+/** A Messenger custom label belonging to a Facebook Page. */
+export interface ReadLabel {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** Facebook Messenger Page custom labels (unsupported on all other platforms). */
+export interface LabelCalls {
+  readonly listLabels: (call: Granted) => Effect.Effect<ReadonlyArray<ReadLabel>, InboxRefused>;
+  readonly createLabel: (
+    call: Granted & { readonly name: string },
+  ) => Effect.Effect<ReadLabel, InboxRefused>;
+  readonly deleteLabel: (
+    call: Granted & { readonly labelId: string },
+  ) => Effect.Effect<void, InboxRefused>;
+  readonly listConversationLabels: (
+    call: Granted & { readonly psid: string },
+  ) => Effect.Effect<ReadonlyArray<ReadLabel>, InboxRefused>;
+  readonly assignLabel: (
+    call: Granted & { readonly labelId: string; readonly psid: string },
+  ) => Effect.Effect<void, InboxRefused>;
+  readonly removeLabel: (
+    call: Granted & { readonly labelId: string; readonly psid: string },
+  ) => Effect.Effect<void, InboxRefused>;
+}
+
 /**
  * One platform as the inbox speaks to it, each call inside the social
  * account's gate. Each kind of call is there only where the platform has
@@ -321,6 +347,7 @@ export interface InboxAdapter {
   readonly comments?: CommentCalls;
   readonly reviews?: ReviewCalls;
   readonly mentions?: MentionCalls;
+  readonly labels?: LabelCalls;
   readonly messages?: MessageCalls;
   readonly privateReplies?: PrivateReplyCalls;
   /**

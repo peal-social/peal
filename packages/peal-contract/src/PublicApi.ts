@@ -10,6 +10,7 @@ import { ConnectGroup } from "./ConnectGroup.ts";
 import { ContactsGroup, CustomFieldsGroup } from "./ContactsGroup.ts";
 import { docsLink } from "./docs-link.ts";
 import { FeedsGroup } from "./FeedsGroup.ts";
+import { LabelsGroup } from "./LabelsGroup.ts";
 import {
   QueuesGroup,
   SignaturesGroup,
@@ -69,6 +70,7 @@ export class PublicApi extends HttpApi.make("PealPublic")
   .add(MessagesGroup)
   .add(ReviewsGroup)
   .add(MentionsGroup)
+  .add(LabelsGroup)
   .add(ContactsGroup)
   .add(CustomFieldsGroup)
   .add(AuditLogsGroup)

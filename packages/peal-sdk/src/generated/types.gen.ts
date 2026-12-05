@@ -490,6 +490,91 @@ export type ContactListResponse = {
     nextCursor: string | null;
 };
 
+export type LabelUnavailableEncoded = {
+    _tag: 'LabelUnavailable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason?: string;
+};
+
+export type PlatformNotSupportedEncoded = {
+    _tag: 'PlatformNotSupported';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    platform?: string;
+};
+
+export type ConversationNotFoundEncoded = {
+    _tag: 'ConversationNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    conversationId?: string;
+};
+
+/**
+ * Confirmation that a Messenger custom label was assigned to a conversation.
+ */
+export type ConversationLabelAssignedResponse = {
+    conversationId: string;
+    labelId: string;
+};
+
+/**
+ * Payload to assign a Messenger Page custom label to a conversation.
+ */
+export type AssignConversationLabelBody = {
+    labelId: string;
+};
+
+/**
+ * Messenger custom labels assigned to one Facebook Messenger conversation.
+ */
+export type ConversationLabelsResponse = {
+    conversationId: string;
+    /**
+     * Messenger custom labels currently attached to this conversation's participant.
+     */
+    items: unknown;
+};
+
+/**
+ * A Facebook Messenger Page custom label.
+ */
+export type InboxLabel = {
+    id: string;
+    name: string;
+};
+
+export type SocialAccountNotFoundEncoded = {
+    _tag: 'SocialAccountNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    socialAccountId?: string;
+};
+
+/**
+ * Payload to create a new custom label on a Facebook Page.
+ */
+export type CreateInboxLabelBody = {
+    socialAccountId: string;
+    name: string;
+};
+
+/**
+ * All Messenger custom labels on a Facebook Page.
+ */
+export type InboxLabelListResponse = {
+    socialAccountId: string;
+    /**
+     * Custom labels configured on this Facebook Page.
+     */
+    items: unknown;
+};
+
 export type MentionReplyUnavailableEncoded = {
     _tag: 'MentionReplyUnavailable';
     code?: string;
@@ -512,22 +597,6 @@ export type ReplyEmptyEncoded = {
     code?: string;
     message?: string;
     requestId?: string;
-};
-
-export type PlatformNotSupportedEncoded = {
-    _tag: 'PlatformNotSupported';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    platform?: string;
-};
-
-export type SocialAccountNotFoundEncoded = {
-    _tag: 'SocialAccountNotFound';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    socialAccountId?: string;
 };
 
 export type MentionNotFoundEncoded = {
@@ -771,14 +840,6 @@ export type MessagesUnavailableEncoded = {
     message?: string;
     requestId?: string;
     standing?: 'available' | 'reconnect' | 'unsupported';
-};
-
-export type ConversationNotFoundEncoded = {
-    _tag: 'ConversationNotFound';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    conversationId?: string;
 };
 
 export type ConsentNeededEncoded = {
@@ -19268,6 +19329,362 @@ export type MentionsReplyResponses = {
 };
 
 export type MentionsReplyResponse = MentionsReplyResponses[keyof MentionsReplyResponses];
+
+export type LabelsListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query: {
+        /**
+         * Connected Facebook Page social account identifier.
+         */
+        socialAccountId: string;
+    };
+    url: '/api/v1/inbox/labels';
+};
+
+export type LabelsListErrors = {
+    /**
+     * Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: PlatformNotSupportedEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No social account of the workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: SocialAccountNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * This Facebook Page or conversation cannot manage Messenger labels right now.
+     */
+    409: LabelUnavailableEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type LabelsListError = LabelsListErrors[keyof LabelsListErrors];
+
+export type LabelsListResponses = {
+    /**
+     * All Messenger custom labels on a Facebook Page.
+     */
+    200: InboxLabelListResponse;
+};
+
+export type LabelsListResponse = LabelsListResponses[keyof LabelsListResponses];
+
+export type LabelsCreateData = {
+    body: CreateInboxLabelBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/inbox/labels';
+};
+
+export type LabelsCreateErrors = {
+    /**
+     * Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: PlatformNotSupportedEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No social account of the workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: SocialAccountNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * This Facebook Page or conversation cannot manage Messenger labels right now.
+     */
+    409: LabelUnavailableEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type LabelsCreateError = LabelsCreateErrors[keyof LabelsCreateErrors];
+
+export type LabelsCreateResponses = {
+    /**
+     * A Facebook Messenger Page custom label.
+     */
+    200: InboxLabel;
+};
+
+export type LabelsCreateResponse = LabelsCreateResponses[keyof LabelsCreateResponses];
+
+export type LabelsDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * Facebook Messenger custom label identifier.
+         */
+        labelId: string;
+    };
+    query: {
+        /**
+         * Connected Facebook Page social account identifier.
+         */
+        socialAccountId: string;
+    };
+    url: '/api/v1/inbox/labels/{labelId}';
+};
+
+export type LabelsDeleteErrors = {
+    /**
+     * Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: PlatformNotSupportedEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No social account of the workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: SocialAccountNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * This Facebook Page or conversation cannot manage Messenger labels right now.
+     */
+    409: LabelUnavailableEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type LabelsDeleteError = LabelsDeleteErrors[keyof LabelsDeleteErrors];
+
+export type LabelsDeleteResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+
+export type LabelsDeleteResponse = LabelsDeleteResponses[keyof LabelsDeleteResponses];
+
+export type LabelsListForConversationData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * URL-safe Peal conversation identifier.
+         */
+        conversationId: string;
+    };
+    query?: never;
+    url: '/api/v1/inbox/conversations/{conversationId}/labels';
+};
+
+export type LabelsListForConversationErrors = {
+    /**
+     * Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: PlatformNotSupportedEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No direct conversation of the workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: ConversationNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * This Facebook Page or conversation cannot manage Messenger labels right now.
+     */
+    409: LabelUnavailableEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type LabelsListForConversationError = LabelsListForConversationErrors[keyof LabelsListForConversationErrors];
+
+export type LabelsListForConversationResponses = {
+    /**
+     * Messenger custom labels assigned to one Facebook Messenger conversation.
+     */
+    200: ConversationLabelsResponse;
+};
+
+export type LabelsListForConversationResponse = LabelsListForConversationResponses[keyof LabelsListForConversationResponses];
+
+export type LabelsAssignToConversationData = {
+    body: AssignConversationLabelBody;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * URL-safe Peal conversation identifier.
+         */
+        conversationId: string;
+    };
+    query?: never;
+    url: '/api/v1/inbox/conversations/{conversationId}/labels';
+};
+
+export type LabelsAssignToConversationErrors = {
+    /**
+     * Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: PlatformNotSupportedEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No direct conversation of the workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: ConversationNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * This Facebook Page or conversation cannot manage Messenger labels right now.
+     */
+    409: LabelUnavailableEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type LabelsAssignToConversationError = LabelsAssignToConversationErrors[keyof LabelsAssignToConversationErrors];
+
+export type LabelsAssignToConversationResponses = {
+    /**
+     * Confirmation that a Messenger custom label was assigned to a conversation.
+     */
+    200: ConversationLabelAssignedResponse;
+};
+
+export type LabelsAssignToConversationResponse = LabelsAssignToConversationResponses[keyof LabelsAssignToConversationResponses];
+
+export type LabelsRemoveFromConversationData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        /**
+         * URL-safe Peal conversation identifier.
+         */
+        conversationId: string;
+        /**
+         * Facebook Messenger custom label identifier.
+         */
+        labelId: string;
+    };
+    query?: never;
+    url: '/api/v1/inbox/conversations/{conversationId}/labels/{labelId}';
+};
+
+export type LabelsRemoveFromConversationErrors = {
+    /**
+     * Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: PlatformNotSupportedEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No direct conversation of the workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: ConversationNotFoundEncoded | WorkspaceNotFoundEncoded;
+    /**
+     * This Facebook Page or conversation cannot manage Messenger labels right now.
+     */
+    409: LabelUnavailableEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type LabelsRemoveFromConversationError = LabelsRemoveFromConversationErrors[keyof LabelsRemoveFromConversationErrors];
+
+export type LabelsRemoveFromConversationResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+
+export type LabelsRemoveFromConversationResponse = LabelsRemoveFromConversationResponses[keyof LabelsRemoveFromConversationResponses];
 
 export type ContactsListData = {
     body?: never;

@@ -31,6 +31,7 @@ import {
   feedsPreview,
   feedsResume,
   feedsUpdate,
+  labelsList,
   lookupsCreatePinterestBoard,
   lookupsCreateYouTubePlaylist,
   mentionsList,
@@ -740,6 +741,11 @@ describe("the TypeScript SDK", () => {
         const fieldsRes = yield* Effect.promise(() => customFieldsList({ client }));
         assert.strictEqual(fieldsRes.response?.status, 200);
         assert.deepStrictEqual(fieldsRes.data?.items, []);
+
+        const labelsRes = yield* Effect.promise(() =>
+          labelsList({ client, query: { socialAccountId: "synthetic-missing-page" } }),
+        );
+        assert.strictEqual(labelsRes.response?.status, 404);
       }).pipe(Effect.provide(served())),
     60_000,
   );

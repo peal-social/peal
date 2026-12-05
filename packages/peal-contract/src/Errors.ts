@@ -1473,3 +1473,14 @@ export class CustomFieldSlugExists extends Schema.TaggedError<CustomFieldSlugExi
     description: "A custom field with this slug already exists in this workspace.",
   },
 ) {}
+
+// Messenger Page Labels.
+
+export class LabelUnavailable extends Schema.TaggedError<LabelUnavailable>()(
+  "LabelUnavailable",
+  { ...errorEnvelope, reason: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description: "This Facebook Page or conversation cannot manage Messenger labels right now.",
+  },
+) {}
