@@ -18,6 +18,8 @@ import type {
   MessageAttachmentType,
 } from "peal-domain-inbox/Conversation/RichPayload";
 import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
+import { MentionId } from "peal-domain-inbox/Mention/Mention.id";
+import { MentionStore } from "peal-domain-inbox/Mention/MentionStore";
 import { ThreadIndex } from "peal-domain-inbox/Thread/ThreadIndex";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
@@ -96,6 +98,7 @@ const MetaChangeEvent = Schema.Struct({
     Schema.Struct({
       id: Schema.optionalKey(MetaId),
       media_id: Schema.optionalKey(MetaId),
+      comment_id: Schema.optionalKey(MetaId),
       post_id: Schema.optionalKey(MetaId),
       item: Schema.optionalKey(Schema.String),
       media: Schema.optionalKey(
@@ -469,6 +472,33 @@ const storyHintsOf = (
   return hints;
 };
 
+/** Extracts non-PII mention IDs (`media_id`, `comment_id`) from Meta `changes[]` (`field === "mentions"`). */
+const mentionTargetsOf = (
+  platform: "instagram" | "facebook",
+  changes: ReadonlyArray<typeof MetaChangeEvent.Type>,
+): ReadonlyArray<{
+  readonly platformMentionId: string;
+  readonly mediaId: string | null;
+  readonly commentId: string | null;
+}> => {
+  if (platform !== "instagram") return [];
+  const targets: Array<{
+    readonly platformMentionId: string;
+    readonly mediaId: string | null;
+    readonly commentId: string | null;
+  }> = [];
+  for (const change of changes) {
+    if (change.field !== "mentions" || change.value === undefined) continue;
+    const mediaId = change.value.media_id !== undefined ? String(change.value.media_id) : null;
+    const commentId =
+      change.value.comment_id !== undefined ? String(change.value.comment_id) : null;
+    const platformMentionId = commentId ?? mediaId;
+    if (platformMentionId === null || platformMentionId === "") continue;
+    targets.push({ platformMentionId, mediaId, commentId });
+  }
+  return targets;
+};
+
 /** Extracts post/live media IDs from Meta `changes[]` (`comments`, `live_comments`, `mentions`, `feed`). */
 const commentThreadsOf = (
   platform: "instagram" | "facebook",
@@ -527,6 +557,7 @@ export const receiveMetaEvents = Effect.fn("Peal.Inbox.receiveMetaEvents")(funct
   const matchIndex = yield* MatchIndex;
   const threads = yield* ThreadIndex;
   const socialAccounts = yield* SocialAccountsInternalApi.Client;
+  const mentionStoreOption = yield* Effect.serviceOption(MentionStore);
   const announcementsOption = yield* Effect.serviceOption(Announcements);
   const decoded = decodeEvents(body);
   if (Option.isNone(decoded)) return 0;
@@ -546,8 +577,8 @@ export const receiveMetaEvents = Effect.fn("Peal.Inbox.receiveMetaEvents")(funct
       );
       const storyHints = storyHintsOf(platform, messaging);
       const commentTargets = commentThreadsOf(platform, changes);
-      const hasMentionChange =
-        platform === "instagram" && changes.some((change) => change.field === "mentions");
+      const mentionTargets = mentionTargetsOf(platform, changes);
+      const hasMentionChange = mentionTargets.length > 0;
       const shouldNudgeMessages = messaging.length > 0 || hasMentionChange || changes.length === 0;
 
       for (const socialAccountId of yield* directory.of(platform, String(entry.id))) {
@@ -619,6 +650,49 @@ export const receiveMetaEvents = Effect.fn("Peal.Inbox.receiveMetaEvents")(funct
             .NudgeMessages({ socialAccountId }, { commandId: `nudge:${socialAccountId}:${slot}` })
             .pipe(Effect.orDie, Effect.provide(context));
           handled++;
+        }
+        if (mentionTargets.length > 0) {
+          const access = yield* socialAccounts.Access.get(socialAccountId, { atLeast: [] }).pipe(
+            Effect.orElseSucceed(() => null),
+          );
+          if (access !== null && access._tag === "Connected") {
+            const mentionedAt = parseEventTime(entry.time) ?? now;
+            const facts = mentionTargets.map((target) => ({
+              mentionId: MentionId.make(`${socialAccountId}/${target.platformMentionId}`),
+              workspaceId: access.workspaceId,
+              socialAccountId,
+              platform: "instagram" as const,
+              platformMentionId: target.platformMentionId,
+              kind: target.commentId !== null ? ("comment" as const) : ("media" as const),
+              mediaId: target.mediaId,
+              commentId: target.commentId,
+              author: null,
+              text: "",
+              permalink: null,
+              mentionedAt,
+              receivedAt: now,
+              repliedAt: null,
+              lastReplyId: null,
+            }));
+            const received = Option.isSome(mentionStoreOption)
+              ? (yield* mentionStoreOption.value.upsert(facts)).received
+              : facts;
+            if (Option.isSome(announcementsOption)) {
+              for (const item of received) {
+                yield* announcementsOption.value.announce({
+                  _tag: "MentionReceived",
+                  eventId: `meta-mention:${item.mentionId}`,
+                  workspaceId: access.workspaceId,
+                  occurredAt: item.mentionedAt,
+                  socialAccountId,
+                  platform: "instagram",
+                  mentionId: item.mentionId,
+                  mediaId: item.mediaId,
+                  commentId: item.commentId,
+                });
+              }
+            }
+          }
         }
         if (commentTargets.length > 0) {
           const access = yield* socialAccounts.Access.get(socialAccountId, { atLeast: [] }).pipe(

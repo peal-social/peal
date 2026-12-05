@@ -21,6 +21,7 @@ import {
 } from "./LibraryGroups.ts";
 import { LookupsGroup } from "./LookupsGroup.ts";
 import { MediaGroup } from "./MediaGroup.ts";
+import { MentionsGroup } from "./MentionsGroup.ts";
 import { MessagesGroup } from "./MessagesGroup.ts";
 import { OAuthAppsGroup } from "./OAuthAppsGroup.ts";
 import { ApprovalsGroup, PendingApprovalsGroup, PostsGroup } from "./PostsGroup.ts";
@@ -76,6 +77,7 @@ export class PublicApi extends HttpApi.make("PealPublic")
   .add(AdCommentsGroup)
   .add(MessagesGroup)
   .add(ReviewsGroup)
+  .add(MentionsGroup)
   .add(AuditLogsGroup)
   .add(WebhooksGroup)
   .middleware(RequestValidation)

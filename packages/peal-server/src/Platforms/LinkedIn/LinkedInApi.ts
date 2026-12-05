@@ -4,6 +4,8 @@ import {
   createSocialActionComment,
   deleteReaction,
   deleteSocialActionComment,
+  findOrganizationalEntityNotificationsByCriteria,
+  type FindOrganizationalEntityNotificationsByCriteriaResponse,
   listSocialActionComments,
   type ListSocialActionCommentsResponse,
 } from "@distilled.cloud/linkedin/linkedin";
@@ -271,6 +273,22 @@ export const listComments = (
     socialActionId: on,
     start: page.start,
     count: page.count,
+  }).pipe(onLinkedIn(http, settings, accessToken));
+
+/**
+ * Lists mention notifications (`SHARE_MENTION`, `COMMENT_MENTION`) for an
+ * organization via `@distilled.cloud/linkedin`'s
+ * `findOrganizationalEntityNotificationsByCriteria`.
+ */
+export const findOrganizationMentions = (
+  http: PlatformHttp["Service"],
+  settings: LinkedInSettings,
+  accessToken: string,
+  organizationUrn: string,
+): Effect.Effect<FindOrganizationalEntityNotificationsByCriteriaResponse, Failed> =>
+  findOrganizationalEntityNotificationsByCriteria({
+    organizationalEntity: organizationUrn,
+    actions: ["SHARE_MENTION", "COMMENT_MENTION"],
   }).pipe(onLinkedIn(http, settings, accessToken));
 
 /**

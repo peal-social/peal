@@ -191,7 +191,8 @@ describe("the catalogue", () => {
       "social_account.expiring",
     ]);
     expect(SubscribableType.literals).toContain("lead.received");
-    expect(SubscribableType.literals).toHaveLength(43);
+    expect(SubscribableType.literals).toContain("mention.received");
+    expect(SubscribableType.literals).toHaveLength(44);
   });
 
   it("has a sample of every type that decodes as its payload", () => {

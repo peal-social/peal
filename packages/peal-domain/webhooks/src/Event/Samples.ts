@@ -157,6 +157,17 @@ const samples: { readonly [T in SubscribableType]: (at: DateTime.Utc) => Of<T> }
     type: "review.replied",
     data: { ...review, replyId: "00000000-0000-4000-8000-00000000000c", repliedAt: at },
   }),
+  "mention.received": (at) => ({
+    type: "mention.received",
+    data: {
+      socialAccountId,
+      platform: "instagram",
+      mentionId: "00000000-0000-4000-8000-00000000000e",
+      mediaId: "synthetic-media-1",
+      commentId: null,
+      receivedAt: at,
+    },
+  }),
   "message.received": (at) => ({
     type: "message.received",
     data: { ...conversation, receivedAt: at },

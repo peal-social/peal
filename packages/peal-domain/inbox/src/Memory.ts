@@ -8,6 +8,7 @@ import {
 import { memoryMembers } from "./Automation/Members.ts";
 import { type CommentFact, type Mark, memoryCommentStore } from "./Comment/CommentStore.ts";
 import { memoryConversationStore } from "./Conversation/ConversationStore.ts";
+import { type MentionFact, memoryMentionStore } from "./Mention/MentionStore.ts";
 import { type Doubt, memoryReviewStore, type ReviewFact } from "./Review/ReviewStore.ts";
 import { type MailboxRow, memoryMailboxIndexOf } from "./SocialAccount/MailboxIndex.ts";
 import { type DueRow, memoryThreadIndexOf } from "./Thread/ThreadIndex.ts";
@@ -27,12 +28,15 @@ export const memoryInbox = (gone: ReadonlySet<string> = new Set()) => {
   const misses = new Map<string, MissRow>();
   const messageTriggers = new Map<string, MessageTriggerKind>();
   const reviewRows = { reviews: new Map<string, ReviewFact>(), doubts: new Map<string, Doubt>() };
+  const mentionRows = new Map<string, MentionFact>();
   const commentStore = memoryCommentStore(comments);
   const reviewStore = memoryReviewStore(reviewRows);
+  const mentionStore = memoryMentionStore(mentionRows);
   const conversationStore = memoryConversationStore();
   const stores = Layer.mergeAll(
     commentStore.layer,
     reviewStore.layer,
+    mentionStore.layer,
     conversationStore.layer,
     memoryThreadIndexOf(threads, comments),
     memoryMailboxIndexOf(mailboxes),
@@ -52,6 +56,8 @@ export const memoryInbox = (gone: ReadonlySet<string> = new Set()) => {
     messageTriggers,
     reviews: reviewRows,
     reviewCalls: reviewStore.calls,
+    mentions: mentionRows,
+    mentionCalls: mentionStore.calls,
     conversations: conversationStore.rows,
   };
 };

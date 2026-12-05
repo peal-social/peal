@@ -461,7 +461,10 @@ export const hostPeal = <RP = never, RS = never>(
     Layer.mergeAll(billingClient, socialAccountsClient, vault, analyticsAnnouncements, shared),
   );
 
-  // The inbox: comments, reviews and messages, through the social accounts' gate.
+  // The inbox: comments, reviews, mentions and messages, through the social accounts' gate.
+  const inboxAnnouncements = InboxAnnouncementsLive.pipe(
+    Layer.provide(Layer.mergeAll(webhooksClient, notificationsClient)),
+  );
   const inbox = hostInbox(member).pipe(
     Layer.provide(
       Layer.mergeAll(
@@ -470,9 +473,7 @@ export const hostPeal = <RP = never, RS = never>(
         socialAccountsClient,
         accessReads,
         vault,
-        InboxAnnouncementsLive.pipe(
-          Layer.provide(Layer.mergeAll(webhooksClient, notificationsClient)),
-        ),
+        inboxAnnouncements,
       ),
     ),
   );
@@ -787,6 +788,7 @@ export const hostPeal = <RP = never, RS = never>(
   const jobs = Layer.mergeAll(
     shared,
     inboxClient,
+    inboxAnnouncements,
     onlyThe(InboxGate, inbox),
     onlyThe(InboxMeter, inbox),
     onlyThe(QuotaLedger, inbox),
