@@ -11,14 +11,19 @@ import {
   AutomationNotFound,
   AutomationRunNotFound,
   IdempotencyKeyReused,
+  InvalidAdRuleSpec,
   InvalidAutomationSpec,
   InvalidRequest,
   VersionConflict,
 } from "peal-contract/Errors";
 import { PublicApi } from "peal-contract/PublicApi";
+import { AdRuleId } from "peal-domain-automations/AdRule/AdRule.id";
+import { AdRuleSpec, validateAdRuleSpec } from "peal-domain-automations/AdRule/AdRuleSpec";
+import { backtestAdRule } from "peal-domain-automations/AdRuleEngine";
 import { AutomationId } from "peal-domain-automations/Automation/Automation.id";
 import type { AutomationRow } from "peal-domain-automations/Automation/AutomationIndex";
 import { automationCatalog } from "peal-domain-automations/Catalog";
+import { initialControls } from "peal-domain-automations/Controls/Controls.aggregate";
 import {
   sampleFactsForEvent,
   sampleFactsForScheduledPost,
@@ -38,6 +43,7 @@ type PublicCheck = typeof AutomationCheckSchema.Type;
 type PublicAction = typeof AutomationActionLogSchema.Type;
 
 const decodeSpec = Schema.decodeUnknownEffect(AutomationSpec);
+const decodeAdRuleSpec = Schema.decodeUnknownEffect(AdRuleSpec);
 
 /** Parses an `If-Match` version header such as `3`, `"3"`, or `W/"3"` into a positive integer. */
 const parseIfMatchVersion = (
@@ -189,6 +195,115 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
       });
 
     return handlers
+      .handle(
+        "controls",
+        Effect.fn(function* ({ headers, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const asCaller = { headers: atSurface("api", request.headers) };
+          const state = yield* automations.WorkspaceControls.get(workspaceId, asCaller).pipe(
+            answer({}),
+          );
+          return state ?? initialControls;
+        }),
+      )
+      .handle(
+        "updateControls",
+        Effect.fn(function* ({ headers, payload, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const asCaller = { headers: atSurface("api", request.headers) };
+          const { commandId } = idempotency(
+            workspaceId,
+            "automations.controls.update",
+            headers["idempotency-key"],
+            payload,
+          );
+          yield* automations
+            .UpdateControls(
+              {
+                workspaceId,
+                ...(payload.paused === undefined ? {} : { paused: payload.paused }),
+                ...(payload.defaultDailyRaiseLimitPercent === undefined
+                  ? {}
+                  : { defaultDailyRaiseLimitPercent: payload.defaultDailyRaiseLimitPercent }),
+              },
+              {
+                ...asCaller,
+                ...(commandId === undefined ? {} : { commandId }),
+                consistency: "strong",
+              },
+            )
+            .pipe(answer({}));
+          const state = yield* automations.WorkspaceControls.get(workspaceId, asCaller).pipe(
+            answer({}),
+          );
+          return state ?? initialControls;
+        }),
+      )
+      .handle(
+        "updateAdAccountControls",
+        Effect.fn(function* ({ headers, payload, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const asCaller = { headers: atSurface("api", request.headers) };
+          const { commandId } = idempotency(
+            workspaceId,
+            "automations.controls.adAccount",
+            headers["idempotency-key"],
+            payload,
+          );
+          yield* automations
+            .UpdateAdAccountControl(
+              {
+                workspaceId,
+                adAccountId: payload.adAccountId,
+                ...(payload.paused === undefined ? {} : { paused: payload.paused }),
+                ...(payload.dailyRaiseLimitPercent === undefined
+                  ? {}
+                  : { dailyRaiseLimitPercent: payload.dailyRaiseLimitPercent }),
+                ...(payload.dailyRaiseLimitAmount === undefined
+                  ? {}
+                  : { dailyRaiseLimitAmount: payload.dailyRaiseLimitAmount }),
+              },
+              {
+                ...asCaller,
+                ...(commandId === undefined ? {} : { commandId }),
+                consistency: "strong",
+              },
+            )
+            .pipe(answer({}));
+          const state = yield* automations.WorkspaceControls.get(workspaceId, asCaller).pipe(
+            answer({}),
+          );
+          return state ?? initialControls;
+        }),
+      )
+      .handle(
+        "backtestSpec",
+        Effect.fn(function* ({ headers, payload, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const asCaller = { headers: atSurface("api", request.headers) };
+          const controls =
+            (yield* automations.WorkspaceControls.get(workspaceId, asCaller).pipe(answer({}))) ??
+            initialControls;
+          const spec = yield* decodeAdRuleSpec(payload.spec).pipe(Effect.orDie);
+          const violations = validateAdRuleSpec(spec);
+          if (violations.length > 0) {
+            return yield* InvalidAdRuleSpec.make({ violations: [...violations] });
+          }
+          const acct = controls.adAccounts[spec.adAccountId];
+          const limitPct =
+            acct !== undefined
+              ? acct.dailyRaiseLimitPercent
+              : controls.defaultDailyRaiseLimitPercent;
+          const limitAmt = acct?.dailyRaiseLimitAmount ?? null;
+          return yield* backtestAdRule({
+            workspaceId,
+            spec,
+            days: payload.days ?? 30,
+            dailyRaiseLimitPercent: limitPct,
+            dailyRaiseLimitAmount: limitAmt,
+          });
+        }),
+      )
       .handle(
         "catalog",
         Effect.fn(function* ({ headers, request }) {
@@ -533,6 +648,40 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
               : (yield* sampleFor(workspaceId, details.spec)).sample;
           const result = simulateAutomation(details.spec, resolved);
           return { ...result, sample: resolved };
+        }),
+      )
+      .handle(
+        "backtest",
+        Effect.fn(function* ({ headers, params, payload, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const asCaller = { headers: atSurface("api", request.headers) };
+          const controls =
+            (yield* automations.WorkspaceControls.get(workspaceId, asCaller).pipe(answer({}))) ??
+            initialControls;
+          const rule = yield* automations.AdRuleDetails.get(
+            AdRuleId.make(params.automationId),
+            asCaller,
+          ).pipe(
+            answer({
+              AdRuleNotFound: () => AutomationNotFound.make({ automationId: params.automationId }),
+            }),
+          );
+          if (rule === null || rule._tag !== "Present") {
+            return yield* AutomationNotFound.make({ automationId: params.automationId });
+          }
+          const acct = controls.adAccounts[rule.spec.adAccountId];
+          const limitPct =
+            acct !== undefined
+              ? acct.dailyRaiseLimitPercent
+              : controls.defaultDailyRaiseLimitPercent;
+          const limitAmt = acct?.dailyRaiseLimitAmount ?? null;
+          return yield* backtestAdRule({
+            workspaceId,
+            spec: rule.spec,
+            days: payload.days ?? 30,
+            dailyRaiseLimitPercent: limitPct,
+            dailyRaiseLimitAmount: limitAmt,
+          });
         }),
       );
   }),

@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import * as Schedule from "effect/Schedule";
+import { runDueAdRules } from "peal-domain-automations/AdRuleEngine";
 import { tickScheduledAutomations } from "peal-domain-automations/Engine";
 import { runDueSequenceSteps } from "peal-domain-automations/SequenceEngine";
 import { runDueWorkflowExecutions } from "peal-domain-automations/WorkflowEngine";
@@ -129,7 +130,12 @@ export const jobs = {
     skipIfOlderThan: "5 minutes",
     run: (now) =>
       Effect.all(
-        [tickScheduledAutomations(now), runDueSequenceSteps(now), runDueWorkflowExecutions(now)],
+        [
+          tickScheduledAutomations(now),
+          runDueSequenceSteps(now),
+          runDueWorkflowExecutions(now),
+          runDueAdRules(now),
+        ],
         {
           discard: true,
         },

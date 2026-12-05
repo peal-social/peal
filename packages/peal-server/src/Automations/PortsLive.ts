@@ -1,6 +1,8 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { AdAccountId } from "peal-domain-ads/AdAccount/AdAccount.id";
 import { Insights } from "peal-domain-ads/Reads/Insights";
 import { Snapshots } from "peal-domain-analytics/Snapshots";
@@ -263,7 +265,9 @@ export const AutomationsAdsActionsLive = Layer.effect(
         }),
       listAdObjects: ({ adAccountId, level, lookbackDays }) =>
         Effect.gen(function* () {
-          const account = AdAccountId.make(adAccountId);
+          const decoded = Schema.decodeOption(AdAccountId)(adAccountId);
+          if (Option.isNone(decoded)) return [];
+          const account = decoded.value;
           const now = yield* DateTime.now;
           const until = DateTime.formatIsoDateUtc(now);
           const since = DateTime.formatIsoDateUtc(DateTime.subtract(now, { days: lookbackDays }));
@@ -328,7 +332,9 @@ export const AutomationsAdsActionsLive = Layer.effect(
       undoAdRuleAction: () => Effect.succeed({ restored: true }),
       getHistoricalInsights: ({ adAccountId, level, days: rangeDays }) =>
         Effect.gen(function* () {
-          const account = AdAccountId.make(adAccountId);
+          const decoded = Schema.decodeOption(AdAccountId)(adAccountId);
+          if (Option.isNone(decoded)) return [];
+          const account = decoded.value;
           const now = yield* DateTime.now;
           const until = DateTime.formatIsoDateUtc(now);
           const since = DateTime.formatIsoDateUtc(DateTime.subtract(now, { days: rangeDays }));

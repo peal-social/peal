@@ -1,5 +1,6 @@
 import {
   boolean,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -324,5 +325,64 @@ export const workflowReferrals = automationsSchema.table(
   (table) => [
     primaryKey({ columns: [table.workflowId, table.contactId, table.referralKey] }),
     index("automations_wf_referrals_workspace").on(table.workspaceId),
+  ],
+);
+
+export const adRules = automationsSchema.table(
+  "ad_rules",
+  {
+    ruleId: text("rule_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    adAccountId: text("ad_account_id").notNull(),
+    level: text("level").notNull(),
+    name: text("name").notNull(),
+    description: text("description"),
+    status: text("status").notNull(),
+    version: integer("version").notNull(),
+    spec: jsonb("spec").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (table) => [
+    index("automations_ad_rules_workspace_created").on(
+      table.workspaceId,
+      table.createdAt.desc(),
+      table.ruleId.desc(),
+    ),
+    index("automations_ad_rules_active").on(table.status),
+  ],
+);
+
+export const adRuleActivity = automationsSchema.table(
+  "ad_rule_activity",
+  {
+    activityId: text("activity_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    ruleId: text("rule_id").notNull(),
+    adAccountId: text("ad_account_id").notNull(),
+    objectId: text("object_id").notNull(),
+    level: text("level").notNull(),
+    action: text("action").notNull(),
+    status: text("status").notNull(),
+    previousState: jsonb("previous_state"),
+    appliedState: jsonb("applied_state"),
+    budgetRaiseAmount: integer("budget_raise_amount").notNull(),
+    budgetRaisePercent: doublePrecision("budget_raise_percent").notNull(),
+    reason: text("reason"),
+    executedAt: timestamp("executed_at", { withTimezone: true, mode: "date" }).notNull(),
+    undoneAt: timestamp("undone_at", { withTimezone: true, mode: "date" }),
+  },
+  (table) => [
+    index("automations_ad_rule_activity_workspace_newest").on(
+      table.workspaceId,
+      table.executedAt.desc(),
+      table.activityId.desc(),
+    ),
+    index("automations_ad_rule_activity_daily_raises").on(
+      table.workspaceId,
+      table.adAccountId,
+      table.status,
+      table.executedAt,
+    ),
   ],
 );

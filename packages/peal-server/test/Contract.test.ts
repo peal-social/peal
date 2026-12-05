@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
 import { AdNetworkSchema } from "peal-contract/ad-network";
+import * as AdRules from "peal-contract/AdRulesGroup";
 import * as Ads from "peal-contract/AdsGroup";
 import * as AnalyticsExport from "peal-contract/AnalyticsGroup";
 import * as AuditLogs from "peal-contract/AuditLogsGroup";
@@ -266,6 +267,8 @@ describe("the contract keeps the models' promises", () => {
       maxSequencesPageSize: Sequences.maxSequencesPageSize,
       defaultWorkflowsPageSize: Workflows.defaultWorkflowsPageSize,
       maxWorkflowsPageSize: Workflows.maxWorkflowsPageSize,
+      defaultAdRulesPageSize: AdRules.defaultAdRulesPageSize,
+      maxAdRulesPageSize: AdRules.maxAdRulesPageSize,
     }).toStrictEqual({
       defaultAutomationsPageSize: AutomationsPage.defaultPageSize,
       maxAutomationsPageSize: AutomationsPage.maxPageSize,
@@ -273,6 +276,8 @@ describe("the contract keeps the models' promises", () => {
       maxSequencesPageSize: AutomationsPage.maxPageSize,
       defaultWorkflowsPageSize: AutomationsPage.defaultPageSize,
       maxWorkflowsPageSize: AutomationsPage.maxPageSize,
+      defaultAdRulesPageSize: AutomationsPage.defaultPageSize,
+      maxAdRulesPageSize: AutomationsPage.maxPageSize,
     });
   });
 });
