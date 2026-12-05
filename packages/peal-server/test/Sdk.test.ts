@@ -173,10 +173,20 @@ describe("the TypeScript SDK", () => {
 
         const networks = yield* Effect.promise(() => adsListNetworks({ client }));
         assert.strictEqual(networks.response?.status, 200, JSON.stringify(networks.error));
-        assert.deepStrictEqual(networks.data?.items.slice(0, 2), [
-          { network: "meta", mode: "spend", spends: true },
-          { network: "google", mode: "read", spends: true },
-        ]);
+        assert.strictEqual(networks.data?.items.length, 9);
+        assert.deepStrictEqual(
+          networks.data?.items.slice(0, 2).map(({ network, mode, spends }) => ({
+            network,
+            mode,
+            spends,
+          })),
+          [
+            { network: "meta", mode: "spend", spends: true },
+            { network: "google", mode: "read", spends: true },
+          ],
+        );
+        assert.strictEqual(networks.data?.items[0]?.capabilities?.messagingAds, true);
+        assert.strictEqual(networks.data?.items[1]?.capabilities?.keywords, true);
 
         const adAccounts = yield* Effect.promise(() => adsListAccounts({ client }));
         assert.strictEqual(adAccounts.response?.status, 200, JSON.stringify(adAccounts.error));
