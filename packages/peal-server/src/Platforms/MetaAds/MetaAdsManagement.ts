@@ -76,6 +76,7 @@ import {
   nextCursor,
   Paging,
 } from "../Meta/Graph.ts";
+import { makeMetaAdsTargeting } from "./MetaAdsTargeting.ts";
 
 export type MetaRunner = <A, E extends { readonly _tag: string }>(
   token: Redacted.Redacted<string>,
@@ -1380,6 +1381,8 @@ export const metaAdsManagement = (
           rows,
         };
       }).pipe(Effect.mapError(readFailure)),
+
+    ...makeMetaAdsTargeting(on, readFailure, writeFailure),
   };
 
   return management;

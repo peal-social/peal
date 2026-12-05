@@ -17,11 +17,19 @@ import type {
   AdPreviewFormat,
 } from "peal-contract/AdsSchemasB2";
 import type {
+  AdAudienceCompanyInput,
+  AdAudienceSubtype,
+  AdCustomerFileSource,
+  AdTargetingOption,
+  AdTargetingOptionType,
+} from "peal-contract/AdsSchemasC1";
+import type {
   NetworkRefused,
   NetworkUnavailable,
   OutcomeUnknown,
   TokenRejected,
 } from "peal-domain-ads/Placement/NetworkErrors";
+import type { HashedAudienceUser } from "./AudienceHashing.ts";
 import type { Reach } from "./NetworkAdapter.ts";
 
 export type ManagementReads = NetworkRefused | NetworkUnavailable | TokenRejected;
@@ -194,6 +202,57 @@ export interface ManagedAdReview {
   }>;
 }
 
+export interface ManagedReachEstimate {
+  readonly estimateReady: boolean;
+  readonly usersLowerBound: number | null;
+  readonly usersUpperBound: number | null;
+}
+
+export interface ManagedBidPricing {
+  readonly estimateReady: boolean;
+  readonly suggestedBidMin: number | null;
+  readonly suggestedBidMedian: number | null;
+  readonly suggestedBidMax: number | null;
+  readonly estimatedDailyReachLowerBound: number | null;
+  readonly estimatedDailyReachUpperBound: number | null;
+}
+
+export interface ManagedAudience {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly subtype: AdAudienceSubtype;
+  readonly approximateCountLowerBound: number | null;
+  readonly approximateCountUpperBound: number | null;
+  readonly customerFileSource: string | null;
+  readonly status: string | null;
+  readonly createdAt: DateTime.Utc | null;
+  readonly updatedAt: DateTime.Utc | null;
+}
+
+export interface CreateAudienceInput {
+  readonly name: string;
+  readonly description?: string | undefined;
+  readonly subtype: AdAudienceSubtype;
+  readonly customerFileSource?: AdCustomerFileSource | undefined;
+  readonly retentionDays?: number | undefined;
+  readonly pixelId?: string | undefined;
+  readonly lookalikeOriginAudienceId?: string | undefined;
+  readonly lookalikeCountry?: string | undefined;
+  readonly lookalikeRatio?: number | undefined;
+}
+
+export interface ManagedSavedAudience {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly approximateCountLowerBound: number | null;
+  readonly approximateCountUpperBound: number | null;
+  readonly targeting: AdTargetingSpec | null;
+  readonly createdAt: DateTime.Utc | null;
+  readonly updatedAt: DateTime.Utc | null;
+}
+
 /**
  * Full ad management operations on a network adapter. Every mutating create
  * creates objects PAUSED; activation is always a separate `set*Status` call
@@ -347,4 +406,80 @@ export interface NetworkManagementAdapter {
   readonly getReport?: (
     reach: Reach & { readonly reportId: string; readonly currency: string },
   ) => Effect.Effect<ManagedReport | null, ManagementReads>;
+
+  // Phase C1: Targeting Discovery & Custom/Saved Audiences
+  readonly searchTargeting?: (
+    reach: Reach & {
+      readonly q: string;
+      readonly type?: AdTargetingOptionType | undefined;
+      readonly limit?: number | undefined;
+    },
+  ) => Effect.Effect<ReadonlyArray<AdTargetingOption>, ManagementReads>;
+  readonly browseTargeting?: (
+    reach: Reach & {
+      readonly type?: AdTargetingOptionType | undefined;
+      readonly limit?: number | undefined;
+    },
+  ) => Effect.Effect<ReadonlyArray<AdTargetingOption>, ManagementReads>;
+  readonly estimateReach?: (
+    reach: Reach & {
+      readonly targeting: AdTargetingSpec;
+      readonly optimizationGoal?: AdOptimizationGoal | undefined;
+    },
+  ) => Effect.Effect<ManagedReachEstimate, ManagementReads>;
+  readonly estimateBidPricing?: (
+    reach: Reach & {
+      readonly targeting: AdTargetingSpec;
+      readonly optimizationGoal: AdOptimizationGoal;
+      readonly currency: string;
+    },
+  ) => Effect.Effect<ManagedBidPricing, ManagementReads>;
+  readonly listAudiences?: (
+    reach: Reach & { readonly limit?: number; readonly cursor?: string },
+  ) => Effect.Effect<ManagedPage<ManagedAudience>, ManagementReads>;
+  readonly getAudience?: (
+    reach: Reach & { readonly audienceId: string },
+  ) => Effect.Effect<ManagedAudience | null, ManagementReads>;
+  readonly createAudience?: (
+    reach: Reach & CreateAudienceInput,
+  ) => Effect.Effect<ManagedAudience, ManagementWrites>;
+  readonly updateAudience?: (
+    reach: Reach & {
+      readonly audienceId: string;
+      readonly name?: string | undefined;
+      readonly description?: string | undefined;
+    },
+  ) => Effect.Effect<ManagedAudience, ManagementWrites>;
+  readonly deleteAudience?: (
+    reach: Reach & { readonly audienceId: string },
+  ) => Effect.Effect<void, ManagementWrites>;
+  readonly addAudienceUsers?: (
+    reach: Reach & {
+      readonly audienceId: string;
+      readonly customerFileSource: AdCustomerFileSource;
+      readonly users: ReadonlyArray<HashedAudienceUser>;
+    },
+  ) => Effect.Effect<
+    { readonly receivedCount: number; readonly sessionId: string | null },
+    ManagementWrites
+  >;
+  readonly removeAudienceUsers?: (
+    reach: Reach & {
+      readonly audienceId: string;
+      readonly customerFileSource: AdCustomerFileSource;
+      readonly users: ReadonlyArray<HashedAudienceUser>;
+    },
+  ) => Effect.Effect<
+    { readonly receivedCount: number; readonly sessionId: string | null },
+    ManagementWrites
+  >;
+  readonly addAudienceCompanies?: (
+    reach: Reach & {
+      readonly audienceId: string;
+      readonly companies: ReadonlyArray<AdAudienceCompanyInput>;
+    },
+  ) => Effect.Effect<{ readonly receivedCount: number }, ManagementWrites>;
+  readonly listSavedAudiences?: (
+    reach: Reach & { readonly limit?: number; readonly cursor?: string },
+  ) => Effect.Effect<ManagedPage<ManagedSavedAudience>, ManagementReads>;
 }

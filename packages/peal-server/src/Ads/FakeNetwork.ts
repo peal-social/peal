@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import type { AdInsightRow, AdPreview } from "peal-contract/AdsSchemasB2";
+import type { AdTargetingOption } from "peal-contract/AdsSchemasC1";
 import type { BoostId } from "peal-domain-ads/Boost/Boost.id";
 import { Currency } from "peal-domain-ads/Money";
 import { type Network, NetworkAccountId } from "peal-domain-ads/Network";
@@ -17,14 +18,17 @@ import {
 import type { RefusalKind } from "peal-domain-ads/Placement/Refusal";
 import type { Snapshot } from "peal-domain-ads/Reads/Insights";
 import { TimeZone } from "peal-domain-ads/TimeZone";
+import type { HashedAudienceUser } from "./AudienceHashing.ts";
 import type {
   ManagedAd,
   ManagedAdReview,
   ManagedAdSet,
+  ManagedAudience,
   ManagedCampaign,
   ManagedCreative,
   ManagedImage,
   ManagedReport,
+  ManagedSavedAudience,
   ManagedVideo,
   NetworkManagementAdapter,
 } from "./ManagementTypes.ts";
@@ -106,6 +110,10 @@ export class FakeNetwork extends Context.Service<
     readonly objects: Effect.Effect<ReadonlyArray<FakeObject>>;
     /** The tokens calls carried, to prove each used its own workspace's connection. Only a test reads them. */
     readonly tokens: Effect.Effect<ReadonlyArray<string>>;
+    /** The SHA-256 hashed user records received by the adapter for an audience (never raw PII). */
+    readonly audienceUsers: (
+      audienceId: string,
+    ) => Effect.Effect<ReadonlyArray<HashedAudienceUser>>;
     readonly adapter: (network: Network) => NetworkAdapter;
   }
 >()("Peal/Ads/FakeNetwork") {}
@@ -138,6 +146,12 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
   const managedVideos = new Map<string, ManagedVideo & { readonly account: string }>();
   const managedInsights = new Map<string, ReadonlyArray<AdInsightRow>>();
   const managedReports = new Map<string, ManagedReport & { readonly account: string }>();
+  const managedAudiences = new Map<string, ManagedAudience & { readonly account: string }>();
+  const managedAudienceUsers = new Map<string, Array<HashedAudienceUser>>();
+  const managedSavedAudiences = new Map<
+    string,
+    ManagedSavedAudience & { readonly account: string }
+  >();
   let listing: ReadonlyArray<ListedAccount> | undefined;
   let made = 0;
 
@@ -1075,6 +1089,324 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
                 : null,
             );
           }),
+        searchTargeting: (reach) =>
+          Effect.suspend((): Effect.Effect<ReadonlyArray<AdTargetingOption>, Reads> => {
+            const err = checkRead(reach);
+            if (err !== undefined) return err;
+            const catalog: ReadonlyArray<AdTargetingOption> = [
+              {
+                id: "int-saas-1",
+                name: "Software as a Service",
+                type: "interest",
+                path: ["Interests", "Business and industry", "Software as a Service"],
+                description: "Synthetic B2B software interest",
+                audienceSizeLowerBound: 1_200_000,
+                audienceSizeUpperBound: 1_600_000,
+              },
+              {
+                id: "int-marketing-2",
+                name: "Digital marketing",
+                type: "interest",
+                path: ["Interests", "Business and industry", "Digital marketing"],
+                description: "Synthetic marketing interest",
+                audienceSizeLowerBound: 4_500_000,
+                audienceSizeUpperBound: 5_200_000,
+              },
+              {
+                id: "beh-owners-3",
+                name: "Small business owners",
+                type: "behavior",
+                path: ["Behaviors", "Business", "Small business owners"],
+                description: "Synthetic behavior option",
+                audienceSizeLowerBound: 800_000,
+                audienceSizeUpperBound: 1_100_000,
+              },
+              {
+                id: "job-cto-4",
+                name: "Chief Technology Officer",
+                type: "jobTitle",
+                path: ["Demographics", "Work", "Job Titles"],
+                description: "Synthetic job title option",
+                audienceSizeLowerBound: 150_000,
+                audienceSizeUpperBound: 220_000,
+              },
+            ];
+            const needle = reach.q.toLowerCase();
+            const matches = catalog.filter(
+              (item) =>
+                (reach.type === undefined || item.type === reach.type) &&
+                (item.name.toLowerCase().includes(needle) ||
+                  (item.description ?? "").toLowerCase().includes(needle)),
+            );
+            return Effect.succeed(
+              reach.limit === undefined ? matches : matches.slice(0, reach.limit),
+            );
+          }),
+        browseTargeting: (reach) =>
+          Effect.suspend((): Effect.Effect<ReadonlyArray<AdTargetingOption>, Reads> => {
+            const err = checkRead(reach);
+            if (err !== undefined) return err;
+            const catalog: ReadonlyArray<AdTargetingOption> = [
+              {
+                id: "cat-business",
+                name: "Business and industry",
+                type: "interest",
+                path: ["Interests", "Business and industry"],
+                description: null,
+                audienceSizeLowerBound: 20_000_000,
+                audienceSizeUpperBound: 25_000_000,
+              },
+              {
+                id: "cat-work",
+                name: "Work and employers",
+                type: "demographic",
+                path: ["Demographics", "Work"],
+                description: null,
+                audienceSizeLowerBound: 10_000_000,
+                audienceSizeUpperBound: 14_000_000,
+              },
+            ];
+            const matches = catalog.filter(
+              (item) => reach.type === undefined || item.type === reach.type,
+            );
+            return Effect.succeed(
+              reach.limit === undefined ? matches : matches.slice(0, reach.limit),
+            );
+          }),
+        estimateReach: (reach) =>
+          Effect.suspend(
+            (): Effect.Effect<
+              {
+                readonly estimateReady: boolean;
+                readonly usersLowerBound: number | null;
+                readonly usersUpperBound: number | null;
+              },
+              Reads
+            > => {
+              const err = checkRead(reach);
+              if (err !== undefined) return err;
+              const countries = Math.max(1, reach.targeting.countries.length);
+              return Effect.succeed({
+                estimateReady: true,
+                usersLowerBound: countries * 250_000,
+                usersUpperBound: countries * 400_000,
+              });
+            },
+          ),
+        estimateBidPricing: (reach) =>
+          Effect.suspend(
+            (): Effect.Effect<
+              {
+                readonly estimateReady: boolean;
+                readonly suggestedBidMin: number | null;
+                readonly suggestedBidMedian: number | null;
+                readonly suggestedBidMax: number | null;
+                readonly estimatedDailyReachLowerBound: number | null;
+                readonly estimatedDailyReachUpperBound: number | null;
+              },
+              Reads
+            > => {
+              const err = checkRead(reach);
+              if (err !== undefined) return err;
+              return Effect.succeed({
+                estimateReady: true,
+                suggestedBidMin: 45,
+                suggestedBidMedian: 90,
+                suggestedBidMax: 165,
+                estimatedDailyReachLowerBound: 2_500,
+                estimatedDailyReachUpperBound: 6_000,
+              });
+            },
+          ),
+        listAudiences: (reach) =>
+          Effect.suspend(
+            (): Effect.Effect<
+              {
+                readonly items: ReadonlyArray<ManagedAudience>;
+                readonly nextCursor: string | null;
+              },
+              Reads
+            > => {
+              const err = checkRead(reach);
+              if (err !== undefined) return err;
+              const rows = [...managedAudiences.values()]
+                .filter((r) => r.account === reach.networkAccountId)
+                .map(stripAccount);
+              return Effect.succeed(paginate(rows, reach.limit, reach.cursor));
+            },
+          ),
+        getAudience: (reach) =>
+          Effect.suspend((): Effect.Effect<ManagedAudience | null, Reads> => {
+            const err = checkRead(reach);
+            if (err !== undefined) return err;
+            const found = managedAudiences.get(reach.audienceId);
+            return Effect.succeed(
+              found !== undefined && found.account === reach.networkAccountId
+                ? stripAccount(found)
+                : null,
+            );
+          }),
+        createAudience: (reach) =>
+          Effect.suspend((): Effect.Effect<ManagedAudience, Writes> => {
+            const { given, refused } = checkWrite(reach, "create", null, null);
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            made += 1;
+            const now = DateTime.nowUnsafe();
+            const row = {
+              account: reach.networkAccountId,
+              id: `fake-audience-${made}`,
+              name: reach.name,
+              description: reach.description ?? null,
+              subtype: reach.subtype,
+              approximateCountLowerBound: 0,
+              approximateCountUpperBound: 0,
+              customerFileSource: reach.customerFileSource ?? null,
+              status: "ready",
+              createdAt: now,
+              updatedAt: now,
+            };
+            managedAudiences.set(row.id, row);
+            managedAudienceUsers.set(row.id, []);
+            return given._tag === "lose"
+              ? Effect.fail(OutcomeUnknown.make())
+              : Effect.succeed(stripAccount(row));
+          }),
+        updateAudience: (reach) =>
+          Effect.suspend((): Effect.Effect<ManagedAudience, Writes> => {
+            const { given, refused } = checkWrite(reach, "create", null, null);
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            const existing = managedAudiences.get(reach.audienceId);
+            if (existing === undefined || existing.account !== reach.networkAccountId) {
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+            }
+            const updated = {
+              ...existing,
+              ...(reach.name === undefined ? {} : { name: reach.name }),
+              ...(reach.description === undefined ? {} : { description: reach.description }),
+              updatedAt: DateTime.nowUnsafe(),
+            };
+            managedAudiences.set(updated.id, updated);
+            return given._tag === "lose"
+              ? Effect.fail(OutcomeUnknown.make())
+              : Effect.succeed(stripAccount(updated));
+          }),
+        deleteAudience: (reach) =>
+          Effect.suspend((): Effect.Effect<void, Writes> => {
+            const { given, refused } = checkWrite(reach, "setRunning", null, false);
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            const existing = managedAudiences.get(reach.audienceId);
+            if (existing === undefined || existing.account !== reach.networkAccountId) {
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+            }
+            managedAudiences.delete(reach.audienceId);
+            managedAudienceUsers.delete(reach.audienceId);
+            return given._tag === "lose" ? Effect.fail(OutcomeUnknown.make()) : Effect.void;
+          }),
+        addAudienceUsers: (reach) =>
+          Effect.suspend(
+            (): Effect.Effect<
+              { readonly receivedCount: number; readonly sessionId: string | null },
+              Writes
+            > => {
+              const { given, refused } = checkWrite(reach, "create", null, null);
+              if (refused !== undefined) return refused;
+              if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+              const existing = managedAudiences.get(reach.audienceId);
+              if (existing === undefined || existing.account !== reach.networkAccountId) {
+                return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+              }
+              const list = managedAudienceUsers.get(reach.audienceId) ?? [];
+              list.push(...reach.users);
+              managedAudienceUsers.set(reach.audienceId, list);
+              managedAudiences.set(reach.audienceId, {
+                ...existing,
+                approximateCountLowerBound: list.length,
+                approximateCountUpperBound: list.length,
+                updatedAt: DateTime.nowUnsafe(),
+              });
+              return given._tag === "lose"
+                ? Effect.fail(OutcomeUnknown.make())
+                : Effect.succeed({
+                    receivedCount: reach.users.length,
+                    sessionId: `fake-session-${reach.audienceId}`,
+                  });
+            },
+          ),
+        removeAudienceUsers: (reach) =>
+          Effect.suspend(
+            (): Effect.Effect<
+              { readonly receivedCount: number; readonly sessionId: string | null },
+              Writes
+            > => {
+              const { given, refused } = checkWrite(reach, "setRunning", null, false);
+              if (refused !== undefined) return refused;
+              if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+              const existing = managedAudiences.get(reach.audienceId);
+              if (existing === undefined || existing.account !== reach.networkAccountId) {
+                return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+              }
+              const toRemove = new Set(
+                reach.users.flatMap((u) =>
+                  [u.emailHash, u.phoneHash, u.externalIdHash].filter(Boolean),
+                ),
+              );
+              const current = managedAudienceUsers.get(reach.audienceId) ?? [];
+              const kept = current.filter(
+                (u) =>
+                  !(
+                    (u.emailHash !== null && toRemove.has(u.emailHash)) ||
+                    (u.phoneHash !== null && toRemove.has(u.phoneHash)) ||
+                    (u.externalIdHash !== null && toRemove.has(u.externalIdHash))
+                  ),
+              );
+              managedAudienceUsers.set(reach.audienceId, kept);
+              managedAudiences.set(reach.audienceId, {
+                ...existing,
+                approximateCountLowerBound: kept.length,
+                approximateCountUpperBound: kept.length,
+                updatedAt: DateTime.nowUnsafe(),
+              });
+              return given._tag === "lose"
+                ? Effect.fail(OutcomeUnknown.make())
+                : Effect.succeed({
+                    receivedCount: reach.users.length,
+                    sessionId: `fake-session-rm-${reach.audienceId}`,
+                  });
+            },
+          ),
+        addAudienceCompanies: (reach) =>
+          Effect.suspend((): Effect.Effect<{ readonly receivedCount: number }, Writes> => {
+            const { given, refused } = checkWrite(reach, "create", null, null);
+            if (refused !== undefined) return refused;
+            if (given._tag === "lose" && !given.acted) return Effect.fail(OutcomeUnknown.make());
+            const existing = managedAudiences.get(reach.audienceId);
+            if (existing === undefined || existing.account !== reach.networkAccountId) {
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "objectNotFound" }));
+            }
+            return given._tag === "lose"
+              ? Effect.fail(OutcomeUnknown.make())
+              : Effect.succeed({ receivedCount: reach.companies.length });
+          }),
+        listSavedAudiences: (reach) =>
+          Effect.suspend(
+            (): Effect.Effect<
+              {
+                readonly items: ReadonlyArray<ManagedSavedAudience>;
+                readonly nextCursor: string | null;
+              },
+              Reads
+            > => {
+              const err = checkRead(reach);
+              if (err !== undefined) return err;
+              const rows = [...managedSavedAudiences.values()]
+                .filter((r) => r.account === reach.networkAccountId)
+                .map(stripAccount);
+              return Effect.succeed(paginate(rows, reach.limit, reach.cursor));
+            },
+          ),
       };
     })(),
   });
@@ -1098,6 +1430,8 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
     calls: Effect.sync(() => [...calls]),
     objects: Effect.sync(() => [...objects.values()]),
     tokens: Effect.sync(() => [...tokens]),
+    audienceUsers: (audienceId) =>
+      Effect.sync(() => [...(managedAudienceUsers.get(audienceId) ?? [])]),
     adapter,
   });
 });
