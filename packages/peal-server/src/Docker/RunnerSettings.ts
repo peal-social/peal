@@ -148,6 +148,8 @@ export const optionalSettings = [
   "PINTEREST_ADS_APP_SECRET",
   "X_ADS_CLIENT_ID",
   "X_ADS_CLIENT_SECRET",
+  "REDDIT_ADS_CLIENT_ID",
+  "REDDIT_ADS_CLIENT_SECRET",
   // Ads.
   "PEAL_ADS",
   "PEAL_ADS_NETWORKS",

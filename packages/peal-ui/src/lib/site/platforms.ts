@@ -18,6 +18,7 @@ import {
   siMastodon,
   siMeta,
   siPinterest,
+  siReddit,
   siSnapchat,
   siTelegram,
   siThreads,
@@ -170,6 +171,11 @@ const adEntries: Readonly<Record<AdNetwork, Omit<PlatformEntry, "group">>> = {
     docs: "guides/engage/ads",
     mark: markOf(siPinterest),
     name: "Pinterest Ads",
+  },
+  reddit: {
+    docs: "guides/engage/ads",
+    mark: markOf(siReddit),
+    name: "Reddit Ads",
   },
   tiktok: {
     docs: "guides/engage/ads",

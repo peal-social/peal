@@ -29,6 +29,9 @@ const vaultPlatformByNetwork: Readonly<
   tiktok: "tiktok",
   pinterest: "pinterest",
   x: "x",
+  // Ad-only networks have no social-channel renewal adapter; the vault key
+  // (`ads-connection:<id>`) isolates each token independently of this label.
+  reddit: "x",
 };
 const platformOf = (network: Network) => vaultPlatformByNetwork[network];
 
