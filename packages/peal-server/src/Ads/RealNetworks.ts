@@ -4,6 +4,7 @@ import type { Network } from "peal-domain-ads/Network";
 import { googleNetworks } from "../Platforms/Google/GoogleRegistries.ts";
 import { linkedinNetworks } from "../Platforms/LinkedIn/LinkedInAdsNetwork.ts";
 import { metaNetworks } from "../Platforms/MetaAds/MetaNetworks.ts";
+import { microsoftNetworks } from "../Platforms/MicrosoftAds/MicrosoftAdsNetwork.ts";
 import { pinterestNetworks } from "../Platforms/Pinterest/PinterestAdsNetwork.ts";
 import type { PlatformHttp } from "../Platforms/PlatformHttp.ts";
 import { redditNetworks } from "../Platforms/Reddit/RedditAdsNetwork.ts";
@@ -41,6 +42,8 @@ export const RealNetworks: Layer.Layer<NetworkAdapters, never, PlatformHttp> = L
     Object.assign(adapters, yield* redditNetworks);
     // Snapchat Ads, where its OAuth 2.0 client credentials are set.
     Object.assign(adapters, yield* snapchatNetworks);
+    // Microsoft Ads, where its OAuth client and developer token are set.
+    Object.assign(adapters, yield* microsoftNetworks);
     return NetworkAdapters.of({ of: (network) => adapters[network] });
   }),
 );

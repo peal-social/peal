@@ -56384,7 +56384,8 @@
           "pinterest",
           "x",
           "reddit",
-          "snapchat"
+          "snapchat",
+          "microsoft"
         ],
         "description": "An ad network: `meta` (Facebook and Instagram), `google` (Google Ads; write gated behind `PEAL_ADS_GOOGLE_WRITE=on`), or `linkedin` (LinkedIn Ads)."
       },
@@ -56527,6 +56528,9 @@
           },
           "spends": {
             "type": "boolean"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/AdNetworkCapabilities"
           }
         },
         "required": [
@@ -56536,6 +56540,75 @@
         ],
         "additionalProperties": false,
         "description": "One ad network and what this server offers of it."
+      },
+      "AdNetworkCapabilities": {
+        "type": "object",
+        "properties": {
+          "postBoost": {
+            "type": "boolean"
+          },
+          "standaloneCreate": {
+            "type": "boolean"
+          },
+          "hierarchyCrud": {
+            "type": "boolean"
+          },
+          "creatives": {
+            "type": "boolean"
+          },
+          "insightsBreakdowns": {
+            "type": "boolean"
+          },
+          "asyncReports": {
+            "type": "boolean"
+          },
+          "targetingDiscovery": {
+            "type": "boolean"
+          },
+          "customAudiences": {
+            "type": "boolean"
+          },
+          "companyAudiences": {
+            "type": "boolean"
+          },
+          "leadGen": {
+            "type": "boolean"
+          },
+          "messagingAds": {
+            "type": "boolean"
+          },
+          "callAds": {
+            "type": "boolean"
+          },
+          "trackingTags": {
+            "type": "boolean"
+          },
+          "conversionsApi": {
+            "type": "boolean"
+          },
+          "keywords": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "postBoost",
+          "standaloneCreate",
+          "hierarchyCrud",
+          "creatives",
+          "insightsBreakdowns",
+          "asyncReports",
+          "targetingDiscovery",
+          "customAudiences",
+          "companyAudiences",
+          "leadGen",
+          "messagingAds",
+          "callAds",
+          "trackingTags",
+          "conversionsApi",
+          "keywords"
+        ],
+        "additionalProperties": false,
+        "description": "Capabilities supported by an ad network through Peal's Ads API."
       },
       "AdNetworkMode": {
         "type": "string",
