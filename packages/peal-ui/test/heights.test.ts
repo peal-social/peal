@@ -7,6 +7,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { buttonVariants } from "../src/components/button";
+import { buttonClasses, inputClasses } from "../src/effect/primitives.ts";
 import { controlHeightsPx } from "../src/lib/design-tokens.ts";
 
 const source = (component: string) =>
@@ -56,5 +57,14 @@ describe("control heights", () => {
     expect(recipe("surface")).toContain(
       `group-data-horizontal/tabs:h-${control} `
     );
+  });
+
+  it("gives Effect UI buttons and inputs the exact control heights", () => {
+    expect(classesOf(buttonClasses("default", "default"))).toContain(
+      `h-${control}`
+    );
+    expect(classesOf(buttonClasses("default", "sm"))).toContain(`h-${small}`);
+    expect(classesOf(buttonClasses("default", "lg"))).toContain(`h-${search}`);
+    expect(classesOf(inputClasses)).toContain(`h-${control}`);
   });
 });
