@@ -84,7 +84,8 @@ export const messagesAllowed = (platform: Platform): boolean =>
   platform === "whatsapp" ||
   platform === "telegram" ||
   platform === "x" ||
-  platform === "tiktok";
+  platform === "tiktok" ||
+  platform === "slack";
 
 /** Whether the platform takes a private reply to a comment's author: Meta's, on Facebook Pages and Instagram. */
 export const privateRepliesAllowed = (platform: Platform): boolean =>

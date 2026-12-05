@@ -60,6 +60,7 @@ const messageLimits: Partial<Record<InboxPlatform, number>> = {
   telegram: 4_096,
   x: 5_000,
   tiktok: 5_000,
+  slack: 4_000,
 };
 
 /** What the social accounts model says of one social account, for the inbox's standing. */

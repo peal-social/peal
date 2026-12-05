@@ -49,6 +49,10 @@ export class InboxSettings extends Context.Service<
       readonly appSecret: Redacted.Redacted<string>;
       readonly verifyToken: Redacted.Redacted<string>;
     } | null;
+    /** Slack Events API signing secret (`SLACK_SIGNING_SECRET`). */
+    readonly slack?: {
+      readonly signingSecret: Redacted.Redacted<string>;
+    } | null;
     /** Whether the server holds Meta's Human Agent feature (`PEAL_META_HUMAN_AGENT`): a person's late answer, in person, may go out tagged. */
     readonly humanAgent?: boolean;
   }
@@ -106,6 +110,7 @@ export const InboxSettingsLive = Layer.effect(
       yield* Config.option(Config.Redacted("WHATSAPP_WEBHOOK_VERIFY_TOKEN")),
       () => verifyToken,
     );
+    const slackSigningSecret = yield* Config.option(Config.Redacted("SLACK_SIGNING_SECRET"));
     return InboxSettings.of({
       platforms,
       messages,
@@ -124,6 +129,7 @@ export const InboxSettingsLive = Layer.effect(
         Option.isSome(waAppSecret) && Option.isSome(waVerifyToken)
           ? { appSecret: waAppSecret.value, verifyToken: waVerifyToken.value }
           : null,
+      slack: Option.isSome(slackSigningSecret) ? { signingSecret: slackSigningSecret.value } : null,
     });
   }),
 ).pipe(Layer.orDie);
@@ -160,6 +166,9 @@ export const inboxSettingsFor = (
       whatsapp: {
         appSecret: Redacted.make("synthetic-whatsapp-app-secret"),
         verifyToken: Redacted.make("synthetic-whatsapp-verify-token"),
+      },
+      slack: {
+        signingSecret: Redacted.make("synthetic-slack-signing-secret"),
       },
     }),
   );

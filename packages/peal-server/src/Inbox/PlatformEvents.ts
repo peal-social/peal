@@ -39,6 +39,9 @@ export const whatsappEventsPath = "/api/platform-events/whatsapp";
 /** The path Telegram bots post webhook updates to (`:accountId` identifies the connected Peal social account). */
 export const telegramEventsPath = "/api/platform-events/telegram/:accountId";
 
+/** Slack Events API endpoint (`POST /api/platform-events/slack`, signed via `X-Slack-Signature`). */
+export const slackEventsPath = "/api/platform-events/slack";
+
 const MetaId = Schema.Union([Schema.String, Schema.Number]);
 
 /**
@@ -1111,6 +1114,182 @@ export const receiveTelegramEvents = Effect.fn("Peal.Inbox.receiveTelegramEvents
   return 1;
 });
 
+/**
+ * Verifies Slack's `X-Slack-Signature` (`v0=<hex>`) against `v0:${timestamp}:${body}`
+ * with constant-time comparison and a 5-minute replay window on `X-Slack-Request-Timestamp`.
+ */
+export const signedBySlack = (
+  signingSecret: Redacted.Redacted<string>,
+  timestamp: string | undefined,
+  body: string,
+  signature: string | undefined,
+  now: DateTime.Utc,
+): boolean => {
+  if (timestamp === undefined || signature === undefined || !signature.startsWith("v0=")) {
+    return false;
+  }
+  const tsSeconds = Number(timestamp);
+  if (!Number.isFinite(tsSeconds)) return false;
+  const nowSeconds = Math.floor(DateTime.toEpochMillis(now) / 1000);
+  if (Math.abs(nowSeconds - tsSeconds) > 300) return false;
+  const expected = Buffer.from(
+    createHmac("sha256", Redacted.value(signingSecret))
+      .update(`v0:${timestamp}:${body}`)
+      .digest("hex"),
+  );
+  const given = Buffer.from(signature.slice("v0=".length));
+  return expected.length === given.length && timingSafeEqual(expected, given);
+};
+
+const SlackEventFile = Schema.Struct({
+  id: Schema.optionalKey(Schema.String),
+  name: Schema.optionalKey(Schema.String),
+  mimetype: Schema.optionalKey(Schema.String),
+  size: Schema.optionalKey(Schema.Number),
+});
+
+const SlackEventEnvelope = Schema.Struct({
+  type: Schema.String,
+  challenge: Schema.optionalKey(Schema.String),
+  team_id: Schema.optionalKey(Schema.String),
+  event_id: Schema.optionalKey(Schema.String),
+  event: Schema.optionalKey(
+    Schema.Struct({
+      type: Schema.String,
+      channel: Schema.optionalKey(Schema.String),
+      channel_type: Schema.optionalKey(Schema.String),
+      user: Schema.optionalKey(Schema.String),
+      bot_id: Schema.optionalKey(Schema.String),
+      subtype: Schema.optionalKey(Schema.String),
+      text: Schema.optionalKey(Schema.String),
+      ts: Schema.optionalKey(Schema.String),
+      thread_ts: Schema.optionalKey(Schema.String),
+      files: SlackEventFile.pipe(Schema.Array, Schema.optionalKey),
+    }),
+  ),
+});
+const decodeSlackEvent = Schema.decodeUnknownOption(Schema.fromJsonString(SlackEventEnvelope));
+
+const slackAttachmentType = (mime: string | undefined): InboundAttachment["type"] => {
+  if (mime === undefined) return "file";
+  if (mime.startsWith("image/")) return "image";
+  if (mime.startsWith("video/")) return "video";
+  if (mime.startsWith("audio/")) return "audio";
+  return "file";
+};
+
+/**
+ * Ingests one verified Slack Events API callback (`message` in IM/MPIM or
+ * `app_mention` in channels): ignores bot self-messages, writes into
+ * `ConversationStore` (threading `app_mention` under `<channel>:<thread_ts ?? ts>`),
+ * and emits privacy-safe `MessageReceived` (IDs and instant only).
+ */
+export const receiveSlackEvents = Effect.fn("Peal.Inbox.receiveSlackEvents")(function* (
+  body: string,
+  now: DateTime.Utc,
+) {
+  const decoded = decodeSlackEvent(body);
+  if (Option.isNone(decoded)) return 0;
+  const envelope = decoded.value;
+  if (envelope.type !== "event_callback") return 0;
+  const ev = envelope.event;
+  if (ev === undefined || ev.channel === undefined || ev.ts === undefined) return 0;
+  // Ignore bot's own messages to prevent self-reply loops.
+  if (ev.bot_id !== undefined || ev.subtype === "bot_message") return 0;
+  const isIm = ev.type === "message" && (ev.channel_type === "im" || ev.channel_type === "mpim");
+  const isMention = ev.type === "app_mention";
+  if (!isIm && !isMention) return 0;
+  const teamId = envelope.team_id ?? "";
+  if (teamId === "") return 0;
+
+  const platformConversationId = isMention
+    ? `${ev.channel}:${ev.thread_ts ?? ev.ts}`
+    : ev.thread_ts !== undefined
+      ? `${ev.channel}:${ev.thread_ts}`
+      : ev.channel;
+
+  const tsSeconds = Number(ev.ts);
+  const sentAt =
+    Number.isFinite(tsSeconds) && tsSeconds > 0
+      ? DateTime.makeUnsafe(Math.round(tsSeconds * 1000))
+      : now;
+
+  const attachments: ReadonlyArray<InboundAttachment> = (ev.files ?? []).map((f, index) => ({
+    index,
+    type: slackAttachmentType(f.mimetype),
+    platformAttachmentId: f.id ?? null,
+    url: null,
+    mimeType: f.mimetype ?? null,
+    filename: f.name ?? null,
+    size: f.size ?? null,
+  }));
+
+  const directory = yield* AccountDirectory;
+  const conversations = yield* ConversationStore;
+  const announcementsOption = yield* Effect.serviceOption(Announcements);
+  const socialAccounts = yield* SocialAccountsInternalApi.Client;
+
+  const matched = new Set<SocialAccountId>([
+    ...(yield* directory.of("slack", `${teamId}/${ev.channel}`)),
+    ...(yield* directory.of("slack", teamId)),
+  ]);
+  let ingested = 0;
+  for (const socialAccountId of matched) {
+    const access = yield* socialAccounts.Access.get(socialAccountId, { atLeast: [] }).pipe(
+      Effect.orElseSucceed(() => null),
+    );
+    if (access === null || access._tag !== "Connected") continue;
+    const conversationId = ConversationId.make(`${socialAccountId}/${platformConversationId}`);
+    yield* conversations.write({
+      socialAccountId,
+      at: now,
+      since: DateTime.makeUnsafe(0),
+      listedWhole: false,
+      conversations: [
+        {
+          conversation: {
+            conversationId,
+            workspaceId: access.workspaceId,
+            socialAccountId,
+            platform: "slack",
+            platformConversationId,
+            participants:
+              ev.user === undefined ? [] : [{ platformId: ev.user, handle: "", displayName: null }],
+            request: false,
+            revision: ev.ts,
+          },
+          complete: false,
+          messages: [
+            {
+              platformMessageId: ev.ts,
+              fromSocialAccount: false,
+              senderId: ev.user ?? null,
+              text: ev.text ?? "",
+              sentAt,
+              files: attachments.length,
+              ...(attachments.length > 0 ? { attachments } : {}),
+            },
+          ],
+          deleted: [],
+        },
+      ],
+    });
+    if (Option.isSome(announcementsOption)) {
+      yield* announcementsOption.value.announce({
+        _tag: "MessageReceived",
+        eventId: `slack-in:${socialAccountId}:${envelope.event_id ?? ev.ts}`,
+        workspaceId: access.workspaceId,
+        occurredAt: sentAt,
+        socialAccountId,
+        conversationId,
+        messageId: ev.ts,
+      });
+    }
+    ingested += 1;
+  }
+  return ingested;
+});
+
 const notFound = HttpServerResponse.empty({ status: 404 });
 
 /**
@@ -1126,6 +1305,7 @@ export const PlatformEventRoutes = Layer.unwrap(
     const meta = settings.meta;
     const tiktok = settings.tiktok ?? null;
     const whatsapp = settings.whatsapp ?? null;
+    const slack = settings.slack ?? null;
     return Layer.mergeAll(
       HttpRouter.add(
         "GET",
@@ -1222,6 +1402,31 @@ export const PlatformEventRoutes = Layer.unwrap(
           }
           const body = yield* Effect.orDie(request.text);
           yield* receiveTelegramEvents(SocialAccountId.make(accountId), body, yield* DateTime.now);
+          return HttpServerResponse.empty({ status: 200 });
+        }),
+      ),
+      HttpRouter.add(
+        "POST",
+        slackEventsPath,
+        Effect.gen(function* () {
+          if (slack === null) return notFound;
+          const request = yield* HttpServerRequest;
+          const body = yield* Effect.orDie(request.text);
+          const now = yield* DateTime.now;
+          const timestamp = request.headers["x-slack-request-timestamp"];
+          const signature = request.headers["x-slack-signature"];
+          if (!signedBySlack(slack.signingSecret, timestamp, body, signature, now)) {
+            return HttpServerResponse.empty({ status: 401 });
+          }
+          const decoded = decodeSlackEvent(body);
+          if (
+            Option.isSome(decoded) &&
+            decoded.value.type === "url_verification" &&
+            decoded.value.challenge !== undefined
+          ) {
+            return HttpServerResponse.jsonUnsafe({ challenge: decoded.value.challenge });
+          }
+          yield* receiveSlackEvents(body, now);
           return HttpServerResponse.empty({ status: 200 });
         }),
       ),
