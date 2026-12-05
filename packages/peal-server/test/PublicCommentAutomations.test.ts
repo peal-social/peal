@@ -435,7 +435,8 @@ describe("public REST API /api/v1/comment-automations", () => {
             },
           ]),
         );
-        yield* sweepComments(DateTime.add(extAfter, { seconds: 5 }));
+        // Advance past the initial attachExternalThread read's 10m cadence so sweepComments re-reads.
+        yield* sweepComments(DateTime.add(extAfter, { minutes: 15 }));
 
         const extLogs = yield* eventually(
           call(HttpClientRequest.get(`/api/v1/comment-automations/${extRule.body.id}/logs`), auth),
