@@ -13,6 +13,7 @@ import { MemberApi as AgentApi } from "peal-domain-agent/MemberApi.api";
 import { MemberApi as AssistantApi } from "peal-domain-assistant/MemberApi.api";
 import { actionOf, Surface, targetsOf } from "peal-domain-audit-logs/Entry";
 import { InternalApi as AuditLogsInternalApi } from "peal-domain-audit-logs/InternalApi.api";
+import { MemberApi as AutomationsApi } from "peal-domain-automations/MemberApi.api";
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
 import { StaffApi as BillingStaffApi } from "peal-domain-billing/StaffApi.api";
 import { MemberApi as BlogsApi } from "peal-domain-blogs/MemberApi.api";
@@ -58,6 +59,7 @@ const audited: ReadonlyArray<readonly [Domain.Api.Any, string]> = [
   [NotificationsApi, NotificationsApi.apiName],
   [AssistantApi, AssistantApi.apiName],
   [AgentApi, AgentApi.apiName],
+  [AutomationsApi, AutomationsApi.apiName],
 ];
 
 const actions = new Map<unknown, string>(

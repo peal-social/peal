@@ -4,6 +4,7 @@ import { AdNetworkSchema } from "peal-contract/ad-network";
 import * as Ads from "peal-contract/AdsGroup";
 import * as AnalyticsExport from "peal-contract/AnalyticsGroup";
 import * as AuditLogs from "peal-contract/AuditLogsGroup";
+import * as Automations from "peal-contract/AutomationsGroup";
 import * as Comments from "peal-contract/CommentsGroup";
 import { retentionPeriods } from "peal-contract/data-processing";
 import * as Messages from "peal-contract/MessagesGroup";
@@ -33,6 +34,7 @@ import { minimumCorrelationWeeks } from "peal-domain-analytics/Workspace/Posting
 import { EntryActor, Surface } from "peal-domain-audit-logs/Entry";
 import * as AuditLogList from "peal-domain-audit-logs/List.query";
 import { retentionDays } from "peal-domain-audit-logs/Retention";
+import * as AutomationsPage from "peal-domain-automations/Page";
 import { maxReplyLength } from "peal-domain-inbox/Comment/Reply";
 import { maxMessageLength } from "peal-domain-inbox/Conversation/Message";
 import { maxButtons, maxCards, maxQuickReplies } from "peal-domain-inbox/Conversation/RichPayload";
@@ -251,6 +253,16 @@ describe("the contract keeps the models' promises", () => {
       maxMessageButtons: maxButtons,
       maxMessageQuickReplies: maxQuickReplies,
       maxMessageCards: maxCards,
+    });
+  });
+
+  it("the automations' page limits", () => {
+    expect({
+      defaultAutomationsPageSize: Automations.defaultAutomationsPageSize,
+      maxAutomationsPageSize: Automations.maxAutomationsPageSize,
+    }).toStrictEqual({
+      defaultAutomationsPageSize: AutomationsPage.defaultPageSize,
+      maxAutomationsPageSize: AutomationsPage.maxPageSize,
     });
   });
 });

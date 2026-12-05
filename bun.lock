@@ -511,6 +511,7 @@
         "peal-domain-analytics": "workspace:*",
         "peal-domain-assistant": "workspace:*",
         "peal-domain-audit-logs": "workspace:*",
+        "peal-domain-automations": "workspace:*",
         "peal-domain-billing": "workspace:*",
         "peal-domain-blogs": "workspace:*",
         "peal-domain-inbox": "workspace:*",

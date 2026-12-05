@@ -1,0 +1,272 @@
+import { assert, describe, layer } from "@effect/vitest";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import { AutomationId } from "peal-domain-automations/Automation/Automation.id";
+import {
+  AutomationIndex,
+  MemoryAutomationIndex,
+} from "peal-domain-automations/Automation/AutomationIndex";
+import { Contacts, MemoryContacts } from "peal-domain-automations/Ports/Contacts";
+import { RunId } from "peal-domain-automations/Run/Run.id";
+import { MemoryRunStore, RunStore } from "peal-domain-automations/Run/RunStore";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { DrizzleAutomationsStores } from "../../src/Automations/DrizzleStores.ts";
+import { databaseMissing, databaseUrl, Migrated, unique, url } from "./support.ts";
+
+// Every automations store port run against both memory and Postgres (Drizzle).
+// Synthetic ids and data only.
+
+type Stores = AutomationIndex | RunStore | Contacts;
+
+const implementations: ReadonlyArray<readonly [string, Layer.Layer<Stores>, boolean]> = [
+  [
+    "memory",
+    Layer.suspend(() => Layer.mergeAll(MemoryAutomationIndex, MemoryRunStore, MemoryContacts)),
+    true,
+  ],
+  ["drizzle", DrizzleAutomationsStores(url).pipe(Layer.provide(Migrated)), databaseUrl !== ""],
+];
+
+const at = (iso: string) => DateTime.makeUnsafe(iso);
+
+for (const [name, stores, available] of implementations) {
+  describe.skipIf(!available)(
+    `the automations' stores: ${name}${available ? "" : ` (${databaseMissing})`}`,
+    () => {
+      layer(stores)((it) => {
+        it.effect(
+          "AutomationIndex puts, filters by kind/status/event/schedule, pages, and erases workspace",
+          () =>
+            Effect.gen(function* () {
+              const index = yield* AutomationIndex;
+              const n = unique();
+              const ws = WorkspaceId.make(`ws-auto-${n}`);
+              const a1 = AutomationId.make(`auto-ev-${n}`);
+              const a2 = AutomationId.make(`auto-sc-${n}`);
+              const now = at("2026-12-05T10:00:00Z");
+
+              yield* index.put({
+                automationId: a1,
+                workspaceId: ws,
+                name: "Event rule",
+                description: null,
+                kind: "event",
+                status: "active",
+                version: 1,
+                eventType: "post.failed",
+                scheduleInterval: null,
+                spec: {
+                  name: "Event rule",
+                  kind: "event",
+                  trigger: { type: "event", event: "post.failed" },
+                  steps: [
+                    {
+                      type: "notify.send",
+                      channel: "email",
+                      target: "ops@example.com",
+                      message: "Failed",
+                    },
+                  ],
+                },
+                createdAt: now,
+                updatedAt: now,
+              });
+              yield* index.put({
+                automationId: a2,
+                workspaceId: ws,
+                name: "Schedule rule",
+                description: null,
+                kind: "schedule",
+                status: "active",
+                version: 1,
+                eventType: null,
+                scheduleInterval: "1h",
+                spec: {
+                  name: "Schedule rule",
+                  kind: "schedule",
+                  trigger: {
+                    type: "schedule",
+                    every: "1h",
+                    subjects: { each: "post", publishedWithin: "24h" },
+                  },
+                  steps: [
+                    {
+                      type: "notify.send",
+                      channel: "email",
+                      target: "ops@example.com",
+                      message: "Viral",
+                    },
+                  ],
+                },
+                createdAt: at("2026-12-05T10:01:00Z"),
+                updatedAt: at("2026-12-05T10:01:00Z"),
+              });
+
+              const activeEvents = yield* index.listActiveByEvent(ws, "post.failed");
+              assert.strictEqual(activeEvents.length, 1);
+              assert.strictEqual(activeEvents[0]?.automationId, a1);
+
+              const scheduled = yield* index.listActiveScheduled();
+              assert.isTrue(scheduled.some((row) => row.automationId === a2));
+
+              const page = yield* index.page({
+                workspaceId: ws,
+                kind: Option.none(),
+                status: Option.some("active"),
+                after: Option.none(),
+                take: 1,
+              });
+              assert.strictEqual(page.entries.length, 1);
+              assert.isNotNull(page.cursor);
+
+              const page2 = yield* index.page({
+                workspaceId: ws,
+                kind: Option.none(),
+                status: Option.some("active"),
+                after: Option.fromNullishOr(page.cursor),
+                take: 1,
+              });
+              assert.strictEqual(page2.entries.length, 1);
+              assert.notStrictEqual(page2.entries[0]?.automationId, page.entries[0]?.automationId);
+
+              yield* index.removeWorkspace(ws);
+              const afterErase = yield* index.get(a1);
+              assert.isNull(afterErase);
+            }),
+        );
+
+        it.effect(
+          "RunStore records runs, checks, actions, cooldowns, daily caps, automated outputs, and erases workspace",
+          () =>
+            Effect.gen(function* () {
+              const store = yield* RunStore;
+              const n = unique();
+              const ws = WorkspaceId.make(`ws-runs-${n}`);
+              const autoId = AutomationId.make(`auto-r-${n}`);
+              const runId = RunId.make(`run-${n}`);
+              const now = at("2026-12-05T12:00:00Z");
+
+              yield* store.putRun({
+                runId,
+                automationId: autoId,
+                workspaceId: ws,
+                kind: "event",
+                triggerType: "post.failed",
+                eventId: `evt-${n}`,
+                subjectId: `post-${n}`,
+                status: "succeeded",
+                metered: true,
+                startedAt: now,
+                finishedAt: now,
+                errorCode: null,
+                steps: [
+                  {
+                    stepIndex: 0,
+                    stepType: "notify.send",
+                    status: "succeeded",
+                    actionId: `act-${n}`,
+                    errorCode: null,
+                  },
+                ],
+              });
+
+              const fetched = yield* store.getRun(runId);
+              assert.isNotNull(fetched);
+              assert.strictEqual(fetched?.status, "succeeded");
+
+              yield* store.recordCheck({
+                checkId: `chk-${n}`,
+                automationId: autoId,
+                workspaceId: ws,
+                subjectId: `post-${n}`,
+                matched: true,
+                reason: null,
+                checkedAt: now,
+              });
+              const checksPage = yield* store.pageChecks({
+                workspaceId: ws,
+                automationId: autoId,
+                after: Option.none(),
+                take: 10,
+              });
+              assert.strictEqual(checksPage.entries.length, 1);
+
+              yield* store.recordAction({
+                actionId: `act-${n}`,
+                runId,
+                automationId: autoId,
+                workspaceId: ws,
+                stepType: "notify.send",
+                status: "succeeded",
+                subjectId: `post-${n}`,
+                errorCode: null,
+                executedAt: now,
+              });
+              const actionsPage = yield* store.pageActions({
+                workspaceId: ws,
+                automationId: Option.some(autoId),
+                after: Option.none(),
+                take: 10,
+              });
+              assert.strictEqual(actionsPage.entries.length, 1);
+
+              const daily = yield* store.countActionsOnDay({
+                workspaceId: ws,
+                automationId: autoId,
+                dayUtc: "2026-12-05",
+              });
+              assert.strictEqual(daily, 1);
+
+              yield* store.markCooldown({
+                workspaceId: ws,
+                automationId: autoId,
+                subjectKey: `post-${n}`,
+                at: now,
+              });
+              const lastCd = yield* store.lastCooldownAt({
+                automationId: autoId,
+                subjectKey: `post-${n}`,
+              });
+              assert.isNotNull(lastCd);
+
+              yield* store.markAutomatedOutput({
+                workspaceId: ws,
+                outputId: `msg-${n}`,
+                at: now,
+              });
+              assert.isTrue(yield* store.isAutomatedOutput(ws, `msg-${n}`));
+
+              yield* store.removeWorkspace(ws);
+              assert.isNull(yield* store.getRun(runId));
+              assert.isFalse(yield* store.isAutomatedOutput(ws, `msg-${n}`));
+            }),
+        );
+
+        it.effect("Contacts port manages tags, custom fields, and workspace erasure", () =>
+          Effect.gen(function* () {
+            const contactsPort = yield* Contacts;
+            const n = unique();
+            const ws = WorkspaceId.make(`ws-ct-${n}`);
+            const cid = `contact-${n}`;
+
+            yield* contactsPort.addTag(ws, cid, "vip");
+            yield* contactsPort.setField(ws, cid, "tier", "gold");
+            const found = yield* contactsPort.getContact(ws, cid);
+            assert.isNotNull(found);
+            assert.isTrue(found?.tags.includes("vip"));
+            assert.strictEqual(found?.fields["tier"], "gold");
+
+            yield* contactsPort.removeTag(ws, cid, "vip");
+            const afterRemove = yield* contactsPort.getContact(ws, cid);
+            assert.isFalse(afterRemove?.tags.includes("vip"));
+
+            yield* contactsPort.removeWorkspace(ws);
+            assert.isNull(yield* contactsPort.getContact(ws, cid));
+          }),
+        );
+      });
+    },
+  );
+}
