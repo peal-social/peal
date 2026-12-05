@@ -308,7 +308,10 @@ describe("public REST API /api/v1/comment-automations", () => {
 
         const logs = yield* eventually(
           call(HttpClientRequest.get(`/api/v1/comment-automations/${automationId}/logs`), auth),
-          (res) => res.status === 200 && res.body.items[0]?.status === "sent",
+          (res) =>
+            res.status === 200 &&
+            res.body.items[0]?.status === "sent" &&
+            res.body.items[0]?.publicReplyStatus === "sent",
         );
         assert.strictEqual(logs.body.items.length, 1);
         assert.strictEqual(logs.body.items[0].status, "sent");
