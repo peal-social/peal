@@ -386,3 +386,58 @@ export const adRuleActivity = automationsSchema.table(
     ),
   ],
 );
+
+export const approvals = automationsSchema.table(
+  "approvals",
+  {
+    approvalId: text("approval_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    automationId: text("automation_id").notNull(),
+    runId: text("run_id").notNull(),
+    stepIndex: integer("step_index").notNull(),
+    actionType: text("action_type").notNull(),
+    title: text("title").notNull(),
+    summary: text("summary"),
+    status: text("status").notNull(),
+    decidedBy: text("decided_by"),
+    decisionReason: text("decision_reason"),
+    remainingSteps: jsonb("remaining_steps").notNull(),
+    facts: jsonb("facts").notNull(),
+    subjectId: text("subject_id"),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
+    decidedAt: timestamp("decided_at", { withTimezone: true, mode: "date" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (table) => [
+    index("automations_approvals_automation_newest").on(
+      table.workspaceId,
+      table.automationId,
+      table.createdAt.desc(),
+      table.approvalId.desc(),
+    ),
+    index("automations_approvals_pending_expiry").on(table.status, table.expiresAt),
+  ],
+);
+
+export const templates = automationsSchema.table(
+  "templates",
+  {
+    templateId: text("template_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    name: text("name").notNull(),
+    description: text("description"),
+    category: text("category").notNull(),
+    kind: text("kind").notNull(),
+    spec: jsonb("spec").notNull(),
+    tags: jsonb("tags").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (table) => [
+    index("automations_templates_workspace_newest").on(
+      table.workspaceId,
+      table.createdAt.desc(),
+      table.templateId.desc(),
+    ),
+  ],
+);

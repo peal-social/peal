@@ -2,6 +2,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { type AdRuleStore, MemoryAdRuleStore } from "peal-domain-automations/AdRule/AdRuleStore";
 import {
+  type ApprovalStore,
+  MemoryApprovalStore,
+} from "peal-domain-automations/Approval/ApprovalStore";
+import {
   type AutomationIndex,
   MemoryAutomationIndex,
 } from "peal-domain-automations/Automation/AutomationIndex";
@@ -13,6 +17,7 @@ import { MemberApi as AutomationsApi } from "peal-domain-automations/MemberApi.a
 import { type Actions } from "peal-domain-automations/Ports/Actions";
 import { type AdsActions } from "peal-domain-automations/Ports/AdsActions";
 import { type Announcements } from "peal-domain-automations/Ports/Announcements";
+import { type ApprovalsPort } from "peal-domain-automations/Ports/Approvals";
 import { type Contacts, MemoryContacts } from "peal-domain-automations/Ports/Contacts";
 import { type Metering } from "peal-domain-automations/Ports/Metering";
 import { type Triggers } from "peal-domain-automations/Ports/Triggers";
@@ -21,6 +26,10 @@ import {
   MemorySequenceStore,
   type SequenceStore,
 } from "peal-domain-automations/Sequence/SequenceStore";
+import {
+  MemoryTemplateStore,
+  type TemplateStore,
+} from "peal-domain-automations/Template/TemplateStore";
 import {
   MemoryWorkflowStore,
   type WorkflowStore,
@@ -38,6 +47,8 @@ export type AutomationsStores =
   | SequenceStore
   | WorkflowStore
   | AdRuleStore
+  | ApprovalStore
+  | TemplateStore
   | RunStore
   | Contacts;
 
@@ -47,6 +58,8 @@ export const MemoryAutomationsStores = Layer.mergeAll(
   MemorySequenceStore,
   MemoryWorkflowStore,
   MemoryAdRuleStore,
+  MemoryApprovalStore,
+  MemoryTemplateStore,
   MemoryRunStore,
   MemoryContacts,
 );
@@ -60,7 +73,11 @@ const automationsModel = Automations.layer(AutomationsHandlers);
 export const hostAutomations = <S, ES, RS, EM, RM, EP, RP>(options: {
   readonly shared: Layer.Layer<S, ES, RS>;
   readonly member: Layer.Layer<Session | Audited, EM, RM>;
-  readonly ports: Layer.Layer<Actions | Triggers | AdsActions | Metering | Announcements, EP, RP>;
+  readonly ports: Layer.Layer<
+    Actions | Triggers | AdsActions | Metering | Announcements | ApprovalsPort,
+    EP,
+    RP
+  >;
 }) => {
   const automations = options.member.pipe(
     Layer.provideMerge(automationsModel),
@@ -80,6 +97,7 @@ export const hostAutomations = <S, ES, RS, EM, RM, EP, RP>(options: {
         | AutomationIndex
         | SequenceStore
         | WorkflowStore
+        | ApprovalStore
         | RunStore
         | Contacts
         | Actions
@@ -87,6 +105,7 @@ export const hostAutomations = <S, ES, RS, EM, RM, EP, RP>(options: {
         | AdsActions
         | Metering
         | Announcements
+        | ApprovalsPort
         | typeof AutomationsInternalApi.Client.Identifier
       >();
       return AutomationsEventBridge.of({
