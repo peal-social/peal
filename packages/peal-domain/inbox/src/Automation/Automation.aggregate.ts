@@ -9,6 +9,8 @@ import { CommentId } from "../Comment/Comment.id.ts";
 import { replyInInbox } from "../Permissions.ts";
 import { Platform } from "../Platform.ts";
 import {
+  AudienceFilter,
+  AutomationSideEffect,
   CommentReplyAction,
   DmAction,
   PublicReplyPolicy,
@@ -16,6 +18,7 @@ import {
   resolveAndValidateActions,
 } from "./Actions.ts";
 import { AutomationSkipped, AutomationTriggered } from "./AnswerComment.command.ts";
+import { AutomationDmTriggered } from "./AnswerDirectMessage.command.ts";
 import { AutomationId } from "./Automation.id.ts";
 import { AutomationEnded, EndReason } from "./AutomationEnded.event.ts";
 import { AutomationNotFound } from "./AutomationNotFound.rejection.ts";
@@ -39,6 +42,9 @@ export const AutomationState = Schema.Union([
     publicReplyPolicy: Schema.optionalKey(PublicReplyPolicy),
     matchMode: Schema.optionalKey(MatchMode),
     repeatPolicy: Schema.optionalKey(RepeatPolicy),
+    audience: Schema.optionalKey(AudienceFilter),
+    actions: AutomationSideEffect.pipe(Schema.Array, Schema.optionalKey),
+    alsoMatchInDms: Schema.optionalKey(Schema.Boolean),
     platform: Schema.NullOr(Platform).pipe(Schema.optionalKey),
     startedBy: Schema.NullOr(UserId),
     paused: Schema.Boolean,
@@ -53,6 +59,8 @@ export const AutomationState = Schema.Union([
     lastAnsweredAt: Schema.optionalKey(Schema.Record(Schema.String, Schema.DateTimeUtc)),
     /** The comments it looked at and answered or left: once a comment. */
     comments: Schema.Array(CommentId),
+    /** Incoming DM message keys (`conversationId/platformMessageId`) already answered. */
+    dmMessages: Schema.String.pipe(Schema.Array, Schema.optionalKey),
   }),
   Schema.TaggedStruct("Ended", {
     workspaceId: WorkspaceId,
@@ -84,6 +92,15 @@ export const matchModeOf = (s: Live): MatchMode => s.matchMode ?? "word";
 /** Effective repeat policy of a live automation. */
 export const repeatPolicyOf = (s: Live): RepeatPolicy => s.repeatPolicy ?? { _tag: "Once" };
 
+/** Effective audience filter of a live automation. */
+export const audienceOf = (s: Live): AudienceFilter => s.audience ?? "all";
+
+/** Effective side-effect actions of a live automation. */
+export const actionsOf = (s: Live): ReadonlyArray<AutomationSideEffect> => s.actions ?? [];
+
+/** Whether a live automation also matches incoming direct messages. */
+export const alsoMatchInDmsOf = (s: Live): boolean => s.alsoMatchInDms ?? false;
+
 /** How each event changes an automation, shared by the aggregate and its view. */
 export const fold = {
   AutomationStarted: (
@@ -101,6 +118,9 @@ export const fold = {
     ...(e.publicReplyPolicy === undefined ? {} : { publicReplyPolicy: e.publicReplyPolicy }),
     ...(e.matchMode === undefined ? {} : { matchMode: e.matchMode }),
     ...(e.repeatPolicy === undefined ? {} : { repeatPolicy: e.repeatPolicy }),
+    ...(e.audience === undefined ? {} : { audience: e.audience }),
+    ...(e.actions === undefined ? {} : { actions: e.actions }),
+    ...(e.alsoMatchInDms === undefined ? {} : { alsoMatchInDms: e.alsoMatchInDms }),
     ...(e.platform === undefined ? {} : { platform: e.platform }),
     startedBy: e.startedBy,
     paused: false,
@@ -121,6 +141,9 @@ export const fold = {
           ...(e.publicReplyPolicy === undefined ? {} : { publicReplyPolicy: e.publicReplyPolicy }),
           ...(e.matchMode === undefined ? {} : { matchMode: e.matchMode }),
           ...(e.repeatPolicy === undefined ? {} : { repeatPolicy: e.repeatPolicy }),
+          ...(e.audience === undefined ? {} : { audience: e.audience }),
+          ...(e.actions === undefined ? {} : { actions: e.actions }),
+          ...(e.alsoMatchInDms === undefined ? {} : { alsoMatchInDms: e.alsoMatchInDms }),
         }
       : s,
   AutomationPaused: (s: AutomationState): AutomationState =>
@@ -153,6 +176,26 @@ export const fold = {
       : s,
   AutomationSkipped: (s: AutomationState, e: AutomationSkipped): AutomationState =>
     s._tag === "Live" ? { ...s, comments: [...s.comments, e.commentId] } : s,
+  AutomationDmTriggered: (
+    s: AutomationState,
+    e: AutomationDmTriggered,
+    at?: DateTime.Utc,
+  ): AutomationState =>
+    s._tag === "Live"
+      ? {
+          ...s,
+          day: e.day,
+          repliesToday: e.repliesToday,
+          people:
+            e.authorKey === null || s.people.includes(e.authorKey)
+              ? s.people
+              : [...s.people, e.authorKey],
+          ...(e.authorKey !== null && at !== undefined
+            ? { lastAnsweredAt: { ...s.lastAnsweredAt, [e.authorKey]: at } }
+            : {}),
+          dmMessages: [...(s.dmMessages ?? []), e.dmKey],
+        }
+      : s,
 };
 
 /** The automation of the caller's workspace, still live, when the actor may change it. */
@@ -178,7 +221,13 @@ export class Automation extends Domain.Aggregate(
     id: AutomationId,
     state: AutomationState,
     initial: { _tag: "Absent" },
-    events: [AutomationStarted, AutomationEnded, AutomationTriggered, AutomationSkipped],
+    events: [
+      AutomationStarted,
+      AutomationEnded,
+      AutomationTriggered,
+      AutomationSkipped,
+      AutomationDmTriggered,
+    ],
     commands: [ChangeAutomation, PauseAutomation, ResumeAutomation],
     keyOf: (command) => command.automationId,
     decide: {
@@ -196,6 +245,9 @@ export class Automation extends Domain.Aggregate(
         const currentPolicy = publicReplyPolicyOf(live);
         const currentMatchMode = matchModeOf(live);
         const currentRepeat = repeatPolicyOf(live);
+        const currentAudience = audienceOf(live);
+        const currentActions = actionsOf(live);
+        const currentAlsoMatchInDms = alsoMatchInDmsOf(live);
 
         const nextDm = cmd.dm === undefined ? currentDm : cmd.dm;
         const nextCommentReply =
@@ -218,11 +270,17 @@ export class Automation extends Domain.Aggregate(
               : currentPolicy;
         const nextMatchMode = cmd.matchMode ?? currentMatchMode;
         const nextRepeat = cmd.repeatPolicy ?? currentRepeat;
+        const nextAudience = cmd.audience ?? currentAudience;
+        const nextActions = cmd.actions ?? currentActions;
+        const nextAlsoMatchInDms = cmd.alsoMatchInDms ?? currentAlsoMatchInDms;
 
         const validated = resolveAndValidateActions({
           dm: nextDm,
           commentReply: nextCommentReply,
           publicReplyPolicy: nextPolicy,
+          audience: nextAudience,
+          actions: nextActions,
+          alsoMatchInDms: nextAlsoMatchInDms,
           platform: live.platform ?? null,
         });
         if (!validated.ok) return yield* validated.error;
@@ -235,7 +293,10 @@ export class Automation extends Domain.Aggregate(
           JSON.stringify(actions.commentReply) === JSON.stringify(currentCommentReply) &&
           actions.publicReplyPolicy === currentPolicy &&
           nextMatchMode === currentMatchMode &&
-          JSON.stringify(nextRepeat) === JSON.stringify(currentRepeat);
+          JSON.stringify(nextRepeat) === JSON.stringify(currentRepeat) &&
+          actions.audience === currentAudience &&
+          JSON.stringify(actions.actions) === JSON.stringify(currentActions) &&
+          actions.alsoMatchInDms === currentAlsoMatchInDms;
         if (unchanged) return [];
 
         const hasExtended =
@@ -244,11 +305,17 @@ export class Automation extends Domain.Aggregate(
           cmd.publicReplyPolicy !== undefined ||
           cmd.matchMode !== undefined ||
           cmd.repeatPolicy !== undefined ||
+          cmd.audience !== undefined ||
+          cmd.actions !== undefined ||
+          cmd.alsoMatchInDms !== undefined ||
           live.dm !== undefined ||
           live.commentReply !== undefined ||
           live.publicReplyPolicy !== undefined ||
           live.matchMode !== undefined ||
-          live.repeatPolicy !== undefined;
+          live.repeatPolicy !== undefined ||
+          live.audience !== undefined ||
+          live.actions !== undefined ||
+          live.alsoMatchInDms !== undefined;
 
         return [
           AutomationChanged.make({
@@ -261,6 +328,15 @@ export class Automation extends Domain.Aggregate(
                   publicReplyPolicy: actions.publicReplyPolicy,
                   matchMode: nextMatchMode,
                   repeatPolicy: nextRepeat,
+                  ...(cmd.audience !== undefined || live.audience !== undefined
+                    ? { audience: actions.audience }
+                    : {}),
+                  ...(cmd.actions !== undefined || live.actions !== undefined
+                    ? { actions: actions.actions }
+                    : {}),
+                  ...(cmd.alsoMatchInDms !== undefined || live.alsoMatchInDms !== undefined
+                    ? { alsoMatchInDms: actions.alsoMatchInDms }
+                    : {}),
                 }
               : {}),
           }),
@@ -283,6 +359,7 @@ export class Automation extends Domain.Aggregate(
       AutomationEnded: (s, e, { at }) => fold.AutomationEnded(s, e, at),
       AutomationTriggered: (s, e, { at }) => fold.AutomationTriggered(s, e, at),
       AutomationSkipped: (s, e) => fold.AutomationSkipped(s, e),
+      AutomationDmTriggered: (s, e, { at }) => fold.AutomationDmTriggered(s, e, at),
     },
   },
   {

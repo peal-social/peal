@@ -1,9 +1,11 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
 import { Answering } from "./Automation/Answering.decision.ts";
+import { AnsweringDm } from "./Automation/AnsweringDm.decision.ts";
 import { Automation } from "./Automation/Automation.aggregate.ts";
 import { Automations, AutomationsLive } from "./Automation/Automations.query.ts";
 import { Details, DetailsLive } from "./Automation/Details.view.ts";
+import { DmTriggering, DmTriggeringLive } from "./Automation/DmTriggering.policy.ts";
 import { DropAutomation } from "./Automation/DropAutomation.rewrite.ts";
 import { Ending } from "./Automation/Ending.decision.ts";
 import { MatchDelivery, MatchDeliveryLive } from "./Automation/MatchDelivery.projection.ts";
@@ -117,7 +119,7 @@ export class Inbox extends Domain.Model(
   "Inbox",
   {
     aggregates: [Thread, Comment, Automation, SocialAccount, Workspace, Review, Conversation],
-    decisions: [Following, Starting, Stopping, Ending, Answering, Switching],
+    decisions: [Following, Starting, Stopping, Ending, Answering, AnsweringDm, Switching],
     views: [
       Handling,
       Outgoing,
@@ -148,6 +150,7 @@ export class Inbox extends Domain.Model(
       PostCommentDispatch,
       PostCommentRefund,
       Triggering,
+      DmTriggering,
       PublicFollowUp,
       Departure,
       Erasing,
@@ -241,6 +244,7 @@ export const InboxHandlers = Layer.mergeAll(
   PostCommentDispatchLive,
   PostCommentRefundLive,
   TriggeringLive,
+  DmTriggeringLive,
   PublicFollowUpLive,
   DepartureLive,
   ErasingLive,

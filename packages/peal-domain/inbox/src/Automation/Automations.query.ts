@@ -8,8 +8,18 @@ import { UserId } from "peal-domain-shared/User.id";
 import { memberActing } from "../Acting.ts";
 import { readInbox } from "../Permissions.ts";
 import { Workspace } from "../Workspace/Workspace.aggregate.ts";
-import { CommentReplyAction, DmAction, PublicReplyPolicy, RepeatPolicy } from "./Actions.ts";
 import {
+  AudienceFilter,
+  AutomationSideEffect,
+  CommentReplyAction,
+  DmAction,
+  PublicReplyPolicy,
+  RepeatPolicy,
+} from "./Actions.ts";
+import {
+  actionsOf,
+  alsoMatchInDmsOf,
+  audienceOf,
   Automation,
   commentReplyOf,
   dmOf,
@@ -33,6 +43,9 @@ export const AutomationRow = Schema.Struct({
   publicReplyPolicy: Schema.optionalKey(PublicReplyPolicy),
   matchMode: Schema.optionalKey(MatchMode),
   repeatPolicy: Schema.optionalKey(RepeatPolicy),
+  audience: Schema.optionalKey(AudienceFilter),
+  actions: AutomationSideEffect.pipe(Schema.Array, Schema.optionalKey),
+  alsoMatchInDms: Schema.optionalKey(Schema.Boolean),
   paused: Schema.Boolean,
   /** It answers the comments written from then: when it started, or was last resumed. */
   answersFrom: Schema.DateTimeUtc,
@@ -84,6 +97,9 @@ export const AutomationsLive = Automations.toLayer(
           publicReplyPolicy: publicReplyPolicyOf(s),
           matchMode: matchModeOf(s),
           repeatPolicy: repeatPolicyOf(s),
+          audience: audienceOf(s),
+          actions: actionsOf(s),
+          alsoMatchInDms: alsoMatchInDmsOf(s),
           paused: s.paused,
           answersFrom: s.answersFrom,
           repliesToday: repliesOn(s, day),

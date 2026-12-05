@@ -663,12 +663,25 @@ export type CommentAutomation = {
     commentReply: CommentAutomationReplyAction | null;
     publicReplyPolicy: CommentAutomationPublicReplyPolicy & unknown;
     repeatPolicy: CommentAutomationRepeatPolicy & unknown;
+    audience: CommentAutomationAudience & unknown;
+    actions: Array<CommentAutomationSideEffect>;
+    alsoMatchInDms: boolean;
     answersFrom: string | null;
     repliesToday: number;
     endedReason: string | null;
     endedAt: string | null;
     linkClicks: Array<AutomationLinkClicks>;
 };
+
+/**
+ * Optional side-effect action performed on the triggering comment (`like` or `hide`).
+ */
+export type CommentAutomationSideEffect = 'like' | 'hide';
+
+/**
+ * Audience filter: `all` (everyone, default) or `followers_only` (Instagram live follower gate).
+ */
+export type CommentAutomationAudience = 'all' | 'followers_only';
 
 /**
  * How often one commenter may trigger this rule: `once` (default), `cooldown` (with `hours`), or `always`.
@@ -695,10 +708,45 @@ export type CommentAutomationReplyAction = {
 };
 
 /**
- * Automated DM payload (Instagram and Facebook only).
+ * Automated DM payload with optional rich buttons, quick replies, or cards (Instagram and Facebook only).
  */
 export type CommentAutomationDmAction = {
     message: string;
+    buttons?: Array<CommentAutomationDmButton>;
+    quickReplies?: Array<CommentAutomationDmQuickReply>;
+    cards?: Array<CommentAutomationDmCard>;
+};
+
+/**
+ * Generic template card element attached to an automated DM (up to 10).
+ */
+export type CommentAutomationDmCard = {
+    title: string;
+    subtitle?: string | null;
+    imageUrl?: string | null;
+    defaultUrl?: string | null;
+    buttons?: Array<CommentAutomationDmButton>;
+};
+
+/**
+ * Interactive URL or postback button attached to an automated DM (up to 3).
+ */
+export type CommentAutomationDmButton = {
+    type: 'url';
+    title: string;
+    url: string;
+} | {
+    type: 'postback';
+    title: string;
+    payload: string;
+};
+
+/**
+ * Quick-reply chip attached to an automated DM (up to 13).
+ */
+export type CommentAutomationDmQuickReply = {
+    title: string;
+    payload: string;
 };
 
 /**
@@ -707,11 +755,15 @@ export type CommentAutomationDmAction = {
 export type CommentAutomationMatchMode = 'contains' | 'word' | 'exact';
 
 /**
- * Where this automation listens for comments: one Peal post or every post on a social account.
+ * Where this automation listens for comments: one Peal post, one external platform post (takes precedence over account-wide rules), or every post on a social account.
  */
 export type CommentAutomationScope = {
     type: 'post';
     postId: string;
+} | {
+    type: 'platform_post';
+    socialAccountId: string;
+    platformPostId: string;
 } | {
     type: 'social_account';
     socialAccountId: string;
@@ -756,6 +808,9 @@ export type UpdateCommentAutomation = {
     commentReply?: CommentAutomationReplyAction | null;
     publicReplyPolicy?: CommentAutomationPublicReplyPolicy;
     repeatPolicy?: CommentAutomationRepeatPolicy;
+    audience?: CommentAutomationAudience;
+    actions?: Array<CommentAutomationSideEffect>;
+    alsoMatchInDms?: boolean;
 };
 
 export type AutomationNotPossibleEncoded = {
@@ -791,10 +846,11 @@ export type SocialAccountNotFoundEncoded = {
 };
 
 /**
- * Configuration for a new comment automation. Provide exactly one scope (`socialAccountId` or `postId`) and at least one action (`dm` and/or `commentReply`).
+ * Configuration for a new comment automation. Provide one scope (`socialAccountId`, `{ socialAccountId, platformPostId }`, or `postId`) and at least one action (`dm` and/or `commentReply`).
  */
 export type CreateCommentAutomation = {
     socialAccountId?: string;
+    platformPostId?: string;
     postId?: string;
     keywords: Array<string>;
     matchMode?: CommentAutomationMatchMode;
@@ -802,6 +858,9 @@ export type CreateCommentAutomation = {
     commentReply?: CommentAutomationReplyAction;
     publicReplyPolicy?: CommentAutomationPublicReplyPolicy;
     repeatPolicy?: CommentAutomationRepeatPolicy;
+    audience?: CommentAutomationAudience;
+    actions?: Array<CommentAutomationSideEffect>;
+    alsoMatchInDms?: boolean;
 };
 
 /**
@@ -15759,9 +15818,13 @@ export type CommentAutomationsListData = {
     path?: never;
     query?: {
         /**
-         * Limit to automations scoped to this social account.
+         * Limit to automations scoped to this social account (account-wide or external platform posts).
          */
         socialAccountId?: string;
+        /**
+         * Limit to automations scoped to this external platform post identifier.
+         */
+        platformPostId?: string;
         /**
          * Limit to automations scoped to this Peal post.
          */

@@ -61,6 +61,12 @@ const Unconfirmed = Schema.TaggedStruct("Unconfirmed", {
   reason: Schema.Literals(["noResponse", "interrupted", "adapterFailure"]),
 });
 
+const FollowerCheck = Schema.Union([
+  Schema.TaggedStruct("Following", {}),
+  Schema.TaggedStruct("NotFollowing", {}),
+  Schema.TaggedStruct("Unknown", {}),
+]);
+
 /**
  * The social platforms, reached through the social accounts model's gate, one call
  * at a time per social account. The server implements it with the gate and the
@@ -182,6 +188,16 @@ export class Gate extends Domain.ExternalSystem(
       error: ReplyRefused,
     },
     stopMessages: { args: { socialAccountId: SocialAccountId }, success: {}, error: ReplyRefused },
+    /** Checks whether a comment's author follows this Instagram account (IDs only; zero PII). */
+    checkFollower: {
+      args: { socialAccountId: SocialAccountId, commentId: CommentId },
+      success: FollowerCheck,
+    },
+    /** Checks whether a DM conversation's participant follows this Instagram account (IDs only; zero PII). */
+    checkFollowerByConversation: {
+      args: { socialAccountId: SocialAccountId, conversationId: ConversationId },
+      success: FollowerCheck,
+    },
   },
   {
     description:

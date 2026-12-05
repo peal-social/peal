@@ -2,6 +2,7 @@ import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type { DmRichPayload } from "peal-domain-inbox/Automation/Actions";
 import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
 import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
 import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
@@ -24,6 +25,7 @@ interface OutgoingText {
     readonly automated?: boolean;
     readonly humanAgent?: boolean;
     readonly attachmentUrl?: string;
+    readonly dmPayload?: DmRichPayload;
   }>;
 }
 
@@ -66,6 +68,7 @@ export const InboxReaderSlot = Layer.effect(
               pending: r.pending,
               ...(r.automated === undefined ? {} : { automated: r.automated }),
               ...(r.attachmentUrl === undefined ? {} : { attachmentUrl: r.attachmentUrl }),
+              ...(r.dmPayload === undefined ? {} : { dmPayload: r.dmPayload }),
             })),
           })),
         ),
@@ -97,6 +100,8 @@ export const InboxReaderSlot = Layer.effect(
               text: m.text,
               pending: m.pending,
               humanAgent: m.humanAgent,
+              ...(m.automated === undefined ? {} : { automated: m.automated }),
+              ...(m.dmPayload === undefined ? {} : { dmPayload: m.dmPayload }),
             })),
           })),
         ),

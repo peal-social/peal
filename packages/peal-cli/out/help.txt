@@ -2302,6 +2302,9 @@ FLAGS
   --public-reply-policy choice    (choices: after_dm, always, never)
   --match-mode choice             (choices: contains, word, exact)
   --repeat-policy json            A JSON value.
+  --audience choice               (choices: all, followers_only)
+  --actions json                  A JSON value.
+  --also-match-in-dms             
   --consistency choice            (choices: strong, eventual)
 
 GLOBAL FLAGS
@@ -2329,6 +2332,9 @@ FLAGS
   --public-reply-policy choice    (choices: after_dm, always, never)
   --match-mode choice             (choices: contains, word, exact)
   --repeat-policy json            A JSON value.
+  --audience choice               (choices: all, followers_only)
+  --actions json                  A JSON value.
+  --also-match-in-dms             
   --consistency choice            (choices: strong, eventual)
 
 GLOBAL FLAGS

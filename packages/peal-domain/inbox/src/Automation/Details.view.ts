@@ -30,6 +30,7 @@ export class Details extends Domain.View(
       AutomationEnded: (s, e, { at }) => fold.AutomationEnded(s, e, at),
       AutomationTriggered: (s, e, { at }) => fold.AutomationTriggered(s, e, at),
       AutomationSkipped: (s, e) => fold.AutomationSkipped(s, e),
+      AutomationDmTriggered: (s, e, { at }) => fold.AutomationDmTriggered(s, e, at),
     },
   },
   {

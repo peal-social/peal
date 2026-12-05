@@ -5,7 +5,14 @@ import { MissingPermission } from "peal-domain-shared/MissingPermission.rejectio
 import { Session } from "peal-domain-shared/Session.middleware";
 import { ReplyEmpty } from "../Comment/ReplyEmpty.rejection.ts";
 import { ReplyTooLong } from "../Comment/ReplyTooLong.rejection.ts";
-import { CommentReplyAction, DmAction, PublicReplyPolicy, RepeatPolicy } from "./Actions.ts";
+import {
+  AudienceFilter,
+  AutomationSideEffect,
+  CommentReplyAction,
+  DmAction,
+  PublicReplyPolicy,
+  RepeatPolicy,
+} from "./Actions.ts";
 import { AutomationId } from "./Automation.id.ts";
 import { AutomationNotFound } from "./AutomationNotFound.rejection.ts";
 import { AutomationOver } from "./AutomationOver.rejection.ts";
@@ -23,6 +30,9 @@ export class AutomationChanged extends Domain.Event("AutomationChanged", {
   publicReplyPolicy: Schema.optionalKey(PublicReplyPolicy),
   matchMode: Schema.optionalKey(MatchMode),
   repeatPolicy: Schema.optionalKey(RepeatPolicy),
+  audience: Schema.optionalKey(AudienceFilter),
+  actions: AutomationSideEffect.pipe(Schema.Array, Schema.optionalKey),
+  alsoMatchInDms: Schema.optionalKey(Schema.Boolean),
 }) {}
 
 /** Change an automation's keywords, matching mode, actions, or repeat policy. Each left out stays as it is. */
@@ -39,6 +49,9 @@ export class ChangeAutomation extends Domain.Command(
       publicReplyPolicy: Schema.optionalKey(PublicReplyPolicy),
       matchMode: Schema.optionalKey(MatchMode),
       repeatPolicy: Schema.optionalKey(RepeatPolicy),
+      audience: Schema.optionalKey(AudienceFilter),
+      actions: AutomationSideEffect.pipe(Schema.Array, Schema.optionalKey),
+      alsoMatchInDms: Schema.optionalKey(Schema.Boolean),
     },
     events: [AutomationChanged],
     rejects: [

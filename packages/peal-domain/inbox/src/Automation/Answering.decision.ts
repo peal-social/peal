@@ -1,18 +1,29 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import { answered, blocking, Comment, privateAnswered } from "../Comment/Comment.aggregate.ts";
+import { ModerationRequested } from "../Comment/ModerateComment.command.ts";
+import { CommentReactionRequested } from "../Comment/ReactToComment.command.ts";
 import { privateReplyIdOf, replyIdOf } from "../Comment/Reply.id.ts";
 import { PrivateReplyWritten } from "../Comment/ReplyPrivately.command.ts";
 import { ReplyWritten } from "../Comment/ReplyWritten.event.ts";
-import { automationAllowed, privateRepliesAllowed, privateReplyWindow } from "../Platform.ts";
+import {
+  automationAllowed,
+  likeCommentAllowed,
+  moderationAllowed,
+  privateRepliesAllowed,
+  privateReplyWindow,
+} from "../Platform.ts";
 import {
   SocialAccount,
   maxSocialAccountRepliesPerDay,
   repliesOn as socialAccountRepliesOn,
 } from "../SocialAccount/SocialAccount.aggregate.ts";
 import { SocialAccountReplied } from "../SocialAccount/SocialAccountReplied.event.ts";
+import { dmRichPayloadOf } from "./Actions.ts";
 import { AnswerComment, AutomationSkipped, AutomationTriggered } from "./AnswerComment.command.ts";
 import {
+  actionsOf,
+  audienceOf,
   Automation,
   commentReplyOf,
   dmOf,
@@ -45,7 +56,7 @@ export class Answering extends Domain.Decision(AnswerComment, {
   decide: ({ automation, comment, socialAccount }, cmd, { now }) => {
     const rule = automation.state;
     if (rule._tag !== "Live" || rule.paused || rule.workspaceId !== cmd.workspaceId) return [];
-    if (!covers(rule.scope, cmd.postId, cmd.socialAccountId)) return [];
+    if (!covers(rule.scope, cmd.postId, cmd.socialAccountId, cmd.platformPostId ?? null)) return [];
     if (DateTime.toEpochMillis(cmd.writtenAt) < DateTime.toEpochMillis(rule.answersFrom)) return [];
     const platform = socialAccount.state.platform;
     if (
@@ -66,6 +77,13 @@ export class Answering extends Domain.Decision(AnswerComment, {
       privateAnswered(comment.state)
     ) {
       return skip("answered");
+    }
+
+    if (audienceOf(rule) === "followers_only") {
+      if (platform !== "instagram") return [];
+      if (cmd.isFollower !== true) {
+        return skip("notFollower");
+      }
     }
 
     if (cmd.authorKey !== null) {
@@ -108,6 +126,56 @@ export class Answering extends Domain.Decision(AnswerComment, {
         ? pickVariation(commentReply.variations, cmd.commentId)
         : undefined;
 
+    // Optional side-effect actions executed atomically alongside the answer.
+    const sideEffects = () => {
+      const configured = actionsOf(rule);
+      const events: Array<
+        ReturnType<typeof comment.record<CommentReactionRequested | ModerationRequested>>
+      > = [];
+      for (const action of configured) {
+        if (action === "like" && likeCommentAllowed(platform)) {
+          const currentReaction =
+            comment.state._tag === "Known" ? comment.state.reaction : undefined;
+          const alreadyLiked =
+            currentReaction !== undefined &&
+            currentReaction.action === "like" &&
+            (currentReaction.status._tag === "Pending" || currentReaction.status._tag === "Done");
+          if (!alreadyLiked) {
+            events.push(
+              comment.record(
+                CommentReactionRequested.make({
+                  action: "like",
+                  workspaceId: cmd.workspaceId,
+                  socialAccountId: cmd.socialAccountId,
+                  threadId: cmd.threadId,
+                }),
+              ),
+            );
+          }
+        }
+        if (action === "hide" && moderationAllowed(platform, "hide")) {
+          const currentMod = comment.state._tag === "Known" ? comment.state.moderation : undefined;
+          const alreadyHidden =
+            currentMod !== undefined &&
+            currentMod.action === "hide" &&
+            (currentMod.status._tag === "Pending" || currentMod.status._tag === "Done");
+          if (!alreadyHidden) {
+            events.push(
+              comment.record(
+                ModerationRequested.make({
+                  action: "hide",
+                  workspaceId: cmd.workspaceId,
+                  socialAccountId: cmd.socialAccountId,
+                  threadId: cmd.threadId,
+                }),
+              ),
+            );
+          }
+        }
+      }
+      return events;
+    };
+
     if (dm !== null) {
       if (!privateRepliesAllowed(platform)) return [];
       if (
@@ -121,6 +189,7 @@ export class Answering extends Domain.Decision(AnswerComment, {
         cmd.commentId,
         comment.state._tag === "Known" ? comment.state.privateReplies.length + 1 : 1,
       );
+      const dmPayload = dmRichPayloadOf(dm);
       const privateWritten = PrivateReplyWritten.make({
         replyId: dmReplyId,
         workspaceId: cmd.workspaceId,
@@ -132,6 +201,7 @@ export class Answering extends Domain.Decision(AnswerComment, {
         ...(policy === "after_dm" && publicText !== undefined
           ? { followUpReplyText: publicText }
           : {}),
+        ...(dmPayload === undefined ? {} : { dmPayload }),
       });
 
       if (policy === "always" && publicText !== undefined) {
@@ -152,6 +222,7 @@ export class Answering extends Domain.Decision(AnswerComment, {
               automationId: automation.id,
             }),
           ),
+          ...sideEffects(),
           automation.record(
             AutomationTriggered.make({
               commentId: cmd.commentId,
@@ -171,6 +242,7 @@ export class Answering extends Domain.Decision(AnswerComment, {
 
       return [
         comment.record(privateWritten),
+        ...sideEffects(),
         automation.record(
           AutomationTriggered.make({
             commentId: cmd.commentId,
@@ -202,6 +274,7 @@ export class Answering extends Domain.Decision(AnswerComment, {
           automationId: automation.id,
         }),
       ),
+      ...sideEffects(),
       automation.record(
         AutomationTriggered.make({
           commentId: cmd.commentId,

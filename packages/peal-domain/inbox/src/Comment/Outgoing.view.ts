@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { DmRichPayload } from "../Automation/DmPayload.ts";
 import { Comment } from "./Comment.aggregate.ts";
 import { ReplyId } from "./Reply.id.ts";
 
@@ -24,6 +25,7 @@ export class Outgoing extends Domain.View(
           pending: Schema.Boolean,
           automated: Schema.optionalKey(Schema.Boolean),
           attachmentUrl: Schema.optionalKey(Schema.String),
+          dmPayload: Schema.optionalKey(DmRichPayload),
         }),
       ),
     }),
@@ -64,6 +66,7 @@ export class Outgoing extends Domain.View(
             text: e.text,
             pending: true,
             ...(e.automationId !== undefined && e.automationId !== null ? { automated: true } : {}),
+            ...(e.dmPayload === undefined ? {} : { dmPayload: e.dmPayload }),
           },
         ],
       }),

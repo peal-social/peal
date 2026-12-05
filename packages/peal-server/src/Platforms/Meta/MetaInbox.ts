@@ -10,6 +10,7 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import type { DmButton, DmRichPayload } from "peal-domain-inbox/Automation/Actions";
 import type { FailureReason } from "peal-domain-inbox/Comment/Reply";
 import {
   InboxRefused,
@@ -142,6 +143,75 @@ export const ledgerPace =
 
 /** The ledger's buckets of the Conversations API's pace, one an account. */
 export const conversationsBucket = "meta.conversations:";
+
+const metaButtonOf = (button: DmButton) =>
+  button.type === "url"
+    ? { type: "web_url", title: button.title, url: button.url }
+    : { type: "postback", title: button.title, payload: button.payload };
+
+/**
+ * Builds the Meta Send API `message` payload for plain text, URL/postback
+ * buttons (`button` template), generic carousel cards (`generic` template),
+ * and quick-reply chips (`quick_replies`).
+ */
+export const buildMetaMessagePayload = (
+  text: string,
+  dmPayload?: DmRichPayload,
+): Record<string, unknown> => {
+  const quickReplies =
+    dmPayload?.quickReplies !== undefined && dmPayload.quickReplies.length > 0
+      ? {
+          quick_replies: dmPayload.quickReplies.map((qr) => ({
+            content_type: "text",
+            title: qr.title,
+            payload: qr.payload,
+          })),
+        }
+      : {};
+
+  if (dmPayload?.cards !== undefined && dmPayload.cards.length > 0) {
+    return {
+      attachment: {
+        type: "template",
+        payload: {
+          template_type: "generic",
+          elements: dmPayload.cards.map((card) => ({
+            title: card.title,
+            ...(card.subtitle !== undefined && card.subtitle !== null
+              ? { subtitle: card.subtitle }
+              : {}),
+            ...(card.imageUrl !== undefined && card.imageUrl !== null
+              ? { image_url: card.imageUrl }
+              : {}),
+            ...(card.defaultUrl !== undefined && card.defaultUrl !== null
+              ? { default_action: { type: "web_url", url: card.defaultUrl } }
+              : {}),
+            ...(card.buttons !== undefined && card.buttons.length > 0
+              ? { buttons: card.buttons.map(metaButtonOf) }
+              : {}),
+          })),
+        },
+      },
+      ...quickReplies,
+    };
+  }
+
+  if (dmPayload?.buttons !== undefined && dmPayload.buttons.length > 0) {
+    return {
+      attachment: {
+        type: "template",
+        payload: {
+          template_type: "button",
+          text,
+          buttons: dmPayload.buttons.map(metaButtonOf),
+        },
+      },
+      ...quickReplies,
+    };
+  }
+
+  return { text, ...quickReplies };
+};
 
 /** Whether the operator may tag a person's late answer `HUMAN_AGENT` (`PEAL_META_HUMAN_AGENT`), and the pace of the Conversations API. */
 export interface MessagingSettings {
@@ -554,6 +624,7 @@ export const metaMessages = (
     text: string,
     codes: typeof messageCodes,
     tagged = false,
+    dmPayload?: DmRichPayload,
   ) =>
     (tagged && "id" in recipient
       ? taggedSend(secret, recipient.id, text)
@@ -562,7 +633,7 @@ export const metaMessages = (
           createPageMessages({
             page_id: "me",
             recipient,
-            message: { text },
+            message: buildMetaMessagePayload(text, dmPayload),
             ...("id" in recipient ? { messaging_type: "RESPONSE" } : {}),
           }),
         )
@@ -605,6 +676,7 @@ export const metaMessages = (
     platformConversationId,
     text,
     humanAgent = false,
+    dmPayload,
   }: Parameters<MessageCalls["send"]>[0]) =>
     Effect.gen(function* () {
       const { recipient, lastWrote } = yield* recipientOf(secret, platformConversationId).pipe(
@@ -620,7 +692,7 @@ export const metaMessages = (
       ) {
         return yield* InboxRefused.make({ reason: "windowClosed" });
       }
-      return yield* send(secret, { id: recipient }, text, messageCodes, late);
+      return yield* send(secret, { id: recipient }, text, messageCodes, late, dmPayload);
     });
 
   /** The account's own message among the conversation's latest, by its text since the call began. */
@@ -654,8 +726,9 @@ export const metaMessages = (
     secret,
     platformCommentId,
     text,
+    dmPayload,
   }: Parameters<PrivateReplyCalls["send"]>[0]) =>
-    send(secret, { comment_id: platformCommentId }, text, privateReplyCodes);
+    send(secret, { comment_id: platformCommentId }, text, privateReplyCodes, false, dmPayload);
 
   /** A private reply lands in the commenter's conversation with the account: looked for there, never sent again. */
   const findPrivateReply = ({

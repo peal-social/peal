@@ -6,6 +6,7 @@ import { Session } from "peal-domain-shared/Session.middleware";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { DmRichPayload } from "../Automation/DmPayload.ts";
 import { ReplyEmpty } from "../Comment/ReplyEmpty.rejection.ts";
 import { ReplyTooLong } from "../Comment/ReplyTooLong.rejection.ts";
 import { MessagesUnavailable } from "../SocialAccount/MessagesUnavailable.rejection.ts";
@@ -34,6 +35,8 @@ export class MessageWritten extends Domain.Event("MessageWritten", {
    * delivered after them is refused rather than tagged. Absent: false.
    */
   humanAgent: Schema.optionalKey(Schema.Boolean),
+  automated: Schema.optionalKey(Schema.Boolean),
+  dmPayload: Schema.optionalKey(DmRichPayload),
 }) {}
 
 /** A message of the conversation is on its way or in doubt: never two at once. Confirm the one in doubt, or wait for it. */

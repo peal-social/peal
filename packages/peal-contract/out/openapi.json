@@ -23633,7 +23633,16 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "description": "Limit to automations scoped to this social account."
+              "description": "Limit to automations scoped to this social account (account-wide or external platform posts)."
+            },
+            "required": false
+          },
+          {
+            "name": "platformPostId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Limit to automations scoped to this external platform post identifier."
             },
             "required": false
           },
@@ -28967,6 +28976,25 @@
               }
             ]
           },
+          "audience": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommentAutomationAudience"
+              },
+              {
+                "description": "Audience filter (`all` or Instagram `followers_only`)."
+              }
+            ]
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentAutomationSideEffect"
+            }
+          },
+          "alsoMatchInDms": {
+            "type": "boolean"
+          },
           "answersFrom": {
             "anyOf": [
               {
@@ -29019,6 +29047,9 @@
           "commentReply",
           "publicReplyPolicy",
           "repeatPolicy",
+          "audience",
+          "actions",
+          "alsoMatchInDms",
           "answersFrom",
           "repliesToday",
           "endedReason",
@@ -29027,6 +29058,22 @@
         ],
         "additionalProperties": false,
         "description": "A keyword-driven comment automation rule and its current runtime state."
+      },
+      "CommentAutomationSideEffect": {
+        "type": "string",
+        "enum": [
+          "like",
+          "hide"
+        ],
+        "description": "Optional side-effect action performed on the triggering comment (`like` or `hide`)."
+      },
+      "CommentAutomationAudience": {
+        "type": "string",
+        "enum": [
+          "all",
+          "followers_only"
+        ],
+        "description": "Audience filter: `all` (everyone, default) or `followers_only` (Instagram live follower gate)."
       },
       "CommentAutomationRepeatPolicy": {
         "anyOf": [
@@ -29120,13 +29167,166 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 2000
+          },
+          "buttons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentAutomationDmButton"
+            },
+            "maxItems": 3
+          },
+          "quickReplies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentAutomationDmQuickReply"
+            },
+            "maxItems": 13
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentAutomationDmCard"
+            },
+            "maxItems": 10
           }
         },
         "required": [
           "message"
         ],
         "additionalProperties": false,
-        "description": "Automated DM payload (Instagram and Facebook only)."
+        "description": "Automated DM payload with optional rich buttons, quick replies, or cards (Instagram and Facebook only)."
+      },
+      "CommentAutomationDmCard": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "imageUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "defaultUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "buttons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentAutomationDmButton"
+            },
+            "maxItems": 3
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false,
+        "description": "Generic template card element attached to an automated DM (up to 10)."
+      },
+      "CommentAutomationDmButton": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "url"
+                ]
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20
+              },
+              "url": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "type",
+              "title",
+              "url"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "postback"
+                ]
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20
+              },
+              "payload": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              }
+            },
+            "required": [
+              "type",
+              "title",
+              "payload"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "Interactive URL or postback button attached to an automated DM (up to 3)."
+      },
+      "CommentAutomationDmQuickReply": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          },
+          "payload": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "title",
+          "payload"
+        ],
+        "additionalProperties": false,
+        "description": "Quick-reply chip attached to an automated DM (up to 13)."
       },
       "CommentAutomationMatchMode": {
         "type": "string",
@@ -29164,6 +29364,29 @@
               "type": {
                 "type": "string",
                 "enum": [
+                  "platform_post"
+                ]
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "platformPostId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "socialAccountId",
+              "platformPostId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
                   "social_account"
                 ]
               },
@@ -29178,7 +29401,7 @@
             "additionalProperties": false
           }
         ],
-        "description": "Where this automation listens for comments: one Peal post or every post on a social account."
+        "description": "Where this automation listens for comments: one Peal post, one external platform post (takes precedence over account-wide rules), or every post on a social account."
       },
       "CommentAutomationStatus": {
         "type": "string",
@@ -29312,6 +29535,18 @@
           },
           "repeatPolicy": {
             "$ref": "#/components/schemas/CommentAutomationRepeatPolicy"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/CommentAutomationAudience"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentAutomationSideEffect"
+            }
+          },
+          "alsoMatchInDms": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false,
@@ -29434,6 +29669,10 @@
             "type": "string",
             "minLength": 1
           },
+          "platformPostId": {
+            "type": "string",
+            "minLength": 1
+          },
           "postId": {
             "type": "string",
             "minLength": 1
@@ -29458,13 +29697,25 @@
           },
           "repeatPolicy": {
             "$ref": "#/components/schemas/CommentAutomationRepeatPolicy"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/CommentAutomationAudience"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentAutomationSideEffect"
+            }
+          },
+          "alsoMatchInDms": {
+            "type": "boolean"
           }
         },
         "required": [
           "keywords"
         ],
         "additionalProperties": false,
-        "description": "Configuration for a new comment automation. Provide exactly one scope (`socialAccountId` or `postId`) and at least one action (`dm` and/or `commentReply`)."
+        "description": "Configuration for a new comment automation. Provide one scope (`socialAccountId`, `{ socialAccountId, platformPostId }`, or `postId`) and at least one action (`dm` and/or `commentReply`)."
       },
       "CommentAutomationList": {
         "type": "object",

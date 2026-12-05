@@ -3,7 +3,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { renderTemplate } from "peal-domain-inbox/Automation/Template";
+import type { DmRichPayload } from "peal-domain-inbox/Automation/Actions";
+import { renderDmRichPayload, renderTemplate } from "peal-domain-inbox/Automation/Template";
 import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
 import { CommentStore } from "peal-domain-inbox/Comment/CommentStore";
 import type { FailureReason } from "peal-domain-inbox/Comment/Reply";
@@ -172,6 +173,7 @@ export const GateLive = Gate.toLayer(
             call: Keyed & {
               readonly platformCommentId: string;
               readonly attachmentUrl?: string;
+              readonly dmPayload?: DmRichPayload;
             },
           ) => Effect.Effect<Sending, InboxRefused>)
         | undefined,
@@ -196,6 +198,12 @@ export const GateLive = Gate.toLayer(
           const rawText = item?.text ?? "";
           const text = item?.automated === true ? renderTemplate(rawText, fact.author) : rawText;
           if (!lookUp && text.trim() === "") return yield* refused("refused");
+          const dmPayload =
+            item?.dmPayload === undefined
+              ? undefined
+              : item.automated === true
+                ? renderDmRichPayload(item.dmPayload, fact.author)
+                : item.dmPayload;
           return yield* run({
             secret,
             platformCommentId: fact.platformCommentId,
@@ -204,6 +212,7 @@ export const GateLive = Gate.toLayer(
             idempotencyKey: args.replyId,
             startedAt: args.startedAt,
             ...(item?.attachmentUrl === undefined ? {} : { attachmentUrl: item.attachmentUrl }),
+            ...(dmPayload === undefined ? {} : { dmPayload }),
           });
         }),
       );
@@ -262,6 +271,7 @@ export const GateLive = Gate.toLayer(
             call: Keyed & {
               readonly platformConversationId: string;
               readonly humanAgent?: boolean;
+              readonly dmPayload?: DmRichPayload;
             },
           ) => Effect.Effect<Sending, InboxRefused>)
         | undefined,
@@ -271,8 +281,8 @@ export const GateLive = Gate.toLayer(
           const run = pick(adapter);
           if (run === undefined) return yield* refused("platformUnavailable");
           const outgoing = yield* reader.conversation(args.conversationId);
-          const text = pendingText(outgoing.items, args.messageId);
-          if (Option.isNone(text) && !lookUp) return yield* refused("stranded");
+          const item = outgoing.items.find((each) => each.id === args.messageId && each.pending);
+          if (item === undefined && !lookUp) return yield* refused("stranded");
           if (!lookUp) {
             const on = yield* reader.messagesSwitch(args.socialAccountId);
             if (on._tag !== "On" || on.workspaceId !== outgoing.workspaceId)
@@ -280,15 +290,25 @@ export const GateLive = Gate.toLayer(
           }
           const fact = yield* conversations.facts(ConversationId.make(args.conversationId));
           if (Option.isNone(fact)) return yield* refused("conversationGone");
+          const participant = fact.value.participants[0] ?? null;
+          const rawText = item?.text ?? "";
+          const text = item?.automated === true ? renderTemplate(rawText, participant) : rawText;
+          if (!lookUp && text.trim() === "") return yield* refused("refused");
+          const dmPayload =
+            item?.dmPayload === undefined
+              ? undefined
+              : item.automated === true
+                ? renderDmRichPayload(item.dmPayload, participant)
+                : item.dmPayload;
           return yield* run({
             secret,
             platformConversationId: fact.value.platformConversationId,
-            text: Option.getOrElse(text, () => ""),
+            text,
             idempotencyKey: args.messageId,
             startedAt: args.startedAt,
             // Whether the model let it go under the Human Agent tag, read at delivery.
-            humanAgent:
-              outgoing.items.find((item) => item.id === args.messageId)?.humanAgent ?? false,
+            humanAgent: item?.humanAgent ?? false,
+            ...(dmPayload === undefined ? {} : { dmPayload }),
           });
         }),
       );
@@ -473,6 +493,42 @@ export const GateLive = Gate.toLayer(
                 text: text.value,
               });
               return { _tag: found };
+            }),
+          )
+          .pipe(
+            Effect.catchTag("InboxRefused", () => Effect.succeed({ _tag: "Unknown" as const })),
+          ),
+      checkFollower: (args) =>
+        inbox
+          .through(args.socialAccountId, ({ adapter, secret }) =>
+            Effect.gen(function* () {
+              if (adapter.checkFollower === undefined) return { _tag: "Unknown" as const };
+              const [fact] = yield* comments.facts([args.commentId]);
+              const platformUserId = fact?.author?.platformId;
+              if (platformUserId === undefined || platformUserId === "") {
+                return { _tag: "Unknown" as const };
+              }
+              const follows = yield* adapter.checkFollower({ secret, platformUserId });
+              return follows ? { _tag: "Following" as const } : { _tag: "NotFollowing" as const };
+            }),
+          )
+          .pipe(
+            Effect.catchTag("InboxRefused", () => Effect.succeed({ _tag: "Unknown" as const })),
+          ),
+      checkFollowerByConversation: (args) =>
+        inbox
+          .through(args.socialAccountId, ({ adapter, secret }) =>
+            Effect.gen(function* () {
+              if (adapter.checkFollower === undefined) return { _tag: "Unknown" as const };
+              const fact = yield* conversations.facts(args.conversationId);
+              const platformUserId = Option.isSome(fact)
+                ? fact.value.participants[0]?.platformId
+                : undefined;
+              if (platformUserId === undefined || platformUserId === "") {
+                return { _tag: "Unknown" as const };
+              }
+              const follows = yield* adapter.checkFollower({ secret, platformUserId });
+              return follows ? { _tag: "Following" as const } : { _tag: "NotFollowing" as const };
             }),
           )
           .pipe(

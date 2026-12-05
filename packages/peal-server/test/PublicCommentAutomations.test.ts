@@ -25,7 +25,7 @@ import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-acc
 import type { Platform } from "peal-domain-social-accounts/Platform";
 import { Generation } from "peal-domain-social-accounts/Token/Generation";
 import { servePeal } from "../src/Http.ts";
-import { FakeInbox, plantComments } from "../src/Inbox/FakeInbox.ts";
+import { FakeInbox, plantComments, plantFollowers } from "../src/Inbox/FakeInbox.ts";
 import { sweepComments } from "../src/Inbox/Sweeps.ts";
 import { pealInMemory } from "../src/PealLive.ts";
 import { claimOf } from "../src/SocialAccounts/Connect.ts";
@@ -358,6 +358,111 @@ describe("public REST API /api/v1/comment-automations", () => {
         assert.strictEqual(ended.status, 200);
         assert.strictEqual(ended.body.status, "ended");
         assert.strictEqual(ended.body.endedReason, "stopped");
+
+        // 10. Slice 3: External platformPostId scoping + rich DM + follower gate + like/hide side-effects!
+        const fbAccount = yield* connectAccount(
+          workspaceId,
+          "facebook",
+          "fb-pub-auto",
+          ownerHeaders,
+        );
+        const gateOnFb = yield* call(
+          HttpClientRequest.post("/api/v1/comment-automations").pipe(
+            HttpClientRequest.bodyJsonUnsafe({
+              socialAccountId: fbAccount,
+              keywords: ["vip"],
+              dm: { message: "VIP link" },
+              audience: "followers_only",
+            }),
+          ),
+          auth,
+        );
+        assert.strictEqual(gateOnFb.status, 400);
+        assert.strictEqual(gateOnFb.body.code, "invalid_automation_action");
+
+        const extPlatformPostId = "ig-external-media-99";
+        yield* fake.change(plantFollowers({ "u-follower": true, "u-stranger": false }));
+        yield* fake.change(plantComments(extPlatformPostId, []));
+
+        const extRule = yield* call(
+          HttpClientRequest.post("/api/v1/comment-automations").pipe(
+            HttpClientRequest.bodyJsonUnsafe({
+              socialAccountId: igAccount,
+              platformPostId: extPlatformPostId,
+              keywords: ["vip"],
+              dm: {
+                message: "Welcome {{first_name}}!",
+                buttons: [{ type: "url", title: "Open", url: "https://example.com/vip" }],
+                quickReplies: [{ title: "More", payload: "MORE" }],
+              },
+              audience: "followers_only",
+              actions: ["like", "hide"],
+              alsoMatchInDms: true,
+            }),
+          ),
+          auth,
+        );
+        assert.strictEqual(extRule.status, 201);
+        assert.deepStrictEqual(extRule.body.scope, {
+          type: "platform_post",
+          socialAccountId: igAccount,
+          platformPostId: extPlatformPostId,
+        });
+        assert.strictEqual(extRule.body.audience, "followers_only");
+        assert.deepStrictEqual(extRule.body.actions, ["like", "hide"]);
+        assert.strictEqual(extRule.body.alsoMatchInDms, true);
+
+        const extAfter = DateTime.add(yield* DateTime.now, { seconds: 2 });
+        yield* fake.change(
+          plantComments(extPlatformPostId, [
+            {
+              platformCommentId: "ig-ext-c1",
+              parentId: null,
+              author: { platformId: "u-stranger", handle: "@stranger", displayName: "Sam" },
+              fromSocialAccount: false,
+              text: "vip please",
+              permalink: null,
+              writtenAt: extAfter,
+            },
+            {
+              platformCommentId: "ig-ext-c2",
+              parentId: null,
+              author: { platformId: "u-follower", handle: "@fan", displayName: "Ada Lovelace" },
+              fromSocialAccount: false,
+              text: "vip!",
+              permalink: null,
+              writtenAt: DateTime.add(extAfter, { seconds: 1 }),
+            },
+          ]),
+        );
+        yield* sweepComments(DateTime.add(extAfter, { seconds: 5 }));
+
+        const extLogs = yield* eventually(
+          call(HttpClientRequest.get(`/api/v1/comment-automations/${extRule.body.id}/logs`), auth),
+          (res) =>
+            res.status === 200 &&
+            res.body.items.some((i: any) => i.status === "sent") &&
+            res.body.items.some((i: any) => i.status === "gated"),
+        );
+        const gatedEntry = extLogs.body.items.find((i: any) => i.status === "gated");
+        assert.strictEqual(gatedEntry?.failureCode, "notFollower");
+
+        const sentState = yield* eventually(
+          fake.state,
+          (st) =>
+            st.sent.some((s) => s.kind === "private" && s.text === "Welcome Ada!") &&
+            st.sent.some((s) => s.kind === "moderate" && s.key === "like:comment:ig-ext-c2") &&
+            st.sent.some(
+              (s) => s.kind === "moderate" && s.key === "ig-ext-c2" && s.text === "hide",
+            ),
+        );
+        const richPrivate = sentState.sent.find(
+          (s) => s.kind === "private" && s.text === "Welcome Ada!",
+        );
+        assert.deepStrictEqual(richPrivate?.dmPayload, {
+          buttons: [{ type: "url", title: "Open", url: "https://example.com/vip" }],
+          quickReplies: [{ title: "More", payload: "MORE" }],
+        });
       }).pipe(Effect.scoped, Effect.provide(served())),
     60_000,
   );

@@ -36026,6 +36026,29 @@
                         "socialAccountId"
                       ],
                       "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "_tag": {
+                          "type": "string",
+                          "enum": [
+                            "PlatformPost"
+                          ]
+                        },
+                        "socialAccountId": {
+                          "type": "string"
+                        },
+                        "platformPostId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "_tag",
+                        "socialAccountId",
+                        "platformPostId"
+                      ],
+                      "additionalProperties": true
                     }
                   ]
                 },
@@ -36045,6 +36068,176 @@
                       "properties": {
                         "message": {
                           "type": "string"
+                        },
+                        "buttons": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "url"
+                                    ]
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "url": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "title",
+                                  "url"
+                                ],
+                                "additionalProperties": true
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "postback"
+                                    ]
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "payload": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "title",
+                                  "payload"
+                                ],
+                                "additionalProperties": true
+                              }
+                            ]
+                          }
+                        },
+                        "quickReplies": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": "string"
+                              },
+                              "payload": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "payload"
+                            ],
+                            "additionalProperties": true
+                          }
+                        },
+                        "cards": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": "string"
+                              },
+                              "subtitle": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "imageUrl": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "defaultUrl": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "buttons": {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "url"
+                                          ]
+                                        },
+                                        "title": {
+                                          "type": "string"
+                                        },
+                                        "url": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "title",
+                                        "url"
+                                      ],
+                                      "additionalProperties": true
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "postback"
+                                          ]
+                                        },
+                                        "title": {
+                                          "type": "string"
+                                        },
+                                        "payload": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "title",
+                                        "payload"
+                                      ],
+                                      "additionalProperties": true
+                                    }
+                                  ]
+                                }
+                              }
+                            },
+                            "required": [
+                              "title"
+                            ],
+                            "additionalProperties": true
+                          }
                         }
                       },
                       "required": [
@@ -36150,6 +36343,26 @@
                     }
                   ]
                 },
+                "audience": {
+                  "type": "string",
+                  "enum": [
+                    "all",
+                    "followers_only"
+                  ]
+                },
+                "actions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "like",
+                      "hide"
+                    ]
+                  }
+                },
+                "alsoMatchInDms": {
+                  "type": "boolean"
+                },
                 "platform": {
                   "anyOf": [
                     {
@@ -36221,6 +36434,12 @@
                   }
                 },
                 "comments": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "dmMessages": {
                   "type": "array",
                   "items": {
                     "type": "string"
@@ -37530,6 +37749,29 @@
                       "socialAccountId"
                     ],
                     "additionalProperties": true
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "_tag": {
+                        "type": "string",
+                        "enum": [
+                          "PlatformPost"
+                        ]
+                      },
+                      "socialAccountId": {
+                        "type": "string"
+                      },
+                      "platformPostId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "_tag",
+                      "socialAccountId",
+                      "platformPostId"
+                    ],
+                    "additionalProperties": true
                   }
                 ]
               },
@@ -37549,6 +37791,176 @@
                     "properties": {
                       "message": {
                         "type": "string"
+                      },
+                      "buttons": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "url"
+                                  ]
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "url": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "title",
+                                "url"
+                              ],
+                              "additionalProperties": true
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "postback"
+                                  ]
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "payload": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "title",
+                                "payload"
+                              ],
+                              "additionalProperties": true
+                            }
+                          ]
+                        }
+                      },
+                      "quickReplies": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "title": {
+                              "type": "string"
+                            },
+                            "payload": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "title",
+                            "payload"
+                          ],
+                          "additionalProperties": true
+                        }
+                      },
+                      "cards": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "title": {
+                              "type": "string"
+                            },
+                            "subtitle": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "imageUrl": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "defaultUrl": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "buttons": {
+                              "type": "array",
+                              "items": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "url"
+                                        ]
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "url": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "title",
+                                      "url"
+                                    ],
+                                    "additionalProperties": true
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "postback"
+                                        ]
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "payload": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "title",
+                                      "payload"
+                                    ],
+                                    "additionalProperties": true
+                                  }
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "title"
+                          ],
+                          "additionalProperties": true
+                        }
                       }
                     },
                     "required": [
@@ -37653,6 +38065,26 @@
                     "additionalProperties": true
                   }
                 ]
+              },
+              "audience": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "followers_only"
+                ]
+              },
+              "actions": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "like",
+                    "hide"
+                  ]
+                }
+              },
+              "alsoMatchInDms": {
+                "type": "boolean"
               },
               "paused": {
                 "type": "boolean"

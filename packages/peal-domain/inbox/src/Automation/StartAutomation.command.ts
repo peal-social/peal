@@ -10,7 +10,14 @@ import { ReplyTooLong } from "../Comment/ReplyTooLong.rejection.ts";
 import { Platform } from "../Platform.ts";
 import { AutomationAttached } from "../SocialAccount/AutomationAttached.event.ts";
 import { AutomationListed } from "../Workspace/AutomationListed.event.ts";
-import { CommentReplyAction, DmAction, PublicReplyPolicy, RepeatPolicy } from "./Actions.ts";
+import {
+  AudienceFilter,
+  AutomationSideEffect,
+  CommentReplyAction,
+  DmAction,
+  PublicReplyPolicy,
+  RepeatPolicy,
+} from "./Actions.ts";
 import { AutomationId } from "./Automation.id.ts";
 import { DmNotSupported } from "./DmNotSupported.rejection.ts";
 import { InvalidAutomationAction } from "./InvalidAutomationAction.rejection.ts";
@@ -34,6 +41,9 @@ export class AutomationStarted extends Domain.Event("AutomationStarted", {
   publicReplyPolicy: Schema.optionalKey(PublicReplyPolicy),
   matchMode: Schema.optionalKey(MatchMode),
   repeatPolicy: Schema.optionalKey(RepeatPolicy),
+  audience: Schema.optionalKey(AudienceFilter),
+  actions: AutomationSideEffect.pipe(Schema.Array, Schema.optionalKey),
+  alsoMatchInDms: Schema.optionalKey(Schema.Boolean),
   platform: Schema.NullOr(Platform).pipe(Schema.optionalKey),
 }) {}
 
@@ -96,6 +106,9 @@ export class StartAutomation extends Domain.Command(
       publicReplyPolicy: Schema.optionalKey(PublicReplyPolicy),
       matchMode: Schema.optionalKey(MatchMode),
       repeatPolicy: Schema.optionalKey(RepeatPolicy),
+      audience: Schema.optionalKey(AudienceFilter),
+      actions: AutomationSideEffect.pipe(Schema.Array, Schema.optionalKey),
+      alsoMatchInDms: Schema.optionalKey(Schema.Boolean),
     },
     events: [AutomationStarted, AutomationListed, AutomationAttached],
     rejects: [

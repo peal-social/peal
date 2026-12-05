@@ -3,6 +3,7 @@ import type * as DateTime from "effect/DateTime";
 import type * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import type { DmRichPayload } from "peal-domain-inbox/Automation/Actions";
 import type { Author } from "peal-domain-inbox/Comment/CommentStore";
 import { FailureReason } from "peal-domain-inbox/Comment/Reply";
 import type { Participant } from "peal-domain-inbox/Conversation/ConversationStore";
@@ -163,7 +164,11 @@ export interface MessageCalls {
   ) => Effect.Effect<MessagesRead, InboxRefused>;
   /** `humanAgent`: whether the model let the message go under Meta's Human Agent tag (a person in their own session). */
   readonly send: (
-    call: Keyed & { readonly platformConversationId: string; readonly humanAgent?: boolean },
+    call: Keyed & {
+      readonly platformConversationId: string;
+      readonly humanAgent?: boolean;
+      readonly dmPayload?: DmRichPayload;
+    },
   ) => Effect.Effect<Sending, InboxRefused>;
   readonly find: (
     call: Keyed & { readonly platformConversationId: string },
@@ -180,7 +185,9 @@ export interface MessageCalls {
 
 /** A private reply: a message to a comment's author, made from the comment. */
 export interface PrivateReplyCalls {
-  readonly send: (call: Keyed & OnComment) => Effect.Effect<Sending, InboxRefused>;
+  readonly send: (
+    call: Keyed & OnComment & { readonly dmPayload?: DmRichPayload },
+  ) => Effect.Effect<Sending, InboxRefused>;
   readonly find: (call: Keyed & OnComment) => Effect.Effect<Sending, InboxRefused>;
 }
 
@@ -221,6 +228,10 @@ export interface InboxAdapter {
   readonly pinComment?: (
     call: Granted & OnComment & { readonly action: PinAction },
   ) => Effect.Effect<void, InboxRefused>;
+  /** Checks whether `platformUserId` follows this social account (Instagram). Absent where unsupported. */
+  readonly checkFollower?: (
+    call: Granted & { readonly platformUserId: string },
+  ) => Effect.Effect<boolean, InboxRefused>;
 }
 
 /** The inbox's adapters, by platform. */

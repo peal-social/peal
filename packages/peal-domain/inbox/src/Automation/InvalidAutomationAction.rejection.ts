@@ -6,6 +6,17 @@ export const ActionProblem = Schema.Literals([
   "afterDmRequiresDmAndReply",
   "replyPolicyRequiresCommentReply",
   "neverPolicyRequiresDm",
+  "tooManyButtons",
+  "tooManyQuickReplies",
+  "tooManyCards",
+  "buttonsAndCardsMutuallyExclusive",
+  "invalidButton",
+  "invalidQuickReply",
+  "invalidCard",
+  "followerGateInstagramOnly",
+  "sideEffectNotSupported",
+  "alsoMatchInDmsRequiresDm",
+  "invalidPlatformPostId",
 ]);
 export type ActionProblem = typeof ActionProblem.Type;
 

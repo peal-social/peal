@@ -28,8 +28,11 @@ import {
   TooManyAutomations,
 } from "peal-contract/Errors";
 import { PublicApi } from "peal-contract/PublicApi";
-import type { RepeatPolicy } from "peal-domain-inbox/Automation/Actions";
+import type { DmAction, RepeatPolicy } from "peal-domain-inbox/Automation/Actions";
 import {
+  actionsOf,
+  alsoMatchInDmsOf,
+  audienceOf,
   type AutomationState,
   commentReplyOf,
   dmOf,
@@ -45,6 +48,8 @@ import type { Scope } from "peal-domain-inbox/Automation/Trigger";
 import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
 import {
   automationAllowed,
+  likeCommentAllowed,
+  moderationAllowed,
   Platform as InboxPlatform,
   privateRepliesAllowed,
 } from "peal-domain-inbox/Platform";
@@ -53,6 +58,7 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { ShortCode } from "peal-domain-short-links/Link/Link.id";
 import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { attachExternalThread } from "../Inbox/ExternalThreads.ts";
 import { ShortLinkBase, shortUrlOf } from "../ShortLinks/ShortLinkBase.ts";
 import { answer, atSurface, idempotency, workspaceOf } from "./Domain.ts";
 
@@ -65,10 +71,20 @@ type PublicLinkClicks = typeof AutomationLinkClicksSchema.Type;
 const isInboxPlatform = Schema.is(InboxPlatform);
 const decodeShortCode = Schema.decodeUnknownOption(ShortCode);
 
-const publicScopeOf = (scope: Scope): PublicScope =>
-  scope._tag === "Post"
-    ? { type: "post", postId: scope.postId }
-    : { type: "social_account", socialAccountId: scope.socialAccountId };
+const publicScopeOf = (scope: Scope): PublicScope => {
+  switch (scope._tag) {
+    case "Post":
+      return { type: "post", postId: scope.postId };
+    case "PlatformPost":
+      return {
+        type: "platform_post",
+        socialAccountId: scope.socialAccountId,
+        platformPostId: scope.platformPostId,
+      };
+    case "SocialAccount":
+      return { type: "social_account", socialAccountId: scope.socialAccountId };
+  }
+};
 
 const publicRepeatOf = (repeat: RepeatPolicy): PublicRepeat => {
   switch (repeat._tag) {
@@ -116,12 +132,27 @@ const extractShortCodes = (
 };
 
 const templateTextsOf = (
-  dm: { readonly message: string } | null,
+  dm: DmAction | null,
   commentReply: { readonly variations: ReadonlyArray<string> } | null,
-): ReadonlyArray<string> => [
-  ...(dm === null ? [] : [dm.message]),
-  ...(commentReply === null ? [] : commentReply.variations),
-];
+): ReadonlyArray<string> => {
+  const texts: Array<string> = [];
+  if (dm !== null) {
+    texts.push(dm.message);
+    for (const button of dm.buttons ?? []) {
+      if (button.type === "url") texts.push(button.url);
+    }
+    for (const card of dm.cards ?? []) {
+      if (card.defaultUrl !== undefined && card.defaultUrl !== null) texts.push(card.defaultUrl);
+      for (const button of card.buttons ?? []) {
+        if (button.type === "url") texts.push(button.url);
+      }
+    }
+  }
+  if (commentReply !== null) {
+    texts.push(...commentReply.variations);
+  }
+  return texts;
+};
 
 const toLogEntry = (row: MatchRow): PublicLogEntry => {
   const status = executionStatusOf(row);
@@ -252,6 +283,9 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
           commentReply,
           publicReplyPolicy,
           repeatPolicy: publicRepeatOf(row.repeatPolicy ?? { _tag: "Once" }),
+          audience: row.audience ?? "all",
+          actions: row.actions ?? [],
+          alsoMatchInDms: row.alsoMatchInDms ?? false,
           answersFrom: row.answersFrom,
           repliesToday: row.repliesToday,
           endedReason: null,
@@ -279,6 +313,9 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
             commentReply: null,
             publicReplyPolicy: "never",
             repeatPolicy: { type: "once" },
+            audience: "all",
+            actions: [],
+            alsoMatchInDms: false,
             answersFrom: null,
             repliesToday: 0,
             endedReason: state.reason,
@@ -303,6 +340,9 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
           commentReply,
           publicReplyPolicy: publicReplyPolicyOf(state),
           repeatPolicy: publicRepeatOf(repeatPolicyOf(state)),
+          audience: audienceOf(state),
+          actions: actionsOf(state),
+          alsoMatchInDms: alsoMatchInDmsOf(state),
           answersFrom: state.answersFrom,
           repliesToday: repliesOn(state, day),
           endedReason: null,
@@ -341,9 +381,18 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
                 if (status !== query.status) return false;
               }
               if (query.socialAccountId !== undefined) {
+                const scopeAccountId =
+                  row.scope._tag === "SocialAccount" || row.scope._tag === "PlatformPost"
+                    ? row.scope.socialAccountId
+                    : null;
+                if (scopeAccountId !== query.socialAccountId) {
+                  return false;
+                }
+              }
+              if (query.platformPostId !== undefined) {
                 if (
-                  row.scope._tag !== "SocialAccount" ||
-                  row.scope.socialAccountId !== query.socialAccountId
+                  row.scope._tag !== "PlatformPost" ||
+                  row.scope.platformPostId !== query.platformPostId
                 ) {
                   return false;
                 }
@@ -364,15 +413,27 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
           Effect.fn(function* ({ headers, payload, request }) {
             const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
             const hasAccount = payload.socialAccountId !== undefined;
+            const hasPlatformPost = payload.platformPostId !== undefined;
             const hasPost = payload.postId !== undefined;
+            if (hasPlatformPost && !hasAccount) {
+              return yield* InvalidRequest.make({
+                message: "`platformPostId` requires `socialAccountId`.",
+                issues: [],
+              });
+            }
             if (hasAccount === hasPost) {
               return yield* InvalidRequest.make({
-                message: "Provide exactly one scope: either `socialAccountId` or `postId`.",
+                message:
+                  "Provide exactly one scope: `socialAccountId` (optionally with `platformPostId`) or `postId`.",
                 issues: [],
               });
             }
 
             let scope: Scope;
+            let externalPost: {
+              readonly socialAccountId: SocialAccountId;
+              readonly platformPostId: string;
+            } | null = null;
             if (payload.socialAccountId !== undefined) {
               const socialAccountId = SocialAccountId.make(payload.socialAccountId);
               const access = yield* socialAccounts.Access.get(socialAccountId, {
@@ -388,10 +449,37 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
               if (!isInboxPlatform(access.platform) || !automationAllowed(access.platform)) {
                 return yield* AutomationNotPossible.make({ platform: access.platform });
               }
-              if (payload.dm !== undefined && !privateRepliesAllowed(access.platform)) {
+              if (
+                (payload.dm !== undefined || payload.alsoMatchInDms === true) &&
+                !privateRepliesAllowed(access.platform)
+              ) {
                 return yield* DmNotSupported.make({ platform: access.platform });
               }
-              scope = { _tag: "SocialAccount", socialAccountId };
+              if (payload.audience === "followers_only" && access.platform !== "instagram") {
+                return yield* InvalidAutomationAction.make({
+                  problem: "followerGateInstagramOnly",
+                });
+              }
+              for (const sideEffect of payload.actions ?? []) {
+                if (
+                  (sideEffect === "like" && !likeCommentAllowed(access.platform)) ||
+                  (sideEffect === "hide" && !moderationAllowed(access.platform, "hide"))
+                ) {
+                  return yield* InvalidAutomationAction.make({
+                    problem: "sideEffectNotSupported",
+                  });
+                }
+              }
+              if (payload.platformPostId !== undefined) {
+                const platformPostId = payload.platformPostId.trim();
+                if (platformPostId.length === 0) {
+                  return yield* InvalidAutomationAction.make({ problem: "invalidPlatformPostId" });
+                }
+                scope = { _tag: "PlatformPost", socialAccountId, platformPostId };
+                externalPost = { socialAccountId, platformPostId };
+              } else {
+                scope = { _tag: "SocialAccount", socialAccountId };
+              }
             } else {
               scope = { _tag: "Post", postId: PostId.make(payload.postId!) };
             }
@@ -414,6 +502,11 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
                     : { publicReplyPolicy: payload.publicReplyPolicy }),
                   ...(payload.matchMode === undefined ? {} : { matchMode: payload.matchMode }),
                   ...(repeatPolicy === undefined ? {} : { repeatPolicy }),
+                  ...(payload.audience === undefined ? {} : { audience: payload.audience }),
+                  ...(payload.actions === undefined ? {} : { actions: payload.actions }),
+                  ...(payload.alsoMatchInDms === undefined
+                    ? {}
+                    : { alsoMatchInDms: payload.alsoMatchInDms }),
                 },
                 commandOptionsOf(
                   workspaceId,
@@ -424,6 +517,15 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
                 ),
               )
               .pipe(answer(createErrors));
+
+            // Ensure external platform posts are followed in inbox so comments are swept/received.
+            if (externalPost !== null) {
+              yield* attachExternalThread({
+                workspaceId,
+                socialAccountId: externalPost.socialAccountId,
+                platformPostId: externalPost.platformPostId,
+              }).pipe(Effect.ignore);
+            }
 
             const state = yield* inbox.Details.get(automationId, {
               headers: atSurface("api", request.headers),
@@ -448,8 +550,13 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
             const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
             const automationId = AutomationId.make(params.automationId);
 
-            // Check social account platform before calling ChangeAutomation when DM fields are added.
-            if (payload.dm !== undefined && payload.dm !== null) {
+            // Check social account platform before calling ChangeAutomation when platform-restricted fields are changed.
+            const needsPlatformCheck =
+              (payload.dm !== undefined && payload.dm !== null) ||
+              payload.alsoMatchInDms === true ||
+              payload.audience === "followers_only" ||
+              (payload.actions !== undefined && payload.actions.length > 0);
+            if (needsPlatformCheck) {
               const current = yield* inbox.Details.get(automationId, {
                 headers: atSurface("api", request.headers),
                 atLeast: [],
@@ -457,17 +564,42 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
               if (current === null || current._tag === "Absent") {
                 return yield* AutomationNotFound.make({ automationId });
               }
-              if (current._tag === "Live" && current.scope._tag === "SocialAccount") {
-                const access = yield* socialAccounts.Access.get(current.scope.socialAccountId, {
+              const scopedAccountId =
+                current._tag === "Live" &&
+                (current.scope._tag === "SocialAccount" || current.scope._tag === "PlatformPost")
+                  ? current.scope.socialAccountId
+                  : null;
+              if (scopedAccountId !== null) {
+                const access = yield* socialAccounts.Access.get(scopedAccountId, {
                   atLeast: [],
                 }).pipe(Effect.orDie);
                 if (
                   access !== null &&
                   access._tag === "Connected" &&
-                  isInboxPlatform(access.platform) &&
-                  !privateRepliesAllowed(access.platform)
+                  isInboxPlatform(access.platform)
                 ) {
-                  return yield* DmNotSupported.make({ platform: access.platform });
+                  if (
+                    ((payload.dm !== undefined && payload.dm !== null) ||
+                      payload.alsoMatchInDms === true) &&
+                    !privateRepliesAllowed(access.platform)
+                  ) {
+                    return yield* DmNotSupported.make({ platform: access.platform });
+                  }
+                  if (payload.audience === "followers_only" && access.platform !== "instagram") {
+                    return yield* InvalidAutomationAction.make({
+                      problem: "followerGateInstagramOnly",
+                    });
+                  }
+                  for (const sideEffect of payload.actions ?? []) {
+                    if (
+                      (sideEffect === "like" && !likeCommentAllowed(access.platform)) ||
+                      (sideEffect === "hide" && !moderationAllowed(access.platform, "hide"))
+                    ) {
+                      return yield* InvalidAutomationAction.make({
+                        problem: "sideEffectNotSupported",
+                      });
+                    }
+                  }
                 }
               }
             }
@@ -487,6 +619,11 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
                     : { publicReplyPolicy: payload.publicReplyPolicy }),
                   ...(payload.matchMode === undefined ? {} : { matchMode: payload.matchMode }),
                   ...(repeatPolicy === undefined ? {} : { repeatPolicy }),
+                  ...(payload.audience === undefined ? {} : { audience: payload.audience }),
+                  ...(payload.actions === undefined ? {} : { actions: payload.actions }),
+                  ...(payload.alsoMatchInDms === undefined
+                    ? {}
+                    : { alsoMatchInDms: payload.alsoMatchInDms }),
                 },
                 commandOptionsOf(
                   workspaceId,

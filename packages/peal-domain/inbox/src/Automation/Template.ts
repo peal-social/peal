@@ -1,4 +1,5 @@
 import type { Author } from "../Comment/CommentStore.ts";
+import type { DmRichPayload } from "./Actions.ts";
 
 const placeholderPattern = /\{\{\s*(first_name|name|username)\s*\}\}/giu;
 
@@ -52,6 +53,48 @@ export const renderTemplate = (template: string, author: Author | null): string 
     .join("\n")
     .trim();
 };
+
+/** Renders template placeholders inside rich DM card titles/subtitles and button/quick-reply titles at send time. */
+export const renderDmRichPayload = (
+  payload: DmRichPayload,
+  author: Author | null,
+): DmRichPayload => ({
+  ...(payload.buttons === undefined
+    ? {}
+    : {
+        buttons: payload.buttons.map((button) => ({
+          ...button,
+          title: renderTemplate(button.title, author),
+        })),
+      }),
+  ...(payload.quickReplies === undefined
+    ? {}
+    : {
+        quickReplies: payload.quickReplies.map((qr) => ({
+          ...qr,
+          title: renderTemplate(qr.title, author),
+        })),
+      }),
+  ...(payload.cards === undefined
+    ? {}
+    : {
+        cards: payload.cards.map((card) => ({
+          ...card,
+          title: renderTemplate(card.title, author),
+          ...(card.subtitle === undefined || card.subtitle === null
+            ? {}
+            : { subtitle: renderTemplate(card.subtitle, author) }),
+          ...(card.buttons === undefined
+            ? {}
+            : {
+                buttons: card.buttons.map((button) => ({
+                  ...button,
+                  title: renderTemplate(button.title, author),
+                })),
+              }),
+        })),
+      }),
+});
 
 /**
  * Deterministically picks one variation from `variations` for `seed` (typically

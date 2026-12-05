@@ -55,6 +55,8 @@ export const ThreadState = Schema.Union([
     workspaceId: WorkspaceId,
     socialAccountId: SocialAccountId,
     postId: Schema.NullOr(PostId),
+    /** Platform post identifier on the network (`ThreadFollowed.platformPostId`). */
+    platformPostId: Schema.optionalKey(Schema.String),
     platform: Platform,
     publishedAt: Schema.DateTimeUtc,
     windowEndsAt: Schema.DateTimeUtc,
@@ -312,6 +314,7 @@ export class Thread extends Domain.Aggregate(
         workspaceId: e.workspaceId,
         socialAccountId: e.socialAccountId,
         postId: e.postId,
+        platformPostId: e.platformPostId,
         platform: e.platform,
         publishedAt: e.publishedAt,
         windowEndsAt: e.windowEndsAt,

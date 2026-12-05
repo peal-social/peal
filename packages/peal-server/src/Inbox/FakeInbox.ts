@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { DmRichPayload } from "peal-domain-inbox/Automation/Actions";
 import { Author } from "peal-domain-inbox/Comment/CommentStore";
 import { FailureReason } from "peal-domain-inbox/Comment/Reply";
 import { Participant } from "peal-domain-inbox/Conversation/ConversationStore";
@@ -93,9 +94,18 @@ export const FakeInboxState = Schema.Struct({
    * under, and its text (a moderation: the comment's id and the action; a
    * withdrawal: the review's id).
    */
-  sent: Schema.Array(Schema.Struct({ kind: SentKind, key: Schema.String, text: Schema.String })),
+  sent: Schema.Array(
+    Schema.Struct({
+      kind: SentKind,
+      key: Schema.String,
+      text: Schema.String,
+      dmPayload: Schema.optionalKey(DmRichPayload),
+    }),
+  ),
   /** Every read made, by kind: how many calls reached the platform. */
   reads: Schema.Array(Schema.Literals(["comments", "reviews", "messages"])),
+  /** Live Instagram follow status by `platformUserId` for follower-gate tests. */
+  followers: Schema.optionalKey(Schema.Record(Schema.String, Schema.Boolean)),
   mode: FakeInboxMode,
   /** Whether reads are put off (the platform slowing the account). */
   putOff: Schema.Boolean,
@@ -111,6 +121,7 @@ export const emptyFakeInbox: FakeInboxState = {
   conversations: {},
   sent: [],
   reads: [],
+  followers: {},
   mode: { _tag: "answer" },
   putOff: false,
   ungranted: false,
@@ -171,6 +182,14 @@ export const plantReview =
   (review: FakeReview) =>
   (state: FakeInboxState): FakeInboxState => ({ ...state, reviews: [...state.reviews, review] });
 
+/** Plants live follower statuses by `platformUserId` for follower-gate tests. */
+export const plantFollowers =
+  (followers: Readonly<Record<string, boolean>>) =>
+  (state: FakeInboxState): FakeInboxState => ({
+    ...state,
+    followers: { ...state.followers, ...followers },
+  });
+
 const reading = (kind: FakeInboxState["reads"][number]) => (state: FakeInboxState) => ({
   ...state,
   reads: [...state.reads, kind],
@@ -185,6 +204,7 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
     key: string,
     text: string,
     made: (state: FakeInboxState, platformReplyId: string) => FakeInboxState,
+    dmPayload?: DmRichPayload,
   ): Effect.Effect<Sending, InboxRefused> =>
     store
       .update(
@@ -197,7 +217,13 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
           if (state.mode._tag === "refuse")
             return [{ mode: state.mode, platformReplyId: "" }, state];
           const platformReplyId = `fake-${kind}-${state.sent.length + 1}`;
-          const sent = { ...state, sent: [...state.sent, { kind, key, text }] };
+          const sent = {
+            ...state,
+            sent: [
+              ...state.sent,
+              { kind, key, text, ...(dmPayload === undefined ? {} : { dmPayload }) },
+            ],
+          };
           return [{ mode: state.mode, platformReplyId }, made(sent, platformReplyId)];
         },
       )
@@ -336,31 +362,37 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
             state,
           ];
         }),
-      send: ({ platformConversationId, idempotencyKey, text, startedAt }) =>
-        sending("message", idempotencyKey, text, (state, platformReplyId) => {
-          const conversation = state.conversations[platformConversationId];
-          if (conversation === undefined) return state;
-          return plantConversation({
-            ...conversation,
-            revision: `${conversation.revision ?? ""}+`,
-            messages: [
-              ...conversation.messages,
-              {
-                platformMessageId: platformReplyId,
-                fromSocialAccount: true,
-                senderId: null,
-                text,
-                sentAt: startedAt,
-                files: 0,
-              },
-            ],
-          })(state);
-        }),
+      send: ({ platformConversationId, idempotencyKey, text, startedAt, dmPayload }) =>
+        sending(
+          "message",
+          idempotencyKey,
+          text,
+          (state, platformReplyId) => {
+            const conversation = state.conversations[platformConversationId];
+            if (conversation === undefined) return state;
+            return plantConversation({
+              ...conversation,
+              revision: `${conversation.revision ?? ""}+`,
+              messages: [
+                ...conversation.messages,
+                {
+                  platformMessageId: platformReplyId,
+                  fromSocialAccount: true,
+                  senderId: null,
+                  text,
+                  sentAt: startedAt,
+                  files: 0,
+                },
+              ],
+            })(state);
+          },
+          dmPayload,
+        ),
       find: ({ idempotencyKey }) => finding("message", idempotencyKey),
     },
     privateReplies: {
-      send: ({ idempotencyKey, text }) =>
-        sending("private", idempotencyKey, text, (state) => state),
+      send: ({ idempotencyKey, text, dmPayload }) =>
+        sending("private", idempotencyKey, text, (state) => state, dmPayload),
       find: ({ idempotencyKey }) => finding("private", idempotencyKey),
     },
     moderate: ({ platformCommentId, action }) =>
@@ -389,6 +421,8 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
       sending("moderate", `pin:comment:${platformCommentId}`, action, (state) => state).pipe(
         Effect.asVoid,
       ),
+    checkFollower: ({ platformUserId }) =>
+      read((state) => state.followers?.[platformUserId] === true),
   } satisfies InboxAdapter;
   return {
     adapter,

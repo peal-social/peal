@@ -7,6 +7,7 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AutomationId } from "../Automation/Automation.id.ts";
+import { DmRichPayload } from "../Automation/DmPayload.ts";
 import { ConsentNeeded } from "../Conversation/ConsentNeeded.rejection.ts";
 import { MessagesOff } from "../Conversation/MessagesOff.rejection.ts";
 import { ThreadId } from "../Thread/Thread.id.ts";
@@ -32,6 +33,7 @@ export class PrivateReplyWritten extends Domain.Event("PrivateReplyWritten", {
   authorId: Schema.NullOr(UserId),
   automationId: Schema.NullOr(AutomationId).pipe(Schema.optionalKey),
   followUpReplyText: Schema.optionalKey(Schema.String),
+  dmPayload: Schema.optionalKey(DmRichPayload),
 }) {}
 
 /**

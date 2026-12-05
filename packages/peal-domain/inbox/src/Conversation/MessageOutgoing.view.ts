@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { DmRichPayload } from "../Automation/DmPayload.ts";
 import { Conversation } from "./Conversation.aggregate.ts";
 import { MessageId } from "./Message.id.ts";
 
@@ -21,6 +22,8 @@ const MessageOutgoingState = Schema.Struct({
       text: Schema.String,
       pending: Schema.Boolean,
       humanAgent: Schema.Boolean,
+      automated: Schema.optionalKey(Schema.Boolean),
+      dmPayload: Schema.optionalKey(DmRichPayload),
     }),
   ),
 });
@@ -50,6 +53,8 @@ export class MessageOutgoing extends Domain.View(
             text: e.text,
             pending: true,
             humanAgent: e.humanAgent ?? false,
+            ...(e.automated === undefined ? {} : { automated: e.automated }),
+            ...(e.dmPayload === undefined ? {} : { dmPayload: e.dmPayload }),
           },
         ],
       }),

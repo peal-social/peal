@@ -4,6 +4,8 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { CommentId } from "../Comment/Comment.id.ts";
+import { ModerationRequested } from "../Comment/ModerateComment.command.ts";
+import { CommentReactionRequested } from "../Comment/ReactToComment.command.ts";
 import { ReplyId } from "../Comment/Reply.id.ts";
 import { PrivateReplyWritten } from "../Comment/ReplyPrivately.command.ts";
 import { ReplyWritten } from "../Comment/ReplyWritten.event.ts";
@@ -41,6 +43,7 @@ export const SkipReason = Schema.Literals([
   "windowClosed",
   "dailyLimit",
   "socialAccountLimit",
+  "notFollower",
 ]);
 
 /** An automation looked at a comment that matched, and left it. */
@@ -69,12 +72,16 @@ export class AnswerComment extends Domain.Command(
       workspaceId: WorkspaceId,
       socialAccountId: SocialAccountId,
       postId: Schema.NullOr(PostId),
+      platformPostId: Schema.NullOr(Schema.String).pipe(Schema.optionalKey),
       writtenAt: Schema.DateTimeUtc,
       authorKey: Schema.NullOr(Schema.String),
+      isFollower: Schema.NullOr(Schema.Boolean).pipe(Schema.optionalKey),
     },
     events: [
       ReplyWritten,
       PrivateReplyWritten,
+      CommentReactionRequested,
+      ModerationRequested,
       AutomationTriggered,
       AutomationSkipped,
       SocialAccountReplied,

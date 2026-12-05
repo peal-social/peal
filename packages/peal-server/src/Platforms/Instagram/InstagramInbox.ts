@@ -27,10 +27,13 @@ import {
 } from "../../Inbox/InboxPlatforms.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import {
+  appSecretProof,
   type As,
   decoded,
+  exchange,
   graph,
   type GraphUsage,
+  graphVersion,
   IdText,
   instantOf,
   type MetaApp,
@@ -38,6 +41,7 @@ import {
   nextCursor,
   Paging,
   refusalOf,
+  versioned,
 } from "../Meta/Graph.ts";
 import {
   foundAmong,
@@ -81,6 +85,9 @@ const Comments = Schema.Struct({
 });
 const Replies = Schema.Struct({ data: Schema.Array(Schema.Struct(CommentFields)), paging: Paging });
 const Made = Schema.Struct({ id: Schema.String });
+const FollowerProfile = Schema.Struct({
+  is_user_follow_business: Schema.optional(Schema.Boolean),
+});
 
 const maxPages = 20;
 
@@ -376,6 +383,34 @@ export const instagramInbox = (settings: {
             : Effect.void,
       },
       privateReplies: messages.privateReplies,
+      // Live Instagram Messaging User Profile API check (`GET /{igsid}?fields=is_user_follow_business`).
+      checkFollower: ({ secret, platformUserId }) => {
+        const reached = as(secret);
+        const url = versioned(
+          reached.origin,
+          graphVersion,
+          `/${encodeURIComponent(platformUserId)}`,
+        );
+        url.searchParams.set("fields", "is_user_follow_business");
+        if (reached.proofOf !== null) {
+          url.searchParams.set(
+            "appsecret_proof",
+            appSecretProof(reached.token, reached.proofOf.appSecret),
+          );
+        }
+        return exchange(
+          {
+            url,
+            method: "GET",
+            headers: { authorization: `Bearer ${reached.token}`, accept: "application/json" },
+          },
+          FollowerProfile,
+        ).pipe(
+          Effect.map((profile) => profile.is_user_follow_business === true),
+          Effect.mapError(refusedAs),
+          Effect.provideService(PlatformHttp, http),
+        );
+      },
     } satisfies InboxAdapter;
     return adapter;
   });
