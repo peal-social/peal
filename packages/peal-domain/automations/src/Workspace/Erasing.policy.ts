@@ -7,6 +7,11 @@ import { Controls } from "../Controls/Controls.aggregate.ts";
 import { EraseControls } from "../Controls/UpdateControls.command.ts";
 import { Contacts } from "../Ports/Contacts.ts";
 import { RunStore } from "../Run/RunStore.ts";
+import { EraseSequence } from "../Sequence/DeleteSequence.command.ts";
+import { Enrollment } from "../Sequence/Enrollment.aggregate.ts";
+import { EraseEnrollment } from "../Sequence/Enrollment.commands.ts";
+import { Sequence } from "../Sequence/Sequence.aggregate.ts";
+import { SequenceStore } from "../Sequence/SequenceStore.ts";
 import { WorkspaceErased } from "./EraseWorkspace.command.ts";
 import { Workspace } from "./Workspace.aggregate.ts";
 
@@ -27,16 +32,37 @@ export const ErasingLive = Erasing.toLayer(
   Effect.gen(function* () {
     const automations = yield* AutomationIndex;
     const runs = yield* RunStore;
+    const sequences = yield* SequenceStore;
     const contacts = yield* Contacts;
     const automationAgg = yield* Automation;
+    const sequenceAgg = yield* Sequence;
+    const enrollmentAgg = yield* Enrollment;
     const controlsAgg = yield* Controls;
     return Effect.fn(function* ({ source }) {
       const workspaceId = source.id;
       const existing = yield* automations.ofWorkspace(workspaceId);
       for (const row of existing) {
-        yield* automationAgg
-          .send(EraseAutomation.make({ automationId: row.automationId, workspaceId }), {
-            commandId: `erase:${workspaceId}:${row.automationId}`,
+        if (row.kind === "event" || row.kind === "schedule") {
+          yield* automationAgg
+            .send(EraseAutomation.make({ automationId: row.automationId, workspaceId }), {
+              commandId: `erase:${workspaceId}:${row.automationId}`,
+            })
+            .pipe(Effect.ignore);
+        }
+      }
+      const seqRows = yield* sequences.ofWorkspaceSequences(workspaceId);
+      for (const seq of seqRows) {
+        yield* sequenceAgg
+          .send(EraseSequence.make({ sequenceId: seq.sequenceId, workspaceId }), {
+            commandId: `erase:${workspaceId}:seq:${seq.sequenceId}`,
+          })
+          .pipe(Effect.ignore);
+      }
+      const enrRows = yield* sequences.ofWorkspaceEnrollments(workspaceId);
+      for (const enr of enrRows) {
+        yield* enrollmentAgg
+          .send(EraseEnrollment.make({ enrollmentId: enr.enrollmentId, workspaceId }), {
+            commandId: `erase:${workspaceId}:enr:${enr.enrollmentId}`,
           })
           .pipe(Effect.ignore);
       }
@@ -47,6 +73,7 @@ export const ErasingLive = Erasing.toLayer(
         .pipe(Effect.ignore);
       yield* automations.removeWorkspace(workspaceId);
       yield* runs.removeWorkspace(workspaceId);
+      yield* sequences.removeWorkspace(workspaceId);
       yield* contacts.removeWorkspace(workspaceId);
     });
   }),

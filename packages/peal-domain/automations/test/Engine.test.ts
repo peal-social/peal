@@ -22,6 +22,7 @@ import { Metering, type MeteringClaimResult } from "../src/Ports/Metering.ts";
 import { type CandidatePost, Triggers } from "../src/Ports/Triggers.ts";
 import type { AutomationSpec } from "../src/RuleSpec.ts";
 import { MemoryRunStore, RunStore } from "../src/Run/RunStore.ts";
+import { MemorySequenceStore } from "../src/Sequence/SequenceStore.ts";
 
 const ws = WorkspaceId.make("ws-engine-1");
 const user = UserId.make("user-engine");
@@ -38,7 +39,12 @@ const makeTestLayer = (options?: {
   const candidates = options?.candidates ?? [];
   const meteringFn = options?.metering ?? (() => ({ _tag: "Allowed" as const }));
 
-  const stores = Layer.mergeAll(MemoryAutomationIndex, MemoryRunStore, MemoryContacts);
+  const stores = Layer.mergeAll(
+    MemoryAutomationIndex,
+    MemorySequenceStore,
+    MemoryRunStore,
+    MemoryContacts,
+  );
   const auth = Layer.mergeAll(
     Layer.succeed(Session, (effect) =>
       Effect.provideService(

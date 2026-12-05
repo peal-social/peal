@@ -156,10 +156,19 @@ export const AutomationBoostPostStepSchema = Schema.Struct({
   durationDays: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 90 })),
 }).annotate({ identifier: "AutomationBoostPostStep" });
 
+export const AutomationEnrollSequenceStepSchema = Schema.Struct({
+  type: Schema.Literal("enroll_sequence"),
+  sequenceId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
+  contactIdPath: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)),
+  ),
+}).annotate({ identifier: "AutomationEnrollSequenceStep" });
+
 export const AutomationStepSchema = Schema.Union([
   AutomationNotifyStepSchema,
   AutomationWebhookStepSchema,
   AutomationBoostPostStepSchema,
+  AutomationEnrollSequenceStepSchema,
 ]).annotate({ identifier: "AutomationStep" });
 
 export const AutomationSpecInputSchema = Schema.Struct({

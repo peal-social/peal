@@ -291,6 +291,12 @@ export const simulateAutomation = (
               currency: step.currency,
               durationDays: step.durationDays,
             };
+          case "enroll_sequence":
+            return {
+              stepIndex: index,
+              type: step.type,
+              sequenceId: step.sequenceId,
+            };
         }
       })
     : [];
