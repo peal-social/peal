@@ -163,6 +163,17 @@ export const fakeFacebook = (
   const comments: Array<FakeComment> = [];
   const stories: Array<{ readonly postId: string; readonly mediaId: string }> = [];
   const requests: Array<Incoming> = [];
+  const senderActions: Array<{
+    readonly recipientId: string;
+    readonly action: string;
+    readonly payload: unknown;
+  }> = [];
+  const handovers: Array<{
+    readonly edge: string;
+    readonly recipientId: string;
+    readonly targetAppId: string | undefined;
+    readonly metadata: string | undefined;
+  }> = [];
   const conversations: Array<{
     readonly id: string;
     readonly withId: string;
@@ -307,6 +318,14 @@ export const fakeFacebook = (
     }
     if (node === "me" && edge === "messages" && request.method === "POST") {
       const recipient = params["recipient"] as { id?: string; comment_id?: string } | undefined;
+      if (params["sender_action"] !== undefined) {
+        senderActions.push({
+          recipientId: String(recipient?.id ?? ""),
+          action: textOf(params["sender_action"]),
+          payload: params["payload"],
+        });
+        return { status: 200, body: { recipient_id: recipient?.id } };
+      }
       const text = String((params["message"] as { text?: string } | undefined)?.text ?? "");
       if (recipient?.comment_id !== undefined) {
         const comment = comments.find((each) => each.id === recipient.comment_id);
@@ -333,6 +352,21 @@ export const fakeFacebook = (
         rawMessage: params["message"],
       });
       return { status: 200, body: { recipient_id: recipient?.id, message_id: id } };
+    }
+    if (
+      node === "me" &&
+      (edge === "pass_thread_control" || edge === "take_thread_control") &&
+      request.method === "POST"
+    ) {
+      const recipient = params["recipient"] as { id?: string } | undefined;
+      handovers.push({
+        edge,
+        recipientId: String(recipient?.id ?? ""),
+        targetAppId:
+          params["target_app_id"] === undefined ? undefined : textOf(params["target_app_id"]),
+        metadata: params["metadata"] === undefined ? undefined : textOf(params["metadata"]),
+      });
+      return { status: 200, body: { success: true } };
     }
     const conversation = conversations.find((each) => each.id === node);
     if (conversation !== undefined && edge === undefined) {
@@ -724,6 +758,8 @@ export const fakeFacebook = (
       return id;
     },
     conversations: () => conversations.map((each) => ({ ...each, messages: [...each.messages] })),
+    senderActions: () => [...senderActions],
+    handovers: () => [...handovers],
     /** The window the person's last message opened has closed. */
     closeWindow: () => void (windowClosed = true),
     /** The fields the Page is subscribed to now. */

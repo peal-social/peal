@@ -145,6 +145,7 @@ export const conversations = inboxSchema.table(
     participants: jsonb("participants")
       .$type<ReadonlyArray<{ platformId: string; handle: string; displayName: string | null }>>()
       .notNull(),
+    status: text("status").notNull().default("active"),
     request: boolean("request").notNull(),
     revision: text("revision"),
     lastMessageAt: at("last_message_at").notNull(),

@@ -112,6 +112,52 @@ export const AnnouncementsLive = Layer.effect(
               sentAt: fact.occurredAt,
             },
           });
+        case "MessageDelivered":
+          return yield* publishEvent({
+            eventId: fact.eventId,
+            workspaceId: fact.workspaceId,
+            occurredAt: fact.occurredAt,
+            resourceId: fact.conversationId,
+            socialAccountIds: [fact.socialAccountId],
+            type: "message.delivered",
+            data: {
+              socialAccountId: fact.socialAccountId,
+              conversationId: fact.conversationId,
+              messageId: fact.messageId,
+              deliveredAt: fact.occurredAt,
+            },
+          });
+        case "MessageRead":
+          return yield* publishEvent({
+            eventId: fact.eventId,
+            workspaceId: fact.workspaceId,
+            occurredAt: fact.occurredAt,
+            resourceId: fact.conversationId,
+            socialAccountIds: [fact.socialAccountId],
+            type: "message.read",
+            data: {
+              socialAccountId: fact.socialAccountId,
+              conversationId: fact.conversationId,
+              messageId: fact.messageId,
+              readAt: fact.occurredAt,
+            },
+          });
+        case "MessageFailed":
+          return yield* publishEvent({
+            eventId: fact.eventId,
+            workspaceId: fact.workspaceId,
+            occurredAt: fact.occurredAt,
+            resourceId: fact.conversationId,
+            socialAccountIds: [fact.socialAccountId],
+            type: "message.failed",
+            data: {
+              socialAccountId: fact.socialAccountId,
+              conversationId: fact.conversationId,
+              messageId: fact.messageId,
+              failedAt: fact.occurredAt,
+              reason: fact.reason,
+            },
+          });
         case "MessagesTurnedOff":
           return yield* notice(fact, "messagesOff", {
             _tag: "MessagesTurnedOff",

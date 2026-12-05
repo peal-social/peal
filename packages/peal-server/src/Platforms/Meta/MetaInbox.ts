@@ -1,5 +1,9 @@
 import {
+  createIGUserPassThreadControl,
+  createIGUserTakeThreadControl,
   createPageMessages,
+  createPagePassThreadControl,
+  createPageTakeThreadControl,
   getComment,
   getUnifiedThread,
   listPageConversations,
@@ -867,6 +871,113 @@ export const metaMessages = (
       return yield* send(secret, { id: recipient }, messageBody, messageCodes, late);
     });
 
+  /** Sends a typing indicator (`TYPING_ON` / `TYPING_OFF`) to the conversation's recipient. */
+  const sendTyping = ({
+    secret,
+    platformConversationId,
+    active,
+  }: Parameters<NonNullable<MessageCalls["sendTyping"]>>[0]) =>
+    Effect.gen(function* () {
+      const { recipient } = yield* recipientOf(secret, platformConversationId).pipe(
+        Effect.mapError(refusedAs),
+      );
+      if (recipient === null) return yield* InboxRefused.make({ reason: "conversationGone" });
+      yield* on(
+        secret,
+        createPageMessages({
+          page_id: "me",
+          recipient: { id: recipient },
+          sender_action: active ? "TYPING_ON" : "TYPING_OFF",
+        }),
+      ).pipe(Effect.mapError(refusedAs));
+    });
+
+  /** Reacts or unreacts to a direct message via Meta Send API `REACT` / `UNREACT`. */
+  const react = ({
+    secret,
+    platformConversationId,
+    platformMessageId,
+    action,
+    emoji,
+  }: Parameters<NonNullable<MessageCalls["react"]>>[0]) =>
+    Effect.gen(function* () {
+      const { recipient } = yield* recipientOf(secret, platformConversationId).pipe(
+        Effect.mapError(refusedAs),
+      );
+      if (recipient === null) return yield* InboxRefused.make({ reason: "conversationGone" });
+      yield* on(
+        secret,
+        createPageMessages({
+          page_id: "me",
+          recipient: { id: recipient },
+          sender_action: action === "add" ? "REACT" : "UNREACT",
+          payload: JSON.stringify(
+            action === "add"
+              ? { message_id: platformMessageId, reaction: emoji ?? "❤️" }
+              : { message_id: platformMessageId },
+          ),
+        }),
+      ).pipe(Effect.mapError(refusedAs));
+    });
+
+  /** Passes or takes thread control via Meta Handover Protocol. */
+  const threadControl = ({
+    secret,
+    platformConversationId,
+    action,
+    targetAppId,
+    metadata,
+  }: Parameters<NonNullable<MessageCalls["threadControl"]>>[0]) =>
+    Effect.gen(function* () {
+      const { recipient } = yield* recipientOf(secret, platformConversationId).pipe(
+        Effect.mapError(refusedAs),
+      );
+      if (recipient === null) return yield* InboxRefused.make({ reason: "conversationGone" });
+      if (platform === "instagram") {
+        if (action === "pass") {
+          yield* on(
+            secret,
+            createIGUserPassThreadControl({
+              ig_user_id: "me",
+              recipient: { id: recipient },
+              ...(targetAppId === undefined ? {} : { target_app_id: targetAppId }),
+              ...(metadata === undefined ? {} : { metadata }),
+            }),
+          ).pipe(Effect.mapError(refusedAs));
+        } else {
+          yield* on(
+            secret,
+            createIGUserTakeThreadControl({
+              ig_user_id: "me",
+              recipient: { id: recipient },
+              ...(metadata === undefined ? {} : { metadata }),
+            }),
+          ).pipe(Effect.mapError(refusedAs));
+        }
+        return;
+      }
+      if (action === "pass") {
+        yield* on(
+          secret,
+          createPagePassThreadControl({
+            page_id: "me",
+            recipient: { id: recipient },
+            ...(targetAppId === undefined ? {} : { target_app_id: targetAppId }),
+            ...(metadata === undefined ? {} : { metadata }),
+          }),
+        ).pipe(Effect.mapError(refusedAs));
+      } else {
+        yield* on(
+          secret,
+          createPageTakeThreadControl({
+            page_id: "me",
+            recipient: { id: recipient },
+            ...(metadata === undefined ? {} : { metadata }),
+          }),
+        ).pipe(Effect.mapError(refusedAs));
+      }
+    });
+
   /** Resolves one inbound message's attachment metadata & download URL on demand. */
   const getAttachment = ({
     secret,
@@ -981,6 +1092,9 @@ export const metaMessages = (
       send: provided(sendMessage),
       find: provided(findMessage),
       getAttachment: provided(getAttachment),
+      sendTyping: provided(sendTyping),
+      react: provided(react),
+      threadControl: provided(threadControl),
     },
     privateReplies: { send: provided(replyPrivately), find: provided(findPrivateReply) },
   };

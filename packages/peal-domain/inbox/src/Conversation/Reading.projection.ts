@@ -1,18 +1,33 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import { ConversationAccepted } from "./AcceptConversation.command.ts";
 import { Conversation } from "./Conversation.aggregate.ts";
 import { ConversationStore } from "./ConversationStore.ts";
+import { ConversationDeleted } from "./DeleteConversation.command.ts";
 import { ConversationMarkedRead } from "./MarkConversationRead.command.ts";
+import { ConversationStatusChanged } from "./SetConversationStatus.command.ts";
 
 /**
- * When a member last read each conversation, beside the conversation in
- * the store, so its list says which wait. The store keeps the later of
- * two reads, so a replay converges.
+ * Projects conversation lifecycle state (last read instant, active/archived
+ * status, accepted requests, and deletions) into the conversations store so
+ * list and search queries stay strongly consistent.
  */
 export class Reading extends Domain.Projection(
   "Reading",
-  { from: [Conversation], key: Conversation, on: [ConversationMarkedRead] },
-  { description: "When each conversation was last read, for the conversations' list." },
+  {
+    from: [Conversation],
+    key: Conversation,
+    on: [
+      ConversationMarkedRead,
+      ConversationStatusChanged,
+      ConversationAccepted,
+      ConversationDeleted,
+    ],
+  },
+  {
+    description:
+      "Projects conversation read state, status, acceptance, and deletion into the store.",
+  },
 ) {}
 
 export const ReadingLive = Reading.toLayer(
@@ -20,7 +35,22 @@ export const ReadingLive = Reading.toLayer(
     const store = yield* ConversationStore;
     return {
       write: Effect.fn(function* (batch) {
-        for (const { key, envelope } of batch) yield* store.markRead(key.id, envelope.at);
+        for (const { key, event, envelope } of batch) {
+          switch (event._tag) {
+            case "ConversationMarkedRead":
+              yield* store.markRead(key.id, envelope.at);
+              break;
+            case "ConversationStatusChanged":
+              yield* store.setStatus(key.id, event.status);
+              break;
+            case "ConversationAccepted":
+              yield* store.acceptRequest(key.id);
+              break;
+            case "ConversationDeleted":
+              yield* store.deleteConversation(key.id);
+              break;
+          }
+        }
       }),
       rewrite: Effect.fn(function* () {}),
     };

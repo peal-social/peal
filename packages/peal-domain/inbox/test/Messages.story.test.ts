@@ -9,6 +9,10 @@ import { NotUnconfirmed } from "../src/Comment/ConfirmReply.command.ts";
 import { ReplyEmpty } from "../src/Comment/ReplyEmpty.rejection.ts";
 import { ReplyTooLong } from "../src/Comment/ReplyTooLong.rejection.ts";
 import {
+  AcceptConversation,
+  ConversationAccepted,
+} from "../src/Conversation/AcceptConversation.command.ts";
+import {
   ConfirmMessage,
   MessageConfirmed,
   MessageNotFound,
@@ -22,6 +26,10 @@ import {
 } from "../src/Conversation/ConversationFacts.context.ts";
 import { ConversationNotFound } from "../src/Conversation/ConversationNotFound.rejection.ts";
 import { Conversations } from "../src/Conversation/Conversations.query.ts";
+import {
+  ConversationDeleted,
+  DeleteConversation,
+} from "../src/Conversation/DeleteConversation.command.ts";
 import { MessageSent, MessageUnconfirmed } from "../src/Conversation/EndMessage.command.ts";
 import {
   ConversationMarkedRead,
@@ -38,6 +46,10 @@ import {
   SendMessage,
   WindowClosed,
 } from "../src/Conversation/SendMessage.command.ts";
+import {
+  ConversationStatusChanged,
+  SetConversationStatus,
+} from "../src/Conversation/SetConversationStatus.command.ts";
 import { MessageAttempted } from "../src/Conversation/StartMessage.command.ts";
 import { UnreadCount } from "../src/Conversation/UnreadCount.query.ts";
 import { Gate, ReplyRefused } from "../src/Gate.external.ts";
@@ -669,8 +681,52 @@ describe("a message is refused before anything is written", () => {
       MessagesUnavailable.make({ standing: "reconnect" }),
     ),
   );
-  it.effect("in a conversation nobody else wrote in: Peal never starts one", () =>
-    refused(knownConversation({ lastFromOthersAt: null }), WindowClosed.make({ closedAt: null })),
+  it.effect("in a Meta conversation nobody else wrote in: Meta never allows cold starts", () =>
+    refused(
+      knownConversation({
+        platform: "instagram",
+        socialAccountId: instagram,
+        lastFromOthersAt: null,
+      }),
+      WindowClosed.make({ closedAt: null }),
+    ),
+  );
+  it.effect("on a platform allowing outbound initiation (Mastodon), cold starts are allowed", () =>
+    makeStory().story(
+      Story.clock(noon),
+      as(sender, inPerson),
+      conversationFacts(knownConversation({ lastFromOthersAt: null })),
+      Story.when(SendMessage.make({ conversationId, text: "Opening DM" })),
+      Story.then(
+        conversation,
+        MessageWritten.make({
+          messageId: m1,
+          workspaceId: ws,
+          socialAccountId: mastodon,
+          text: "Opening DM",
+          authorId: userId,
+          humanAgent: false,
+        }),
+      ),
+      Story.then(socialAccount, ConversationListed.make({ conversationId })),
+      ...claimed,
+      Story.then(conversation, MessageAttempted.make({ messageId: m1 })),
+      Story.call(Gate.sendMessage, {
+        socialAccountId: mastodon,
+        conversationId,
+        messageId: m1,
+        startedAt: at(noon),
+      }),
+      Story.succeed(Gate.sendMessage, {
+        _tag: "Sent" as const,
+        platformReplyId: "masto-open-1",
+        permalink: null,
+      }),
+      Story.then(
+        conversation,
+        MessageSent.make({ messageId: m1, platformMessageId: "masto-open-1" }),
+      ),
+    ),
   );
   it.effect("on Meta's platforms, 24 hours after the person's last message, less a minute", () =>
     refused(
@@ -1172,4 +1228,133 @@ describe("rich direct message payloads (attachments, buttons, quick replies, car
         ),
       ),
   );
+});
+
+describe("conversation lifecycle controls and search", () => {
+  it.effect("archives, reopens, accepts requests, searches, and deletes conversations", () => {
+    const { story, memory } = makeStory();
+    memory.conversations.conversations.set(conversationId, {
+      conversationId,
+      workspaceId: ws,
+      socialAccountId: mastodon,
+      platform: "mastodon",
+      platformConversationId: "conv-1",
+      participants: [{ platformId: "p-1", handle: "@carol", displayName: "Carol" }],
+      status: "active",
+      request: true,
+      revision: "r1",
+      lastMessageAt: at(noon),
+      lastFromOthersAt: at(noon),
+      unlistedAt: null,
+    });
+    memory.conversations.messages.set(`${conversationId}\u0000msg-1`, {
+      conversationId,
+      platformMessageId: "msg-1",
+      fromSocialAccount: false,
+      senderId: "p-1",
+      text: "Hello about shipping",
+      sentAt: at(noon),
+      files: 0,
+    });
+    return story(
+      Story.clock(noon),
+      as(sender, inPerson),
+      conversationFacts(),
+      Story.query(
+        UnreadCount,
+        {},
+        {
+          total: 1,
+          bySocialAccount: [{ socialAccountId: mastodon, platform: "mastodon", count: 1 }],
+        },
+      ),
+      Story.when(SetConversationStatus.make({ conversationId, status: "archived" })),
+      Story.then(
+        conversation,
+        ConversationStatusChanged.make({
+          workspaceId: ws,
+          socialAccountId: mastodon,
+          status: "archived",
+        }),
+      ),
+      Story.query(UnreadCount, {}, { total: 0, bySocialAccount: [] }),
+      Story.when(SetConversationStatus.make({ conversationId, status: "active" })),
+      Story.then(
+        conversation,
+        ConversationStatusChanged.make({
+          workspaceId: ws,
+          socialAccountId: mastodon,
+          status: "active",
+        }),
+      ),
+      Story.when(AcceptConversation.make({ conversationId })),
+      Story.then(
+        conversation,
+        ConversationAccepted.make({ workspaceId: ws, socialAccountId: mastodon }),
+      ),
+      Story.query(Conversations, { q: "shipping" }, [
+        {
+          conversationId,
+          socialAccountId: mastodon,
+          platform: "mastodon",
+          participants: [{ platformId: "p-1", handle: "@carol", displayName: "Carol" }],
+          status: "active",
+          request: false,
+          lastMessageAt: at(noon),
+          lastFromOthersAt: at(noon),
+          readAt: null,
+          unread: true,
+        },
+      ]),
+      Story.when(DeleteConversation.make({ conversationId })),
+      Story.then(
+        conversation,
+        ConversationDeleted.make({ workspaceId: ws, socialAccountId: mastodon }),
+      ),
+      Story.query(Conversations, {}, []),
+    );
+  });
+
+  it.effect("announces message.failed with IDs and reason only when delivery fails", () => {
+    const { story, told } = makeStory();
+    return story(
+      Story.clock(noon),
+      as(sender, inPerson),
+      conversationFacts(),
+      Story.when(SendMessage.make({ conversationId, text: "Will fail" })),
+      Story.then(
+        conversation,
+        MessageWritten.make({
+          messageId: m1,
+          workspaceId: ws,
+          socialAccountId: mastodon,
+          text: "Will fail",
+          authorId: userId,
+          humanAgent: false,
+        }),
+      ),
+      Story.then(socialAccount, ConversationListed.make({ conversationId })),
+      ...claimed,
+      Story.then(conversation, MessageAttempted.make({ messageId: m1 })),
+      Story.call(Gate.sendMessage, {
+        socialAccountId: mastodon,
+        conversationId,
+        messageId: m1,
+        startedAt: at(noon),
+      }),
+      Story.fail(Gate.sendMessage, ReplyRefused.make({ reason: "windowClosed" })),
+      Story.then(conversation, MessageFailed.make({ messageId: m1, reason: "windowClosed" })),
+      Story.call(Allowance.release, claimOf()),
+      Story.succeed(Allowance.release, {}),
+    ).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => {
+          const failed = told.find((fact) => fact._tag === "MessageFailed");
+          expect(failed).toBeDefined();
+          expect(failed?._tag === "MessageFailed" ? failed.reason : null).toBe("windowClosed");
+          expect(JSON.stringify(failed)).not.toContain("Will fail");
+        }),
+      ),
+    );
+  });
 });

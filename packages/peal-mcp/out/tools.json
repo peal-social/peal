@@ -33020,6 +33020,83 @@
                 ],
                 "additionalProperties": true
               }
+            },
+            "template": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "language": {
+                  "type": "string"
+                },
+                "components": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "header",
+                          "body",
+                          "button"
+                        ]
+                      },
+                      "subType": {
+                        "type": "string",
+                        "enum": [
+                          "quick_reply",
+                          "url"
+                        ]
+                      },
+                      "index": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "parameters": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "enum": [
+                                "text",
+                                "image",
+                                "video",
+                                "document",
+                                "currency",
+                                "date_time"
+                              ]
+                            },
+                            "text": {
+                              "type": "string"
+                            },
+                            "url": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "type"
+                          ],
+                          "additionalProperties": true
+                        }
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "additionalProperties": true
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "language"
+              ],
+              "additionalProperties": true
             }
           },
           "required": [
@@ -37411,6 +37488,9 @@
                 "inbox",
                 "requests"
               ]
+            },
+            "q": {
+              "type": "string"
             }
           },
           "additionalProperties": true
@@ -37598,6 +37678,13 @@
                   ],
                   "additionalProperties": true
                 }
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "archived"
+                ]
               },
               "request": {
                 "type": "boolean"
@@ -52935,6 +53022,9 @@
                 "review.replied",
                 "message.received",
                 "message.sent",
+                "message.delivered",
+                "message.read",
+                "message.failed",
                 "boost.started",
                 "boost.paused",
                 "boost.resumed",
@@ -53590,6 +53680,9 @@
                             "review.replied",
                             "message.received",
                             "message.sent",
+                            "message.delivered",
+                            "message.read",
+                            "message.failed",
                             "boost.started",
                             "boost.paused",
                             "boost.resumed",
@@ -54130,6 +54223,9 @@
                 "review.replied",
                 "message.received",
                 "message.sent",
+                "message.delivered",
+                "message.read",
+                "message.failed",
                 "boost.started",
                 "boost.paused",
                 "boost.resumed",
@@ -54335,6 +54431,9 @@
                   "review.replied",
                   "message.received",
                   "message.sent",
+                  "message.delivered",
+                  "message.read",
+                  "message.failed",
                   "boost.started",
                   "boost.paused",
                   "boost.resumed",

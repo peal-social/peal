@@ -593,6 +593,70 @@ describe("Meta rich direct message payloads and attachment resolution", () => {
             },
           },
         });
+
+        // Live actions: typing indicator, reactions, and Meta Handover Protocol.
+        if (
+          inbox.messages.sendTyping === undefined ||
+          inbox.messages.react === undefined ||
+          inbox.messages.threadControl === undefined
+        ) {
+          return assert.fail("expected sendTyping, react, and threadControl on Meta inbox adapter");
+        }
+        yield* inbox.messages.sendTyping({
+          secret,
+          platformConversationId: conv.platformConversationId,
+          active: true,
+        });
+        yield* inbox.messages.sendTyping({
+          secret,
+          platformConversationId: conv.platformConversationId,
+          active: false,
+        });
+        yield* inbox.messages.react({
+          secret,
+          platformConversationId: conv.platformConversationId,
+          platformMessageId: inboundId,
+          action: "add",
+          emoji: "🔥",
+        });
+        yield* inbox.messages.react({
+          secret,
+          platformConversationId: conv.platformConversationId,
+          platformMessageId: inboundId,
+          action: "remove",
+        });
+        yield* inbox.messages.threadControl({
+          secret,
+          platformConversationId: conv.platformConversationId,
+          action: "pass",
+          targetAppId: "263902037430900",
+          metadata: "handoff-agent",
+        });
+        yield* inbox.messages.threadControl({
+          secret,
+          platformConversationId: conv.platformConversationId,
+          action: "take",
+          metadata: "reclaim",
+        });
+
+        assert.deepStrictEqual(
+          graph.senderActions().map((each) => each.action),
+          ["TYPING_ON", "TYPING_OFF", "REACT", "UNREACT"],
+        );
+        assert.deepStrictEqual(graph.handovers(), [
+          {
+            edge: "pass_thread_control",
+            recipientId: "synthetic-reader",
+            targetAppId: "263902037430900",
+            metadata: "handoff-agent",
+          },
+          {
+            edge: "take_thread_control",
+            recipientId: "synthetic-reader",
+            targetAppId: undefined,
+            metadata: "reclaim",
+          },
+        ]);
       }),
   );
 });

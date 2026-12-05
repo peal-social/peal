@@ -1,5 +1,6 @@
 import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
+import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
 import { AccountPartialFailureSchema } from "./CommentsGroup.ts";
@@ -19,6 +20,7 @@ import {
   PayloadNotSupported,
   ReplyEmpty,
   ReplyTooLong,
+  SocialAccountNotFound,
   WindowClosed,
   workspaceErrors,
   workspaceHeaders,
@@ -158,6 +160,50 @@ export const MessageCardSchema = Schema.Struct({
 }).annotate({
   identifier: "MessageCard",
   description: "A generic template card in a carousel (1–10 cards on Instagram & Facebook).",
+});
+
+export const MessageTemplateParameterSchema = Schema.Struct({
+  type: Schema.Literals(["text", "image", "video", "document", "currency", "date_time"]).annotate({
+    description: "Template parameter type.",
+  }),
+  /** Text value for `text` parameters. */
+  text: Schema.optionalKey(Schema.String),
+  /** Public HTTPS media URL for `image`, `video`, or `document` header parameters. */
+  url: Schema.optionalKey(Schema.String),
+}).annotate({
+  identifier: "MessageTemplateParameter",
+  description: "One parameter substituted into an approved message template component.",
+});
+
+export const MessageTemplateComponentSchema = Schema.Struct({
+  type: Schema.Literals(["header", "body", "button"]).annotate({
+    description: "Template component section: `header`, `body`, or `button`.",
+  }),
+  subType: Schema.optionalKey(
+    Schema.Literals(["quick_reply", "url"]).annotate({
+      description: "Button subtype when `type` is `button`.",
+    }),
+  ),
+  /** Zero-based button index when `type` is `button`. */
+  index: Schema.optionalKey(Schema.Int),
+  /** Parameter values substituted into this component. */
+  parameters: MessageTemplateParameterSchema.pipe(Schema.Array, Schema.optionalKey),
+}).annotate({
+  identifier: "MessageTemplateComponent",
+  description: "One component (`header`, `body`, or `button`) of an approved message template.",
+});
+
+export const MessageTemplateSchema = Schema.Struct({
+  /** Approved template name registered with the platform (for example, WhatsApp Business). */
+  name: Schema.String,
+  /** BCP-47 / platform language code (for example, `en_US`). */
+  language: Schema.String,
+  /** Optional template parameter components. */
+  components: MessageTemplateComponentSchema.pipe(Schema.Array, Schema.optionalKey),
+}).annotate({
+  identifier: "MessageTemplate",
+  description:
+    "An approved message template required outside customer service windows on platforms like WhatsApp Business.",
 });
 
 export const ConversationStatusSchema = Schema.Literals(["active", "archived"]).annotate({
@@ -330,7 +376,7 @@ export const ConversationMessagesPageSchema = Schema.Struct({
 });
 
 export const SendMessageRequestSchema = Schema.Struct({
-  /** The text of the direct message (optional when sending media `attachments` or `cards`). */
+  /** The text of the direct message (optional when sending media `attachments`, `cards`, or a `template`). */
   text: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxMessageLength))),
   /** Media attachments (`image`, `video`, `audio`, or `file` via `mediaId` or public `attachmentUrl`). */
   attachments: MessageAttachmentInputSchema.pipe(Schema.Array, Schema.optionalKey),
@@ -340,10 +386,140 @@ export const SendMessageRequestSchema = Schema.Struct({
   quickReplies: QuickReplySchema.pipe(Schema.Array, Schema.optionalKey),
   /** Generic template carousel cards (1–10 on Instagram & Facebook). */
   cards: MessageCardSchema.pipe(Schema.Array, Schema.optionalKey),
+  /** Approved platform template (WhatsApp Business outside the 24-hour window). */
+  template: Schema.optionalKey(MessageTemplateSchema),
 }).annotate({
   identifier: "SendMessageRequest",
   description:
-    "Request body for sending a text, media, or interactive direct message in an existing conversation.",
+    "Request body for sending a text, media, interactive, or template direct message in an existing conversation.",
+});
+
+export const CreateConversationRequestSchema = Schema.Struct({
+  /** The connected social account that will start the conversation. */
+  socialAccountId: Schema.String,
+  /** Recipient's platform identifier (specify `participantId` or `participantUsername`). */
+  participantId: Schema.optionalKey(Schema.String),
+  /** Recipient's handle/username (specify `participantId` or `participantUsername`). */
+  participantUsername: Schema.optionalKey(Schema.String),
+  /** Opening message text (optional when sending `attachments`, `cards`, or a `template`). */
+  text: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxMessageLength))),
+  /** Optional media attachments on the opening message. */
+  attachments: MessageAttachmentInputSchema.pipe(Schema.Array, Schema.optionalKey),
+  /** Optional interactive buttons on the opening message. */
+  buttons: MessageButtonSchema.pipe(Schema.Array, Schema.optionalKey),
+  /** Optional quick reply chips on the opening message. */
+  quickReplies: QuickReplySchema.pipe(Schema.Array, Schema.optionalKey),
+  /** Optional generic template cards on the opening message. */
+  cards: MessageCardSchema.pipe(Schema.Array, Schema.optionalKey),
+  /** Approved message template (required for outbound initiation on WhatsApp Business). */
+  template: Schema.optionalKey(MessageTemplateSchema),
+}).annotate({
+  identifier: "CreateConversationRequest",
+  description:
+    "Request body for initiating a new outbound direct conversation on platforms that permit cold-start messaging.",
+});
+
+export const ConversationCreatedSchema = Schema.Struct({
+  conversation: ConversationSchema.annotateKey({
+    description: "The newly created or resolved direct conversation.",
+  }),
+  message: Schema.Struct({
+    messageId: Schema.String,
+    conversationId: Schema.String,
+    status: OutgoingMessageStatusSchema.annotateKey({
+      description: "Current delivery status of the opening message.",
+    }),
+    platformMessageId: Schema.NullOr(Schema.String),
+  }).annotate({
+    description: "Delivery receipt for the opening message.",
+  }),
+}).annotate({
+  identifier: "ConversationCreated",
+  description:
+    "Result of starting a new outbound direct conversation and queueing its opening message.",
+});
+
+export const UpdateConversationRequestSchema = Schema.Struct({
+  status: ConversationStatusSchema.annotateKey({
+    description: "Target lifecycle status: `active` or `archived`.",
+  }),
+}).annotate({
+  identifier: "UpdateConversationRequest",
+  description: "Request body for archiving or reopening a direct conversation.",
+});
+
+export const TypingIndicatorRequestSchema = Schema.Struct({
+  /** `true` to show typing indicator (`TYPING_ON`), `false` to clear it (`TYPING_OFF`). Defaults to `true`. */
+  active: Schema.optionalKey(Schema.Boolean),
+}).annotate({
+  identifier: "TypingIndicatorRequest",
+  description: "Request body for sending a live typing indicator in a direct conversation.",
+});
+
+export const TypingIndicatorResultSchema = Schema.Struct({
+  conversationId: Schema.String,
+  active: Schema.Boolean,
+}).annotate({
+  identifier: "TypingIndicatorResult",
+  description: "Result of sending a typing indicator.",
+});
+
+export const MessageReactionRequestSchema = Schema.Struct({
+  /** Emoji or platform reaction identifier (1 to 32 characters). */
+  emoji: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(32)),
+}).annotate({
+  identifier: "MessageReactionRequest",
+  description: "Request body for reacting to a direct message.",
+});
+
+export const MessageReactionResultSchema = Schema.Struct({
+  conversationId: Schema.String,
+  messageId: Schema.String,
+  emoji: Schema.String,
+}).annotate({
+  identifier: "MessageReactionResult",
+  description: "Result of adding a reaction to a direct message.",
+});
+
+export const EditMessageRequestSchema = Schema.Struct({
+  /** Updated message text (1 to 5,000 characters). */
+  text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxMessageLength)),
+}).annotate({
+  identifier: "EditMessageRequest",
+  description: "Request body for editing a sent direct message in place.",
+});
+
+export const EditMessageResultSchema = Schema.Struct({
+  conversationId: Schema.String,
+  messageId: Schema.String,
+  text: Schema.String,
+  editedAt: Schema.DateTimeUtc,
+}).annotate({
+  identifier: "EditMessageResult",
+  description: "Result of editing a direct message in place.",
+});
+
+export const ThreadControlRequestSchema = Schema.Struct({
+  action: Schema.Literals(["pass", "take"]).annotate({
+    description:
+      "`pass` hands thread control to `targetAppId`; `take` reclaims control back to Peal's app.",
+  }),
+  /** Target Meta app ID receiving thread control (required when `action` is `pass`). */
+  targetAppId: Schema.optionalKey(Schema.String),
+  /** Optional metadata string passed along with the handover event. */
+  metadata: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1_000))),
+}).annotate({
+  identifier: "ThreadControlRequest",
+  description: "Meta Handover Protocol request to pass or take control of a conversation thread.",
+});
+
+export const ThreadControlResultSchema = Schema.Struct({
+  conversationId: Schema.String,
+  action: Schema.Literals(["pass", "take"]),
+  targetAppId: Schema.NullOr(Schema.String),
+}).annotate({
+  identifier: "ThreadControlResult",
+  description: "Result of a Meta Handover Protocol pass/take thread control action.",
 });
 
 export const MessageAcceptedSchema = Schema.Struct({
@@ -453,6 +629,23 @@ const listConversationsQuery = {
   ),
 };
 
+const searchConversationsQuery = {
+  ...listConversationsQuery,
+  q: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)).annotate({
+    description:
+      "Case-insensitive search query matched against participant handles, display names, and message text.",
+  }),
+};
+
+const removeReactionQuery = {
+  emoji: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(32)).annotate({
+      description:
+        "Optional emoji to remove on platforms supporting multiple reactions per message.",
+    }),
+  ),
+};
+
 const unreadCountQuery = {
   socialAccountId: Schema.optionalKey(
     Schema.String.annotate({
@@ -476,6 +669,13 @@ const messageParams = {
   ...conversationParams,
   messageId: Schema.String.annotate({
     description: "The URL-safe outgoing message identifier (`id` or `messageId`).",
+  }),
+};
+
+const platformMessageParams = {
+  ...conversationParams,
+  messageId: Schema.String.annotate({
+    description: "The platform message id (`platformMessageId` from list messages).",
   }),
 };
 
@@ -508,6 +708,46 @@ export class MessagesGroup extends HttpApiGroup.make("messages")
     ),
   )
   .add(
+    HttpApiEndpoint.post("create", "/conversations", {
+      headers: commandHeaders,
+      payload: CreateConversationRequestSchema,
+      success: ConversationCreatedSchema,
+      error: [
+        ...workspaceErrors,
+        ConsentNeeded,
+        SocialAccountNotFound,
+        MessagesOff,
+        MessagesUnavailable,
+        WindowClosed,
+        ReplyEmpty,
+        ReplyTooLong,
+        PayloadNotSupported,
+        MessagePending,
+        IdempotencyKeyReused,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Start an outbound conversation",
+        description:
+          "Starts a new direct conversation with a recipient (`participantId` or `participantUsername`) and sends the opening message on platforms that allow initiating conversations (or via an approved template on WhatsApp Business). Strictly refuses cold starts on Meta (Instagram/Facebook) with `WindowClosed`. Meters `outboundMessages` and supports `Idempotency-Key`. Needs `messages:send`.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("search", "/conversations/search", {
+      headers: workspaceHeaders,
+      query: searchConversationsQuery,
+      success: ConversationPageSchema,
+      error: [...workspaceErrors, ConsentNeeded, InvalidCursor],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Search direct conversations",
+        description:
+          "Searches the workspace's direct conversations by participant handle, display name, or stored message text, with all list filters and cursor pagination. Needs `messages:read`.",
+      }),
+    ),
+  )
+  .add(
     HttpApiEndpoint.get("unreadCount", "/unread-count", {
       headers: workspaceHeaders,
       query: unreadCountQuery,
@@ -532,6 +772,97 @@ export class MessagesGroup extends HttpApiGroup.make("messages")
         summary: "Get a direct conversation",
         description:
           "Returns one direct conversation's participants, unread state, reply window, capabilities, and Peal outgoing message statuses. Needs `messages:read`.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.put("update", "/conversations/:conversationId", {
+      headers: commandHeaders,
+      params: conversationParams,
+      payload: UpdateConversationRequestSchema,
+      success: ConversationSchema,
+      error: [...workspaceErrors, ConsentNeeded, ConversationNotFound, IdempotencyKeyReused],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Update a conversation's status",
+        description:
+          "Archives (`archived`) or reopens (`active`) a direct conversation in Peal's inbox. Needs `messages:send`.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.delete("delete", "/conversations/:conversationId", {
+      headers: commandHeaders,
+      params: conversationParams,
+      success: HttpApiSchema.NoContent,
+      error: [...workspaceErrors, ConsentNeeded, ConversationNotFound, IdempotencyKeyReused],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Delete a direct conversation",
+        description:
+          "Deletes a direct conversation and its stored messages from Peal's inbox. Needs `messages:send`.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("accept", "/conversations/:conversationId/accept", {
+      headers: commandHeaders,
+      params: conversationParams,
+      success: ConversationSchema,
+      error: [
+        ...workspaceErrors,
+        ConsentNeeded,
+        ConversationNotFound,
+        MessagesUnavailable,
+        IdempotencyKeyReused,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Accept a message request",
+        description:
+          "Accepts a direct message request conversation, moving it from `requests` to `inbox` (and notifying the platform where supported). Needs `messages:send`.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("typing", "/conversations/:conversationId/typing", {
+      headers: commandHeaders,
+      params: conversationParams,
+      payload: TypingIndicatorRequestSchema,
+      success: TypingIndicatorResultSchema,
+      error: [
+        ...workspaceErrors,
+        ConsentNeeded,
+        ConversationNotFound,
+        MessagesUnavailable,
+        PayloadNotSupported,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Send a typing indicator",
+        description:
+          "Sends a live typing indicator (`active: true` or `false`) in a direct conversation where the platform supports it (for example, Instagram and Facebook Send API). Needs `messages:send`.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("threadControl", "/conversations/:conversationId/thread-control", {
+      headers: commandHeaders,
+      params: conversationParams,
+      payload: ThreadControlRequestSchema,
+      success: ThreadControlResultSchema,
+      error: [
+        ...workspaceErrors,
+        ConsentNeeded,
+        ConversationNotFound,
+        MessagesUnavailable,
+        PayloadNotSupported,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Pass or take Meta thread control",
+        description:
+          "Invokes Meta's Handover Protocol (`pass` or `take` thread control) for an Instagram or Facebook Messenger conversation. Needs `messages:send`.",
       }),
     ),
   )
@@ -627,6 +958,97 @@ export class MessagesGroup extends HttpApiGroup.make("messages")
         summary: "Mark a conversation read",
         description:
           "Marks a direct conversation read in Peal until another participant sends a new message. Idempotent when already read. Needs `messages:read`.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post(
+      "addReaction",
+      "/conversations/:conversationId/messages/:messageId/reactions",
+      {
+        headers: commandHeaders,
+        params: platformMessageParams,
+        payload: MessageReactionRequestSchema,
+        success: MessageReactionResultSchema,
+        error: [
+          ...workspaceErrors,
+          ConsentNeeded,
+          ConversationNotFound,
+          MessagesUnavailable,
+          PayloadNotSupported,
+        ],
+      },
+    ).annotateMerge(
+      OpenApi.annotations({
+        summary: "Add a reaction to a message",
+        description:
+          "Adds an emoji reaction to a direct message where the platform supports live reactions (Instagram, Facebook, Telegram, Slack). Needs `messages:send`.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.delete(
+      "removeReaction",
+      "/conversations/:conversationId/messages/:messageId/reactions",
+      {
+        headers: commandHeaders,
+        params: platformMessageParams,
+        query: removeReactionQuery,
+        success: HttpApiSchema.NoContent,
+        error: [
+          ...workspaceErrors,
+          ConsentNeeded,
+          ConversationNotFound,
+          MessagesUnavailable,
+          PayloadNotSupported,
+        ],
+      },
+    ).annotateMerge(
+      OpenApi.annotations({
+        summary: "Remove a reaction from a message",
+        description:
+          "Removes a previously added emoji reaction from a direct message where supported. Needs `messages:send`.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.patch("editMessage", "/conversations/:conversationId/messages/:messageId", {
+      headers: commandHeaders,
+      params: platformMessageParams,
+      payload: EditMessageRequestSchema,
+      success: EditMessageResultSchema,
+      error: [
+        ...workspaceErrors,
+        ConsentNeeded,
+        ConversationNotFound,
+        MessagesUnavailable,
+        PayloadNotSupported,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Edit a direct message",
+        description:
+          "Edits a sent direct message's text in place where the platform supports message editing (for example, Mastodon, Telegram, Slack). Needs `messages:send`.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.delete("deleteMessage", "/conversations/:conversationId/messages/:messageId", {
+      headers: commandHeaders,
+      params: platformMessageParams,
+      success: HttpApiSchema.NoContent,
+      error: [
+        ...workspaceErrors,
+        ConsentNeeded,
+        ConversationNotFound,
+        MessagesUnavailable,
+        PayloadNotSupported,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Delete a direct message",
+        description:
+          "Deletes or unsends a direct message on the platform where supported and removes it from Peal's store. Needs `messages:send`.",
       }),
     ),
   )

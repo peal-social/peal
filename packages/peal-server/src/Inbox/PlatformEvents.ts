@@ -9,7 +9,9 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { Announcements } from "peal-domain-inbox/Announcements";
 import { MatchIndex, type MessageTriggerKind } from "peal-domain-inbox/Automation/MatchIndex";
+import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
 import { ConversationStore } from "peal-domain-inbox/Conversation/ConversationStore";
 import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
 import { ThreadIndex } from "peal-domain-inbox/Thread/ThreadIndex";
@@ -43,6 +45,9 @@ const MetaId = Schema.Union([Schema.String, Schema.Number]);
  * refreshing/attaching the comment thread) rather than trusting webhook bodies.
  */
 const MetaMessagingEvent = Schema.Struct({
+  sender: Schema.optionalKey(Schema.Struct({ id: MetaId })),
+  recipient: Schema.optionalKey(Schema.Struct({ id: MetaId })),
+  timestamp: Schema.optionalKey(Schema.Unknown),
   message: Schema.optionalKey(
     Schema.Struct({
       mid: Schema.String,
@@ -55,6 +60,17 @@ const MetaMessagingEvent = Schema.Struct({
       attachments: Schema.Struct({
         type: Schema.optionalKey(Schema.String),
       }).pipe(Schema.Array, Schema.optionalKey),
+    }),
+  ),
+  delivery: Schema.optionalKey(
+    Schema.Struct({
+      mids: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+      watermark: Schema.optionalKey(Schema.Number),
+    }),
+  ),
+  read: Schema.optionalKey(
+    Schema.Struct({
+      watermark: Schema.optionalKey(Schema.Number),
     }),
   ),
 });
@@ -335,6 +351,7 @@ export const receiveMetaEvents = Effect.fn("Peal.Inbox.receiveMetaEvents")(funct
   const matchIndex = yield* MatchIndex;
   const threads = yield* ThreadIndex;
   const socialAccounts = yield* SocialAccountsInternalApi.Client;
+  const announcementsOption = yield* Effect.serviceOption(Announcements);
   const decoded = decodeEvents(body);
   if (Option.isNone(decoded)) return 0;
   const batches: ReadonlyArray<typeof MetaEvents.Type> =
@@ -366,6 +383,60 @@ export const receiveMetaEvents = Effect.fn("Peal.Inbox.receiveMetaEvents")(funct
             kind: hint.kind,
             at: now,
           });
+        }
+        if (Option.isSome(announcementsOption) && messaging.length > 0) {
+          const access = yield* socialAccounts.Access.get(socialAccountId, { atLeast: [] }).pipe(
+            Effect.orElseSucceed(() => null),
+          );
+          if (access !== null && access._tag === "Connected") {
+            const announcements = announcementsOption.value;
+            for (const item of messaging) {
+              const senderId = item.sender === undefined ? "unknown" : String(item.sender.id);
+              const conversationId = ConversationId.make(`${socialAccountId}/${senderId}`);
+              if (item.delivery !== undefined) {
+                const occurredAt =
+                  item.delivery.watermark !== undefined
+                    ? DateTime.makeUnsafe(
+                        item.delivery.watermark < 100_000_000_000
+                          ? item.delivery.watermark * 1000
+                          : item.delivery.watermark,
+                      )
+                    : now;
+                const mids =
+                  item.delivery.mids !== undefined && item.delivery.mids.length > 0
+                    ? item.delivery.mids
+                    : item.delivery.watermark !== undefined
+                      ? [`watermark:${item.delivery.watermark}`]
+                      : [];
+                for (const mid of mids) {
+                  yield* announcements.announce({
+                    _tag: "MessageDelivered",
+                    eventId: `meta-delivery:${socialAccountId}:${mid}`,
+                    workspaceId: access.workspaceId,
+                    occurredAt,
+                    socialAccountId,
+                    conversationId,
+                    messageId: mid,
+                  });
+                }
+              }
+              if (item.read?.watermark !== undefined) {
+                const watermark = item.read.watermark;
+                const occurredAt = DateTime.makeUnsafe(
+                  watermark < 100_000_000_000 ? watermark * 1000 : watermark,
+                );
+                yield* announcements.announce({
+                  _tag: "MessageRead",
+                  eventId: `meta-read:${socialAccountId}:${senderId}:${watermark}`,
+                  workspaceId: access.workspaceId,
+                  occurredAt,
+                  socialAccountId,
+                  conversationId,
+                  messageId: `watermark:${watermark}`,
+                });
+              }
+            }
+          }
         }
         if (shouldNudgeMessages) {
           yield* inbox

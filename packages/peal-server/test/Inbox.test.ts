@@ -777,6 +777,52 @@ for (const [where, [store, available]] of Object.entries(stores)) {
                 nudged?._tag === "On" && DateTime.toEpochMillis(nudged.nextReadAt) <= Date.now(),
               );
 
+              // Meta delivery and read receipts emit MessageDelivered and MessageRead with IDs & instants only.
+              const receipts: Array<Record<string, unknown>> = [];
+              const receiptBody = JSON.stringify({
+                object: "page",
+                entry: [
+                  {
+                    id: `page-${name}`,
+                    messaging: [
+                      {
+                        sender: { id: "psid-reader-1" },
+                        delivery: { mids: [`m-delivered-${name}`], watermark: 1_764_500_000_000 },
+                      },
+                      {
+                        sender: { id: "psid-reader-1" },
+                        read: { watermark: 1_764_500_001_000 },
+                      },
+                    ],
+                  },
+                ],
+              });
+              yield* receiveMetaEvents(receiptBody, yield* DateTime.now).pipe(
+                Effect.provideService(
+                  InboxAnnouncements,
+                  InboxAnnouncements.of({
+                    announce: (fact) =>
+                      Effect.sync(() => {
+                        receipts.push(fact as unknown as Record<string, unknown>);
+                      }),
+                  }),
+                ),
+              );
+              assert.isTrue(
+                receipts.some(
+                  (fact) =>
+                    fact["_tag"] === "MessageDelivered" &&
+                    fact["messageId"] === `m-delivered-${name}`,
+                ),
+              );
+              assert.isTrue(
+                receipts.some(
+                  (fact) =>
+                    fact["_tag"] === "MessageRead" &&
+                    fact["messageId"] === "watermark:1764500001000",
+                ),
+              );
+
               yield* owner.TurnOffMessages({ socialAccountId: accountId }).pipe(Effect.orDie);
               const off = yield* eventually(
                 owner.Conversations({}, { atLeast: [] }).pipe(Effect.orDie),

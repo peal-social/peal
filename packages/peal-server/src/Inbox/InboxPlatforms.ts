@@ -12,6 +12,7 @@ import type {
   MessageAttachmentType,
   MessageButton,
   MessageCard,
+  MessageTemplate,
   QuickReply,
 } from "peal-domain-inbox/Conversation/RichPayload";
 import type {
@@ -190,11 +191,63 @@ export interface MessageCalls {
       readonly buttons?: ReadonlyArray<MessageButton>;
       readonly quickReplies?: ReadonlyArray<QuickReply>;
       readonly cards?: ReadonlyArray<MessageCard>;
+      readonly template?: MessageTemplate;
     },
   ) => Effect.Effect<Sending, InboxRefused>;
   readonly find: (
     call: Keyed & { readonly platformConversationId: string },
   ) => Effect.Effect<Sending, InboxRefused>;
+  /** Starts or resolves an outbound conversation on platforms that allow initiating DMs. */
+  readonly openConversation?: (
+    call: Granted & {
+      readonly participantId?: string;
+      readonly participantUsername?: string;
+    },
+  ) => Effect.Effect<
+    { readonly platformConversationId: string; readonly participant: Participant },
+    InboxRefused
+  >;
+  /** Accepts a message request on the platform where supported. */
+  readonly acceptRequest?: (
+    call: Granted & { readonly platformConversationId: string },
+  ) => Effect.Effect<void, InboxRefused>;
+  /** Sends a typing indicator (`active: true` -> typing on, `false` -> typing off). */
+  readonly sendTyping?: (
+    call: Granted & { readonly platformConversationId: string; readonly active: boolean },
+  ) => Effect.Effect<void, InboxRefused>;
+  /** Adds or removes an emoji reaction on a direct message where supported. */
+  readonly react?: (
+    call: Granted & {
+      readonly platformConversationId: string;
+      readonly platformMessageId: string;
+      readonly action: "add" | "remove";
+      readonly emoji?: string;
+    },
+  ) => Effect.Effect<void, InboxRefused>;
+  /** Edits an existing direct message's text in place where supported. */
+  readonly editMessage?: (
+    call: Granted & {
+      readonly platformConversationId: string;
+      readonly platformMessageId: string;
+      readonly text: string;
+    },
+  ) => Effect.Effect<void, InboxRefused>;
+  /** Deletes / unsends a direct message where supported. */
+  readonly deleteMessage?: (
+    call: Granted & {
+      readonly platformConversationId: string;
+      readonly platformMessageId: string;
+    },
+  ) => Effect.Effect<void, InboxRefused>;
+  /** Passes or takes thread control via Meta Handover Protocol. */
+  readonly threadControl?: (
+    call: Granted & {
+      readonly platformConversationId: string;
+      readonly action: "pass" | "take";
+      readonly targetAppId?: string;
+      readonly metadata?: string;
+    },
+  ) => Effect.Effect<void, InboxRefused>;
   /** Resolves an inbound message's attachment metadata & download URL on demand from the platform. */
   readonly getAttachment?: (
     call: Granted & {

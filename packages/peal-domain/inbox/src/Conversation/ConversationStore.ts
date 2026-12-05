@@ -14,6 +14,10 @@ import { conversationsKeptForDays } from "../SocialAccount/Mailbox.ts";
 import { ConversationId } from "./Conversation.id.ts";
 import { InboundAttachment } from "./RichPayload.ts";
 
+/** Lifecycle status of a direct conversation in Peal (`active` or `archived`). */
+export const ConversationStatus = Schema.Literals(["active", "archived"]);
+export type ConversationStatus = typeof ConversationStatus.Type;
+
 /** Someone in a conversation, as the platform shows them publicly. Nothing else is read or kept. */
 export const Participant = Schema.Struct({
   platformId: Schema.String,
@@ -38,6 +42,7 @@ export const ConversationFact = Schema.Struct({
   platform: Platform,
   platformConversationId: Schema.String,
   participants: Schema.Array(Participant),
+  status: Schema.optionalKey(ConversationStatus),
   request: Schema.Boolean,
   revision: Schema.NullOr(Schema.String),
   lastMessageAt: Schema.DateTimeUtc,
@@ -68,7 +73,7 @@ export type MessageFact = typeof MessageFact.Type;
 export interface ConversationRead {
   readonly conversation: Omit<
     ConversationFact,
-    "unlistedAt" | "lastMessageAt" | "lastFromOthersAt"
+    "unlistedAt" | "lastMessageAt" | "lastFromOthersAt" | "status"
   >;
   /** Whether its messages were read back whole: then a message it did not see is taken for deleted. */
   readonly complete: boolean;
@@ -95,6 +100,7 @@ export const ConversationRow = Schema.Struct({
   socialAccountId: SocialAccountId,
   platform: Platform,
   participants: Schema.Array(Participant),
+  status: Schema.optionalKey(ConversationStatus),
   request: Schema.Boolean,
   lastMessageAt: Schema.DateTimeUtc,
   lastFromOthersAt: Schema.NullOr(Schema.DateTimeUtc),
@@ -108,10 +114,11 @@ export interface ConversationFilter {
   readonly socialAccountId?: SocialAccountId;
   readonly conversationId?: ConversationId;
   readonly platform?: Platform;
-  readonly status?: "active" | "archived";
+  readonly status?: ConversationStatus;
   readonly unread?: boolean;
   readonly updatedSince?: DateTime.Utc;
   readonly folder?: "inbox" | "requests";
+  readonly q?: string;
 }
 
 /** Per-social-account unread conversation count. */
@@ -202,6 +209,31 @@ export class ConversationStore extends Context.Service<
     readonly removeWorkspace: (workspaceId: WorkspaceId) => Effect.Effect<void>;
     /** A member read the conversation at `at` (the `Reading` projection). */
     readonly markRead: (conversationId: ConversationId, at: DateTime.Utc) => Effect.Effect<void>;
+    /** Inserts or refreshes an outbound-initiated conversation before sending its opening message. */
+    readonly upsertOutbound: (input: {
+      readonly conversationId: ConversationId;
+      readonly workspaceId: WorkspaceId;
+      readonly socialAccountId: SocialAccountId;
+      readonly platform: Platform;
+      readonly platformConversationId: string;
+      readonly participants: ReadonlyArray<Participant>;
+      readonly at: DateTime.Utc;
+    }) => Effect.Effect<void>;
+    /** Updates a conversation's status (`active` / `archived`). */
+    readonly setStatus: (
+      conversationId: ConversationId,
+      status: ConversationStatus,
+    ) => Effect.Effect<void>;
+    /** Accepts a message request conversation (`request = false`). */
+    readonly acceptRequest: (conversationId: ConversationId) => Effect.Effect<void>;
+    /** Deletes a conversation and its messages from the inbox store. */
+    readonly deleteConversation: (conversationId: ConversationId) => Effect.Effect<void>;
+    /** Updates the text of a stored message after an in-place edit. */
+    readonly updateMessageText: (
+      conversationId: ConversationId,
+      platformMessageId: string,
+      text: string,
+    ) => Effect.Effect<void>;
     /** One page of a workspace's conversations, latest message first: all, those of one social account, or the one `conversationId` names. */
     readonly page: (
       workspaceId: WorkspaceId,
@@ -267,6 +299,7 @@ export const memoryConversationStore = () => {
       socialAccountId: fact.socialAccountId,
       platform: fact.platform,
       participants: fact.participants,
+      status: fact.status ?? "active",
       request: fact.request,
       lastMessageAt: fact.lastMessageAt,
       lastFromOthersAt: fact.lastFromOthersAt,
@@ -312,6 +345,7 @@ export const memoryConversationStore = () => {
           if (last === null && before === undefined) continue;
           rows.conversations.set(id, {
             ...conversation,
+            status: before?.status ?? "active",
             lastMessageAt: last ?? before?.lastMessageAt ?? read.at,
             lastFromOthersAt: latest(id, true) ?? before?.lastFromOthersAt ?? null,
             unlistedAt: null,
@@ -376,11 +410,78 @@ export const memoryConversationStore = () => {
         const before = rows.reads.get(conversationId);
         if (before === undefined || ms(before) < ms(at)) rows.reads.set(conversationId, at);
       }),
+    upsertOutbound: (input) =>
+      Effect.sync(() => {
+        const before = rows.conversations.get(input.conversationId);
+        rows.conversations.set(input.conversationId, {
+          conversationId: input.conversationId,
+          workspaceId: input.workspaceId,
+          socialAccountId: input.socialAccountId,
+          platform: input.platform,
+          platformConversationId: input.platformConversationId,
+          participants: before?.participants.length ? before.participants : [...input.participants],
+          status: "active",
+          request: false,
+          revision: before?.revision ?? null,
+          lastMessageAt:
+            before !== undefined && ms(before.lastMessageAt) > ms(input.at)
+              ? before.lastMessageAt
+              : input.at,
+          lastFromOthersAt: before?.lastFromOthersAt ?? null,
+          unlistedAt: null,
+        });
+      }),
+    setStatus: (conversationId, status) =>
+      Effect.sync(() => {
+        const before = rows.conversations.get(conversationId);
+        if (before !== undefined) {
+          rows.conversations.set(conversationId, { ...before, status });
+        }
+      }),
+    acceptRequest: (conversationId) =>
+      Effect.sync(() => {
+        const before = rows.conversations.get(conversationId);
+        if (before !== undefined) {
+          rows.conversations.set(conversationId, { ...before, request: false });
+        }
+      }),
+    deleteConversation: (conversationId) =>
+      Effect.sync(() => {
+        dropConversation(conversationId);
+      }),
+    updateMessageText: (conversationId, platformMessageId, text) =>
+      Effect.sync(() => {
+        const key = keyOf(conversationId, platformMessageId);
+        const before = rows.messages.get(key);
+        if (before !== undefined) {
+          rows.messages.set(key, { ...before, text });
+        }
+      }),
     page: (workspaceId, filter, page) =>
       Effect.sync(() => {
-        if (filter.status === "archived") {
-          return { entries: [], cursor: null };
-        }
+        const needle = filter.q?.trim().toLowerCase();
+        const matchesQuery = (fact: ConversationFact): boolean => {
+          if (needle === undefined || needle === "") return true;
+          if (
+            fact.participants.some(
+              (p) =>
+                p.handle.toLowerCase().includes(needle) ||
+                (p.displayName?.toLowerCase().includes(needle) ?? false) ||
+                p.platformId.toLowerCase().includes(needle),
+            )
+          ) {
+            return true;
+          }
+          for (const msg of rows.messages.values()) {
+            if (
+              msg.conversationId === fact.conversationId &&
+              msg.text.toLowerCase().includes(needle)
+            ) {
+              return true;
+            }
+          }
+          return false;
+        };
         const all = [...rows.conversations.values()]
           .filter(
             (fact) =>
@@ -390,10 +491,12 @@ export const memoryConversationStore = () => {
               (filter.conversationId === undefined ||
                 fact.conversationId === filter.conversationId) &&
               (filter.platform === undefined || fact.platform === filter.platform) &&
+              (filter.status === undefined || (fact.status ?? "active") === filter.status) &&
               (filter.updatedSince === undefined ||
                 ms(fact.lastMessageAt) >= ms(filter.updatedSince)) &&
               (filter.folder === undefined ||
-                (filter.folder === "requests" ? fact.request : !fact.request)),
+                (filter.folder === "requests" ? fact.request : !fact.request)) &&
+              matchesQuery(fact),
           )
           .map((fact) => ({ at: fact.lastMessageAt, id: fact.conversationId, row: rowOf(fact) }))
           .filter((entry) => filter.unread === undefined || entry.row.unread === filter.unread)
@@ -417,6 +520,7 @@ export const memoryConversationStore = () => {
         let total = 0;
         for (const fact of rows.conversations.values()) {
           if (fact.workspaceId !== workspaceId) continue;
+          if ((fact.status ?? "active") !== "active") continue;
           if (
             filter.socialAccountId !== undefined &&
             fact.socialAccountId !== filter.socialAccountId

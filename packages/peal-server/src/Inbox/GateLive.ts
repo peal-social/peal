@@ -13,6 +13,7 @@ import { ConversationStore } from "peal-domain-inbox/Conversation/ConversationSt
 import type {
   MessageButton,
   MessageCard,
+  MessageTemplate,
   QuickReply,
 } from "peal-domain-inbox/Conversation/RichPayload";
 import { Gate, ReplyRefused } from "peal-domain-inbox/Gate.external";
@@ -284,6 +285,7 @@ export const GateLive = Gate.toLayer(
               readonly buttons?: ReadonlyArray<MessageButton>;
               readonly quickReplies?: ReadonlyArray<QuickReply>;
               readonly cards?: ReadonlyArray<MessageCard>;
+              readonly template?: MessageTemplate;
             },
           ) => Effect.Effect<Sending, InboxRefused>)
         | undefined,
@@ -354,7 +356,8 @@ export const GateLive = Gate.toLayer(
             (resolvedAttachments !== undefined && resolvedAttachments.length > 0) ||
             (item?.buttons !== undefined && item.buttons.length > 0) ||
             (item?.quickReplies !== undefined && item.quickReplies.length > 0) ||
-            (item?.cards !== undefined && item.cards.length > 0);
+            (item?.cards !== undefined && item.cards.length > 0) ||
+            item?.template !== undefined;
           if (!lookUp && !hasRich && text.trim() === "") return yield* refused("refused");
 
           return yield* run({
@@ -370,6 +373,7 @@ export const GateLive = Gate.toLayer(
             ...(item?.buttons === undefined ? {} : { buttons: item.buttons }),
             ...(item?.quickReplies === undefined ? {} : { quickReplies: item.quickReplies }),
             ...(item?.cards === undefined ? {} : { cards: item.cards }),
+            ...(item?.template === undefined ? {} : { template: item.template }),
           });
         }),
       );

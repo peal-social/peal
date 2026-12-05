@@ -32,6 +32,7 @@ export class Conversations extends Domain.Query(
       unread: Schema.optionalKey(Schema.Boolean),
       updatedSince: Schema.optionalKey(Schema.DateTimeUtc),
       folder: Schema.optionalKey(Schema.Literals(["inbox", "requests"])),
+      q: Schema.optionalKey(Schema.String),
     },
     success: ConversationRow,
     paged: true,

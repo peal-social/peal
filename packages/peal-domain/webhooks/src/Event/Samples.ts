@@ -162,6 +162,15 @@ const samples: { readonly [T in SubscribableType]: (at: DateTime.Utc) => Of<T> }
     data: { ...conversation, receivedAt: at },
   }),
   "message.sent": (at) => ({ type: "message.sent", data: { ...conversation, sentAt: at } }),
+  "message.delivered": (at) => ({
+    type: "message.delivered",
+    data: { ...conversation, deliveredAt: at },
+  }),
+  "message.read": (at) => ({ type: "message.read", data: { ...conversation, readAt: at } }),
+  "message.failed": (at) => ({
+    type: "message.failed",
+    data: { ...conversation, failedAt: at, reason: "windowClosed" },
+  }),
   "boost.started": boost("boost.started", "active"),
   "boost.paused": boost("boost.paused", "paused"),
   "boost.resumed": boost("boost.resumed", "active"),

@@ -108,6 +108,18 @@ export const webhookEventTypes = [
     description: "Someone sent a direct message to a social account. Not sent yet.",
   },
   { type: "message.sent", description: "A direct message went out from Peal." },
+  {
+    type: "message.delivered",
+    description: "The platform confirmed delivery of a direct message.",
+  },
+  {
+    type: "message.read",
+    description: "The recipient read direct messages up to the reported watermark.",
+  },
+  {
+    type: "message.failed",
+    description: "A direct message queued in Peal failed to deliver.",
+  },
   { type: "boost.started", description: "A boost was made and runs." },
   { type: "boost.paused", description: "A boost was paused. Not sent yet." },
   { type: "boost.resumed", description: "A paused boost runs again. Not sent yet." },

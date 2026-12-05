@@ -2,7 +2,13 @@ import * as Schema from "effect/Schema";
 import { UserId } from "peal-domain-shared/User.id";
 import { ReplyStatus } from "../Comment/Reply.ts";
 import { MessageId } from "./Message.id.ts";
-import { MessageButton, MessageCard, OutgoingAttachment, QuickReply } from "./RichPayload.ts";
+import {
+  MessageButton,
+  MessageCard,
+  MessageTemplate,
+  OutgoingAttachment,
+  QuickReply,
+} from "./RichPayload.ts";
 
 // From packages/peal-server/src/engagement/domain/outgoing-message.ts on main.
 
@@ -27,6 +33,7 @@ export const Message = Schema.Struct({
   buttons: MessageButton.pipe(Schema.Array, Schema.optionalKey),
   quickReplies: QuickReply.pipe(Schema.Array, Schema.optionalKey),
   cards: MessageCard.pipe(Schema.Array, Schema.optionalKey),
+  template: Schema.optionalKey(MessageTemplate),
 });
 export type Message = typeof Message.Type;
 

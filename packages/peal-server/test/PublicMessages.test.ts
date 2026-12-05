@@ -520,6 +520,163 @@ describe("the public messaging API (/api/v1/inbox/conversations)", () => {
           { ...fullKey, "idempotency-key": "dm-cards-ig-1" },
         );
         assert.strictEqual(cardsSend.status, 200);
+        yield* eventually(
+          call(HttpClientRequest.get(`/api/v1/inbox/conversations/${openConv.id}`), fullKey),
+          (res) =>
+            res.status === 200 &&
+            res.body.outgoingMessages.some(
+              (m: any) => m.id === cardsSend.body.messageId && m.status === "sent",
+            ),
+        );
+
+        // Slice 3: Outbound initiation — refused on Meta (409 window_closed), allowed on Mastodon.
+        const coldIg = yield* call(
+          HttpClientRequest.post("/api/v1/inbox/conversations").pipe(
+            HttpClientRequest.bodyJsonUnsafe({
+              socialAccountId: igAccount,
+              participantId: "ig-cold-user",
+              text: "Unsolicited DM",
+            }),
+          ),
+          { ...fullKey, "idempotency-key": "cold-ig-1" },
+        );
+        assert.strictEqual(coldIg.status, 409);
+        assert.strictEqual(coldIg.body.code, "window_closed");
+
+        const coldMasto = yield* call(
+          HttpClientRequest.post("/api/v1/inbox/conversations").pipe(
+            HttpClientRequest.bodyJsonUnsafe({
+              socialAccountId: mastoAccount,
+              participantUsername: "@newperson",
+              text: "Hello from Peal outbound!",
+            }),
+          ),
+          { ...fullKey, "idempotency-key": "cold-masto-1" },
+        );
+        assert.strictEqual(coldMasto.status, 200);
+        assert.strictEqual(coldMasto.body.conversation.platform, "mastodon");
+        assert.isString(coldMasto.body.message.messageId);
+
+        // Search conversations by participant handle and message text.
+        const searchByText = yield* call(
+          HttpClientRequest.get("/api/v1/inbox/conversations/search?q=Instagram"),
+          fullKey,
+        );
+        assert.strictEqual(searchByText.status, 200);
+        assert.isTrue(searchByText.body.items.some((item: any) => item.id === openConv.id));
+
+        // Accept message request on Mastodon -> moves from requests to inbox.
+        const reqConv = requestsOnly.body.items[0];
+        assert.isDefined(reqConv);
+        const accepted = yield* call(
+          HttpClientRequest.post(`/api/v1/inbox/conversations/${reqConv.id}/accept`),
+          fullKey,
+        );
+        assert.strictEqual(accepted.status, 200);
+        assert.strictEqual(accepted.body.request, false);
+        assert.strictEqual(accepted.body.folder, "inbox");
+
+        // Archive and reopen a conversation via PUT /conversations/{id}.
+        const archived = yield* call(
+          HttpClientRequest.put(`/api/v1/inbox/conversations/${openConv.id}`).pipe(
+            HttpClientRequest.bodyJsonUnsafe({ status: "archived" }),
+          ),
+          fullKey,
+        );
+        assert.strictEqual(archived.status, 200);
+        assert.strictEqual(archived.body.status, "archived");
+        const archivedList = yield* call(
+          HttpClientRequest.get("/api/v1/inbox/conversations?status=archived"),
+          fullKey,
+        );
+        assert.strictEqual(archivedList.status, 200);
+        assert.isTrue(archivedList.body.items.some((item: any) => item.id === openConv.id));
+
+        const reopened = yield* call(
+          HttpClientRequest.put(`/api/v1/inbox/conversations/${openConv.id}`).pipe(
+            HttpClientRequest.bodyJsonUnsafe({ status: "active" }),
+          ),
+          fullKey,
+        );
+        assert.strictEqual(reopened.status, 200);
+        assert.strictEqual(reopened.body.status, "active");
+
+        // Live actions: typing indicator, reactions, edit, delete, and Meta Handover Protocol.
+        const typingRes = yield* call(
+          HttpClientRequest.post(`/api/v1/inbox/conversations/${openConv.id}/typing`).pipe(
+            HttpClientRequest.bodyJsonUnsafe({ active: true }),
+          ),
+          fullKey,
+        );
+        assert.strictEqual(typingRes.status, 200);
+        assert.strictEqual(typingRes.body.active, true);
+
+        const reactAdd = yield* call(
+          HttpClientRequest.post(
+            `/api/v1/inbox/conversations/${openConv.id}/messages/ig-m1/reactions`,
+          ).pipe(HttpClientRequest.bodyJsonUnsafe({ emoji: "❤️" })),
+          fullKey,
+        );
+        assert.strictEqual(reactAdd.status, 200);
+        assert.strictEqual(reactAdd.body.emoji, "❤️");
+
+        const reactRemove = yield* call(
+          HttpClientRequest.delete(
+            `/api/v1/inbox/conversations/${openConv.id}/messages/ig-m1/reactions`,
+          ),
+          fullKey,
+        );
+        assert.strictEqual(reactRemove.status, 204);
+
+        const edited = yield* call(
+          HttpClientRequest.patch(`/api/v1/inbox/conversations/${openConv.id}/messages/ig-m1`).pipe(
+            HttpClientRequest.bodyJsonUnsafe({ text: "Edited message text" }),
+          ),
+          fullKey,
+        );
+        assert.strictEqual(edited.status, 200);
+        assert.strictEqual(edited.body.text, "Edited message text");
+
+        const badHandover = yield* call(
+          HttpClientRequest.post(`/api/v1/inbox/conversations/${openConv.id}/thread-control`).pipe(
+            HttpClientRequest.bodyJsonUnsafe({ action: "pass" }),
+          ),
+          fullKey,
+        );
+        assert.strictEqual(badHandover.status, 400);
+        assert.strictEqual(badHandover.body.code, "payload_not_supported");
+
+        const handoverPass = yield* call(
+          HttpClientRequest.post(`/api/v1/inbox/conversations/${openConv.id}/thread-control`).pipe(
+            HttpClientRequest.bodyJsonUnsafe({
+              action: "pass",
+              targetAppId: "263902037430900",
+              metadata: "escalate",
+            }),
+          ),
+          fullKey,
+        );
+        assert.strictEqual(handoverPass.status, 200);
+        assert.strictEqual(handoverPass.body.action, "pass");
+        assert.strictEqual(handoverPass.body.targetAppId, "263902037430900");
+
+        const delMsg = yield* call(
+          HttpClientRequest.delete(`/api/v1/inbox/conversations/${openConv.id}/messages/ig-m1`),
+          fullKey,
+        );
+        assert.strictEqual(delMsg.status, 204);
+
+        // Delete conversation removes it from inbox.
+        const delConv = yield* call(
+          HttpClientRequest.delete(`/api/v1/inbox/conversations/${reqConv.id}`),
+          fullKey,
+        );
+        assert.strictEqual(delConv.status, 204);
+        const afterDel = yield* call(
+          HttpClientRequest.get(`/api/v1/inbox/conversations/${reqConv.id}`),
+          fullKey,
+        );
+        assert.strictEqual(afterDel.status, 404);
 
         // Turn messages off in person and verify enabled=false.
         const igOff = yield* call(

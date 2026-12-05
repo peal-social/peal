@@ -107,17 +107,32 @@ export type Window =
   | { readonly _tag: "Shut" };
 
 /**
+ * Platforms where the connected account may start a new direct conversation
+ * without waiting for the other person to write first. Meta's Facebook Pages
+ * and Instagram NEVER allow cold-starting conversations.
+ */
+export const outboundInitiationAllowed = (platform: Platform): boolean =>
+  platform === "mastodon" ||
+  platform === "bluesky" ||
+  platform === "telegram" ||
+  platform === "x" ||
+  platform === "slack";
+
+/**
  * Until when the social account may write in a conversation: always on
- * Mastodon and Bluesky; on Meta's platforms 24 hours after the other
- * person's last message, less a minute. A conversation nobody else wrote in
- * is shut: Peal never starts one.
+ * Mastodon, Bluesky, Telegram, X, and Slack (which also allow initiating new
+ * conversations); on Meta's platforms 24 hours after the other person's last
+ * message, less a minute (or 7 days under a human's own `HUMAN_AGENT`
+ * session). A Meta conversation nobody else wrote in stays strictly shut.
  */
 export const windowOf = (
   platform: Platform,
   lastFromOthersAt: DateTime.Utc | null,
   humanAgent = false,
 ): Window => {
-  if (lastFromOthersAt === null) return { _tag: "Shut" };
+  if (lastFromOthersAt === null) {
+    return outboundInitiationAllowed(platform) ? { _tag: "Open" } : { _tag: "Shut" };
+  }
   if (platform === "facebook" || platform === "instagram") {
     return {
       _tag: "Until",

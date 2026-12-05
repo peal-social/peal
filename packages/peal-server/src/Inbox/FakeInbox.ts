@@ -81,7 +81,19 @@ export const FakeConversation = Schema.Struct({
 });
 export type FakeConversation = typeof FakeConversation.Type;
 
-const SentKind = Schema.Literals(["reply", "review", "message", "private", "moderate", "withdraw"]);
+const SentKind = Schema.Literals([
+  "reply",
+  "review",
+  "message",
+  "private",
+  "moderate",
+  "withdraw",
+  "typing",
+  "react",
+  "edit",
+  "delete",
+  "threadControl",
+]);
 type SentKind = typeof SentKind.Type;
 
 /** What the fake platform holds, and what it was sent. Synthetic content only. */
@@ -404,6 +416,81 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
           dmPayload,
         ),
       find: ({ idempotencyKey }) => finding("message", idempotencyKey),
+      openConversation: ({ participantId, participantUsername }) =>
+        store.update((state) => {
+          const target = (participantId ?? participantUsername ?? "").trim();
+          const platformConversationId = `conv-${target}`;
+          const handle =
+            participantUsername === undefined
+              ? `@${target}`
+              : participantUsername.startsWith("@")
+                ? participantUsername
+                : `@${participantUsername}`;
+          const participant = {
+            platformId: participantId ?? target,
+            handle,
+            displayName: null,
+          };
+          const nextState =
+            state.conversations[platformConversationId] !== undefined
+              ? state
+              : plantConversation({
+                  platformConversationId,
+                  participants: [participant],
+                  request: false,
+                  revision: "outbound-1",
+                  complete: true,
+                  messages: [],
+                  deleted: [],
+                })(state);
+          return [{ platformConversationId, participant }, nextState] as const;
+        }),
+      acceptRequest: ({ platformConversationId }) =>
+        store
+          .update((state) => {
+            const conv = state.conversations[platformConversationId];
+            if (conv === undefined) return [undefined, state] as const;
+            return [undefined, plantConversation({ ...conv, request: false })(state)] as const;
+          })
+          .pipe(Effect.asVoid),
+      sendTyping: ({ platformConversationId, active }) =>
+        sending("typing", platformConversationId, active ? "on" : "off", (state) => state).pipe(
+          Effect.asVoid,
+        ),
+      react: ({ platformConversationId, platformMessageId, action, emoji }) =>
+        sending(
+          "react",
+          `${platformConversationId}:${platformMessageId}`,
+          action === "add" ? `add:${emoji ?? ""}` : `remove:${emoji ?? ""}`,
+          (state) => state,
+        ).pipe(Effect.asVoid),
+      editMessage: ({ platformConversationId, platformMessageId, text }) =>
+        sending("edit", `${platformConversationId}:${platformMessageId}`, text, (state) => {
+          const conv = state.conversations[platformConversationId];
+          if (conv === undefined) return state;
+          return plantConversation({
+            ...conv,
+            messages: conv.messages.map((msg) =>
+              msg.platformMessageId === platformMessageId ? { ...msg, text } : msg,
+            ),
+          })(state);
+        }).pipe(Effect.asVoid),
+      deleteMessage: ({ platformConversationId, platformMessageId }) =>
+        sending("delete", `${platformConversationId}:${platformMessageId}`, "", (state) => {
+          const conv = state.conversations[platformConversationId];
+          if (conv === undefined) return state;
+          return plantConversation({
+            ...conv,
+            messages: conv.messages.filter((msg) => msg.platformMessageId !== platformMessageId),
+          })(state);
+        }).pipe(Effect.asVoid),
+      threadControl: ({ platformConversationId, action, targetAppId }) =>
+        sending(
+          "threadControl",
+          platformConversationId,
+          `${action}:${targetAppId ?? ""}`,
+          (state) => state,
+        ).pipe(Effect.asVoid),
       getAttachment: ({ platformConversationId, platformMessageId, index }) =>
         read((state) => {
           const conv = state.conversations[platformConversationId];

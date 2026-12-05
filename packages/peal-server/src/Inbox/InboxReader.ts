@@ -8,6 +8,7 @@ import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
 import type {
   MessageButton,
   MessageCard,
+  MessageTemplate,
   OutgoingAttachment,
   QuickReply,
 } from "peal-domain-inbox/Conversation/RichPayload";
@@ -36,6 +37,7 @@ interface OutgoingText {
     readonly buttons?: ReadonlyArray<MessageButton>;
     readonly quickReplies?: ReadonlyArray<QuickReply>;
     readonly cards?: ReadonlyArray<MessageCard>;
+    readonly template?: MessageTemplate;
   }>;
 }
 
@@ -116,6 +118,7 @@ export const InboxReaderSlot = Layer.effect(
               ...(m.buttons === undefined ? {} : { buttons: m.buttons }),
               ...(m.quickReplies === undefined ? {} : { quickReplies: m.quickReplies }),
               ...(m.cards === undefined ? {} : { cards: m.cards }),
+              ...(m.template === undefined ? {} : { template: m.template }),
             })),
           })),
         ),

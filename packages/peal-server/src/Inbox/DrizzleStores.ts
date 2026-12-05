@@ -610,6 +610,7 @@ const conversationOf = (row: typeof conversations.$inferSelect) =>
     platform: row.platform,
     platformConversationId: row.platformConversationId,
     participants: row.participants,
+    status: row.status === "archived" ? "archived" : "active",
     request: row.request,
     revision: row.revision,
     lastMessageAt: utcOf(row.lastMessageAt),
@@ -740,6 +741,7 @@ export const DrizzleConversationStore = <E, R>(
               const fromOthers = yield* latest(id, true);
               const values = {
                 ...conversation,
+                status: before[0]?.status ?? "active",
                 lastMessageAt:
                   last !== null ? dateOf(last) : (before[0]?.lastMessageAt ?? dateOf(read.at)),
                 lastFromOthersAt:
@@ -864,13 +866,83 @@ export const DrizzleConversationStore = <E, R>(
                 ),
               ),
           ).pipe(Effect.asVoid),
+        upsertOutbound: (input) =>
+          Effect.gen(function* () {
+            const before = yield* run(
+              db
+                .select()
+                .from(conversations)
+                .where(eq(conversations.conversationId, input.conversationId)),
+            );
+            const existing = before[0];
+            const values = {
+              conversationId: input.conversationId,
+              workspaceId: input.workspaceId,
+              socialAccountId: input.socialAccountId,
+              platform: input.platform,
+              platformConversationId: input.platformConversationId,
+              participants:
+                existing !== undefined && existing.participants.length > 0
+                  ? existing.participants
+                  : [...input.participants],
+              status: "active",
+              request: false,
+              revision: existing?.revision ?? null,
+              lastMessageAt:
+                existing !== undefined &&
+                existing.lastMessageAt.getTime() > DateTime.toEpochMillis(input.at)
+                  ? existing.lastMessageAt
+                  : dateOf(input.at),
+              lastFromOthersAt: existing?.lastFromOthersAt ?? null,
+              unlistedAt: null,
+            };
+            yield* run(
+              db
+                .insert(conversations)
+                .values(values)
+                .onConflictDoUpdate({ target: conversations.conversationId, set: values }),
+            );
+          }),
+        setStatus: (conversationId, status) =>
+          run(
+            db
+              .update(conversations)
+              .set({ status })
+              .where(eq(conversations.conversationId, conversationId)),
+          ).pipe(Effect.asVoid),
+        acceptRequest: (conversationId) =>
+          run(
+            db
+              .update(conversations)
+              .set({ request: false })
+              .where(eq(conversations.conversationId, conversationId)),
+          ).pipe(Effect.asVoid),
+        deleteConversation: (conversationId) => drop([conversationId]),
+        updateMessageText: (conversationId, platformMessageId, text) =>
+          run(
+            db
+              .update(messages)
+              .set({ text })
+              .where(
+                and(
+                  eq(messages.conversationId, conversationId),
+                  eq(messages.platformMessageId, platformMessageId),
+                ),
+              ),
+          ).pipe(Effect.asVoid),
         page: (workspaceId, filter, page) =>
           Effect.gen(function* () {
-            if (filter.status === "archived") {
-              return { entries: [], cursor: null };
-            }
             const unreadCondition = sql`(${conversations.lastFromOthersAt} is not null and (${conversations.readAt} is null or ${conversations.readAt} < ${conversations.lastFromOthersAt}))`;
             const readCondition = sql`(${conversations.lastFromOthersAt} is null or (${conversations.readAt} is not null and ${conversations.readAt} >= ${conversations.lastFromOthersAt}))`;
+            const needle = filter.q?.trim();
+            const searchPattern =
+              needle === undefined || needle === ""
+                ? null
+                : `%${needle.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_")}%`;
+            const searchCondition =
+              searchPattern === null
+                ? null
+                : sql`(${conversations.participants}::text ilike ${searchPattern} escape '\\' or exists (select 1 from ${messages} where ${messages.conversationId} = ${conversations.conversationId} and ${messages.text} ilike ${searchPattern} escape '\\'))`;
             const rows = yield* run(
               db
                 .select()
@@ -887,6 +959,9 @@ export const DrizzleConversationStore = <E, R>(
                     ...(filter.platform === undefined
                       ? []
                       : [eq(conversations.platform, filter.platform)]),
+                    ...(filter.status === undefined
+                      ? []
+                      : [eq(conversations.status, filter.status)]),
                     ...(filter.updatedSince === undefined
                       ? []
                       : [gte(conversations.lastMessageAt, dateOf(filter.updatedSince))]),
@@ -896,6 +971,7 @@ export const DrizzleConversationStore = <E, R>(
                     ...(filter.unread === undefined
                       ? []
                       : [filter.unread ? unreadCondition : readCondition]),
+                    ...(searchCondition === null ? [] : [searchCondition]),
                     ...afterPage(
                       conversations.lastMessageAt,
                       conversations.conversationId,
@@ -914,6 +990,7 @@ export const DrizzleConversationStore = <E, R>(
                 socialAccountId: fact.socialAccountId,
                 platform: fact.platform,
                 participants: fact.participants,
+                status: fact.status ?? "active",
                 request: fact.request,
                 lastMessageAt: fact.lastMessageAt,
                 lastFromOthersAt: fact.lastFromOthersAt,
@@ -943,6 +1020,7 @@ export const DrizzleConversationStore = <E, R>(
                 .where(
                   and(
                     eq(conversations.workspaceId, workspaceId),
+                    eq(conversations.status, "active"),
                     unreadCondition,
                     ...(filter.socialAccountId === undefined
                       ? []

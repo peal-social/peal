@@ -84,6 +84,23 @@ export const mastodonInbox = (settings: MastodonSettings) =>
           ),
         send: (call) => inbox.sendMessage(call),
         find: (call) => inbox.findMessage(call),
+        openConversation: ({ participantId, participantUsername }) => {
+          const raw = (participantUsername ?? participantId ?? "").trim();
+          if (raw === "") return Effect.fail(InboxRefused.make({ reason: "refused" }));
+          const normalized = raw.startsWith("@") ? raw : `@${raw}`;
+          return Effect.succeed({
+            platformConversationId: `direct:${normalized}`,
+            participant: {
+              platformId: participantId ?? normalized,
+              handle: normalized,
+              displayName: null,
+            },
+          });
+        },
+        editMessage: ({ secret, platformMessageId, text }) =>
+          inbox.editMessageStatus(secret, platformMessageId, text),
+        deleteMessage: ({ secret, platformMessageId }) =>
+          inbox.deleteStatus(secret, platformMessageId),
       },
       // Mastodon allows deleting the connected account's own replies/statuses.
       moderate: ({ secret, platformCommentId, action }) =>

@@ -8,6 +8,7 @@ import {
   AttachmentNotFound,
   ConsentNeeded,
   ConversationNotFound,
+  Forbidden,
   IdempotencyKeyReused,
   InvalidCursor,
   MessageNotFound,
@@ -18,6 +19,7 @@ import {
   PayloadNotSupported,
   ReplyEmpty,
   ReplyTooLong,
+  SocialAccountNotFound,
   WindowClosed,
 } from "peal-contract/Errors";
 import {
@@ -39,14 +41,21 @@ import type { Message } from "peal-domain-inbox/Conversation/Message";
 import { MessageId } from "peal-domain-inbox/Conversation/Message.id";
 import type { OutgoingAttachment } from "peal-domain-inbox/Conversation/RichPayload";
 import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
-import { Platform as InboxPlatform, windowOf, windowOpen } from "peal-domain-inbox/Platform";
+import {
+  outboundInitiationAllowed,
+  Platform as InboxPlatform,
+  windowOf,
+  windowOpen,
+} from "peal-domain-inbox/Platform";
 import type { AbilitiesRow } from "peal-domain-inbox/SocialAccount/Abilities.query";
+import type { Actor } from "peal-domain-shared/Actor";
 import { isInPerson } from "peal-domain-shared/Credential";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { InboxGate } from "../Inbox/GateLive.ts";
+import type { InboxRefused } from "../Inbox/InboxPlatforms.ts";
 import { InboxSettings } from "../Inbox/InboxSettings.ts";
 import { answer, atSurface, callerOf, idempotency, workspaceOf } from "./Domain.ts";
 
@@ -148,7 +157,7 @@ const conversationOf = (
     platformConversationId: platformConversationIdOf(row),
     socialAccountId: row.socialAccountId,
     platform: row.platform,
-    status: "active",
+    status: row.status ?? "active",
     folder: row.request ? "requests" : "inbox",
     request: row.request,
     participants: row.participants.map((participant) => ({ ...participant })),
@@ -275,6 +284,23 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
       );
     });
 
+    const requireSendPermission = (actor: Actor) =>
+      actor._tag === "Member" &&
+      !(actor.via?._tag === "Session" && actor.via.impersonatedBy !== undefined) &&
+      actor.permissions.includes("messages:send")
+        ? Effect.void
+        : Effect.fail(
+            Forbidden.make({
+              reason: "missingPermission",
+              permission: "messages:send",
+            }),
+          );
+
+    const mapRefused = (refused: InboxRefused): MessagesUnavailable =>
+      MessagesUnavailable.make({
+        standing: refused.reason === "reconnectNeeded" ? "reconnect" : "unsupported",
+      });
+
     const loadConversation = Effect.fn(function* (
       conversationId: ConversationId,
       apiHeaders: Headers.Headers,
@@ -304,6 +330,269 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
           const page = yield* inbox
             .Conversations(
               {
+                ...(query.socialAccountId === undefined
+                  ? {}
+                  : { socialAccountId: SocialAccountId.make(query.socialAccountId) }),
+                ...(query.platform !== undefined && isInboxPlatform(query.platform)
+                  ? { platform: query.platform }
+                  : {}),
+                ...(query.status === undefined ? {} : { status: query.status }),
+                ...(query.unread === undefined ? {} : { unread: query.unread === "true" }),
+                ...(query.updatedSince === undefined ? {} : { updatedSince: query.updatedSince }),
+                ...(query.folder === undefined ? {} : { folder: query.folder }),
+              },
+              {
+                headers: apiHeaders,
+                take: query.limit ?? defaultConversationPageSize,
+                ...(query.cursor === undefined ? {} : { after: query.cursor }),
+              },
+            )
+            .pipe(answer({ ConsentNeeded, InvalidCursor }));
+          const [now, accountMap, partialFailures] = yield* Effect.all([
+            DateTime.now,
+            accountContextOf(
+              page.entries.map((row) => row.socialAccountId),
+              apiHeaders,
+            ),
+            partialFailuresOf(workspaceId, {
+              ...(query.socialAccountId === undefined
+                ? {}
+                : { socialAccountId: query.socialAccountId }),
+              ...(query.platform === undefined ? {} : { platform: query.platform }),
+            }),
+          ]);
+          const humanAgent = serverHumanAgent && actor._tag === "Member" && isInPerson(actor.via);
+          return {
+            items: page.entries.map((row) => {
+              const ctx = accountMap.get(row.socialAccountId);
+              return conversationOf(row, {
+                now,
+                humanAgent,
+                abilities: ctx?.abilities ?? null,
+                messagesOn: ctx?.messagesOn ?? false,
+              });
+            }),
+            nextCursor: page.cursor,
+            partialFailures,
+          };
+        }),
+      )
+      .handle(
+        "create",
+        Effect.fn(function* ({ headers, payload, request }) {
+          const { actor, workspaceId } = yield* callerOf(
+            request.headers,
+            headers["peal-workspace"],
+            { write: true },
+          );
+          yield* requireSendPermission(actor);
+          const apiHeaders = atSurface("api", request.headers);
+          const socialAccountId = SocialAccountId.make(payload.socialAccountId);
+          const access = yield* socialAccountsInternal.Access.get(socialAccountId, {
+            atLeast: [],
+          }).pipe(Effect.orDie);
+          if (
+            access === null ||
+            access._tag !== "Connected" ||
+            access.workspaceId !== workspaceId
+          ) {
+            return yield* SocialAccountNotFound.make({ socialAccountId: payload.socialAccountId });
+          }
+          if (!isInboxPlatform(access.platform)) {
+            return yield* MessagesUnavailable.make({ standing: "unsupported" });
+          }
+          const platform = access.platform;
+          const participantId = payload.participantId?.trim();
+          const participantUsername = payload.participantUsername?.trim();
+          if (
+            (participantId === undefined || participantId === "") &&
+            (participantUsername === undefined || participantUsername === "")
+          ) {
+            return yield* PayloadNotSupported.make({
+              platform,
+              reason: "Specify at least one of `participantId` or `participantUsername`.",
+            });
+          }
+          const [messaging, abilities] = yield* Effect.all([
+            inbox.Messaging.get(socialAccountId, { headers: apiHeaders }).pipe(
+              Effect.orElseSucceed(() => null),
+            ),
+            inbox
+              .Abilities({ socialAccountId }, { headers: apiHeaders })
+              .pipe(Effect.orElseSucceed((): AbilitiesRow | null => null)),
+          ]);
+          if (messaging?._tag !== "On") {
+            return yield* MessagesOff.make({});
+          }
+          if (abilities?.messages !== "available") {
+            return yield* MessagesUnavailable.make({
+              standing: abilities?.messages ?? "unsupported",
+            });
+          }
+          if (!outboundInitiationAllowed(platform)) {
+            return yield* WindowClosed.make({ closedAt: null });
+          }
+          if (Option.isNone(conversationStoreOption)) {
+            return yield* MessagesUnavailable.make({ standing: "unsupported" });
+          }
+          const opened = Option.isSome(inboxGateOption)
+            ? yield* inboxGateOption.value
+                .through(socialAccountId, ({ adapter, secret }) =>
+                  adapter.messages?.openConversation !== undefined
+                    ? adapter.messages.openConversation({
+                        secret,
+                        ...(participantId === undefined ? {} : { participantId }),
+                        ...(participantUsername === undefined ? {} : { participantUsername }),
+                      })
+                    : Effect.succeed({
+                        platformConversationId: participantId ?? participantUsername ?? "",
+                        participant: {
+                          platformId: participantId ?? participantUsername ?? "",
+                          handle:
+                            participantUsername === undefined
+                              ? ""
+                              : participantUsername.startsWith("@")
+                                ? participantUsername
+                                : `@${participantUsername}`,
+                          displayName: null,
+                        },
+                      }),
+                )
+                .pipe(Effect.mapError(mapRefused))
+            : {
+                platformConversationId: participantId ?? participantUsername ?? "",
+                participant: {
+                  platformId: participantId ?? participantUsername ?? "",
+                  handle:
+                    participantUsername === undefined
+                      ? ""
+                      : participantUsername.startsWith("@")
+                        ? participantUsername
+                        : `@${participantUsername}`,
+                  displayName: null,
+                },
+              };
+          const now = yield* DateTime.now;
+          const conversationId = ConversationId.make(
+            `${socialAccountId}/${opened.platformConversationId}`,
+          );
+          yield* conversationStoreOption.value.upsertOutbound({
+            conversationId,
+            workspaceId,
+            socialAccountId,
+            platform,
+            platformConversationId: opened.platformConversationId,
+            participants: [opened.participant],
+            at: now,
+          });
+          const text = payload.text ?? "";
+          const attachments: ReadonlyArray<OutgoingAttachment> | undefined =
+            payload.attachments === undefined
+              ? undefined
+              : payload.attachments.map((att) => ({
+                  type: att.type,
+                  ...(att.mediaId === undefined ? {} : { mediaId: MediaAssetId.make(att.mediaId) }),
+                  ...(att.attachmentUrl === undefined ? {} : { attachmentUrl: att.attachmentUrl }),
+                  ...(att.filename === undefined ? {} : { filename: att.filename }),
+                }));
+          const { reply } = yield* inbox
+            .SendMessage(
+              {
+                conversationId,
+                text,
+                ...(attachments === undefined ? {} : { attachments }),
+                ...(payload.buttons === undefined ? {} : { buttons: payload.buttons }),
+                ...(payload.quickReplies === undefined
+                  ? {}
+                  : { quickReplies: payload.quickReplies }),
+                ...(payload.cards === undefined ? {} : { cards: payload.cards }),
+                ...(payload.template === undefined ? {} : { template: payload.template }),
+              },
+              commandOptions(
+                workspaceId,
+                "messages.create",
+                headers["idempotency-key"],
+                request.headers,
+                {
+                  socialAccountId,
+                  participantId,
+                  participantUsername,
+                  text,
+                  attachments: payload.attachments,
+                  buttons: payload.buttons,
+                  quickReplies: payload.quickReplies,
+                  cards: payload.cards,
+                  template: payload.template,
+                },
+              ),
+            )
+            .pipe(
+              answer({
+                ConsentNeeded,
+                ConversationNotFound: () => MessagesUnavailable.make({ standing: "unsupported" }),
+                MessagesOff,
+                MessagesUnavailable,
+                WindowClosed,
+                ReplyEmpty,
+                ReplyTooLong,
+                PayloadNotSupported,
+                MessagePending: (rejection: { readonly messageId: MessageId }) =>
+                  MessagePending.make({ messageId: encodePublicMessageId(rejection.messageId) }),
+                CommandIdReused: () => IdempotencyKeyReused.make({}),
+              }),
+            );
+          const [row, outbox] = yield* Effect.all([
+            loadConversation(conversationId, apiHeaders).pipe(
+              Effect.orElseSucceed((): ConversationRow => ({
+                conversationId,
+                socialAccountId,
+                platform,
+                participants: [opened.participant],
+                status: "active",
+                request: false,
+                lastMessageAt: now,
+                lastFromOthersAt: null,
+                readAt: null,
+                unread: false,
+              })),
+            ),
+            outboxOf(conversationId, apiHeaders),
+          ]);
+          const found =
+            outbox._tag === "Known"
+              ? outbox.messages.find((each) => each.messageId === reply.messageId)
+              : undefined;
+          const mapped = found === undefined ? undefined : outgoingMessageOf(found);
+          const humanAgent = serverHumanAgent && actor._tag === "Member" && isInPerson(actor.via);
+          return {
+            conversation: conversationOf(row, {
+              now,
+              humanAgent,
+              abilities,
+              messagesOn: true,
+            }),
+            message: {
+              messageId: encodePublicMessageId(reply.messageId),
+              conversationId: encodePublicConversationId(conversationId),
+              status: mapped?.status ?? "pending",
+              platformMessageId: mapped?.platformMessageId ?? null,
+            },
+          };
+        }),
+      )
+      .handle(
+        "search",
+        Effect.fn(function* ({ headers, query, request }) {
+          const { actor, workspaceId } = yield* callerOf(
+            request.headers,
+            headers["peal-workspace"],
+            { write: false },
+          );
+          const apiHeaders = atSurface("api", request.headers);
+          const page = yield* inbox
+            .Conversations(
+              {
+                q: query.q,
                 ...(query.socialAccountId === undefined
                   ? {}
                   : { socialAccountId: SocialAccountId.make(query.socialAccountId) }),
@@ -407,6 +696,227 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
         }),
       )
       .handle(
+        "update",
+        Effect.fn(function* ({ headers, params, payload, request }) {
+          const { actor, workspaceId } = yield* callerOf(
+            request.headers,
+            headers["peal-workspace"],
+            { write: true },
+          );
+          const apiHeaders = atSurface("api", request.headers);
+          const conversationId = resolveConversationId(params.conversationId);
+          yield* inbox
+            .SetConversationStatus(
+              { conversationId, status: payload.status },
+              commandOptions(
+                workspaceId,
+                "messages.update",
+                headers["idempotency-key"],
+                request.headers,
+                { conversationId, status: payload.status },
+              ),
+            )
+            .pipe(
+              answer({
+                ConsentNeeded,
+                ConversationNotFound: () =>
+                  ConversationNotFound.make({ conversationId: params.conversationId }),
+                CommandIdReused: () => IdempotencyKeyReused.make({}),
+              }),
+            );
+          const row = yield* loadConversation(conversationId, apiHeaders);
+          const [now, accountMap] = yield* Effect.all([
+            DateTime.now,
+            accountContextOf([row.socialAccountId], apiHeaders),
+          ]);
+          const ctx = accountMap.get(row.socialAccountId);
+          const humanAgent = serverHumanAgent && actor._tag === "Member" && isInPerson(actor.via);
+          return conversationOf(row, {
+            now,
+            humanAgent,
+            abilities: ctx?.abilities ?? null,
+            messagesOn: ctx?.messagesOn ?? false,
+          });
+        }),
+      )
+      .handle(
+        "delete",
+        Effect.fn(function* ({ headers, params, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const conversationId = resolveConversationId(params.conversationId);
+          yield* inbox
+            .DeleteConversation(
+              { conversationId },
+              commandOptions(
+                workspaceId,
+                "messages.delete",
+                headers["idempotency-key"],
+                request.headers,
+                { conversationId },
+              ),
+            )
+            .pipe(
+              answer({
+                ConsentNeeded,
+                ConversationNotFound: () =>
+                  ConversationNotFound.make({ conversationId: params.conversationId }),
+                CommandIdReused: () => IdempotencyKeyReused.make({}),
+              }),
+            );
+        }),
+      )
+      .handle(
+        "accept",
+        Effect.fn(function* ({ headers, params, request }) {
+          const { actor, workspaceId } = yield* callerOf(
+            request.headers,
+            headers["peal-workspace"],
+            { write: true },
+          );
+          yield* requireSendPermission(actor);
+          const apiHeaders = atSurface("api", request.headers);
+          const conversationId = resolveConversationId(params.conversationId);
+          const existing = yield* loadConversation(conversationId, apiHeaders);
+          if (Option.isSome(inboxGateOption)) {
+            yield* inboxGateOption.value
+              .through(existing.socialAccountId, ({ adapter, secret }) =>
+                adapter.messages?.acceptRequest === undefined
+                  ? Effect.void
+                  : adapter.messages.acceptRequest({
+                      secret,
+                      platformConversationId: platformConversationIdOf(existing),
+                    }),
+              )
+              .pipe(Effect.mapError(mapRefused));
+          }
+          yield* inbox
+            .AcceptConversation(
+              { conversationId },
+              commandOptions(
+                workspaceId,
+                "messages.accept",
+                headers["idempotency-key"],
+                request.headers,
+                { conversationId },
+              ),
+            )
+            .pipe(
+              answer({
+                ConsentNeeded,
+                ConversationNotFound: () =>
+                  ConversationNotFound.make({ conversationId: params.conversationId }),
+                CommandIdReused: () => IdempotencyKeyReused.make({}),
+              }),
+            );
+          const row = yield* loadConversation(conversationId, apiHeaders);
+          const [now, accountMap] = yield* Effect.all([
+            DateTime.now,
+            accountContextOf([row.socialAccountId], apiHeaders),
+          ]);
+          const ctx = accountMap.get(row.socialAccountId);
+          const humanAgent = serverHumanAgent && actor._tag === "Member" && isInPerson(actor.via);
+          return conversationOf(row, {
+            now,
+            humanAgent,
+            abilities: ctx?.abilities ?? null,
+            messagesOn: ctx?.messagesOn ?? false,
+          });
+        }),
+      )
+      .handle(
+        "typing",
+        Effect.fn(function* ({ headers, params, payload, request }) {
+          const { actor } = yield* callerOf(request.headers, headers["peal-workspace"], {
+            write: true,
+          });
+          yield* requireSendPermission(actor);
+          const apiHeaders = atSurface("api", request.headers);
+          const conversationId = resolveConversationId(params.conversationId);
+          const row = yield* loadConversation(conversationId, apiHeaders);
+          const active = payload.active ?? true;
+          if (Option.isNone(inboxGateOption)) {
+            return yield* PayloadNotSupported.make({
+              platform: row.platform,
+              reason: `Typing indicators are not supported on ${row.platform}.`,
+            });
+          }
+          const supported = yield* inboxGateOption.value
+            .through(row.socialAccountId, ({ adapter, secret }) =>
+              adapter.messages?.sendTyping === undefined
+                ? Effect.succeed(false)
+                : adapter.messages
+                    .sendTyping({
+                      secret,
+                      platformConversationId: platformConversationIdOf(row),
+                      active,
+                    })
+                    .pipe(Effect.as(true)),
+            )
+            .pipe(Effect.mapError(mapRefused));
+          if (!supported) {
+            return yield* PayloadNotSupported.make({
+              platform: row.platform,
+              reason: `Typing indicators are not supported on ${row.platform}.`,
+            });
+          }
+          return {
+            conversationId: encodePublicConversationId(conversationId),
+            active,
+          };
+        }),
+      )
+      .handle(
+        "threadControl",
+        Effect.fn(function* ({ headers, params, payload, request }) {
+          const { actor } = yield* callerOf(request.headers, headers["peal-workspace"], {
+            write: true,
+          });
+          yield* requireSendPermission(actor);
+          const apiHeaders = atSurface("api", request.headers);
+          const conversationId = resolveConversationId(params.conversationId);
+          const row = yield* loadConversation(conversationId, apiHeaders);
+          const targetAppId = payload.targetAppId?.trim();
+          if (payload.action === "pass" && (targetAppId === undefined || targetAppId === "")) {
+            return yield* PayloadNotSupported.make({
+              platform: row.platform,
+              reason: "`targetAppId` is required when `action` is `pass`.",
+            });
+          }
+          if (Option.isNone(inboxGateOption)) {
+            return yield* PayloadNotSupported.make({
+              platform: row.platform,
+              reason: `Thread control handover is not supported on ${row.platform}.`,
+            });
+          }
+          const supported = yield* inboxGateOption.value
+            .through(row.socialAccountId, ({ adapter, secret }) =>
+              adapter.messages?.threadControl === undefined
+                ? Effect.succeed(false)
+                : adapter.messages
+                    .threadControl({
+                      secret,
+                      platformConversationId: platformConversationIdOf(row),
+                      action: payload.action,
+                      ...(targetAppId === undefined ? {} : { targetAppId }),
+                      ...(payload.metadata === undefined ? {} : { metadata: payload.metadata }),
+                    })
+                    .pipe(Effect.as(true)),
+            )
+            .pipe(Effect.mapError(mapRefused));
+          if (!supported) {
+            return yield* PayloadNotSupported.make({
+              platform: row.platform,
+              reason: `Thread control handover is not supported on ${row.platform}.`,
+            });
+          }
+          return {
+            conversationId: encodePublicConversationId(conversationId),
+            action: payload.action,
+            targetAppId: targetAppId ?? null,
+          };
+        }),
+      )
+      .handle(
         "listMessages",
         Effect.fn(function* ({ headers, params, query, request }) {
           const { actor } = yield* callerOf(request.headers, headers["peal-workspace"], {
@@ -472,6 +982,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
                   ? {}
                   : { quickReplies: payload.quickReplies }),
                 ...(payload.cards === undefined ? {} : { cards: payload.cards }),
+                ...(payload.template === undefined ? {} : { template: payload.template }),
               },
               commandOptions(
                 workspaceId,
@@ -485,6 +996,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
                   buttons: payload.buttons,
                   quickReplies: payload.quickReplies,
                   cards: payload.cards,
+                  template: payload.template,
                 },
               ),
             )
@@ -651,6 +1163,180 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
             readAt: (outbox._tag === "Known" ? outbox.readAt : null) ?? now,
             unread: false,
           };
+        }),
+      )
+      .handle(
+        "addReaction",
+        Effect.fn(function* ({ headers, params, payload, request }) {
+          const { actor } = yield* callerOf(request.headers, headers["peal-workspace"], {
+            write: true,
+          });
+          yield* requireSendPermission(actor);
+          const apiHeaders = atSurface("api", request.headers);
+          const conversationId = resolveConversationId(params.conversationId);
+          const row = yield* loadConversation(conversationId, apiHeaders);
+          if (Option.isNone(inboxGateOption)) {
+            return yield* PayloadNotSupported.make({
+              platform: row.platform,
+              reason: `Message reactions are not supported on ${row.platform}.`,
+            });
+          }
+          const supported = yield* inboxGateOption.value
+            .through(row.socialAccountId, ({ adapter, secret }) =>
+              adapter.messages?.react === undefined
+                ? Effect.succeed(false)
+                : adapter.messages
+                    .react({
+                      secret,
+                      platformConversationId: platformConversationIdOf(row),
+                      platformMessageId: params.messageId,
+                      action: "add",
+                      emoji: payload.emoji,
+                    })
+                    .pipe(Effect.as(true)),
+            )
+            .pipe(Effect.mapError(mapRefused));
+          if (!supported) {
+            return yield* PayloadNotSupported.make({
+              platform: row.platform,
+              reason: `Message reactions are not supported on ${row.platform}.`,
+            });
+          }
+          return {
+            conversationId: encodePublicConversationId(conversationId),
+            messageId: params.messageId,
+            emoji: payload.emoji,
+          };
+        }),
+      )
+      .handle(
+        "removeReaction",
+        Effect.fn(function* ({ headers, params, query, request }) {
+          const { actor } = yield* callerOf(request.headers, headers["peal-workspace"], {
+            write: true,
+          });
+          yield* requireSendPermission(actor);
+          const apiHeaders = atSurface("api", request.headers);
+          const conversationId = resolveConversationId(params.conversationId);
+          const row = yield* loadConversation(conversationId, apiHeaders);
+          if (Option.isNone(inboxGateOption)) {
+            return yield* PayloadNotSupported.make({
+              platform: row.platform,
+              reason: `Message reactions are not supported on ${row.platform}.`,
+            });
+          }
+          const supported = yield* inboxGateOption.value
+            .through(row.socialAccountId, ({ adapter, secret }) =>
+              adapter.messages?.react === undefined
+                ? Effect.succeed(false)
+                : adapter.messages
+                    .react({
+                      secret,
+                      platformConversationId: platformConversationIdOf(row),
+                      platformMessageId: params.messageId,
+                      action: "remove",
+                      ...(query.emoji === undefined ? {} : { emoji: query.emoji }),
+                    })
+                    .pipe(Effect.as(true)),
+            )
+            .pipe(Effect.mapError(mapRefused));
+          if (!supported) {
+            return yield* PayloadNotSupported.make({
+              platform: row.platform,
+              reason: `Message reactions are not supported on ${row.platform}.`,
+            });
+          }
+        }),
+      )
+      .handle(
+        "editMessage",
+        Effect.fn(function* ({ headers, params, payload, request }) {
+          const { actor } = yield* callerOf(request.headers, headers["peal-workspace"], {
+            write: true,
+          });
+          yield* requireSendPermission(actor);
+          const apiHeaders = atSurface("api", request.headers);
+          const conversationId = resolveConversationId(params.conversationId);
+          const row = yield* loadConversation(conversationId, apiHeaders);
+          if (Option.isNone(inboxGateOption)) {
+            return yield* PayloadNotSupported.make({
+              platform: row.platform,
+              reason: `Editing direct messages is not supported on ${row.platform}.`,
+            });
+          }
+          const supported = yield* inboxGateOption.value
+            .through(row.socialAccountId, ({ adapter, secret }) =>
+              adapter.messages?.editMessage === undefined
+                ? Effect.succeed(false)
+                : adapter.messages
+                    .editMessage({
+                      secret,
+                      platformConversationId: platformConversationIdOf(row),
+                      platformMessageId: params.messageId,
+                      text: payload.text,
+                    })
+                    .pipe(Effect.as(true)),
+            )
+            .pipe(Effect.mapError(mapRefused));
+          if (!supported) {
+            return yield* PayloadNotSupported.make({
+              platform: row.platform,
+              reason: `Editing direct messages is not supported on ${row.platform}.`,
+            });
+          }
+          if (Option.isSome(conversationStoreOption)) {
+            yield* conversationStoreOption.value.updateMessageText(
+              conversationId,
+              params.messageId,
+              payload.text,
+            );
+          }
+          return {
+            conversationId: encodePublicConversationId(conversationId),
+            messageId: params.messageId,
+            text: payload.text,
+            editedAt: yield* DateTime.now,
+          };
+        }),
+      )
+      .handle(
+        "deleteMessage",
+        Effect.fn(function* ({ headers, params, request }) {
+          const { actor } = yield* callerOf(request.headers, headers["peal-workspace"], {
+            write: true,
+          });
+          yield* requireSendPermission(actor);
+          const apiHeaders = atSurface("api", request.headers);
+          const conversationId = resolveConversationId(params.conversationId);
+          const row = yield* loadConversation(conversationId, apiHeaders);
+          if (Option.isNone(inboxGateOption)) {
+            return yield* PayloadNotSupported.make({
+              platform: row.platform,
+              reason: `Deleting direct messages is not supported on ${row.platform}.`,
+            });
+          }
+          const supported = yield* inboxGateOption.value
+            .through(row.socialAccountId, ({ adapter, secret }) =>
+              adapter.messages?.deleteMessage === undefined
+                ? Effect.succeed(false)
+                : adapter.messages
+                    .deleteMessage({
+                      secret,
+                      platformConversationId: platformConversationIdOf(row),
+                      platformMessageId: params.messageId,
+                    })
+                    .pipe(Effect.as(true)),
+            )
+            .pipe(Effect.mapError(mapRefused));
+          if (!supported) {
+            return yield* PayloadNotSupported.make({
+              platform: row.platform,
+              reason: `Deleting direct messages is not supported on ${row.platform}.`,
+            });
+          }
+          if (Option.isSome(conversationStoreOption)) {
+            yield* conversationStoreOption.value.takeBack(row.socialAccountId, [params.messageId]);
+          }
         }),
       );
   }),

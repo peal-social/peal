@@ -5,7 +5,13 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { DmRichPayload } from "../Automation/DmPayload.ts";
 import { Conversation } from "./Conversation.aggregate.ts";
 import { MessageId } from "./Message.id.ts";
-import { MessageButton, MessageCard, OutgoingAttachment, QuickReply } from "./RichPayload.ts";
+import {
+  MessageButton,
+  MessageCard,
+  MessageTemplate,
+  OutgoingAttachment,
+  QuickReply,
+} from "./RichPayload.ts";
 
 const settled = (v: MessageOutgoingState, messageId: MessageId): MessageOutgoingState => ({
   ...v,
@@ -29,6 +35,7 @@ const MessageOutgoingState = Schema.Struct({
       buttons: MessageButton.pipe(Schema.Array, Schema.optionalKey),
       quickReplies: QuickReply.pipe(Schema.Array, Schema.optionalKey),
       cards: MessageCard.pipe(Schema.Array, Schema.optionalKey),
+      template: Schema.optionalKey(MessageTemplate),
     }),
   ),
 });
@@ -64,6 +71,7 @@ export class MessageOutgoing extends Domain.View(
             ...(e.buttons === undefined ? {} : { buttons: e.buttons }),
             ...(e.quickReplies === undefined ? {} : { quickReplies: e.quickReplies }),
             ...(e.cards === undefined ? {} : { cards: e.cards }),
+            ...(e.template === undefined ? {} : { template: e.template }),
           },
         ],
       }),

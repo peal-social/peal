@@ -48,6 +48,22 @@ export type Fact =
       readonly conversationId: string;
       readonly messageId: string;
     })
+  | (Told & {
+      readonly _tag: "MessageDelivered";
+      readonly conversationId: string;
+      readonly messageId: string;
+    })
+  | (Told & {
+      readonly _tag: "MessageRead";
+      readonly conversationId: string;
+      readonly messageId: string;
+    })
+  | (Told & {
+      readonly _tag: "MessageFailed";
+      readonly conversationId: string;
+      readonly messageId: string;
+      readonly reason: string;
+    })
   | (Told & { readonly _tag: "MessagesTurnedOff" })
   | (Omit<Told, "socialAccountId"> & {
       readonly _tag: "CommentRuleStopped";

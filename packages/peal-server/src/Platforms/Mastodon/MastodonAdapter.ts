@@ -1091,6 +1091,21 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
       mode: "send" | "resume",
     ) =>
       Effect.gen(function* () {
+        if (call.platformConversationId.startsWith("direct:")) {
+          const rawHandle = call.platformConversationId.slice("direct:".length).trim();
+          if (rawHandle === "") return yield* inboxRefused("conversationGone");
+          const mention = rawHandle.startsWith("@") ? rawHandle : `@${rawHandle}`;
+          const text = call.text.toLowerCase().includes(mention.toLowerCase())
+            ? call.text
+            : `${mention} ${call.text}`;
+          return yield* sendStatus(
+            call.secret,
+            call.idempotencyKey,
+            { status: text, visibility: "direct" },
+            mode,
+            "conversationGone",
+          );
+        }
         let path: string | null = `/api/v1/conversations?limit=${conversationPage}`;
         let found: Conversation | undefined;
         for (
@@ -1147,12 +1162,32 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         }),
       );
 
+    const editMessageStatus = (secret: Secret, statusId: string, text: string) =>
+      Effect.gen(function* () {
+        if (!/^\d+$/u.test(statusId)) return yield* InboxRefused.make({ reason: "refused" });
+        const answer = yield* api(secret, {
+          method: "PUT",
+          path: `/api/v1/statuses/${statusId}`,
+          body: json({ status: text }),
+        }).pipe(Effect.mapError(() => InboxRefused.make({ reason: "platformUnavailable" })));
+        if (answer.status === 401 || answer.status === 403) {
+          return yield* InboxRefused.make({ reason: "reconnectNeeded" });
+        }
+        if (answer.status === 429) {
+          return yield* InboxRefused.make({ reason: "rateLimited" });
+        }
+        if (answer.status < 200 || answer.status >= 300) {
+          return yield* InboxRefused.make({ reason: "refused" });
+        }
+      });
+
     const inbox = {
       thread,
       reply: (call: InboxCall & { readonly platformCommentId: string }) => answer(call, "send"),
       findReply: (call: InboxCall & { readonly platformCommentId: string }) =>
         resumed(call.startedAt, answer(call, "resume")),
       deleteStatus,
+      editMessageStatus,
       readMessages,
       sendMessage: (call: InboxCall & { readonly platformConversationId: string }) =>
         message(call, "send"),

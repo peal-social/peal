@@ -66,12 +66,38 @@ export const MessageCard = Schema.Struct({
 });
 export type MessageCard = typeof MessageCard.Type;
 
+/** One parameter inside a structured message template component. */
+export const MessageTemplateParameter = Schema.Struct({
+  type: Schema.Literals(["text", "image", "video", "document", "currency", "date_time"]),
+  text: Schema.optionalKey(Schema.String),
+  url: Schema.optionalKey(Schema.String),
+});
+export type MessageTemplateParameter = typeof MessageTemplateParameter.Type;
+
+/** One component inside an approved message template (`header`, `body`, or `button`). */
+export const MessageTemplateComponent = Schema.Struct({
+  type: Schema.Literals(["header", "body", "button"]),
+  subType: Schema.optionalKey(Schema.Literals(["quick_reply", "url"])),
+  index: Schema.optionalKey(Schema.Int),
+  parameters: MessageTemplateParameter.pipe(Schema.Array, Schema.optionalKey),
+});
+export type MessageTemplateComponent = typeof MessageTemplateComponent.Type;
+
+/** Approved template payload for platforms requiring templates outside customer service windows (WhatsApp). */
+export const MessageTemplate = Schema.Struct({
+  name: Schema.String,
+  language: Schema.String,
+  components: MessageTemplateComponent.pipe(Schema.Array, Schema.optionalKey),
+});
+export type MessageTemplate = typeof MessageTemplate.Type;
+
 /** Rich direct message payload fields shared by commands, views, and adapters. */
 export interface RichMessagePayload {
   readonly attachments?: ReadonlyArray<OutgoingAttachment> | undefined;
   readonly buttons?: ReadonlyArray<MessageButton> | undefined;
   readonly quickReplies?: ReadonlyArray<QuickReply> | undefined;
   readonly cards?: ReadonlyArray<MessageCard> | undefined;
+  readonly template?: MessageTemplate | undefined;
 }
 
 export const maxButtons = 3;
@@ -158,10 +184,11 @@ const validateButtons = (
   return undefined;
 };
 
-/** Whether the payload carries non-text content (media attachments or template cards). */
+/** Whether the payload carries non-text content (media attachments, template cards, or an approved template). */
 export const hasRichContent = (payload: RichMessagePayload | undefined): boolean =>
   (payload?.attachments !== undefined && payload.attachments.length > 0) ||
-  (payload?.cards !== undefined && payload.cards.length > 0);
+  (payload?.cards !== undefined && payload.cards.length > 0) ||
+  payload?.template !== undefined;
 
 /**
  * Strictly validates attachments, buttons, quick replies, and cards against the
@@ -178,13 +205,30 @@ export const validateRichPayload = (
   const buttons = payload.buttons ?? [];
   const quickReplies = payload.quickReplies ?? [];
   const cards = payload.cards ?? [];
+  const template = payload.template;
 
   const hasAttachments = attachments.length > 0;
   const hasButtons = buttons.length > 0;
   const hasQuickReplies = quickReplies.length > 0;
   const hasCards = cards.length > 0;
+  const hasTemplate = template !== undefined;
 
-  if (!hasAttachments && !hasButtons && !hasQuickReplies && !hasCards) return undefined;
+  if (!hasAttachments && !hasButtons && !hasQuickReplies && !hasCards && !hasTemplate) {
+    return undefined;
+  }
+
+  if (hasTemplate) {
+    if (template.name.trim().length === 0 || template.language.trim().length === 0) {
+      return PayloadNotSupported.make({
+        platform,
+        reason: "Message `template` requires non-empty `name` and `language`.",
+      });
+    }
+    return PayloadNotSupported.make({
+      platform,
+      reason: `Approved message templates are not supported on ${platform}.`,
+    });
+  }
 
   if (hasAttachments) {
     const allowedKinds = attachmentKindsByPlatform[platform] ?? [];

@@ -12,11 +12,13 @@ import type { ReplyStatus } from "../Comment/Reply.ts";
 import { readMessages, sendMessages } from "../Permissions.ts";
 import { windowOf, windowOpen } from "../Platform.ts";
 import { MessagesUnavailable } from "../SocialAccount/MessagesUnavailable.rejection.ts";
+import { AcceptConversation, ConversationAccepted } from "./AcceptConversation.command.ts";
 import { ConfirmMessage, MessageConfirmed, MessageNotFound } from "./ConfirmMessage.command.ts";
 import { ConversationId } from "./Conversation.id.ts";
 import { ConversationFacts } from "./ConversationFacts.context.ts";
 import { ConversationNotFound } from "./ConversationNotFound.rejection.ts";
 import { conversationsKeptFor } from "./ConversationStore.ts";
+import { ConversationDeleted, DeleteConversation } from "./DeleteConversation.command.ts";
 import { EndMessage, MessageSent, MessageUnconfirmed } from "./EndMessage.command.ts";
 import { HandOverMessage } from "./HandOverMessage.command.ts";
 import { ConversationMarkedRead, MarkConversationRead } from "./MarkConversationRead.command.ts";
@@ -33,6 +35,10 @@ import {
   SendMessage,
   WindowClosed,
 } from "./SendMessage.command.ts";
+import {
+  ConversationStatusChanged,
+  SetConversationStatus,
+} from "./SetConversationStatus.command.ts";
 import { MessageAttempted, StartMessage } from "./StartMessage.command.ts";
 
 /**
@@ -96,6 +102,7 @@ export const fold = {
       ...(e.buttons === undefined ? {} : { buttons: e.buttons }),
       ...(e.quickReplies === undefined ? {} : { quickReplies: e.quickReplies }),
       ...(e.cards === undefined ? {} : { cards: e.cards }),
+      ...(e.template === undefined ? {} : { template: e.template }),
     };
     return s._tag === "Known"
       ? { ...s, messages: [...s.messages, message], lastActivityAt: at }
@@ -156,6 +163,36 @@ export const fold = {
           readAt: at,
           lastActivityAt: at,
         },
+  ConversationStatusChanged: (
+    s: ConversationState,
+    e: ConversationStatusChanged,
+    at: DateTime.Utc,
+  ): ConversationState =>
+    s._tag === "Known"
+      ? { ...s, lastActivityAt: at }
+      : {
+          _tag: "Known",
+          workspaceId: e.workspaceId,
+          socialAccountId: e.socialAccountId,
+          messages: [],
+          readAt: null,
+          lastActivityAt: at,
+        },
+  ConversationAccepted: (
+    s: ConversationState,
+    e: ConversationAccepted,
+    at: DateTime.Utc,
+  ): ConversationState =>
+    s._tag === "Known"
+      ? { ...s, lastActivityAt: at }
+      : {
+          _tag: "Known",
+          workspaceId: e.workspaceId,
+          socialAccountId: e.socialAccountId,
+          messages: [],
+          readAt: null,
+          lastActivityAt: at,
+        },
 };
 
 /**
@@ -175,6 +212,9 @@ export class Conversation extends Domain.Aggregate(
       HandOverMessage,
       ConfirmMessage,
       MarkConversationRead,
+      SetConversationStatus,
+      AcceptConversation,
+      DeleteConversation,
       RemoveConversation,
     ],
     keyOf: (command) => command.conversationId,
@@ -201,6 +241,7 @@ export class Conversation extends Domain.Aggregate(
           buttons: cmd.buttons,
           quickReplies: cmd.quickReplies,
           cards: cmd.cards,
+          template: cmd.template,
         };
         const payloadError = validateRichPayload(facts.platform, cmd.text, richPayload);
         if (payloadError !== undefined) return yield* payloadError;
@@ -228,6 +269,7 @@ export class Conversation extends Domain.Aggregate(
             ...(cmd.buttons === undefined ? {} : { buttons: cmd.buttons }),
             ...(cmd.quickReplies === undefined ? {} : { quickReplies: cmd.quickReplies }),
             ...(cmd.cards === undefined ? {} : { cards: cmd.cards }),
+            ...(cmd.template === undefined ? {} : { template: cmd.template }),
           }),
         ];
       }),
@@ -303,6 +345,55 @@ export class Conversation extends Domain.Aggregate(
           }),
         ];
       }),
+      SetConversationStatus: Effect.fn(function* (_s, cmd) {
+        const facts = yield* ConversationFacts;
+        yield* memberActing(sendMessages);
+        if (facts._tag !== "Known")
+          return yield* ConversationNotFound.make({ conversationId: cmd.conversationId });
+        const actor = yield* messagesActing(sendMessages, undefined, facts.applications);
+        if (actor._tag !== "Member" || actor.workspaceId !== facts.workspaceId) {
+          return yield* ConversationNotFound.make({ conversationId: cmd.conversationId });
+        }
+        return [
+          ConversationStatusChanged.make({
+            workspaceId: facts.workspaceId,
+            socialAccountId: facts.socialAccountId,
+            status: cmd.status,
+          }),
+        ];
+      }),
+      AcceptConversation: Effect.fn(function* (_s, cmd) {
+        const facts = yield* ConversationFacts;
+        yield* memberActing(sendMessages);
+        if (facts._tag !== "Known")
+          return yield* ConversationNotFound.make({ conversationId: cmd.conversationId });
+        const actor = yield* messagesActing(sendMessages, undefined, facts.applications);
+        if (actor._tag !== "Member" || actor.workspaceId !== facts.workspaceId) {
+          return yield* ConversationNotFound.make({ conversationId: cmd.conversationId });
+        }
+        return [
+          ConversationAccepted.make({
+            workspaceId: facts.workspaceId,
+            socialAccountId: facts.socialAccountId,
+          }),
+        ];
+      }),
+      DeleteConversation: Effect.fn(function* (_s, cmd) {
+        const facts = yield* ConversationFacts;
+        yield* memberActing(sendMessages);
+        if (facts._tag !== "Known")
+          return yield* ConversationNotFound.make({ conversationId: cmd.conversationId });
+        const actor = yield* messagesActing(sendMessages, undefined, facts.applications);
+        if (actor._tag !== "Member" || actor.workspaceId !== facts.workspaceId) {
+          return yield* ConversationNotFound.make({ conversationId: cmd.conversationId });
+        }
+        return [
+          ConversationDeleted.make({
+            workspaceId: facts.workspaceId,
+            socialAccountId: facts.socialAccountId,
+          }),
+        ];
+      }),
       RemoveConversation: (s, _, { now }) =>
         s._tag === "Known" &&
         !s.messages.some((message) => message.status._tag === "Pending") &&
@@ -319,6 +410,9 @@ export class Conversation extends Domain.Aggregate(
       MessageUnconfirmed: (s, e, { at }) => fold.MessageUnconfirmed(s, e, at),
       MessageConfirmed: (s, e, { at }) => fold.MessageConfirmed(s, e, at),
       ConversationMarkedRead: (s, e, { at }) => fold.ConversationMarkedRead(s, e, at),
+      ConversationStatusChanged: (s, e, { at }) => fold.ConversationStatusChanged(s, e, at),
+      ConversationAccepted: (s, e, { at }) => fold.ConversationAccepted(s, e, at),
+      ConversationDeleted: () => ({ _tag: "Absent" as const }),
       ConversationRemoved: () => ({ _tag: "Absent" as const }),
     },
     reply: {
