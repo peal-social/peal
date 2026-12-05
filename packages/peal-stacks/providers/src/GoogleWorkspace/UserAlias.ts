@@ -116,7 +116,15 @@ export const UserAliasProvider = () =>
         userKey: news.userKey,
         alias: news.alias,
       });
-      return toAttributes(news.userKey, created.alias ?? news.alias, created.primaryEmail);
+      // Google's POST /aliases response can omit primaryEmail even though
+      // GET /aliases returns it; read back so state matches subsequent drift checks.
+      const observed =
+        created.primaryEmail === undefined ? yield* findAlias(news.userKey, news.alias) : undefined;
+      return toAttributes(
+        news.userKey,
+        observed?.alias ?? created.alias ?? news.alias,
+        observed?.primaryEmail ?? created.primaryEmail,
+      );
     }),
 
     delete: Effect.fn(function* ({ output }) {
