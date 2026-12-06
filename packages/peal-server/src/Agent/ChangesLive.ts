@@ -73,6 +73,9 @@ const summaryOf = (
  *     deleted), publishing atomically rejects with `PostChanged` (or
  *     `PostNotFound`) before mutating the post, which `apply` maps to
  *     `SubjectChanged`, never scheduling or unscheduling unapproved content.
+ *   - Transient `RpcClientError` and post-commit `ConsistencyTimeout` die so
+ *     `Application.policy` retries under the same `commandId` (replaying any
+ *     committed receipt) rather than terminally settling `Refused`.
  *   - Any other publishing refusal is `ChangeRefused` with its tag.
  */
 export const ChangesLive = Changes.toLayer(
@@ -164,8 +167,15 @@ export const ChangesLive = Changes.toLayer(
               }
             }),
           ).pipe(
-            // The id was the approval's, sent by an earlier run with this very change: it was made.
-            Effect.catchTag("CommandIdReused", () => Effect.void),
+            Effect.catchTags({
+              // Transient transport errors and post-commit view timeouts must
+              // die so `Application.policy` retries under the same `commandId`
+              // (replaying any committed receipt) instead of settling `Refused`.
+              RpcClientError: Effect.die,
+              ConsistencyTimeout: Effect.die,
+              // The id was the approval's, sent by an earlier run with this very change: it was made.
+              CommandIdReused: () => Effect.void,
+            }),
             Effect.mapError((rejection) =>
               rejection._tag === "PostChanged" || rejection._tag === "PostNotFound"
                 ? SubjectChanged.make()

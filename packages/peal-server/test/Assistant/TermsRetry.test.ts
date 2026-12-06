@@ -1,8 +1,11 @@
 import * as Domain from "@alchemy.run/domain";
+import { Internals } from "@alchemy.run/domain/Model";
 import { assert, describe, it } from "@effect/vitest";
 import { AiError, LanguageModel } from "effect/ai";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -11,7 +14,9 @@ import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi
 import { Assistant, AssistantHandlers } from "peal-domain-assistant/Assistant.model";
 import { InternalApi as AssistantInternalApi } from "peal-domain-assistant/InternalApi.api";
 import { Keys } from "peal-domain-assistant/Provider/Keys.external";
+import { Request } from "peal-domain-assistant/Request/Request.aggregate";
 import { RequestId } from "peal-domain-assistant/Request/Request.id";
+import { Terms } from "peal-domain-assistant/Request/Terms.middleware";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { MemberApi as BillingMemberApi } from "peal-domain-billing/MemberApi.api";
 import { monthOf, periodId } from "peal-domain-billing/Period/Period.id";
@@ -80,7 +85,10 @@ const noProviderKeys = Layer.succeed(ProviderKeys, {
 const eventually = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean) =>
   read.pipe(Effect.repeat({ schedule: Schedule.spaced("10 millis"), until: done, times: 200 }));
 
-const world = (writer: LanguageModel.LanguageModel) => {
+const world = (
+  writer: LanguageModel.LanguageModel,
+  options?: { readonly shouldTimeoutApplied?: () => boolean },
+) => {
   const billingShared = Layer.mergeAll(Domain.InMemory, MemoryPayments);
   const billingHost = hostBilling(
     Layer.succeed(Audited, (effect) => effect),
@@ -98,7 +106,7 @@ const world = (writer: LanguageModel.LanguageModel) => {
     actingAs(requester),
     Layer.succeed(Audited, (effect) => effect),
   );
-  const assistantCore = Layer.mergeAll(memberMiddleware, TermsLive, StandingLive).pipe(
+  const assistantBase = Layer.mergeAll(memberMiddleware, TermsLive, StandingLive).pipe(
     Layer.provideMerge(Assistant.layer(AssistantHandlers)),
     Layer.provide(AllowanceLive),
     Layer.provide(noKeys),
@@ -109,6 +117,29 @@ const world = (writer: LanguageModel.LanguageModel) => {
     Layer.provide(testServerModels),
     Layer.provide(Domain.InMemory),
   );
+  const assistantCore =
+    options?.shouldTimeoutApplied === undefined
+      ? assistantBase
+      : Layer.effect(
+          Internals,
+          Effect.gen(function* () {
+            const internals = yield* Internals;
+            return {
+              ...internals,
+              applied: (receipt, opts) =>
+                options.shouldTimeoutApplied?.()
+                  ? Effect.fail(
+                      Domain.ConsistencyTimeout.make({
+                        view: "Usage",
+                        key: receipt.stream,
+                        stream: receipt.stream,
+                        version: receipt.version,
+                      }),
+                    )
+                  : internals.applied(receipt, opts),
+            };
+          }),
+        ).pipe(Layer.provideMerge(assistantBase));
   const assistant = Layer.mergeAll(
     assistantCore,
     fillChoices.pipe(
@@ -138,7 +169,14 @@ const world = (writer: LanguageModel.LanguageModel) => {
     ),
   ).pipe(Layer.provide(billingHost));
 
-  return Layer.mergeAll(billing, assistantClient, billingUsageClient, OwnersLive, rounds);
+  return Layer.mergeAll(
+    billing,
+    assistant,
+    assistantClient,
+    billingUsageClient,
+    OwnersLive,
+    rounds,
+  );
 };
 
 const fakeWriter = (succeeds: boolean): LanguageModel.LanguageModel =>
@@ -404,6 +442,110 @@ describe("metered assistant Terms retries", () => {
         assert.strictEqual(forgiven, 1);
         assert.strictEqual(yield* readUsed(month), 1);
       }).pipe(Effect.scoped, Effect.provide(world(fakeWriter(false)))),
+    30_000,
+  );
+
+  it.live(
+    "post-commit ConsistencyTimeout on OpenRequest does not double-return usage when the committed request later closes or expires",
+    () => {
+      let timeoutOpen = false;
+      return Effect.gen(function* () {
+        const { month, today } = yield* seedPriorUnit();
+        const assistant = yield* AssistantInternalApi.Client;
+        const requestId = RequestId.make("req-post-commit-timeout");
+
+        // OpenRequest commits RequestOpened(regime: "metered"), then fails post-commit ConsistencyTimeout.
+        timeoutOpen = true;
+        const opened = yield* assistant
+          .OpenRequest(
+            { requestId, workspaceId, poolId: partnerId, day: today, use: "text" },
+            { consistency: "strong" },
+          )
+          .pipe(Effect.result);
+        timeoutOpen = false;
+
+        assert.strictEqual(opened._tag, "Failure");
+        if (opened._tag === "Failure") {
+          assert.strictEqual(opened.failure._tag, "ConsistencyTimeout");
+        }
+
+        // TermsLive must NOT have returned the unit: baseline (1) + committed request (1) = 2.
+        const usedAfterTimeout = yield* eventually(readUsed(month), (n) => n === 2);
+        assert.strictEqual(usedAfterTimeout, 2);
+
+        // When the committed request later closes as failed (or expires via RequestDeadline),
+        // Settling.policy forgives it ONCE -> returns cleanly to prior baseline (1), NEVER 0!
+        yield* assistant
+          .CloseRequest(
+            { requestId, outcome: "failed" },
+            { commandId: `close:${requestId}`, consistency: "strong" },
+          )
+          .pipe(Effect.orDie);
+
+        const forgiven = yield* eventually(readForgiven(month), (n) => n === 1);
+        assert.strictEqual(forgiven, 1);
+        assert.strictEqual(yield* readUsed(month), 1);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(world(fakeWriter(true), { shouldTimeoutApplied: () => timeoutOpen })),
+      );
+    },
+    30_000,
+  );
+
+  it.live(
+    "TermsLive keeps the claim on post-commit defect/interruption when Request is Open and returns it uninterruptibly on pre-commit interruption when Request is Unopened",
+    () =>
+      Effect.gen(function* () {
+        const { month, today } = yield* seedPriorUnit();
+        const assistant = yield* AssistantInternalApi.Client;
+        const terms = yield* Terms;
+        const requests = yield* Request;
+
+        // 1. Pre-commit interruption on an Unopened request: TermsLive returns the unused claim uninterruptibly.
+        const preId = RequestId.make("req-pre-commit-interrupt");
+        const preOpts = {
+          payload: { input: { requestId: preId, workspaceId, use: "text" } },
+          headers: Headers.empty,
+        } as unknown as Parameters<typeof terms>[1];
+        const preExit = yield* Effect.exit(
+          Effect.scoped(terms(Effect.interrupt as never, preOpts)),
+        );
+        assert.isTrue(Exit.isFailure(preExit));
+        assert.strictEqual((yield* requests.get(Request.ref(preId)))._tag, "Unopened");
+        const usedAfterPre = yield* eventually(readUsed(month), (n) => n === 1);
+        assert.strictEqual(usedAfterPre, 1);
+
+        // 2. Post-commit defect/interruption after Request opened: TermsLive checks Request and keeps the unit.
+        const postId = RequestId.make("req-post-commit-defect");
+        const postOpts = {
+          payload: { input: { requestId: postId, workspaceId, use: "text" } },
+          headers: Headers.empty,
+        } as unknown as Parameters<typeof terms>[1];
+        const postExit = yield* Effect.exit(
+          Effect.scoped(
+            terms(
+              Effect.gen(function* () {
+                // Commit RequestOpened directly on the assistant model, then die post-commit.
+                yield* assistant
+                  .OpenRequest(
+                    { requestId: postId, workspaceId, poolId: partnerId, day: today, use: "text" },
+                    { consistency: "strong" },
+                  )
+                  .pipe(Effect.orDie);
+                return yield* Effect.die(new Error("post-commit defect"));
+              }) as never,
+              postOpts,
+            ),
+          ),
+        );
+        assert.isTrue(Exit.isFailure(postExit));
+        assert.strictEqual((yield* requests.get(Request.ref(postId)))._tag, "Open");
+        // Note: outer TermsLive claimed +1, inner OpenRequest also ran TermsLive (+1), so 1 + 2 = 3.
+        // Crucially, outer TermsLive did NOT return its unit after observing Request = Open.
+        const usedAfterPost = yield* eventually(readUsed(month), (n) => n === 3);
+        assert.strictEqual(usedAfterPost, 3);
+      }).pipe(Effect.scoped, Effect.provide(world(fakeWriter(true)))),
     30_000,
   );
 });

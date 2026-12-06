@@ -9,12 +9,17 @@
 //    the member's newer post state or leaking a monthly billing unit.
 // Synthetic ids and text only.
 import * as Domain from "@alchemy.run/domain";
+import { Internals } from "@alchemy.run/domain/Model";
 import { assert, describe, it } from "@effect/vitest";
 import { RuntimeContext } from "alchemy";
+import * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as RpcClientError from "effect/rpc/RpcClientError";
 import * as TestClock from "effect/testing/TestClock";
 import { PublishingHost } from "peal-ai/Hosts";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
@@ -88,7 +93,9 @@ const targets = [{ targetId, socialAccountId }];
  * `MonthlyAllowanceLive` / `PostClaimsLive` / `ChangesLive`, and poisons
  * `Details` view so any call to the lagging `Details` view fails immediately.
  */
-const harness = () => {
+const harness = (options?: {
+  readonly overrideInternals?: (internals: typeof Internals.Service) => typeof Internals.Service;
+}) => {
   let billingUsed = 0;
   let detailsViewReads = 0;
   const billingReceipts = new Set<string>();
@@ -198,9 +205,19 @@ const harness = () => {
     Layer.provide(Layer.mergeAll(readerSlot, publishingInternal, publishingClient)),
   );
 
-  const publishingHost = Layer.effect(PublishingHost, Effect.context<never>()).pipe(
-    Layer.provide(publishingModel),
-  );
+  const publishingHost = Layer.effect(
+    PublishingHost,
+    Effect.gen(function* () {
+      const ctx = yield* Effect.context<never>();
+      if (options?.overrideInternals === undefined) return ctx;
+      const internals = Context.get(ctx as Context.Context<Internals>, Internals);
+      return Context.add(
+        ctx,
+        Internals,
+        options.overrideInternals(internals),
+      ) as Context.Context<never>;
+    }),
+  ).pipe(Layer.provide(publishingModel));
 
   const changesLayer = ChangesLive.pipe(Layer.provide(Layer.mergeAll(publishingHost, access)));
 
@@ -535,6 +552,149 @@ describe("Agent ChangesLive authoritative reads, atomic guard, and receipt repla
         assert.strictEqual(refused._tag, "ChangeRefused");
         if (refused._tag === "ChangeRefused") {
           assert.strictEqual(refused.reason, "MissingPermission");
+        }
+      }).pipe(Effect.provide(layer));
+    },
+  );
+
+  it.effect(
+    "dies on post-commit ConsistencyTimeout (preserving committed Post + billing claim so policy retries and replays receipt as Applied) and dies on transient RpcClientError instead of mapping to ChangeRefused",
+    () => {
+      let failAppliedWithTimeout = false;
+      let failScheduleWithTransport = false;
+
+      const { layer, state } = harness({
+        overrideInternals: (internals) => {
+          const commands = new Map(internals.commands);
+          const schedule = commands.get("SchedulePost");
+          if (schedule !== undefined) {
+            commands.set("SchedulePost", {
+              ...schedule,
+              send: (command, opts) =>
+                failScheduleWithTransport
+                  ? (Effect.fail(
+                      RpcClientError.RpcClientError.make({
+                        reason: RpcClientError.RpcClientDefect.make({
+                          reason: new Error("synthetic transient rpc failure"),
+                        }),
+                      }),
+                    ) as never)
+                  : schedule.send(command, opts),
+            });
+          }
+          return {
+            ...internals,
+            commands,
+            applied: (receipt, opts) =>
+              failAppliedWithTimeout
+                ? Effect.fail(
+                    Domain.ConsistencyTimeout.make({
+                      view: "Details",
+                      key: receipt.stream,
+                      stream: receipt.stream,
+                      version: receipt.version,
+                    }),
+                  )
+                : internals.applied(receipt, opts),
+          };
+        },
+      });
+
+      return Effect.gen(function* () {
+        yield* now.pipe(DateTime.toEpochMillis, TestClock.setTime);
+        const publishing = yield* PublishingApi.Client;
+        const internal = yield* PublishingInternalApi.Client;
+        const changes = yield* Changes;
+        const ledger = yield* ClaimLedger;
+
+        // 1. Post-commit ConsistencyTimeout on SchedulePost:
+        const postId = PostId.make("post-c14-consistency-timeout");
+        yield* publishing.CreatePost(
+          { postId, workspaceId: ws, content: contentOf("Approved draft D1"), targets },
+          { consistency: "strong" },
+        );
+        const change = { _tag: "SchedulePost" as const, postId, at: scheduleAt };
+        const shown = yield* changes.show({ workspaceId: ws, userId: alice, change });
+        const commandId = "approval:c14-consistency-timeout";
+
+        failAppliedWithTimeout = true;
+        const timeoutExit = yield* Effect.exit(
+          changes.apply({
+            change,
+            actor: aliceActor,
+            digest: shown.digest,
+            version: shown.version,
+            commandId,
+          }),
+        );
+        failAppliedWithTimeout = false;
+
+        // Must die (defect) so Application.policy retries, NEVER map to ChangeRefused!
+        assert.isTrue(Exit.isFailure(timeoutExit));
+        if (Exit.isFailure(timeoutExit)) {
+          assert.isTrue(Option.isNone(Cause.findErrorOption(timeoutExit.cause)));
+        }
+
+        // SchedulePost already committed AND MonthlyAllowance kept the billing claim (C-03).
+        const committed = yield* internal.PostSnapshot({ postId });
+        assert.strictEqual(committed._tag, "Created");
+        if (committed._tag === "Created") {
+          assert.strictEqual(committed.status._tag, "Scheduled");
+          assert.strictEqual(committed.revision, 1);
+        }
+        assert.strictEqual(state().billingUsed, 1);
+        const row = yield* ledger.get(`${postId}@2030-01`);
+        assert.isTrue(Option.isSome(row) && row.value.held);
+
+        // Policy retry under the same commandId replays the committed receipt and succeeds (Applied).
+        yield* changes.apply({
+          change,
+          actor: aliceActor,
+          digest: shown.digest,
+          version: shown.version,
+          commandId,
+        });
+        assert.strictEqual(state().billingUsed, 1);
+
+        // 2. Transient RpcClientError on SchedulePost:
+        const postId2 = PostId.make("post-c14-rpc-error");
+        yield* publishing.CreatePost(
+          { postId: postId2, workspaceId: ws, content: contentOf("Approved draft 2"), targets },
+          { consistency: "strong" },
+        );
+        const change2 = { _tag: "SchedulePost" as const, postId: postId2, at: scheduleAt };
+        const shown2 = yield* changes.show({ workspaceId: ws, userId: alice, change: change2 });
+
+        failScheduleWithTransport = true;
+        const rpcExit = yield* Effect.exit(
+          changes.apply({
+            change: change2,
+            actor: aliceActor,
+            digest: shown2.digest,
+            version: shown2.version,
+            commandId: "approval:c14-rpc-error",
+          }),
+        );
+        failScheduleWithTransport = false;
+
+        // Must die (defect) rather than terminally settling ChangeRefused.
+        assert.isTrue(Exit.isFailure(rpcExit));
+        if (Exit.isFailure(rpcExit)) {
+          assert.isTrue(Option.isNone(Cause.findErrorOption(rpcExit.cause)));
+        }
+
+        // Once transport recovers, policy retry commits cleanly.
+        yield* changes.apply({
+          change: change2,
+          actor: aliceActor,
+          digest: shown2.digest,
+          version: shown2.version,
+          commandId: "approval:c14-rpc-error",
+        });
+        const live2 = yield* internal.PostSnapshot({ postId: postId2 });
+        assert.strictEqual(live2._tag, "Created");
+        if (live2._tag === "Created") {
+          assert.strictEqual(live2.status._tag, "Scheduled");
         }
       }).pipe(Effect.provide(layer));
     },

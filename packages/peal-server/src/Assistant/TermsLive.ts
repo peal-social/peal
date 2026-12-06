@@ -1,3 +1,4 @@
+import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -10,6 +11,8 @@ import {
   CurrentTerms,
   type Terms as TermsValue,
 } from "peal-domain-assistant/Request/CurrentTerms.context";
+import { Request } from "peal-domain-assistant/Request/Request.aggregate";
+import { RequestId } from "peal-domain-assistant/Request/Request.id";
 import { Terms } from "peal-domain-assistant/Request/Terms.middleware";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { monthOf } from "peal-domain-billing/Period/Period.id";
@@ -20,9 +23,15 @@ import { ChoicesReader } from "./ChoicesReader.ts";
 import { ServerModels } from "./ServerModels.ts";
 
 const Asked = Schema.Struct({
-  input: Schema.Struct({ requestId: Schema.String, workspaceId: WorkspaceId, use: Use }),
+  input: Schema.Struct({ requestId: RequestId, workspaceId: WorkspaceId, use: Use }),
 });
 const askedOf = Schema.decodeUnknownOption(Asked);
+
+const isConsistencyTimeout = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "_tag" in error &&
+  error._tag === "ConsistencyTimeout";
 
 /** The meter a use spends on billing's book: images apart, every other request one of text. */
 const meterOf = (use: Use) =>
@@ -44,10 +53,12 @@ const meterOf = (use: Use) =>
  *    with `ClaimUsage` under a fresh per-attempt id
  *    (`request:<requestId>:<attemptId>`) before the decision, and given
  *    back with `ReturnUsage` under `<claimId>:return` whenever the attempt
- *    fails (including `Outdated`, `Busy`, `ProviderChanged`, and
+ *    fails pre-commit (including `Outdated`, `Busy`, `ProviderChanged`, and
  *    `RequestExists`), so a retry never replays a returned claim receipt
  *    and never collides with `Settling`'s `request:<requestId>:return` or
- *    `request:<requestId>:forgive`.
+ *    `request:<requestId>:forgive`. Post-commit failures (`ConsistencyTimeout`
+ *    or a defect/interruption after `Request` has already opened) keep the
+ *    claim so `Settling.policy` settles it once without double-decrementing.
  *
  * It never refuses: what it found is the decision's to judge.
  */
@@ -57,6 +68,7 @@ export const TermsLive = Layer.effect(
     const billing = yield* BillingInternalApi.Client;
     const choices = yield* ChoicesReader;
     const models = yield* ServerModels;
+    const requests = yield* Request;
     const context = yield* Effect.context<PayerClients>();
 
     const termsOf = (requestId: string, workspaceId: WorkspaceId, use: Use) =>
@@ -119,20 +131,38 @@ export const TermsLive = Layer.effect(
         };
       }).pipe(Effect.provide(context));
 
-    return (effect, { payload }) =>
-      Effect.gen(function* () {
-        const asked = askedOf(payload);
-        if (Option.isNone(asked))
-          return yield* Effect.die(new Error("Terms needs the request's id, workspace and use"));
-        const { requestId, workspaceId, use } = asked.value.input;
-        const { terms, claim } = yield* termsOf(requestId, workspaceId, use);
-        const exit = yield* Effect.exit(Effect.provideService(effect, CurrentTerms, terms));
-        if (Exit.isFailure(exit) && Option.isSome(claim)) {
-          yield* billing
-            .ReturnUsage(claim.value.book, { commandId: `${claim.value.claimId}:return` })
-            .pipe(Effect.orDie, Effect.provide(context));
-        }
-        return yield* exit;
-      });
+    return (effect, { payload }) => {
+      const asked = askedOf(payload);
+      if (Option.isNone(asked))
+        return Effect.die(new Error("Terms needs the request's id, workspace and use"));
+      const { requestId, workspaceId, use } = asked.value.input;
+      return Effect.uninterruptibleMask((restore) =>
+        Effect.gen(function* () {
+          const { terms, claim } = yield* termsOf(requestId, workspaceId, use);
+          const exit = yield* Effect.exit(
+            restore(Effect.provideService(effect, CurrentTerms, terms)),
+          );
+          if (Exit.isFailure(exit) && Option.isSome(claim)) {
+            const failure = Cause.findErrorOption(exit.cause);
+            // `ConsistencyTimeout` is raised post-commit after `OpenRequest`
+            // has already committed `RequestOpened`: `Settling.policy` (via
+            // `CloseRequest` or `RequestDeadline`) will settle the unit, so
+            // returning it here would double-decrement. Every other typed
+            // rejection (`Outdated`, `Busy`, `ProviderChanged`, `RequestExists`,
+            // etc.) is pre-commit and must return this attempt's claim. For
+            // defects/interruptions, check authoritative `Request` state.
+            const shouldReturn = Option.isSome(failure)
+              ? !isConsistencyTimeout(failure.value)
+              : (yield* requests.get(Request.ref(requestId)))._tag === "Unopened";
+            if (shouldReturn) {
+              yield* billing
+                .ReturnUsage(claim.value.book, { commandId: `${claim.value.claimId}:return` })
+                .pipe(Effect.orDie, Effect.provide(context));
+            }
+          }
+          return yield* exit;
+        }),
+      );
+    };
   }),
 );

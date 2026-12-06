@@ -1,7 +1,10 @@
+import * as Domain from "@alchemy.run/domain";
 import { assert, describe, it } from "@effect/vitest";
 import { RuntimeContext } from "alchemy";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import { ArticleId } from "peal-domain-blogs/Article/Article.id";
@@ -40,6 +43,7 @@ const workspaceId = WorkspaceId.make("ws-blogs-synthetic");
 const socialAccountId = SocialAccountId.make("sa-blogs-synthetic");
 const articleId = ArticleId.make("article-blogs-synthetic");
 const assetId = MediaAssetId.make("asset-blogs-synthetic");
+const secondAssetId = MediaAssetId.make("asset-blogs-synthetic-2");
 const scheduledAt = DateTime.makeUnsafe("2026-12-06T12:00:00Z");
 
 const contentOf = (title: string, coverId: MediaAssetId | null = assetId): Content => ({
@@ -183,6 +187,198 @@ describe("Blogs ClearanceLive per-attempt hold isolation (C-07)", () => {
         assert.strictEqual(holdCommandIds.length, 2);
         assert.notStrictEqual(holdCommandIds[0], holdCommandIds[1]);
         assert.strictEqual(assetHeld, true);
+      }),
+  );
+
+  it.effect(
+    "concurrent UpdateArticle failure never strips Media holds committed by the winning request while still releasing uncommitted assets",
+    () =>
+      Effect.gen(function* () {
+        // Models Media's Asset.holders as a set per (assetId, articleId), not ref-counted.
+        const heldAssets = new Set<MediaAssetId>();
+        const releasedAssets: Array<MediaAssetId> = [];
+        let liveArticle: ArticleState = {
+          _tag: "Created",
+          workspaceId,
+          content: contentOf("Original published title", null),
+          held: [],
+          change: null,
+          status: { _tag: "Published", platformPostId: "site-post-1", unpublishedAt: null },
+        } as unknown as ArticleState;
+
+        const req1Entered = yield* Deferred.make<void>();
+        const req2Entered = yield* Deferred.make<void>();
+        const allowReq1Commit = yield* Deferred.make<void>();
+        const req1Committed = yield* Deferred.make<void>();
+
+        const fakeMedia = {
+          HoldAsset: (input: { readonly assetId: MediaAssetId }) =>
+            Effect.sync(() => {
+              heldAssets.add(input.assetId);
+              return { events: [] };
+            }),
+          ReleaseAsset: (input: { readonly assetId: MediaAssetId }) =>
+            Effect.sync(() => {
+              heldAssets.delete(input.assetId);
+              releasedAssets.push(input.assetId);
+              return { events: [] };
+            }),
+          Delivery: () => Effect.succeed({ kind: "image" as const }),
+        };
+
+        const holds = ArticleHoldsLive.pipe(
+          Layer.provide(
+            Layer.succeed(
+              MediaInternalApi.Client,
+              fakeMedia as unknown as typeof MediaInternalApi.Client.Service,
+            ),
+          ),
+        );
+        const reader = Layer.succeed(ArticleReader, {
+          read: () => Effect.succeed({ _tag: "Absent" } as const),
+          current: () => Effect.sync(() => liveArticle),
+          fill: () => Effect.void,
+        });
+        const approvals = Layer.succeed(WorkspaceApprovals, {
+          of: () => Effect.succeed("never" as const),
+        });
+        const plan = Layer.succeed(PlanStanding, {
+          over: () => Effect.succeed(false),
+        });
+
+        const layer = ClearanceLive.pipe(
+          Layer.provide(Layer.mergeAll(holds, reader, approvals, plan)),
+        );
+        const middleware = yield* Clearance.pipe(Effect.provide(layer));
+
+        const req1Content = contentOf("Update 1", assetId);
+        const req2Content: Content = {
+          ...contentOf("Update 2", assetId),
+          body: {
+            type: "doc",
+            content: [{ type: "image", attrs: { alt: "synthetic", assetId: secondAssetId } }],
+          },
+        };
+
+        const opts1 = {
+          payload: { commandId: "cmd-upd-1", input: { articleId, content: req1Content } },
+          headers: Headers.empty,
+        } as unknown as Parameters<typeof middleware>[1];
+        const opts2 = {
+          payload: { commandId: "cmd-upd-2", input: { articleId, content: req2Content } },
+          headers: Headers.empty,
+        } as unknown as Parameters<typeof middleware>[1];
+
+        // Both requests read `before = []` concurrently and hold `assetId` (+ `secondAssetId` on req2).
+        const f1 = yield* middleware(
+          Effect.gen(function* () {
+            yield* Deferred.succeed(req1Entered, undefined);
+            yield* Deferred.await(allowReq1Commit);
+            liveArticle = {
+              ...liveArticle,
+              change: { _tag: "Update", change: 1, content: req1Content, held: [assetId] },
+            } as unknown as ArticleState;
+            yield* Deferred.succeed(req1Committed, undefined);
+            return "committed" as const;
+          }) as never,
+          opts1,
+        ).pipe(Effect.scoped, Effect.forkChild);
+
+        const f2 = yield* middleware(
+          Effect.gen(function* () {
+            yield* Deferred.succeed(req2Entered, undefined);
+            yield* Deferred.await(req1Committed);
+            return yield* Effect.fail("InvalidTransition" as const);
+          }) as never,
+          opts2,
+        ).pipe(Effect.scoped, Effect.forkChild);
+
+        yield* Deferred.await(req1Entered);
+        yield* Deferred.await(req2Entered);
+        yield* Deferred.succeed(allowReq1Commit, undefined);
+
+        const [r1, r2] = yield* Effect.all([Fiber.await(f1), Fiber.await(f2)]);
+        assert.strictEqual(r1._tag, "Success");
+        assert.strictEqual(r2._tag, "Failure");
+        // Req 1's committed hold on `assetId` MUST survive Req 2's rollback!
+        assert.isTrue(heldAssets.has(assetId));
+        // Req 2's uncommitted `secondAssetId` IS cleanly released.
+        assert.isFalse(heldAssets.has(secondAssetId));
+        assert.deepStrictEqual(releasedAssets, [secondAssetId]);
+      }),
+  );
+
+  it.effect(
+    "post-commit ConsistencyTimeout preserves Media holds committed on live ArticleSnapshot",
+    () =>
+      Effect.gen(function* () {
+        let assetHeld = false;
+        const releaseCommandIds: Array<string> = [];
+        let liveArticle: ArticleState = draftArticle;
+
+        const fakeMedia = {
+          HoldAsset: () =>
+            Effect.sync(() => {
+              assetHeld = true;
+              return { events: [] };
+            }),
+          ReleaseAsset: (_input: unknown, options?: { readonly commandId?: string }) =>
+            Effect.sync(() => {
+              releaseCommandIds.push(options?.commandId ?? "");
+              assetHeld = false;
+              return { events: [] };
+            }),
+          Delivery: () => Effect.succeed({ kind: "image" as const }),
+        };
+
+        const holds = ArticleHoldsLive.pipe(
+          Layer.provide(
+            Layer.succeed(
+              MediaInternalApi.Client,
+              fakeMedia as unknown as typeof MediaInternalApi.Client.Service,
+            ),
+          ),
+        );
+        const reader = Layer.succeed(ArticleReader, {
+          read: () => Effect.succeed({ _tag: "Absent" } as const),
+          current: () => Effect.sync(() => liveArticle),
+          fill: () => Effect.void,
+        });
+        const approvals = Layer.succeed(WorkspaceApprovals, {
+          of: () => Effect.succeed("never" as const),
+        });
+        const plan = Layer.succeed(PlanStanding, {
+          over: () => Effect.succeed(false),
+        });
+
+        const layer = ClearanceLive.pipe(
+          Layer.provide(Layer.mergeAll(holds, reader, approvals, plan)),
+        );
+        const middleware = yield* Clearance.pipe(Effect.provide(layer));
+        const options = {
+          payload: { commandId: "cmd-schedule-timeout", input: { articleId } },
+          headers: Headers.empty,
+        } as unknown as Parameters<typeof middleware>[1];
+
+        // Command commits ScheduleArticle (article.held = [assetId]), then fails post-commit ConsistencyTimeout.
+        const err = yield* Effect.scoped(
+          middleware(
+            Effect.gen(function* () {
+              liveArticle = publishingArticle;
+              return yield* Domain.ConsistencyTimeout.make({
+                view: "Outgoing",
+                key: articleId,
+                stream: `Article:${articleId}`,
+                version: 1,
+              });
+            }) as never,
+            options,
+          ),
+        ).pipe(Effect.flip);
+
+        assert.strictEqual((err as { readonly _tag?: string })._tag, "ConsistencyTimeout");
+        assert.strictEqual(assetHeld, true);
+        assert.deepStrictEqual(releaseCommandIds, []);
       }),
   );
 });

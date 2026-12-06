@@ -1,3 +1,4 @@
+import * as Domain from "@alchemy.run/domain";
 import { assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -487,6 +488,115 @@ describe("the monthly allowance", () => {
           } as unknown as PostState;
           const notWaiting = yield* decide({ postId });
           assert.strictEqual(notWaiting?._tag, "Refused");
+        }).pipe(Effect.provide(layer));
+      }),
+  );
+
+  it.effect(
+    "PostClaimsLive.withClaim keeps the billing claim on post-commit ConsistencyTimeout when live PostSnapshot holds the month, and releases on pre-commit failure",
+    () =>
+      Effect.gen(function* () {
+        yield* now.pipe(DateTime.toEpochMillis, TestClock.setTime);
+        let billingUsed = 0;
+        const receipts = new Set<string>();
+        const billing = Layer.succeed(BillingInternalApi.Client, {
+          Payer: { get: () => Effect.succeed({ customerId: workspaceId }) },
+          ClaimUsage: (_input: unknown, options?: { readonly commandId?: string }) =>
+            Effect.sync(() => {
+              const key = options?.commandId ?? "claim";
+              if (!receipts.has(key)) {
+                receipts.add(key);
+                billingUsed += 1;
+              }
+              return { reply: { metered: true, used: billingUsed } };
+            }),
+          ReturnUsage: (_input: unknown, options?: { readonly commandId?: string }) =>
+            Effect.sync(() => {
+              const key = options?.commandId ?? "ret";
+              if (!receipts.has(key)) {
+                receipts.add(key);
+                billingUsed = Math.max(0, billingUsed - 1);
+              }
+              return { reply: {} };
+            }),
+          Room: () => Effect.succeed({ paused: null }),
+        } as never);
+
+        const posts = new Map<string, PostState>([
+          [
+            "post-post-commit-timeout",
+            { _tag: "Created", workspaceId, status: { _tag: "Draft" } } as unknown as PostState,
+          ],
+          [
+            "post-pre-commit-fail",
+            { _tag: "Created", workspaceId, status: { _tag: "Draft" } } as unknown as PostState,
+          ],
+        ]);
+
+        const reader = Layer.succeed(OutgoingReader, {
+          read: (id) =>
+            Effect.sync(() => posts.get(id) ?? ({ _tag: "Absent" } as unknown as PostState)),
+          current: (id) =>
+            Effect.sync(() => posts.get(id) ?? ({ _tag: "Absent" } as unknown as PostState)),
+          rule: () => Effect.die(new Error("not read here")),
+          timetable: () => Effect.die(new Error("not read here")),
+          dispatch: () => Effect.die(new Error("not dispatched here")),
+          fill: () => Effect.void,
+        });
+
+        const base = Layer.mergeAll(MemoryClaimLedger, billing, NoPartners, reader);
+        const layer = Layer.mergeAll(PostClaimsLive.pipe(Layer.provide(base)), base);
+
+        yield* Effect.gen(function* () {
+          const claims = yield* PostClaims;
+          const ledger = yield* ClaimLedger;
+          const month = Month.make("2026-12");
+
+          // 1. Command commits SchedulePost (live PostSnapshot holds 2026-12), then fails post-commit with ConsistencyTimeout.
+          const committedArgs = {
+            claimId: `post-post-commit-timeout@${month}`,
+            workspaceId: workspaceId as never,
+            month,
+          };
+          const timeoutErr = yield* claims
+            .withClaim(committedArgs, () =>
+              Effect.gen(function* () {
+                posts.set("post-post-commit-timeout", {
+                  _tag: "Created",
+                  workspaceId,
+                  status: { _tag: "Scheduled", month },
+                } as unknown as PostState);
+                return yield* Domain.ConsistencyTimeout.make({
+                  view: "Outgoing",
+                  key: "post-post-commit-timeout",
+                  stream: "Post:post-post-commit-timeout",
+                  version: 1,
+                });
+              }),
+            )
+            .pipe(Effect.flip);
+          assert.strictEqual(timeoutErr._tag, "ConsistencyTimeout");
+          assert.strictEqual(billingUsed, 1);
+          assert.deepStrictEqual(
+            yield* ledger.get(committedArgs.claimId),
+            Option.some({ claimId: committedArgs.claimId, round: 1, held: true }),
+          );
+
+          // 2. Command fails pre-commit (live PostSnapshot remains Draft) -> fresh claim IS released.
+          const rejectedArgs = {
+            claimId: `post-pre-commit-fail@${month}`,
+            workspaceId: workspaceId as never,
+            month,
+          };
+          const rejected = yield* claims
+            .withClaim(rejectedArgs, () => Effect.fail("SlotTaken" as const))
+            .pipe(Effect.flip);
+          assert.strictEqual(rejected, "SlotTaken");
+          assert.strictEqual(billingUsed, 1);
+          assert.deepStrictEqual(
+            yield* ledger.get(rejectedArgs.claimId),
+            Option.some({ claimId: rejectedArgs.claimId, round: 1, held: false }),
+          );
         }).pipe(Effect.provide(layer));
       }),
   );
