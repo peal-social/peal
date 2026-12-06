@@ -564,6 +564,9 @@ export class Post extends Domain.Aggregate(
         if (!late && claim._tag === "Refused") {
           return yield* PlanLimitReached.make({ month: claim.month, reason: claim.reason });
         }
+        if (!late && claim.month !== pending.month) {
+          return yield* PlanLimitReached.make({ month: pending.month, reason: "monthFull" });
+        }
         return [
           PostApproved.make({
             requestId: pending.requestId,

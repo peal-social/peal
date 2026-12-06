@@ -1,7 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
-import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import type { PostApproved } from "../Approval/ApprovePost.command.ts";
@@ -137,9 +137,31 @@ export const PostState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Written,
   // Deleted from Peal: a late deadline or step finds nothing to act on.
-  Schema.TaggedStruct("Deleted", { workspaceId: WorkspaceId }),
+  // When deleted from Draft or Cancelled (never went out), keeps the social
+  // accounts so a delayed `Release` run can still drop its fingerprints.
+  Schema.TaggedStruct("Deleted", {
+    workspaceId: WorkspaceId,
+    dropFingerprints: Schema.Array(SocialAccountId).pipe(Schema.optionalKey),
+  }),
 ]);
 export type PostState = typeof PostState.Type;
+
+/** The month a post currently holds an allowance claim for, or null if none. */
+export const heldMonthOf = (post: PostState): Month | null =>
+  post._tag === "Created" &&
+  (post.status._tag === "Scheduled" ||
+    post.status._tag === "PendingApproval" ||
+    post.status._tag === "Publishing" ||
+    post.status._tag === "Finished")
+    ? post.status.month
+    : null;
+
+/** The queue slot a post currently holds, or null if none. */
+export const heldSlotOf = (post: PostState): SlotId | null =>
+  post._tag === "Created" &&
+  (post.status._tag === "Scheduled" || post.status._tag === "PendingApproval")
+    ? post.status.slot
+    : null;
 
 // Folding the post's events. The aggregate and its views share these, so
 // what members read is what the post decides on. Each covers every state
@@ -294,7 +316,15 @@ export const fold = {
           },
     ),
   PostDeleted: (s: PostState, _: PostDeleted): PostState =>
-    s._tag === "Created" ? { _tag: "Deleted", workspaceId: s.workspaceId } : s,
+    s._tag === "Created"
+      ? {
+          _tag: "Deleted",
+          workspaceId: s.workspaceId,
+          ...(s.status._tag === "Draft" || s.status._tag === "Cancelled"
+            ? { dropFingerprints: s.targets.map((target) => target.socialAccountId) }
+            : {}),
+        }
+      : s,
   PublishingStarted: (s: PostState, e: PublishingStarted, at: DateTime.Utc): PostState =>
     written(s, (post) => {
       if (post.status._tag !== "Scheduled" && post.status._tag !== "Publishing") return post;

@@ -7,14 +7,15 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { CalendarMonth } from "peal-domain-billing/Period/Period.id";
-import { Allowance } from "peal-domain-publishing/Allowance/Allowance.external";
 import {
+  Allowance,
   claimIdOf,
   monthClaimed,
   stillClaims,
 } from "peal-domain-publishing/Allowance/Allowance.external";
 import { AllowanceClaim } from "peal-domain-publishing/Allowance/Claim.context";
 import { MonthlyAllowance } from "peal-domain-publishing/Allowance/MonthlyAllowance.middleware";
+import { heldMonthOf } from "peal-domain-publishing/Post/PostState";
 import { nextSlotOf } from "peal-domain-publishing/Queue/Queue.aggregate";
 import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
 import { type Month, monthOf, When } from "peal-domain-publishing/Schedule/Schedule";
@@ -25,46 +26,64 @@ import { type PayerClients, payerOf } from "../Billing/Payers.ts";
 import { ClaimLedger } from "./ClaimLedger.ts";
 import { OutgoingReader } from "./OutgoingReader.ts";
 
+export type ClaimResult =
+  | {
+      readonly _tag: "Granted";
+      readonly month: Month;
+      readonly fresh: boolean;
+      readonly round: number;
+    }
+  | {
+      readonly _tag: "Refused";
+      readonly month: Month;
+      readonly reason: "monthFull" | "overPlan";
+    };
+
+export interface ClaimArgs {
+  readonly claimId: string;
+  readonly workspaceId: WorkspaceId;
+  readonly month: Month;
+}
+
+export interface ReleaseArgs extends ClaimArgs {
+  readonly expectedRound?: number;
+}
+
+const postIdFromClaimId = (claimId: string, month: Month): PostId | undefined => {
+  const suffix = `@${month}`;
+  return claimId.endsWith(suffix) ? PostId.make(claimId.slice(0, -suffix.length)) : undefined;
+};
+
 /**
  * The month's posts a post holds, over billing's `posts` meter: a post
  * holds one unit of the month it goes out in, claimed with `ClaimUsage` and
  * given back with `ReturnUsage`, each named after the claim and its round
  * (`posts:<postId>@<month>#<round>`), so a retry counts once. The
- * {@link ClaimLedger} says which claims are held: a claim held already is
- * granted again and spends nothing (`fresh: false`). A full month is
- * `monthFull`. A server that does not bill grants everything, and counts
- * nothing.
- *
- * `overPlan` (more social accounts or members than the plan pays for) is never
- * answered: billing does not compare what a customer holds with its plan
- * yet.
+ * {@link ClaimLedger} serializes claim acquisition, rollback, and fenced
+ * release per `claimId` so concurrent requests cannot steal another
+ * caller's committed billing unit, and already-held claims re-check customer
+ * standing via billing's `Room` query. A full month is `monthFull`; a closed
+ * customer or workspace over its plan's monthly post limit is `overPlan`. A
+ * server that does not bill grants everything, and counts nothing.
  */
 export class PostClaims extends Context.Service<
   PostClaims,
   {
-    readonly claim: (args: ClaimArgs) => Effect.Effect<
-      | { readonly _tag: "Granted"; readonly month: Month; readonly fresh: boolean }
-      | {
-          readonly _tag: "Refused";
-          readonly month: Month;
-          readonly reason: "monthFull" | "overPlan";
-        }
-    >;
-    readonly release: (args: ClaimArgs) => Effect.Effect<void>;
+    readonly claim: (args: ClaimArgs) => Effect.Effect<ClaimResult>;
+    readonly release: (args: ReleaseArgs) => Effect.Effect<void>;
+    readonly withClaim: <A, E>(
+      args: ClaimArgs,
+      run: (answer: ClaimResult) => Effect.Effect<A, E>,
+    ) => Effect.Effect<A, E>;
   }
 >()("Peal/Publishing/PostClaims") {}
-
-interface ClaimArgs {
-  readonly claimId: string;
-  readonly workspaceId: WorkspaceId;
-  readonly month: Month;
-}
 
 export const PostClaimsLive = Layer.effect(
   PostClaims,
   Effect.gen(function* () {
     const billing = yield* BillingInternalApi.Client;
     const ledger = yield* ClaimLedger;
+    const reader = yield* OutgoingReader;
     const context = yield* Effect.context<PayerClients>();
     const book = (workspaceId: WorkspaceId, month: string) =>
       Effect.map(payerOf(workspaceId), (customerId) => ({
@@ -74,35 +93,81 @@ export const PostClaimsLive = Layer.effect(
         meter: "posts" as const,
         units: 1,
       }));
-    return {
-      claim: ({ claimId, workspaceId, month }) =>
-        Effect.gen(function* () {
-          const row = yield* ledger.get(claimId);
-          if (Option.isSome(row) && row.value.held)
-            return { _tag: "Granted" as const, month, fresh: false };
-          const round = Option.match(row, { onNone: () => 1, onSome: (held) => held.round + 1 });
-          const claimed = yield* billing
-            .ClaimUsage(yield* book(workspaceId, month), { commandId: `posts:${claimId}#${round}` })
-            .pipe(
-              Effect.as(true),
-              Effect.catchTag("LimitReached", () => Effect.succeed(false)),
-              Effect.orDie,
-            );
-          if (!claimed) return { _tag: "Refused" as const, month, reason: "monthFull" as const };
-          yield* ledger.put({ claimId, round, held: true });
-          return { _tag: "Granted" as const, month, fresh: true };
-        }).pipe(Effect.provide(context)),
-      release: ({ claimId, workspaceId, month }) =>
-        Effect.gen(function* () {
-          const row = yield* ledger.get(claimId);
-          if (Option.isNone(row) || !row.value.held) return;
-          yield* billing
-            .ReturnUsage(yield* book(workspaceId, month), {
-              commandId: `posts:${claimId}#${row.value.round}:return`,
-            })
+
+    const claimLocked = ({ claimId, workspaceId, month }: ClaimArgs): Effect.Effect<ClaimResult> =>
+      Effect.gen(function* () {
+        const row = yield* ledger.get(claimId);
+        if (Option.isSome(row) && row.value.held) {
+          // Re-check standing against billing: a closed customer or workspace
+          // now over its plan's monthly post allowance cannot reuse a stale
+          // `held: true` claim without standing. A workspace at its exact
+          // bound (`used <= allowed`, `allowed > 0`) still holds this post's unit.
+          const room = yield* billing
+            .Room({ workspaceId, meter: "posts", month: CalendarMonth.make(month) })
             .pipe(Effect.orDie);
-          yield* ledger.put({ ...row.value, held: false });
-        }).pipe(Effect.provide(context)),
+          if (
+            room.paused !== null &&
+            (room.paused.allowed === 0 || room.paused.used > room.paused.allowed)
+          ) {
+            return { _tag: "Refused" as const, month, reason: "overPlan" as const };
+          }
+          return { _tag: "Granted" as const, month, fresh: false, round: row.value.round };
+        }
+        const round = Option.match(row, { onNone: () => 1, onSome: (held) => held.round + 1 });
+        const claimed = yield* billing
+          .ClaimUsage(yield* book(workspaceId, month), { commandId: `posts:${claimId}#${round}` })
+          .pipe(
+            Effect.as(true),
+            Effect.catchTag("LimitReached", () => Effect.succeed(false)),
+            Effect.orDie,
+          );
+        if (!claimed) return { _tag: "Refused" as const, month, reason: "monthFull" as const };
+        const won = yield* ledger.markHeld(claimId, round);
+        return { _tag: "Granted" as const, month, fresh: won, round };
+      }).pipe(Effect.provide(context));
+
+    const releaseLocked = ({ claimId, workspaceId, month, expectedRound }: ReleaseArgs) =>
+      Effect.gen(function* () {
+        const row = yield* ledger.get(claimId);
+        if (Option.isNone(row) || !row.value.held) return;
+        if (expectedRound !== undefined && row.value.round !== expectedRound) return;
+        yield* billing
+          .ReturnUsage(yield* book(workspaceId, month), {
+            commandId: `posts:${claimId}#${row.value.round}:return`,
+          })
+          .pipe(Effect.orDie);
+        yield* ledger.markReleased(claimId, row.value.round);
+      }).pipe(Effect.provide(context));
+
+    return {
+      claim: (args) => ledger.exclusive(args.claimId, claimLocked(args)),
+      release: (args) =>
+        ledger.exclusive(
+          args.claimId,
+          Effect.gen(function* () {
+            // Re-check live Post aggregate state under the exclusive lock so an
+            // async `Release` policy that read `Draft` before an immediate
+            // reschedule into the same month never steals the live unit.
+            const postId = postIdFromClaimId(args.claimId, args.month);
+            if (postId !== undefined) {
+              const post = yield* reader.current(postId);
+              if (heldMonthOf(post) === args.month) return;
+            }
+            yield* releaseLocked(args);
+          }),
+        ),
+      withClaim: (args, run) =>
+        ledger.exclusive(
+          args.claimId,
+          Effect.gen(function* () {
+            const answer = yield* claimLocked(args);
+            const exit = yield* Effect.exit(run(answer));
+            if (Exit.isFailure(exit) && answer._tag === "Granted" && answer.fresh) {
+              yield* releaseLocked({ ...args, expectedRound: answer.round });
+            }
+            return yield* exit;
+          }),
+        ),
     };
   }),
 );
@@ -111,7 +176,15 @@ export const PostClaimsLive = Layer.effect(
 export const PublishingAllowanceLive = Allowance.toLayer(
   Effect.gen(function* () {
     const claims = yield* PostClaims;
-    return { claim: claims.claim, release: claims.release };
+    return {
+      claim: (args) =>
+        Effect.map(claims.claim(args), (answer) =>
+          answer._tag === "Granted"
+            ? { _tag: "Granted" as const, month: answer.month, fresh: answer.fresh }
+            : answer,
+        ),
+      release: (args) => claims.release(args),
+    };
   }),
 );
 
@@ -128,7 +201,8 @@ const askedOf = Schema.decodeUnknownOption(Asked);
 /**
  * The `MonthlyAllowance` middleware, as the model's documentation lays it
  * out: claim the month the post goes out in, run the command with the
- * answer, and give a fresh claim back when the command is refused.
+ * answer, and give a fresh claim back when the command is refused, all
+ * serialized per `claimId` via {@link PostClaims.withClaim}.
  *
  * - A command with a time (`SchedulePost`, `SendPost`): the month of that
  *   time; for the queue's next free time (`NextSlot`), the time
@@ -136,12 +210,16 @@ const askedOf = Schema.decodeUnknownOption(Asked);
  *   caller's own headers.
  * - A command that names only the post (`ApprovePost`, a visitor's
  *   `DecideThroughLink`): the month the post holds while it waits for its
- *   approval, and its workspace, as its `Outgoing` view reads them. A post
- *   that waits for nothing claims nothing: the decision refuses it.
- * - A time with no month to claim (`monthClaimed`: past, or a queue with
- *   no room) and an approval whose month is over (`stillClaims`) claim
- *   nothing: billing takes no claim on a month gone, and the decision
- *   refuses the time (`ScheduleInPast`) or finds the approval late.
+ *   approval, and its workspace, read strongly from the `Post` aggregate
+ *   (`PostSnapshot`, no `Outgoing` view lag). A post that is not waiting or
+ *   whose month already passed claims nothing and receives `Refused` (late
+ *   approvals and invalid transitions never accept a live send on it).
+ * - A deterministic past time (`Instant`/`WallClock` where `monthClaimed` is
+ *   undefined) claims nothing and runs with `Granted` for the current month:
+ *   billing takes no claim on a month gone, and the decision refuses it as
+ *   `ScheduleInPast` before reading the claim. A `NextSlot` with no free
+ *   slot on `Timetable` runs with `Refused`, so a lagging `Timetable` cannot
+ *   bypass the allowance check.
  */
 export const MonthlyAllowanceLive = Layer.effect(
   MonthlyAllowance,
@@ -166,30 +244,58 @@ export const MonthlyAllowanceLive = Layer.effect(
               }
             }
             const month = monthClaimed(when, now, next);
-            return month === undefined ? Option.none() : Option.some({ workspaceId, month });
+            if (month === undefined) {
+              return {
+                _tag: "Skip" as const,
+                answer:
+                  when._tag === "NextSlot"
+                    ? {
+                        _tag: "Refused" as const,
+                        month: monthOf(now),
+                        reason: "monthFull" as const,
+                      }
+                    : { _tag: "Granted" as const, month: monthOf(now) },
+              };
+            }
+            return { _tag: "Claim" as const, workspaceId, month };
           }
-          const post = yield* reader.read(postId);
-          return post._tag === "Created" &&
+          // Read the live Post aggregate directly (`PostSnapshot`) so `Outgoing`
+          // view lag cannot bypass allowance checks on `ApprovePost` / `DecideThroughLink`.
+          const post = yield* reader.current(postId);
+          if (
+            post._tag === "Created" &&
             post.status._tag === "PendingApproval" &&
             stillClaims(post.status.month, now)
-            ? Option.some({ workspaceId: post.workspaceId, month: post.status.month })
-            : Option.none();
+          ) {
+            return {
+              _tag: "Claim" as const,
+              workspaceId: post.workspaceId,
+              month: post.status.month,
+            };
+          }
+          return {
+            _tag: "Skip" as const,
+            answer: {
+              _tag: "Refused" as const,
+              month:
+                post._tag === "Created" && post.status._tag === "PendingApproval"
+                  ? post.status.month
+                  : monthOf(now),
+              reason: "monthFull" as const,
+            },
+          };
         });
         const asked = yield* asking;
-        if (Option.isNone(asked)) {
-          return yield* Effect.provideService(effect, AllowanceClaim, {
-            _tag: "Granted",
-            month: monthOf(now),
-          });
+        if (asked._tag === "Skip") {
+          return yield* Effect.provideService(effect, AllowanceClaim, asked.answer);
         }
-        const { month } = asked.value;
+        const { month } = asked;
         const args = {
           claimId: claimIdOf(postId, month),
-          workspaceId: asked.value.workspaceId,
+          workspaceId: asked.workspaceId,
           month,
         };
-        const answer = yield* allowance.claim(args);
-        const exit = yield* Effect.exit(
+        return yield* allowance.withClaim(args, (answer) =>
           Effect.provideService(
             effect,
             AllowanceClaim,
@@ -198,10 +304,6 @@ export const MonthlyAllowanceLive = Layer.effect(
               : { _tag: "Refused", month, reason: answer.reason },
           ),
         );
-        if (Exit.isFailure(exit) && answer._tag === "Granted" && answer.fresh) {
-          yield* allowance.release(args);
-        }
-        return yield* exit;
       });
   }),
 );

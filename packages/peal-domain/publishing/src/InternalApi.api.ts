@@ -13,7 +13,7 @@ export class InternalApi extends Domain.Api(
     commands: ["TakeHold", "ReleaseHold", "DispatchCall", "EraseWorkspace", "MakeLink"],
     views: ["Outgoing", "RuleOutgoing", "ErasureStatus"],
     streams: [],
-    queries: [],
+    queries: ["PostSnapshot"],
   },
   { description: "Publishing as the platforms' gate reaches it, in process." },
 ) {}

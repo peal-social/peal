@@ -1,4 +1,5 @@
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
+import * as Postgres from "@alchemy.run/sql/Postgres";
 import {
   and,
   arrayOverlaps,
@@ -230,6 +231,10 @@ export const DrizzleClaimLedger = <E, R>(url: Effect.Effect<Redacted.Redacted<st
     Effect.gen(function* () {
       const db = yield* Drizzle.Postgres(url);
       const run = yield* runner;
+      const scope = yield* Effect.scope;
+      // A small pool of its own for per-claim advisory locks, held across a claim/decision/rollback
+      // or fenced release so concurrent callers on the same (post, month) take turns.
+      const locks = yield* Postgres.Postgres({ url, maxConnections: 4 });
       return {
         get: (claimId) =>
           run(db.select().from(claims).where(eq(claims.claimId, claimId)).limit(1)).pipe(
@@ -245,6 +250,49 @@ export const DrizzleClaimLedger = <E, R>(url: Effect.Effect<Redacted.Redacted<st
                 set: { round: row.round, held: row.held },
               }),
           ).pipe(Effect.asVoid),
+        markHeld: (claimId, round) =>
+          run(
+            db
+              .insert(claims)
+              .values({ claimId, round, held: true })
+              .onConflictDoUpdate({
+                target: claims.claimId,
+                set: { round, held: true },
+                setWhere: sql`${claims.held} = false and ${claims.round} < ${round}`,
+              })
+              .returning({ round: claims.round }),
+          ).pipe(Effect.map((rows) => rows.length > 0)),
+        markReleased: (claimId, expectedRound) =>
+          run(
+            db
+              .update(claims)
+              .set({ held: false })
+              .where(
+                and(
+                  eq(claims.claimId, claimId),
+                  eq(claims.round, expectedRound),
+                  eq(claims.held, true),
+                ),
+              )
+              .returning({ round: claims.round }),
+          ).pipe(Effect.map((rows) => rows.length > 0)),
+        exclusive: <A, E2>(claimId: string, effect: Effect.Effect<A, E2>) =>
+          locks
+            .withTransaction(
+              locks`SELECT pg_advisory_xact_lock(hashtextextended(${`peal/post-claim/${claimId}`}, 0))`.pipe(
+                Effect.orDie,
+                Effect.andThen(Effect.result(effect)),
+              ),
+            )
+            .pipe(
+              Scope.provide(scope),
+              Effect.orDie,
+              Effect.flatMap((result) =>
+                result._tag === "Success"
+                  ? Effect.succeed(result.success)
+                  : Effect.fail(result.failure),
+              ),
+            ),
       };
     }),
   );

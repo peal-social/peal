@@ -55,7 +55,8 @@ export class VisitorDeciding extends Domain.Decision(DecideThroughLink, {
       // The month is claimed again, as for a member's approval: a workspace
       // that went over its plan while the post waited has it refused.
       const claim = yield* AllowanceClaim;
-      if (!late && claim._tag === "Refused") return yield* WorkspaceOverPlan.make();
+      if (!late && (claim._tag === "Refused" || claim.month !== pending.month))
+        return yield* WorkspaceOverPlan.make();
       return [
         post.record(
           PostApproved.make({

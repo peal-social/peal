@@ -87,6 +87,7 @@ import { Outgoing } from "./Post/Outgoing.view.ts";
 import { Post } from "./Post/Post.aggregate.ts";
 import { PostAttempts, PostAttemptsLive } from "./Post/PostAttempts.view.ts";
 import { PostLedger, PostLedgerLive } from "./Post/PostLedger.projection.ts";
+import { PostSnapshot, PostSnapshotLive } from "./Post/PostSnapshot.query.ts";
 import { Release, ReleaseLive } from "./Post/Release.policy.ts";
 import { Revising } from "./Post/Revising.decision.ts";
 import { Scheduling } from "./Post/Scheduling.decision.ts";
@@ -336,7 +337,18 @@ export class Publishing extends Domain.Model(
       DropName,
       DropSaved,
     ],
-    queries: [List, Validation, Lookup, Visit, Due, CheckImport, Abilities, PreviewFeed, RuleReach],
+    queries: [
+      List,
+      Validation,
+      Lookup,
+      Visit,
+      Due,
+      PostSnapshot,
+      CheckImport,
+      Abilities,
+      PreviewFeed,
+      RuleReach,
+    ],
     sagas: [SendTarget, SendFollowUp, ChangeTarget, WorkspaceErasure],
   },
   {
@@ -411,6 +423,7 @@ export const PublishingHandlers = Layer.mergeAll(
   PostLedgerLive,
   ListLive,
   DueLive,
+  PostSnapshotLive,
   TimetableLive,
   QueueTidyingLive,
   TagCardLive,

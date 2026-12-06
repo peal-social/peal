@@ -38,6 +38,8 @@ export class OutgoingReader extends Context.Service<
   OutgoingReader,
   {
     readonly read: (postId: PostId) => Effect.Effect<PostState>;
+    /** Reads the post's live aggregate state directly, with no view lag (`PostSnapshot`). */
+    readonly current: (postId: PostId) => Effect.Effect<PostState>;
     readonly rule: (ruleId: string) => Effect.Effect<RuleState>;
     readonly timetable: (queueId: QueueId, headers: Headers.Headers) => Effect.Effect<QueueState>;
     /**
@@ -60,6 +62,10 @@ export const OutgoingReaderSlot = Layer.effect(
             internal.Outgoing.get(postId, { atLeast: [] }).pipe(Effect.orDie),
           ),
           Effect.map((state): PostState => state ?? { _tag: "Absent" }),
+        ),
+      current: (postId) =>
+        Deferred.await(clients).pipe(
+          Effect.flatMap(({ internal }) => internal.PostSnapshot({ postId }).pipe(Effect.orDie)),
         ),
       rule: (ruleId) =>
         Deferred.await(clients).pipe(

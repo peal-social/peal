@@ -13,6 +13,7 @@ import { PostCancelled } from "./CancelPost.command.ts";
 import { TargetDropped } from "./DropTarget.command.ts";
 import { PostEdited } from "./EditPost.command.ts";
 import { Post } from "./Post.aggregate.ts";
+import { heldMonthOf, heldSlotOf } from "./PostState.ts";
 import { ApprovalRequested, PostScheduled } from "./SchedulePost.command.ts";
 import { isDropped, targetScheduleOf } from "./Target.ts";
 import { PostUnscheduled } from "./UnschedulePost.command.ts";
@@ -54,7 +55,7 @@ export const ReleaseLive = Release.toLayer(
     const allowance = yield* Allowance;
     return Effect.fn(function* ({ source, event }) {
       const post = yield* posts.get(source);
-      if (post._tag !== "Created") return;
+      if (post._tag === "Absent") return;
       if (event._tag === "PostEdited") {
         // A post with a time changed in place no longer goes to these: their fingerprints of it go.
         for (const socialAccountId of event.leftSocialAccounts ?? []) {
@@ -64,23 +65,39 @@ export const ReleaseLive = Release.toLayer(
       }
       if (event._tag === "TargetDropped") {
         // A social account taken off the post holds no fingerprint of it.
-        const dropped = post.targets.find((target) => target.targetId === event.targetId);
-        if (dropped !== undefined) {
-          yield* fingerprints.send(
-            DropFingerprint.make({ socialAccountId: dropped.socialAccountId, postId: source.id }),
-          );
+        if (post._tag === "Created") {
+          const dropped = post.targets.find((target) => target.targetId === event.targetId);
+          if (dropped !== undefined) {
+            yield* fingerprints.send(
+              DropFingerprint.make({ socialAccountId: dropped.socialAccountId, postId: source.id }),
+            );
+          }
+        } else {
+          for (const socialAccountId of post.dropFingerprints ?? []) {
+            yield* fingerprints.send(DropFingerprint.make({ socialAccountId, postId: source.id }));
+          }
         }
         return;
       }
       const { freed } = event;
-      if (freed.slot !== null)
+      if (freed.slot !== null && heldSlotOf(post) !== freed.slot) {
         yield* queues.send(FreeSlot.make({ slotId: freed.slot, postId: source.id }));
-      if (freed.month !== null) {
+      }
+      if (freed.month !== null && heldMonthOf(post) !== freed.month) {
         yield* allowance.release({
           claimId: claimIdOf(source.id, freed.month),
           workspaceId: post.workspaceId,
           month: freed.month,
         });
+      }
+      if (post._tag === "Deleted") {
+        // A post deleted before `Release` handled its unschedule/cancel/rejection
+        // still drops the fingerprints it left on its social accounts; one deleted
+        // after publishing started omits `dropFingerprints` to keep what went out.
+        for (const socialAccountId of post.dropFingerprints ?? []) {
+          yield* fingerprints.send(DropFingerprint.make({ socialAccountId, postId: source.id }));
+        }
+        return;
       }
       const status = post.status;
       // A publishing post cancelled keeps what went out: nothing to change.

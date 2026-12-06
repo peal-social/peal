@@ -279,15 +279,28 @@ for (const [name, store, available] of implementations) {
             const ledger = yield* ClaimLedger;
             const claimId = `post-${unique()}@2026-11`;
             assert.isTrue(Option.isNone(yield* ledger.get(claimId)));
-            yield* ledger.put({ claimId, round: 1, held: true });
+            assert.isTrue(yield* ledger.markHeld(claimId, 1));
+            // A concurrent or duplicate markHeld while held cannot overwrite ownership.
+            assert.isFalse(yield* ledger.markHeld(claimId, 1));
+            assert.isFalse(yield* ledger.markHeld(claimId, 2));
             assert.deepStrictEqual(
               yield* ledger.get(claimId),
               Option.some({ claimId, round: 1, held: true }),
             );
-            yield* ledger.put({ claimId, round: 1, held: false });
+            // Releasing the wrong round is a no-op; releasing the matching round succeeds once.
+            assert.isFalse(yield* ledger.markReleased(claimId, 2));
+            assert.isTrue(yield* ledger.markReleased(claimId, 1));
+            assert.isFalse(yield* ledger.markReleased(claimId, 1));
             assert.deepStrictEqual(
               yield* ledger.get(claimId),
               Option.some({ claimId, round: 1, held: false }),
+            );
+            // Re-acquiring requires a strictly newer round.
+            assert.isFalse(yield* ledger.markHeld(claimId, 1));
+            assert.isTrue(yield* ledger.markHeld(claimId, 2));
+            assert.deepStrictEqual(
+              yield* ledger.get(claimId),
+              Option.some({ claimId, round: 2, held: true }),
             );
           }),
         );

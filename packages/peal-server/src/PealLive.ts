@@ -503,7 +503,11 @@ export const hostPeal = <RP = never, RS = never>(
   );
   const inboxClient = inboxClients(inbox);
 
-  const claims = PostClaimsLive.pipe(Layer.provide(billingClient), Layer.provide(shared));
+  const claims = PostClaimsLive.pipe(
+    Layer.provide(billingClient),
+    Layer.provide(OutgoingReaderSlot),
+    Layer.provide(shared),
+  );
   const allowance = PublishingAllowanceLive.pipe(Layer.provide(claims));
   // What the social accounts and media models know of what a post names, for the platforms' rules.
   const shortLinksClient = ShortLinksInternalApi.layerClientInProcess.pipe(
