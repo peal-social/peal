@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
-import { and, eq, lte, sql } from "drizzle-orm";
+import { and, eq, inArray, lte, or, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
@@ -60,6 +60,7 @@ export const DrizzleIdempotencyKeys = <E, R>(url: Effect.Effect<Redacted.Redacte
             db
               .select({
                 requestHash: idempotencyKeys.requestHash,
+                status: idempotencyKeys.status,
                 expiresAt: idempotencyKeys.expiresAt,
               })
               .from(idempotencyKeys)
@@ -70,15 +71,40 @@ export const DrizzleIdempotencyKeys = <E, R>(url: Effect.Effect<Redacted.Redacte
           if (row === undefined || row.expiresAt.getTime() <= now.getTime()) {
             return undefined;
           }
-          return row.requestHash === requestHash
-            ? ({ _tag: "Matched" } as const)
-            : ({ _tag: "Conflict" } as const);
+          if (row.requestHash !== requestHash) {
+            return { _tag: "Conflict" } as const;
+          }
+          if (row.status === "completed") {
+            return { _tag: "Matched", pending: false } as const;
+          }
+          const promoted = yield* run(
+            db
+              .update(idempotencyKeys)
+              .set({
+                status: "pending_shared",
+                ...(row.expiresAt.getTime() < pendingUntil.getTime()
+                  ? { expiresAt: pendingUntil }
+                  : {}),
+              })
+              .where(
+                and(
+                  eq(idempotencyKeys.scopeKey, scopeKey),
+                  eq(idempotencyKeys.requestHash, requestHash),
+                  inArray(idempotencyKeys.status, ["pending", "pending_shared"]),
+                ),
+              )
+              .returning({ status: idempotencyKeys.status }),
+          );
+          if (promoted.length === 0) {
+            return undefined;
+          }
+          return { _tag: "Matched", pending: true } as const;
         });
 
       return IdempotencyKeys.of({
         claim: (scopeKey, requestHash, now, pendingUntil) =>
           Effect.gen(function* () {
-            for (let attempt = 0; attempt < 3; attempt += 1) {
+            for (let attempt = 0; attempt < 5; attempt += 1) {
               const result = yield* claimOnce(scopeKey, requestHash, now, pendingUntil);
               if (result !== undefined) return result;
             }
@@ -92,6 +118,30 @@ export const DrizzleIdempotencyKeys = <E, R>(url: Effect.Effect<Redacted.Redacte
               .where(
                 and(eq(idempotencyKeys.scopeKey, scopeKey), eq(idempotencyKeys.claimToken, token)),
               ),
+          ).pipe(Effect.asVoid),
+        markCompleted: (scopeKey, requestHash, now, completedUntil) =>
+          run(
+            db
+              .insert(idempotencyKeys)
+              .values({
+                scopeKey,
+                requestHash,
+                status: "completed",
+                claimToken: randomUUID(),
+                expiresAt: completedUntil,
+              })
+              .onConflictDoUpdate({
+                target: idempotencyKeys.scopeKey,
+                set: {
+                  requestHash: sql`excluded.request_hash`,
+                  status: "completed",
+                  expiresAt: sql`GREATEST(${idempotencyKeys.expiresAt}, excluded.expires_at)`,
+                },
+                setWhere: or(
+                  lte(idempotencyKeys.expiresAt, now),
+                  eq(idempotencyKeys.requestHash, requestHash),
+                ),
+              }),
           ).pipe(Effect.asVoid),
         release: (scopeKey, token) =>
           run(

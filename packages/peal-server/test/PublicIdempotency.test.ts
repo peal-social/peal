@@ -3,18 +3,29 @@ import * as Domain from "@alchemy.run/domain";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import type { Actor } from "peal-domain-shared/Actor";
+import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { servePeal } from "../src/Http.ts";
 import { outsideInMemory } from "../src/Outside.ts";
 import { hostPeal, MemoryStores } from "../src/PealLive.ts";
 import { idempotency } from "../src/Public/Domain.ts";
+import {
+  IdempotencyKeys,
+  MemoryIdempotencyKeys,
+  withIdempotencyGuard,
+} from "../src/Public/Idempotency.ts";
 import { browser, origin, secretOf, signUp, slugOf } from "./accounts.ts";
 import { ports } from "./support.ts";
 
@@ -133,6 +144,122 @@ describe("public API Idempotency-Key conflict detection", () => {
     assert.strictEqual(first.commandId, second.commandId);
     assert.notStrictEqual(first.commandId, otherPost.commandId);
   });
+
+  it("produces distinct derived ids when reusing Idempotency-Key across different workflow, campaign, ad set, and template targets", () => {
+    const key = "shared-entity-key-1";
+    const wfTestA = idempotency("ws-1", "workflows.test", key, {}, "wf_a");
+    const wfTestB = idempotency("ws-1", "workflows.test", key, {}, "wf_b");
+    assert.notStrictEqual(wfTestA.idOf("execution"), wfTestB.idOf("execution"));
+
+    const wfTrigA = idempotency("ws-1", "workflows.trigger", key, {}, "wf_a");
+    const wfTrigB = idempotency("ws-1", "workflows.trigger", key, {}, "wf_b");
+    assert.notStrictEqual(wfTrigA.idOf("execution"), wfTrigB.idOf("execution"));
+
+    const wfDupA = idempotency("ws-1", "workflows.duplicate", key, {}, "wf_a");
+    const wfDupB = idempotency("ws-1", "workflows.duplicate", key, {}, "wf_b");
+    assert.notStrictEqual(wfDupA.idOf("workflow"), wfDupB.idOf("workflow"));
+    assert.notStrictEqual(wfDupA.commandId, wfDupB.commandId);
+
+    const campA = idempotency("ws-1", "ads.updateCampaign", key, {}, "cmp_a");
+    const campB = idempotency("ws-1", "ads.updateCampaign", key, {}, "cmp_b");
+    assert.notStrictEqual(campA.idOf("campaign-update"), campB.idOf("campaign-update"));
+    assert.notStrictEqual(campA.commandId, campB.commandId);
+
+    const adSetA = idempotency("ws-1", "ads.updateAdSet", key, {}, "as_a");
+    const adSetB = idempotency("ws-1", "ads.updateAdSet", key, {}, "as_b");
+    assert.notStrictEqual(adSetA.idOf("adset-update"), adSetB.idOf("adset-update"));
+    assert.notStrictEqual(adSetA.commandId, adSetB.commandId);
+
+    const tplA = idempotency("ws-1", "automations.templates.install.0", key, {}, "tpl_a");
+    const tplB = idempotency("ws-1", "automations.templates.install.0", key, {}, "tpl_b");
+    assert.notStrictEqual(tplA.idOf("t0"), tplB.idOf("t0"));
+    assert.notStrictEqual(tplA.commandId, tplB.commandId);
+  });
+
+  it.effect(
+    "preserves the completed fingerprint when a Claimed request fails 5xx while a concurrent Matched request succeeds 2xx",
+    () =>
+      Effect.gen(function* () {
+        const store = yield* IdempotencyKeys;
+        const actor: Actor = {
+          _tag: "Member",
+          userId: UserId.make("usr-idem-race"),
+          workspaceId: WorkspaceId.make("ws-idem-race"),
+          permissions: ["post:create"],
+          via: { _tag: "ApiKey", keyId: "key-idem-race" },
+        };
+        const makeReq = (body: unknown) =>
+          HttpServerRequest.fromWeb(
+            new Request("http://localhost/api/v1/posts", {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                "idempotency-key": "race-key-1",
+              },
+              body: JSON.stringify(body),
+            }),
+          );
+
+        const reqAClaimed = yield* Deferred.make<void>();
+        const reqBClaimed = yield* Deferred.make<void>();
+        const releaseReqB = yield* Deferred.make<void>();
+
+        // Req A claims the slot, waits until Req B has matched pending, then fails 500.
+        const fiberA = yield* Effect.forkChild(
+          withIdempotencyGuard(
+            store,
+            actor,
+            makeReq({ text: "payload-1" }),
+            Effect.gen(function* () {
+              yield* Deferred.succeed(reqAClaimed, undefined);
+              yield* Deferred.await(reqBClaimed);
+              return HttpServerResponse.jsonUnsafe({ error: "transient" }, { status: 500 });
+            }),
+          ),
+        );
+
+        yield* Deferred.await(reqAClaimed);
+
+        // Concurrent identical Req B matches the pending slot, waits until Req A finishes 500, then succeeds 200.
+        const fiberB = yield* Effect.forkChild(
+          withIdempotencyGuard(
+            store,
+            actor,
+            makeReq({ text: "payload-1" }),
+            Effect.gen(function* () {
+              yield* Deferred.succeed(reqBClaimed, undefined);
+              yield* Deferred.await(releaseReqB);
+              return HttpServerResponse.jsonUnsafe({ ok: true }, { status: 200 });
+            }),
+          ),
+        );
+
+        const resA = yield* Fiber.join(fiberA);
+        assert.strictEqual(resA.status, 500);
+
+        // Even while Req B is still in flight after Req A's 500, a conflicting payload MUST get 409.
+        const midFlightConflict = yield* withIdempotencyGuard(
+          store,
+          actor,
+          makeReq({ text: "payload-2" }),
+          Effect.succeed(HttpServerResponse.jsonUnsafe({ ok: true }, { status: 200 })),
+        );
+        assert.strictEqual(midFlightConflict.status, 409);
+
+        yield* Deferred.succeed(releaseReqB, undefined);
+        const resB = yield* Fiber.join(fiberB);
+        assert.strictEqual(resB.status, 200);
+
+        // After Req B succeeds 200, a subsequent conflicting payload MUST STILL get 409.
+        const postCommitConflict = yield* withIdempotencyGuard(
+          store,
+          actor,
+          makeReq({ text: "payload-2" }),
+          Effect.succeed(HttpServerResponse.jsonUnsafe({ ok: true }, { status: 200 })),
+        );
+        assert.strictEqual(postCommitConflict.status, 409);
+      }).pipe(Effect.provide(MemoryIdempotencyKeys)),
+  );
 
   it.live(
     "replays identical retries and rejects conflicting payloads on non-create aggregate and decision mutations",
@@ -295,6 +422,45 @@ describe("public API Idempotency-Key conflict detection", () => {
         });
         assert.strictEqual(succeeded.status, 200, JSON.stringify(succeeded.body));
         assert.strictEqual(succeeded.body.description, "Accepted after fixing empty body");
+
+        // 6. Unknown `"dryRun": true` or `"validateOnly": true` on a normal mutating endpoint
+        //    (e.g. POST /api/v1/posts) MUST NOT bypass 409 IdempotencyKeyReused!
+        const dryRunHeaders = { ...key, "idempotency-key": "synthetic-dryrun-bypass-1" };
+        const dryRunFirst = yield* call("POST", "/api/v1/posts", dryRunHeaders, {
+          ...draft(accountId, "First post with bogus dryRun"),
+          dryRun: true,
+        });
+        assert.strictEqual(dryRunFirst.status, 200, JSON.stringify(dryRunFirst.body));
+
+        const dryRunConflict = yield* call("POST", "/api/v1/posts", dryRunHeaders, {
+          ...draft(accountId, "Second conflicting post with bogus dryRun"),
+          dryRun: true,
+        });
+        assert.strictEqual(dryRunConflict.status, 409, JSON.stringify(dryRunConflict.body));
+        assert.deepInclude(dryRunConflict.body, {
+          _tag: "IdempotencyKeyReused",
+          code: "idempotency_key_reused",
+        });
+
+        const validateOnlyHeaders = {
+          ...key,
+          "idempotency-key": "synthetic-validateonly-bypass-1",
+        };
+        const validateFirst = yield* call("POST", "/api/v1/posts", validateOnlyHeaders, {
+          ...draft(accountId, "First post with bogus validateOnly"),
+          validateOnly: true,
+        });
+        assert.strictEqual(validateFirst.status, 200, JSON.stringify(validateFirst.body));
+
+        const validateConflict = yield* call("POST", "/api/v1/posts", validateOnlyHeaders, {
+          ...draft(accountId, "Second conflicting post with bogus validateOnly"),
+          validateOnly: true,
+        });
+        assert.strictEqual(validateConflict.status, 409, JSON.stringify(validateConflict.body));
+        assert.deepInclude(validateConflict.body, {
+          _tag: "IdempotencyKeyReused",
+          code: "idempotency_key_reused",
+        });
       }).pipe(Effect.provide(served())),
     60_000,
   );

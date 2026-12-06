@@ -22,6 +22,8 @@ import { MemoryAuthDatabase } from "../src/Auth/AuthDatabase.ts";
 import { type AuthMessage, MemoryAuthMail, Outbox } from "../src/Auth/AuthMail.ts";
 import { disabledPaths } from "../src/Auth/AuthOptions.ts";
 import { Memberships, MembershipsLive } from "../src/Auth/Memberships.ts";
+import { grantedPermissions, publishingPermissions, scopesFor } from "../src/Auth/OAuth.ts";
+import { personOnlyPermissions, roleTable } from "../src/Auth/Roles.ts";
 import { servePeal } from "../src/Http.ts";
 import { outsideInMemory } from "../src/Outside.ts";
 import { hostPeal, MemoryStores } from "../src/PealLive.ts";
@@ -602,6 +604,140 @@ describe("the command line's sign-in and OAuth discovery", () => {
         );
         assert.strictEqual(refusedAtPublic.status, 403);
         assert.strictEqual(refusedAtPublic.body.error.code, -32000);
+      }).pipe(Effect.provide(served())),
+  );
+});
+
+describe("OAuth workspace scope permission mapping", () => {
+  it("requires workspace:publish for messages:read, messages:send, and inbox:reply", () => {
+    const workspaceId = WorkspaceId.make("ws-oauth-scopes");
+    const grantWith = (scopes: ReadonlyArray<string>) =>
+      grantedPermissions(
+        { clientId: "third-party-app", scopes, workspaceId },
+        workspaceId,
+        roleTable.owner,
+        personOnlyPermissions,
+      );
+
+    assert.isTrue(publishingPermissions.has("messages:read"));
+    assert.isTrue(publishingPermissions.has("messages:send"));
+    assert.isTrue(publishingPermissions.has("inbox:reply"));
+    assert.deepStrictEqual(scopesFor("messages:read"), ["workspace:publish"]);
+    assert.deepStrictEqual(scopesFor("messages:send"), ["workspace:publish"]);
+    assert.deepStrictEqual(scopesFor("inbox:reply"), ["workspace:publish"]);
+    assert.deepStrictEqual(scopesFor("inbox:read"), ["workspace:read"]);
+
+    // workspace:read-only OAuth app must NOT receive messages:read, messages:send, or inbox:reply
+    // while still receiving inbox:read and post:read.
+    const readOnly = grantWith(["workspace:read"]);
+    assert.isTrue(readOnly.includes("inbox:read"));
+    assert.isTrue(readOnly.includes("post:read"));
+    assert.isFalse(readOnly.includes("messages:read"));
+    assert.isFalse(readOnly.includes("messages:send"));
+    assert.isFalse(readOnly.includes("inbox:reply"));
+
+    // workspace:write-only OAuth app (without workspace:publish) must NOT receive them either.
+    const writeOnly = grantWith(["workspace:write"]);
+    assert.isTrue(writeOnly.includes("inbox:read"));
+    assert.isTrue(writeOnly.includes("post:read"));
+    assert.isTrue(writeOnly.includes("post:create"));
+    assert.isFalse(writeOnly.includes("messages:read"));
+    assert.isFalse(writeOnly.includes("messages:send"));
+    assert.isFalse(writeOnly.includes("inbox:reply"));
+
+    const readAndWrite = grantWith(["workspace:read", "workspace:write"]);
+    assert.isFalse(readAndWrite.includes("messages:read"));
+    assert.isFalse(readAndWrite.includes("messages:send"));
+    assert.isFalse(readAndWrite.includes("inbox:reply"));
+
+    // OAuth app with workspace:publish receives messages:read, messages:send, and inbox:reply
+    // when the user's role holds them (owner/editor), and never when their role lacks them (viewer).
+    const publisher = grantWith(["workspace:publish"]);
+    assert.isTrue(publisher.includes("inbox:read"));
+    assert.isTrue(publisher.includes("post:read"));
+    assert.isTrue(publisher.includes("messages:read"));
+    assert.isTrue(publisher.includes("messages:send"));
+    assert.isTrue(publisher.includes("inbox:reply"));
+
+    const viewerPublisher = grantedPermissions(
+      { clientId: "third-party-app", scopes: ["workspace:publish"], workspaceId },
+      workspaceId,
+      roleTable.viewer,
+      personOnlyPermissions,
+    );
+    assert.isTrue(viewerPublisher.includes("inbox:read"));
+    assert.isFalse(viewerPublisher.includes("messages:read"));
+    assert.isFalse(viewerPublisher.includes("messages:send"));
+    assert.isFalse(viewerPublisher.includes("inbox:reply"));
+  });
+
+  it.live(
+    "enforces workspace:publish on messages endpoints while allowing inbox:read for workspace:read and workspace:write OAuth tokens",
+    () =>
+      Effect.gen(function* () {
+        const workspace = `ws-${unique()}`;
+        const owner = yield* openWorkspace(workspace, `oauth-inbox-${unique()}`);
+        const resource = "http://localhost:8787/api";
+        const issueDeviceToken = (scope: string) =>
+          Effect.gen(function* () {
+            const started = yield* postForm("/api/auth/device/code", {
+              client_id: "peal-cli",
+              scope,
+              resource,
+            });
+            assert.strictEqual(started.status, 200, JSON.stringify(started.body));
+            yield* call(
+              HttpClientRequest.get(
+                `/api/auth/device?user_code=${encodeURIComponent(started.body.user_code)}`,
+              ),
+              { cookie: owner.cookie, origin },
+            );
+            const approved = yield* postJson(
+              "/api/auth/device/approve",
+              { userCode: started.body.user_code },
+              { cookie: owner.cookie },
+            );
+            assert.strictEqual(approved.status, 200, JSON.stringify(approved.body));
+            const tokens = yield* postForm("/api/auth/oauth2/token", {
+              grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+              device_code: started.body.device_code,
+              client_id: "peal-cli",
+              resource,
+            });
+            assert.strictEqual(tokens.status, 200, JSON.stringify(tokens.body));
+            return {
+              authorization: `Bearer ${String(tokens.body.access_token)}`,
+              "peal-workspace": workspace,
+            };
+          });
+
+        const readHeaders = yield* issueDeviceToken("workspace:read");
+        const writeHeaders = yield* issueDeviceToken("workspace:write");
+        const publishHeaders = yield* issueDeviceToken("workspace:publish");
+
+        // inbox:read works for workspace:read, workspace:write, and workspace:publish
+        for (const headers of [readHeaders, writeHeaders, publishHeaders]) {
+          const contacts = yield* call(HttpClientRequest.get("/api/v1/contacts"), headers);
+          assert.strictEqual(contacts.status, 200, JSON.stringify(contacts.body));
+        }
+
+        // messages:read is rejected (403 missingPermission) for workspace:read and workspace:write
+        for (const headers of [readHeaders, writeHeaders]) {
+          const broadcasts = yield* call(HttpClientRequest.get("/api/v1/broadcasts"), headers);
+          assert.strictEqual(broadcasts.status, 403, JSON.stringify(broadcasts.body));
+          assert.deepInclude(broadcasts.body, {
+            code: "forbidden",
+            reason: "missingPermission",
+            permission: "messages:read",
+          });
+        }
+
+        // workspace:publish grants messages:read
+        const publishBroadcasts = yield* call(
+          HttpClientRequest.get("/api/v1/broadcasts"),
+          publishHeaders,
+        );
+        assert.strictEqual(publishBroadcasts.status, 200, JSON.stringify(publishBroadcasts.body));
       }).pipe(Effect.provide(served())),
   );
 });

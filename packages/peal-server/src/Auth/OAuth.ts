@@ -121,9 +121,9 @@ const reads = (permission: string) => permission.endsWith(":read");
  * direct messages is never a read-only client's.
  */
 export const publishingPermissions: ReadonlySet<string> = new Set([
-  "engagement:message",
-  "engagement:readMessages",
-  "engagement:reply",
+  "messages:read",
+  "messages:send",
+  "inbox:reply",
   "post:schedule",
   "post:approve",
   "post:publish",
@@ -152,9 +152,10 @@ export const scopesFor = (permission: string): ReadonlyArray<WorkspaceScope> => 
 /**
  * What a grant leaves of the permissions its person holds in a workspace:
  * nothing outside the workspace it is bound to, nothing without a scope that
- * enters it; reading with any of them, the rest as `scopesFor` says, never
- * what only a person decides (`personOnly`), and what only the command line
- * does to no other client.
+ * enters it; reading with any of them (except `publishingPermissions` like
+ * `messages:read`, which require `workspace:publish`), the rest as `scopesFor`
+ * says, never what only a person decides (`personOnly`), and what only the
+ * command line does to no other client.
  */
 export const grantedPermissions = (
   grant: OAuthGrant,
@@ -168,7 +169,7 @@ export const grantedPermissions = (
   return permissions.filter(
     (permission) =>
       !personOnly.has(permission) &&
-      (reads(permission) ||
+      ((!publishingPermissions.has(permission) && reads(permission)) ||
         ((commandLine || !commandLineOnlyPermissions.has(permission)) &&
           scopesFor(permission).every((scope) => grant.scopes.includes(scope)))),
   );

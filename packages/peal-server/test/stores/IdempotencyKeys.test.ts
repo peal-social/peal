@@ -28,14 +28,14 @@ for (const [name, storeLayer, available] of implementations) {
               assert.strictEqual(first._tag, "Claimed");
               if (first._tag !== "Claimed") return;
 
-              // While pending: identical hash matches; different hash conflicts.
+              // While pending: identical hash matches (pending: true); different hash conflicts.
               const pendingMatch = yield* store.claim(
                 scope,
                 "hash-a",
                 dateAt(t0 + 1_000),
                 dateAt(t0 + 61_000),
               );
-              assert.strictEqual(pendingMatch._tag, "Matched");
+              assert.deepStrictEqual(pendingMatch, { _tag: "Matched", pending: true });
 
               const pendingConflict = yield* store.claim(
                 scope,
@@ -57,7 +57,7 @@ for (const [name, storeLayer, available] of implementations) {
                 dateAt(t0 + 86_400_000),
                 dateAt(t0 + 86_460_000),
               );
-              assert.strictEqual(completedMatch._tag, "Matched");
+              assert.deepStrictEqual(completedMatch, { _tag: "Matched", pending: false });
 
               const completedConflict = yield* store.claim(
                 scope,
@@ -116,6 +116,96 @@ for (const [name, storeLayer, available] of implementations) {
             assert.strictEqual(claimed.length, 1);
             assert.strictEqual(conflicts.length, 3);
           }),
+        );
+
+        it.effect(
+          "preserves fingerprint when Claimed fails/releases while concurrent Matched succeeds",
+          () =>
+            Effect.gen(function* () {
+              const store = yield* IdempotencyKeys;
+              const t0 = Date.UTC(2026, 11, 6, 12, 0, 0);
+
+              // Ordering A: Claimed (req A) releases first, then Matched (req B) calls markCompleted.
+              const scopeA = `scope:race-a:${unique()}`;
+              const claimedA = yield* store.claim(
+                scopeA,
+                "hash-p1",
+                dateAt(t0),
+                dateAt(t0 + 60_000),
+              );
+              assert.strictEqual(claimedA._tag, "Claimed");
+              if (claimedA._tag !== "Claimed") return;
+
+              const matchedB = yield* store.claim(
+                scopeA,
+                "hash-p1",
+                dateAt(t0 + 500),
+                dateAt(t0 + 60_500),
+              );
+              assert.deepStrictEqual(matchedB, { _tag: "Matched", pending: true });
+
+              // Req A fails transiently and calls release: must NOT drop the shared pending guard
+              // while Req B is still in flight.
+              yield* store.release(scopeA, claimedA.token);
+              const midFlightConflict = yield* store.claim(
+                scopeA,
+                "hash-p2",
+                dateAt(t0 + 1_000),
+                dateAt(t0 + 61_000),
+              );
+              assert.strictEqual(midFlightConflict._tag, "Conflict");
+
+              // Req B succeeds and promotes the record to completed (30-day retention).
+              yield* store.markCompleted(
+                scopeA,
+                "hash-p1",
+                dateAt(t0 + 1_500),
+                dateAt(t0 + 30 * 86_400_000),
+              );
+
+              const laterConflictA = yield* store.claim(
+                scopeA,
+                "hash-p2",
+                dateAt(t0 + 86_400_000),
+                dateAt(t0 + 86_460_000),
+              );
+              assert.strictEqual(laterConflictA._tag, "Conflict");
+
+              // Ordering B: Matched (req B) completes first, then Claimed (req A) releases.
+              const scopeB = `scope:race-b:${unique()}`;
+              const claimedB1 = yield* store.claim(
+                scopeB,
+                "hash-p1",
+                dateAt(t0),
+                dateAt(t0 + 60_000),
+              );
+              assert.strictEqual(claimedB1._tag, "Claimed");
+              if (claimedB1._tag !== "Claimed") return;
+
+              const matchedB2 = yield* store.claim(
+                scopeB,
+                "hash-p1",
+                dateAt(t0 + 500),
+                dateAt(t0 + 60_500),
+              );
+              assert.deepStrictEqual(matchedB2, { _tag: "Matched", pending: true });
+
+              yield* store.markCompleted(
+                scopeB,
+                "hash-p1",
+                dateAt(t0 + 1_000),
+                dateAt(t0 + 30 * 86_400_000),
+              );
+              yield* store.release(scopeB, claimedB1.token);
+
+              const laterConflictB = yield* store.claim(
+                scopeB,
+                "hash-p2",
+                dateAt(t0 + 86_400_000),
+                dateAt(t0 + 86_460_000),
+              );
+              assert.strictEqual(laterConflictB._tag, "Conflict");
+            }),
         );
       });
     },

@@ -1145,6 +1145,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               "ads.confirmStagedChange",
               headers["idempotency-key"],
               { changeId: change.id },
+              change.id,
             );
 
             const reserveOnCeiling = (input: {

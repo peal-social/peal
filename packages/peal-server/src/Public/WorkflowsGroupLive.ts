@@ -228,6 +228,7 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
             "workflows.update",
             headers["idempotency-key"],
             { workflowId, expectedVersion, payload },
+            workflowId,
           );
           yield* automations
             .UpdateWorkflow(
@@ -266,6 +267,7 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
             "workflows.delete",
             headers["idempotency-key"],
             { workflowId },
+            workflowId,
           );
           yield* automations
             .DeleteWorkflow(
@@ -290,6 +292,7 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
             "workflows.activate",
             headers["idempotency-key"],
             { workflowId },
+            workflowId,
           );
           yield* automations
             .ActivateWorkflow(
@@ -316,6 +319,7 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
             "workflows.pause",
             headers["idempotency-key"],
             { workflowId },
+            workflowId,
           );
           yield* automations
             .PauseWorkflow(
@@ -346,6 +350,7 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
             "workflows.duplicate",
             headers["idempotency-key"],
             { sourceId: params.workflowId, name: copySpec.name },
+            params.workflowId,
           );
           const workflowId = WorkflowId.make(`wf_${idOf("workflow")}`);
           yield* automations
@@ -411,6 +416,7 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
             "workflows.restore",
             headers["idempotency-key"],
             { workflowId, version: params.version },
+            `${workflowId}:${params.version}`,
           );
           yield* automations
             .RestoreWorkflowVersion(
@@ -439,11 +445,17 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
           const asCaller = { headers: atSurface("api", request.headers) };
           const details = yield* readWorkflow(params.workflowId, asCaller);
           const now = yield* DateTime.now;
-          const { idOf } = idempotency(workspaceId, "workflows.test", headers["idempotency-key"], {
-            workflowId: details.workflowId,
-            payload,
-            at: DateTime.toEpochMillis(now),
-          });
+          const { idOf } = idempotency(
+            workspaceId,
+            "workflows.test",
+            headers["idempotency-key"],
+            {
+              workflowId: details.workflowId,
+              payload,
+              at: DateTime.toEpochMillis(now),
+            },
+            details.workflowId,
+          );
           const executionId = ExecutionId.make(`wfx_${idOf("execution")}`);
           const row: WorkflowRow = {
             workflowId: details.workflowId,
@@ -480,6 +492,7 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
             "workflows.trigger",
             headers["idempotency-key"],
             { workflowId: details.workflowId, payload, at: DateTime.toEpochMillis(now) },
+            details.workflowId,
           );
           const executionId = ExecutionId.make(`wfx_${idOf("execution")}`);
           const row: WorkflowRow = {

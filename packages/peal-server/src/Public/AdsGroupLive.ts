@@ -1504,6 +1504,7 @@ export const AdsGroupLive = HttpApiBuilder.group(PublicApi, "ads", (handlers) =>
                 "ads.updateCampaign",
                 headers["idempotency-key"],
                 { params, payload },
+                params.campaignId,
               );
               reservedId = BoostId.make(keys.idOf("campaign-update"));
               yield* ads
@@ -2103,10 +2104,16 @@ export const AdsGroupLive = HttpApiBuilder.group(PublicApi, "ads", (handlers) =>
                       domainTargetingOf(payload.targeting),
                     );
               const now = yield* DateTime.now;
-              const keys = idempotency(workspaceId, "ads.updateAdSet", headers["idempotency-key"], {
-                params,
-                payload,
-              });
+              const keys = idempotency(
+                workspaceId,
+                "ads.updateAdSet",
+                headers["idempotency-key"],
+                {
+                  params,
+                  payload,
+                },
+                params.adSetId,
+              );
               reservedId = BoostId.make(keys.idOf("adset-update"));
               yield* ads
                 .ReserveSpend(

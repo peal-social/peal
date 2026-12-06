@@ -19,7 +19,7 @@ export const completedRetentionMs = 30 * 24 * 60 * 60 * 1000;
 /** Outcome of claiming an `Idempotency-Key` slot for a canonicalized request fingerprint. */
 export type IdempotencyClaim =
   | { readonly _tag: "Claimed"; readonly token: string }
-  | { readonly _tag: "Matched" }
+  | { readonly _tag: "Matched"; readonly pending: boolean }
   | { readonly _tag: "Conflict" };
 
 /**
@@ -47,13 +47,19 @@ export class IdempotencyKeys extends Context.Service<
       token: string,
       completedUntil: Date,
     ) => Effect.Effect<void>;
+    readonly markCompleted: (
+      scopeKey: string,
+      requestHash: string,
+      now: Date,
+      completedUntil: Date,
+    ) => Effect.Effect<void>;
     readonly release: (scopeKey: string, token: string) => Effect.Effect<void>;
   }
 >()("Peal/Public/IdempotencyKeys") {}
 
 interface MemoryRecord {
   readonly requestHash: string;
-  readonly status: "pending" | "completed";
+  readonly status: "pending" | "pending_shared" | "completed";
   readonly token: string;
   readonly expiresAt: number;
 }
@@ -67,9 +73,18 @@ export const MemoryIdempotencyKeys = Layer.sync(IdempotencyKeys, () => {
         const nowMs = now.getTime();
         const existing = records.get(scopeKey);
         if (existing !== undefined && existing.expiresAt > nowMs) {
-          return existing.requestHash === requestHash
-            ? ({ _tag: "Matched" } as const)
-            : ({ _tag: "Conflict" } as const);
+          if (existing.requestHash !== requestHash) {
+            return { _tag: "Conflict" } as const;
+          }
+          if (existing.status === "completed") {
+            return { _tag: "Matched", pending: false } as const;
+          }
+          records.set(scopeKey, {
+            ...existing,
+            status: "pending_shared",
+            expiresAt: Math.max(existing.expiresAt, pendingUntil.getTime()),
+          });
+          return { _tag: "Matched", pending: true } as const;
         }
         const token = randomUUID();
         records.set(scopeKey, {
@@ -87,7 +102,27 @@ export const MemoryIdempotencyKeys = Layer.sync(IdempotencyKeys, () => {
           records.set(scopeKey, {
             ...existing,
             status: "completed",
-            expiresAt: completedUntil.getTime(),
+            expiresAt: Math.max(existing.expiresAt, completedUntil.getTime()),
+          });
+        }
+      }),
+    markCompleted: (scopeKey, requestHash, now, completedUntil) =>
+      Effect.sync(() => {
+        const nowMs = now.getTime();
+        const existing = records.get(scopeKey);
+        if (
+          existing === undefined ||
+          existing.expiresAt <= nowMs ||
+          existing.requestHash === requestHash
+        ) {
+          records.set(scopeKey, {
+            requestHash,
+            status: "completed",
+            token: existing?.token ?? randomUUID(),
+            expiresAt:
+              existing !== undefined && existing.requestHash === requestHash
+                ? Math.max(existing.expiresAt, completedUntil.getTime())
+                : completedUntil.getTime(),
           });
         }
       }),
@@ -122,24 +157,32 @@ const isMutatingMethod = (method: string): boolean =>
 // Routes that own their own domain-level idempotency error contract & dryRun semantics.
 const selfManagedPaths = new Set(["/api/v1/posts/bulk-import"]);
 
+// POST routes that support a read-only `validateOnly: true` preview flag in their JSON request body.
+const validateOnlyPaths = new Set([
+  "/api/v1/ads/boost",
+  "/api/v1/ads/create",
+  "/api/v1/ads/messaging",
+  "/api/v1/ads/call",
+]);
+
 interface ParsedBody {
   readonly canonicalBody: string;
-  readonly isDryRun: boolean;
+  readonly isValidateOnly: boolean;
 }
 
 const parseRequestBody = (raw: string): ParsedBody => {
   const trimmed = raw.trim();
-  if (trimmed === "") return { canonicalBody: "", isDryRun: false };
+  if (trimmed === "") return { canonicalBody: "", isValidateOnly: false };
   try {
     const parsed: unknown = JSON.parse(trimmed);
-    const isDryRun =
+    const isValidateOnly =
       parsed !== null &&
       typeof parsed === "object" &&
       !Array.isArray(parsed) &&
-      (parsed as { readonly dryRun?: unknown }).dryRun === true;
-    return { canonicalBody: canonical(parsed), isDryRun };
+      (parsed as { readonly validateOnly?: unknown }).validateOnly === true;
+    return { canonicalBody: canonical(parsed), isValidateOnly };
   } catch {
-    return { canonicalBody: raw, isDryRun: false };
+    return { canonicalBody: raw, isValidateOnly: false };
   }
 };
 
@@ -148,12 +191,14 @@ const parseRequestBody = (raw: string): ParsedBody => {
  * requests before the route handler runs.
  *
  * - Skips read-only methods, missing/invalid keys, unauthenticated/non-member
- *   callers, multipart bodies, `dryRun: true` previews, and routes with their
- *   own idempotency contract (`POST /api/v1/posts/bulk-import`).
+ *   callers, multipart bodies, `validateOnly: true` previews on ads endpoints
+ *   that support them, and routes with their own idempotency contract
+ *   (`POST /api/v1/posts/bulk-import`).
  * - Returns `409 IdempotencyKeyReused` when the same key is reused on the same
  *   `(workspaceId, method, path)` with a different canonical query or body.
- * - Releases the pending claim on non-2xx responses, failures, or interruption
- *   so rejected requests never poison the key; commits for 30 days on 2xx.
+ * - Releases an unshared pending claim on non-2xx responses, failures, or
+ *   interruption so rejected requests never poison the key; commits for 30
+ *   days on 2xx (including when a concurrent identical request succeeded).
  */
 export const withIdempotencyGuard = <E, R>(
   store: IdempotencyKeys["Service"],
@@ -182,8 +227,8 @@ export const withIdempotencyGuard = <E, R>(
     if (bodyResult._tag === "Failure") {
       return yield* httpEffect;
     }
-    const { canonicalBody, isDryRun } = parseRequestBody(bodyResult.success);
-    if (isDryRun) {
+    const { canonicalBody, isValidateOnly } = parseRequestBody(bodyResult.success);
+    if (request.method === "POST" && validateOnlyPaths.has(path) && isValidateOnly) {
       return yield* httpEffect;
     }
 
@@ -200,7 +245,19 @@ export const withIdempotencyGuard = <E, R>(
       return HttpServerResponse.jsonUnsafe({ _tag: "IdempotencyKeyReused" }, { status: 409 });
     }
     if (claim._tag === "Matched") {
-      return yield* httpEffect;
+      if (!claim.pending) {
+        return yield* httpEffect;
+      }
+      return yield* Effect.onExit(httpEffect, (exit) =>
+        Exit.isSuccess(exit) && exit.value.status >= 200 && exit.value.status < 300
+          ? store.markCompleted(
+              scopeKey,
+              requestHash,
+              dateAt(nowMs),
+              dateAt(nowMs + completedRetentionMs),
+            )
+          : Effect.void,
+      );
     }
 
     return yield* Effect.onExit(httpEffect, (exit) =>

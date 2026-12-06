@@ -407,6 +407,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
               `automations.templates.install.${index}`,
               headers["idempotency-key"],
               { templateId, index, candidate, at: DateTime.toEpochMillis(now) },
+              templateId,
             );
 
             switch (found.kind) {
