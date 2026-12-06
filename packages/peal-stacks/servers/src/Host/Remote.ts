@@ -4,7 +4,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
 import { HostUnreachable } from "./HostUnreachable.ts";
-import { hostScript, type RunMode, statusesOf } from "./Script.ts";
+import { hostScript, missingSteps, type RunMode, statusesOf } from "./Script.ts";
 import type { Step } from "./Step.ts";
 
 /** A run's answer: each step's status, and what the server wrote on its error stream. */
@@ -25,7 +25,7 @@ const runLimit = "20 minutes";
  * is a secret. `program` is `ssh`, or a stand-in in the tests. `ssh` stays
  * in the operator's process group (`detached: false`), so stopping it
  * never stops a `ControlMaster` it left running; after `runLimit` it is
- * stopped, and what it reported until then is its answer.
+ * stopped and the run fails unless a step already reported `failed`.
  */
 export const runOnHost = (
   target: Redacted.Redacted<string>,
@@ -84,12 +84,23 @@ export const runOnHost = (
     // A signal ended it: no exit code.
     const code = status._tag === "Exited" ? status.code : null;
     const statuses = statusesOf(stdout);
-    // ssh's own failure (255), or a script that never ran: no step reported.
-    if (statuses.length === 0) {
-      return yield* new HostUnreachable({
-        reason: `${program} exited ${code ?? "on a signal"}: ${stderr.trim().slice(-2000) || "no output"}`,
-      });
+    const reportedFailure = mode === "apply" && statuses.some(({ status }) => status === "failed");
+    // A step's own failure exits 1 early; let the caller report the failing step.
+    if (reportedFailure) {
+      return { statuses, exitCode: code ?? 1, stderr };
     }
-    return { statuses, exitCode: code ?? 1, stderr };
+    const missing = missingSteps(steps, statuses);
+    // Any non-zero exit, signal, or truncated step list without a reported failure is an incomplete run.
+    if (code !== 0 || missing.length > 0) {
+      const tail = stderr.trim().slice(-2000);
+      const reason =
+        statuses.length === 0 && code !== 0
+          ? `${program} exited ${code ?? "on a signal"}: ${tail || "no output"}`
+          : missing.length > 0
+            ? `${program} exited ${code ?? "on a signal"} before all steps completed (missing: ${missing.join(", ")})${tail ? `: ${tail}` : ""}`
+            : `${program} exited ${code ?? "on a signal"}: ${tail || "no output"}`;
+      return yield* new HostUnreachable({ reason });
+    }
+    return { statuses, exitCode: code, stderr };
   }).pipe(Effect.scoped);
 };

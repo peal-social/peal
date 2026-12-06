@@ -5,9 +5,10 @@ import * as Effect from "effect/Effect";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import type * as Redacted from "effect/Redacted";
 import { HostRefused } from "./HostRefused.ts";
+import { HostUnreachable } from "./HostUnreachable.ts";
 import type { Providers } from "./Providers.ts";
 import { runOnHost } from "./Remote.ts";
-import { digestOf } from "./Script.ts";
+import { digestOf, missingSteps } from "./Script.ts";
 import type { Step } from "./Step.ts";
 
 export interface ConfigurationProps {
@@ -65,19 +66,44 @@ export const ConfigurationProvider = () =>
           if (!isResolved(news) || output === undefined) return undefined;
           if (digestOf(news.steps) !== output.digest) return { action: "update" } as const;
           // The same steps: whether the server still holds them.
-          const { statuses } = yield* run(news.target, news.steps, "check");
+          const { statuses, exitCode, stderr } = yield* run(news.target, news.steps, "check");
+          const missing = missingSteps(news.steps, statuses);
+          if (exitCode !== 0 || missing.length > 0) {
+            const tail = stderr.trim().slice(-2000);
+            return yield* new HostUnreachable({
+              reason:
+                missing.length > 0
+                  ? `host check exited ${exitCode} before all steps completed (missing: ${missing.join(", ")})${tail ? `: ${tail}` : ""}`
+                  : `host check exited ${exitCode}: ${tail || "no output"}`,
+            });
+          }
           return statuses.every(({ status }) => status === "ok")
             ? ({ action: "noop" } as const)
             : ({ action: "update" } as const);
         }),
         reconcile: Effect.fn(function* ({ news, session }) {
-          const { statuses, stderr } = yield* run(news.target, news.steps, "apply");
+          const { statuses, exitCode, stderr } = yield* run(news.target, news.steps, "apply");
           const failed = statuses.find(({ status }) => status === "failed");
           if (failed !== undefined)
             return yield* new HostRefused({
               step: failed.step,
               stderr: stderr.trim().slice(-4000),
             });
+          const missing = missingSteps(news.steps, statuses);
+          const unexpected = statuses.find(
+            ({ status }) => status !== "ok" && status !== "changed" && status !== "scheduled",
+          );
+          if (exitCode !== 0 || missing.length > 0 || unexpected !== undefined) {
+            const tail = stderr.trim().slice(-2000);
+            return yield* new HostUnreachable({
+              reason:
+                missing.length > 0
+                  ? `host apply exited ${exitCode} before all steps completed (missing: ${missing.join(", ")})${tail ? `: ${tail}` : ""}`
+                  : unexpected !== undefined
+                    ? `host apply reported unexpected status "${unexpected.status}" for step "${unexpected.step}"`
+                    : `host apply exited ${exitCode}: ${tail || "no output"}`,
+            });
+          }
           const changed = statuses
             .filter(({ status }) => status === "changed")
             .map(({ step }) => step);

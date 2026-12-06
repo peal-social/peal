@@ -103,3 +103,12 @@ export const statusesOf = (
       ? [{ status, step }]
       : [];
   });
+
+/** Step names the configuration asked for that did not report a status. */
+export const missingSteps = (
+  steps: ReadonlyArray<Step>,
+  statuses: ReadonlyArray<{ readonly status: StepStatus; readonly step: string }>,
+): ReadonlyArray<string> => {
+  const reported = new Set(statuses.map(({ step }) => step));
+  return steps.map(({ name }) => name).filter((name) => !reported.has(name));
+};
