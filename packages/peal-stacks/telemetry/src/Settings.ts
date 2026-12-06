@@ -1,4 +1,5 @@
 import { retentionPeriods } from "peal-contract/data-processing";
+import type { PealPostHogBlueprintConfig } from "peal-stacks-providers/PostHog/PealAnalytics";
 
 /**
  * The Telemetry stack's stages, one per stage of the App stack that sends
@@ -41,6 +42,12 @@ export interface TelemetrySettings {
    * deploy is given its trigger: production's alone.
    */
   readonly wakesRoutine: boolean;
+  /**
+   * PostHog EU project managed as code by this stage (privacy settings,
+   * internal traffic cohort, dashboards, HogQL insights, and optional Stripe
+   * Data Warehouse views). Omitted when the stage has no PostHog project.
+   */
+  readonly posthog?: Omit<PealPostHogBlueprintConfig, "stage">;
 }
 
 /** A stage's three datasets, named after it, kept as long as the privacy policy says (the registry). */
@@ -82,5 +89,11 @@ export const telemetrySettings: Readonly<Record<TelemetryStage, TelemetrySetting
     edgeUrl: euCentral,
     datasets: datasetsOf("production"),
     wakesRoutine: true,
+    posthog: {
+      organizationId: "01a1eec5-f8d2-0000-6967-d35718ce6887",
+      projectId: 356475,
+      // Enable once live Stripe customers/invoices materialize stripe_* tables in PostHog EU.
+      includeStripeWarehouseViews: false,
+    },
   },
 };

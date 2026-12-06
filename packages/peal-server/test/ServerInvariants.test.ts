@@ -242,6 +242,11 @@ describe("observability privacy, parity, and dashboard signal invariants", () =>
       readFileSync(path.join(serverRoot, "src/DomainMetrics.ts"), "utf8"),
       readFileSync(path.join(serverRoot, "src/Jobs.ts"), "utf8"),
       readFileSync(path.join(serverRoot, "src/RuntimeMetrics.ts"), "utf8"),
+      readFileSync(
+        path.join(serverRoot, "src/ProductAnalytics/PostHogProductAnalytics.ts"),
+        "utf8",
+      ),
+      readFileSync(path.join(serverRoot, "src/ProductAnalytics/Correlation.ts"), "utf8"),
       readFileSync(path.join(serverRoot, "src/Docker/CollectorConfig.ts"), "utf8"),
       readFileSync(path.join(repoRoot, "packages/peal-ai/src/Telemetry.ts"), "utf8"),
     ].join("\n");

@@ -37,7 +37,8 @@ const postHogAuth = makeStoredAuthProvider<PostHogResolvedCredentials>({
   fields: [
     {
       name: "apiKey",
-      label: "PostHog personal API key (scope project:write on the project)",
+      label:
+        "PostHog personal API key (scopes: project:write, dashboard:write, insight:write, cohort:write, warehouse_view:write)",
       secret: true,
     },
     {

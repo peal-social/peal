@@ -1,5 +1,9 @@
 // The command line's install host (src/CliHost.ts): the Worker's module,
 // loaded here as it is uploaded, answers each request it is meant to.
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { cliDocs, cliReleaseDownloads, cliWorkerSource } from "../src/CliHost.ts";
 
@@ -8,11 +12,23 @@ interface WorkerModule {
 }
 
 const isWorkerModule = (value: unknown): value is WorkerModule =>
-  typeof value === "object" && value !== null && "default" in value;
+  typeof value === "object" &&
+  value !== null &&
+  "default" in value &&
+  typeof (value as { readonly default?: unknown }).default === "object" &&
+  (value as { readonly default?: unknown }).default !== null &&
+  typeof (value as { readonly default?: { readonly fetch?: unknown } }).default?.fetch ===
+    "function";
 
-const loaded: unknown = await import(
-  `data:text/javascript,${encodeURIComponent(cliWorkerSource(cliReleaseDownloads, cliDocs))}`
-);
+const tempDir = mkdtempSync(join(tmpdir(), "peal-cli-host-"));
+const workerFile = join(tempDir, "worker.mjs");
+let loaded: unknown;
+try {
+  writeFileSync(workerFile, cliWorkerSource(cliReleaseDownloads, cliDocs), "utf8");
+  loaded = await import(pathToFileURL(workerFile).href);
+} finally {
+  rmSync(tempDir, { recursive: true, force: true });
+}
 if (!isWorkerModule(loaded)) {
   throw new Error("The Worker's module has no default export");
 }

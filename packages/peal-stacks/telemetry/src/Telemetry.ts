@@ -3,6 +3,7 @@ import * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import { pealPostHogBlueprint } from "peal-stacks-providers/PostHog/PealAnalytics";
 import { dashboardsOf } from "./Dashboards.ts";
 import { monitorsOf } from "./Monitors.ts";
 import { signals, type Signal, type TelemetrySettings } from "./Settings.ts";
@@ -216,6 +217,13 @@ export const telemetry = (settings: TelemetrySettings, destinations: AlertDestin
         })),
       );
       yield* Axiom.Dashboard(dashboard.id, { dashboard: document });
+    }
+
+    if (settings.posthog !== undefined) {
+      yield* pealPostHogBlueprint({
+        stage,
+        ...settings.posthog,
+      });
     }
 
     return {
