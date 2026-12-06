@@ -221,6 +221,21 @@ const PendingTarget = Schema.Struct({
   targetId: Schema.String,
 });
 
+const PendingAttachment = Schema.Struct({
+  altText: Schema.String,
+  assetId: Schema.String,
+});
+
+const PendingSubmit = Schema.Struct({
+  action: ComposerActionKind,
+  attachments: Schema.Array(PendingAttachment),
+  commandId: Schema.NullOr(Schema.String),
+  postId: Schema.String,
+  scheduledAt: Schema.String,
+  targets: Schema.Array(PendingTarget),
+  text: Schema.String,
+});
+
 const ComposerAttachmentSchema = Schema.Struct({
   altText: Schema.String,
   assetId: Schema.NullOr(Schema.String),
@@ -354,20 +369,29 @@ const parseWallClock = (raw: string) => {
   });
 };
 
-const contentFromModel = (model: {
-  readonly attachments: readonly (typeof ComposerAttachmentSchema.Type)[];
+const pendingAttachmentsOf = (
+  attachments: readonly (typeof ComposerAttachmentSchema.Type)[],
+): readonly (typeof PendingAttachment.Type)[] =>
+  attachments
+    .filter(
+      (att): att is typeof att & { readonly assetId: string } =>
+        att.status === "ready" && att.assetId !== null,
+    )
+    .map((att) => ({
+      altText: att.altText.trim(),
+      assetId: att.assetId,
+    }));
+
+const contentFromSnapshot = (snapshot: {
+  readonly attachments: readonly (typeof PendingAttachment.Type)[];
   readonly text: string;
 }) => {
-  const ready = model.attachments.filter(
-    (att): att is typeof att & { readonly assetId: string } =>
-      att.status === "ready" && att.assetId !== null,
-  );
-  const media = ready.map((att) => MediaAssetId.make(att.assetId));
-  const altTexts = ready
-    .filter((att) => att.altText.trim() !== "")
+  const media = snapshot.attachments.map((att) => MediaAssetId.make(att.assetId));
+  const altTexts = snapshot.attachments
+    .filter((att) => att.altText !== "")
     .map((att) => ({
       assetId: MediaAssetId.make(att.assetId),
-      text: att.altText.trim(),
+      text: att.altText,
     }));
 
   return {
@@ -376,38 +400,76 @@ const contentFromModel = (model: {
         ...(altTexts.length > 0 ? { altTexts } : {}),
         delaySeconds: 0,
         media,
-        text: model.text,
+        text: snapshot.text,
       },
     ],
   };
 };
 
-const issueComposerCommand = (
+const sameChannels = (
+  selectedChannels: readonly string[],
+  targets: readonly (typeof PendingTarget.Type)[],
+): boolean =>
+  selectedChannels.length === targets.length &&
+  selectedChannels.every((accountId, index) => targets[index]?.socialAccountId === accountId);
+
+const sameAttachments = (
+  current: readonly (typeof PendingAttachment.Type)[],
+  pending: readonly (typeof PendingAttachment.Type)[],
+): boolean =>
+  current.length === pending.length &&
+  current.every(
+    (att, index) =>
+      pending[index]?.assetId === att.assetId && pending[index]?.altText === att.altText,
+  );
+
+const sameSchedule = (action: typeof ComposerActionKind.Type, a: string, b: string): boolean => {
+  if (action !== "schedule") {
+    return true;
+  }
+
+  const parsedA = parseWallClock(a);
+  const parsedB = parseWallClock(b);
+
+  if (Option.isNone(parsedA) || Option.isNone(parsedB)) {
+    return a === b;
+  }
+
+  return parsedA.value.date === parsedB.value.date && parsedA.value.time === parsedB.value.time;
+};
+
+const matchesPendingSubmit = (
   action: typeof ComposerActionKind.Type,
-  options: {
+  model: {
     readonly attachments: readonly (typeof ComposerAttachmentSchema.Type)[];
-    readonly commandId?: string | undefined;
-    readonly postId: string;
     readonly scheduledAt: string;
-    readonly targets: readonly (typeof PendingTarget.Type)[];
+    readonly selectedChannels: readonly string[];
     readonly text: string;
-    readonly workspaceId: string;
   },
-) => {
-  const typedPostId = PostId.make(options.postId);
-  const typedWorkspaceId = WorkspaceId.make(options.workspaceId);
-  const typedTargets = options.targets.map((t) => ({
+  pending: typeof PendingSubmit.Type,
+): boolean =>
+  pending.action === action &&
+  pending.text === model.text &&
+  sameChannels(model.selectedChannels, pending.targets) &&
+  sameAttachments(pendingAttachmentsOf(model.attachments), pending.attachments) &&
+  sameSchedule(action, model.scheduledAt, pending.scheduledAt);
+
+const issueComposerCommand = (snapshot: typeof PendingSubmit.Type, workspaceId: string) => {
+  const typedPostId = PostId.make(snapshot.postId);
+  const typedWorkspaceId = WorkspaceId.make(workspaceId);
+  const typedTargets = snapshot.targets.map((t) => ({
     socialAccountId: SocialAccountId.make(t.socialAccountId),
     targetId: PostTargetId.make(t.targetId),
   }));
-  const content = contentFromModel({
-    attachments: options.attachments,
-    text: options.text,
+  const content = contentFromSnapshot({
+    attachments: snapshot.attachments,
+    text: snapshot.text,
   });
+  const commandId = snapshot.commandId ?? undefined;
 
-  if (action === "draft") {
+  if (snapshot.action === "draft") {
     return PublishingUI.CreatePost.make({
-      commandId: options.commandId,
+      commandId,
       input: {
         content,
         postId: typedPostId,
@@ -417,19 +479,20 @@ const issueComposerCommand = (
     }).pipe(
       Command.match({
         onFailure: (failure) => ComposerMsg.Failed({ failure }),
-        onSuccess: () => ComposerMsg.Saved({ postId: options.postId }),
+        onSuccess: () => ComposerMsg.Saved({ postId: snapshot.postId }),
       }),
     );
   }
 
-  const wallClock = action === "schedule" ? parseWallClock(options.scheduledAt) : Option.none();
+  const wallClock =
+    snapshot.action === "schedule" ? parseWallClock(snapshot.scheduledAt) : Option.none();
   const when = Option.getOrElse(wallClock, () => ({
     _tag: "Now" as const,
     timeZone: TimeZone.make("UTC"),
   }));
 
   return PublishingUI.SendPost.make({
-    commandId: options.commandId,
+    commandId,
     input: {
       allowDuplicate: false,
       content,
@@ -442,23 +505,38 @@ const issueComposerCommand = (
   }).pipe(
     Command.match({
       onFailure: (failure) => ComposerMsg.Failed({ failure }),
-      onSuccess: () => ComposerMsg.Saved({ postId: options.postId }),
+      onSuccess: () => ComposerMsg.Saved({ postId: snapshot.postId }),
     }),
   );
 };
 
-const isAmbiguousComposerFailure = (failure: typeof ComposerFailure.Type | null): boolean =>
-  failure !== null && (failure._tag === "Unknown" || failure._tag === "TimedOut");
+const isUnknownComposerFailure = (failure: typeof ComposerFailure.Type | null): boolean =>
+  failure !== null && failure._tag === "Unknown";
+
+const finishCommittedPost = (locale: "en" | "fr", workspaceId: string, postId: string) => {
+  const tr = createTranslator(locale);
+
+  return [
+    ShowToastCommand.make({
+      id: `draft-saved-${postId}`,
+      title: tr.t("Posts.Composer.saved"),
+      type: "success",
+    }).pipe(Command.asNoop),
+    Router.push(
+      AppRoute,
+      AppRoute.WorkspacePostDetail({
+        params: { postId, workspaceId },
+      }),
+    ).pipe(Command.asNoop),
+  ] as const;
+};
 
 export const PostComposerPage = Html.component({
   message: ComposerMsg,
   model: Schema.Struct({
     attachments: Schema.Array(ComposerAttachmentSchema),
     failure: Schema.NullOr(ComposerFailure),
-    pendingAction: Schema.NullOr(ComposerActionKind),
-    pendingCommandId: Schema.NullOr(Schema.String),
-    pendingPostId: Schema.NullOr(Schema.String),
-    pendingTargets: Schema.Array(PendingTarget),
+    pendingSubmit: Schema.NullOr(PendingSubmit),
     scheduledAt: Schema.String,
     selectedChannels: Schema.Array(Schema.String),
     submitting: Schema.Boolean,
@@ -480,10 +558,7 @@ export const PostComposerPage = Html.component({
   init: () => ({
     attachments: [],
     failure: null,
-    pendingAction: null,
-    pendingCommandId: null,
-    pendingPostId: null,
-    pendingTargets: [],
+    pendingSubmit: null,
     scheduledAt: "",
     selectedChannels: [],
     submitting: false,
@@ -491,41 +566,41 @@ export const PostComposerPage = Html.component({
     title: "",
   }),
   update: {
-    Allocated: ($, { action, postId, targets }) =>
-      $.evolve({
-        pendingAction: action,
-        pendingCommandId: null,
-        pendingPostId: postId,
-        pendingTargets: targets,
-      }).run(
-        issueComposerCommand(action, {
-          attachments: $.model.attachments,
-          postId,
-          scheduledAt: $.model.scheduledAt,
-          targets,
-          text: $.model.text,
-          workspaceId: $.props.workspaceId,
-        }),
-      ),
+    Allocated: ($, { action, postId, targets }) => {
+      const pendingSubmit: typeof PendingSubmit.Type = {
+        action,
+        attachments: pendingAttachmentsOf($.model.attachments),
+        commandId: null,
+        postId,
+        scheduledAt: $.model.scheduledAt,
+        targets,
+        text: $.model.text,
+      };
+
+      return $.evolve({ pendingSubmit }).run(
+        issueComposerCommand(pendingSubmit, $.props.workspaceId),
+      );
+    },
     ChangedAttachmentAlt: ($, { localId, value }) =>
       $.evolve({
         attachments: $.model.attachments.map((att) =>
           att.localId === localId ? { ...att, altText: value } : att,
         ),
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
       }),
     ChangedScheduledAt: ($, { value }) =>
       $.evolve({
-        failure: isAmbiguousComposerFailure($.model.failure) ? $.model.failure : null,
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
         scheduledAt: value,
       }),
     ChangedText: ($, { value }) =>
       $.evolve({
-        failure: isAmbiguousComposerFailure($.model.failure) ? $.model.failure : null,
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
         text: value,
       }),
     ChangedTitle: ($, { value }) =>
       $.evolve({
-        failure: isAmbiguousComposerFailure($.model.failure) ? $.model.failure : null,
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
         title: value,
       }),
     ChoseMediaFiles: ($, { files }) => {
@@ -548,7 +623,7 @@ export const PostComposerPage = Html.component({
 
       return $.evolve({
         attachments: [...$.model.attachments, ...entries.map((e) => e.item)],
-        failure: isAmbiguousComposerFailure($.model.failure) ? $.model.failure : null,
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
       }).run(
         ...entries.map((e) =>
           uploadAttachmentCmd.make({
@@ -565,24 +640,16 @@ export const PostComposerPage = Html.component({
       }
 
       if (
-        $.model.pendingAction !== null &&
-        $.model.pendingCommandId !== null &&
-        $.model.pendingPostId !== null
+        $.model.pendingSubmit !== null &&
+        $.model.pendingSubmit.commandId !== null &&
+        matchesPendingSubmit("publishNow", $.model, $.model.pendingSubmit)
       ) {
         return $.evolve({ failure: null, submitting: true }).run(
-          issueComposerCommand($.model.pendingAction, {
-            attachments: $.model.attachments,
-            commandId: $.model.pendingCommandId,
-            postId: $.model.pendingPostId,
-            scheduledAt: $.model.scheduledAt,
-            targets: $.model.pendingTargets,
-            text: $.model.text,
-            workspaceId: $.props.workspaceId,
-          }),
+          issueComposerCommand($.model.pendingSubmit, $.props.workspaceId),
         );
       }
 
-      return $.evolve({ failure: null, submitting: true }).run(
+      return $.evolve({ failure: null, pendingSubmit: null, submitting: true }).run(
         allocatePostIdsCmd.make({
           action: "publishNow",
           channels: $.model.selectedChannels,
@@ -592,22 +659,20 @@ export const PostComposerPage = Html.component({
     ClickedRemoveAttachment: ($, { localId }) =>
       $.evolve({
         attachments: $.model.attachments.filter((att) => att.localId !== localId),
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
       }),
     ClickedRetry: ($, { commandId }) => {
-      if ($.model.submitting || $.model.pendingAction === null || $.model.pendingPostId === null) {
+      if ($.model.submitting || $.model.pendingSubmit === null) {
         return $.model;
       }
 
-      return $.evolve({ failure: null, pendingCommandId: commandId, submitting: true }).run(
-        issueComposerCommand($.model.pendingAction, {
-          attachments: $.model.attachments,
-          commandId,
-          postId: $.model.pendingPostId,
-          scheduledAt: $.model.scheduledAt,
-          targets: $.model.pendingTargets,
-          text: $.model.text,
-          workspaceId: $.props.workspaceId,
-        }),
+      const retrySubmit: typeof PendingSubmit.Type = {
+        ...$.model.pendingSubmit,
+        commandId,
+      };
+
+      return $.evolve({ failure: null, pendingSubmit: retrySubmit, submitting: true }).run(
+        issueComposerCommand(retrySubmit, $.props.workspaceId),
       );
     },
     ClickedSaveDraft: ($) => {
@@ -616,24 +681,16 @@ export const PostComposerPage = Html.component({
       }
 
       if (
-        $.model.pendingAction !== null &&
-        $.model.pendingCommandId !== null &&
-        $.model.pendingPostId !== null
+        $.model.pendingSubmit !== null &&
+        $.model.pendingSubmit.commandId !== null &&
+        matchesPendingSubmit("draft", $.model, $.model.pendingSubmit)
       ) {
         return $.evolve({ failure: null, submitting: true }).run(
-          issueComposerCommand($.model.pendingAction, {
-            attachments: $.model.attachments,
-            commandId: $.model.pendingCommandId,
-            postId: $.model.pendingPostId,
-            scheduledAt: $.model.scheduledAt,
-            targets: $.model.pendingTargets,
-            text: $.model.text,
-            workspaceId: $.props.workspaceId,
-          }),
+          issueComposerCommand($.model.pendingSubmit, $.props.workspaceId),
         );
       }
 
-      return $.evolve({ failure: null, submitting: true }).run(
+      return $.evolve({ failure: null, pendingSubmit: null, submitting: true }).run(
         allocatePostIdsCmd.make({
           action: "draft",
           channels: $.model.selectedChannels,
@@ -650,45 +707,57 @@ export const PostComposerPage = Html.component({
       }
 
       if (
-        $.model.pendingAction !== null &&
-        $.model.pendingCommandId !== null &&
-        $.model.pendingPostId !== null
+        $.model.pendingSubmit !== null &&
+        $.model.pendingSubmit.commandId !== null &&
+        matchesPendingSubmit("schedule", $.model, $.model.pendingSubmit)
       ) {
         return $.evolve({ failure: null, submitting: true }).run(
-          issueComposerCommand($.model.pendingAction, {
-            attachments: $.model.attachments,
-            commandId: $.model.pendingCommandId,
-            postId: $.model.pendingPostId,
-            scheduledAt: $.model.scheduledAt,
-            targets: $.model.pendingTargets,
-            text: $.model.text,
-            workspaceId: $.props.workspaceId,
-          }),
+          issueComposerCommand($.model.pendingSubmit, $.props.workspaceId),
         );
       }
 
-      return $.evolve({ failure: null, submitting: true }).run(
+      return $.evolve({ failure: null, pendingSubmit: null, submitting: true }).run(
         allocatePostIdsCmd.make({
           action: "schedule",
           channels: $.model.selectedChannels,
         }),
       );
     },
-    Failed: ($, { failure }) =>
-      isAmbiguousComposerFailure(failure)
-        ? $.evolve({
+    Failed: ($, { failure }) => {
+      if (failure._tag === "TimedOut") {
+        const committedPostId = $.model.pendingSubmit?.postId ?? null;
+        if (committedPostId === null) {
+          return $.evolve({
             failure,
-            pendingCommandId: failure.commandId,
+            pendingSubmit: null,
             submitting: false,
-          })
-        : $.evolve({
-            failure,
-            pendingAction: null,
-            pendingCommandId: null,
-            pendingPostId: null,
-            pendingTargets: [],
-            submitting: false,
-          }),
+          });
+        }
+
+        return $.evolve({
+          failure: null,
+          pendingSubmit: null,
+          submitting: false,
+        }).run(...finishCommittedPost($.props.locale, $.props.workspaceId, committedPostId));
+      }
+
+      if (failure._tag === "Unknown" && $.model.pendingSubmit !== null) {
+        return $.evolve({
+          failure,
+          pendingSubmit: {
+            ...$.model.pendingSubmit,
+            commandId: failure.commandId,
+          },
+          submitting: false,
+        });
+      }
+
+      return $.evolve({
+        failure,
+        pendingSubmit: null,
+        submitting: false,
+      });
+    },
     MediaUploaded: ($, { assetId, localId }) =>
       $.evolve({
         attachments: $.model.attachments.map((att) =>
@@ -703,32 +772,15 @@ export const PostComposerPage = Html.component({
           att.localId === localId ? { ...att, error: message, status: "failed" as const } : att,
         ),
       }),
-    Saved: ($, { postId }) => {
-      const tr = createTranslator($.props.locale);
-
-      return $.evolve({
+    Saved: ($, { postId }) =>
+      $.evolve({
         failure: null,
-        pendingAction: null,
-        pendingCommandId: null,
-        pendingPostId: null,
-        pendingTargets: [],
+        pendingSubmit: null,
         submitting: false,
-      }).run(
-        ShowToastCommand.make({
-          id: `draft-saved-${postId}`,
-          title: tr.t("Posts.Composer.saved"),
-          type: "success",
-        }).pipe(Command.asNoop),
-        Router.push(
-          AppRoute,
-          AppRoute.WorkspacePostDetail({
-            params: { postId, workspaceId: $.props.workspaceId },
-          }),
-        ).pipe(Command.asNoop),
-      );
-    },
+      }).run(...finishCommittedPost($.props.locale, $.props.workspaceId, postId)),
     ToggledChannel: ($, { accountId, checked }) =>
       $.evolve({
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
         selectedChannels: checked
           ? [...new Set([...$.model.selectedChannels, accountId])]
           : $.model.selectedChannels.filter((id) => id !== accountId),

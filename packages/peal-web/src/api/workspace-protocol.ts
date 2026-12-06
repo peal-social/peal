@@ -50,9 +50,9 @@ const workspaceOf = (headers: readonly (readonly [string, string])[]) =>
 const liveReadKeyOf = (rawUrl: string): string => {
   try {
     const parsed = new URL(rawUrl);
-    const live = parsed.searchParams.get("live");
-    if (live !== null) {
-      const decoded: unknown = JSON.parse(live);
+    const read = parsed.searchParams.get("read");
+    if (read !== null) {
+      const decoded: unknown = JSON.parse(read);
       if (
         typeof decoded === "object" &&
         decoded !== null &&

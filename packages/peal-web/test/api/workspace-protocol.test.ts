@@ -9,6 +9,7 @@ import { TestClock } from "effect/testing";
 import {
   boundedReauthWebSocket,
   byWorkspace,
+  REAUTHORIZE_BACKOFF_CLOSE_CODE,
   REAUTHORIZE_CLOSE_CODE,
 } from "#api/workspace-protocol.ts";
 
@@ -560,6 +561,190 @@ describe(boundedReauthWebSocket, () => {
 
           assert.isTrue(Exit.isSuccess(exit));
           assert.strictEqual(opened.length, 0);
+        }).pipe(Effect.provide(protocolLayer));
+      }),
+  );
+
+  it.effect(
+    "isolates rapid 4000 reauth counters per ?read= id across concurrent WebSockets on one workspace",
+    () =>
+      Effect.gen(function* isolatedPerRead() {
+        const opened: FakeSocket[] = [];
+        const wsLayer = boundedReauthWebSocket({ maxImmediateReauth: 2 }).pipe(
+          Layer.provide(
+            Layer.succeed(Socket.WebSocketConstructor, (url) => {
+              const socket = makeFakeSocket(url);
+              opened.push(socket);
+
+              return socket;
+            }),
+          ),
+        );
+
+        const urlFor = (id: string) =>
+          `wss://app.example/api/rpc/inbox/w/ws_a?read=${encodeURIComponent(
+            JSON.stringify({ id, payload: null, tag: "Outbox.watch" }),
+          )}`;
+
+        return yield* Effect.gen(function* run() {
+          const makeWs = yield* Socket.WebSocketConstructor;
+
+          const openAndTrack = (id: string) => {
+            const observedCodes: number[] = [];
+            const wrapped = makeWs(urlFor(id));
+            const raw = opened.at(-1);
+            assert.isDefined(raw);
+            wrapped.addEventListener("close", (event) => {
+              if (event.code !== undefined) {
+                observedCodes.push(event.code);
+              }
+            });
+
+            return { observedCodes, raw, wrapped };
+          };
+
+          // Read A burns its 2 immediate 4000 closes.
+          const readA1 = openAndTrack("read-a");
+          readA1.raw.emitOpen();
+          readA1.raw.emitClose(REAUTHORIZE_CLOSE_CODE, "reauthorize");
+          assert.deepStrictEqual(readA1.observedCodes, [REAUTHORIZE_CLOSE_CODE]);
+
+          const readA2 = openAndTrack("read-a");
+          readA2.raw.emitOpen();
+          readA2.raw.emitClose(REAUTHORIZE_CLOSE_CODE, "reauthorize");
+          assert.deepStrictEqual(readA2.observedCodes, [REAUTHORIZE_CLOSE_CODE]);
+
+          // Read B on the exact same (api, workspace) receives healthy traffic and closes with 1000.
+          const readB1 = openAndTrack("read-b");
+          readB1.raw.emitOpen();
+          readB1.raw.emitMessage(
+            JSON.stringify({ _tag: "Chunk", cursor: 1, requestId: "read-b", values: ["ok"] }),
+          );
+          readB1.raw.emitClose(1000, "normal");
+          assert.deepStrictEqual(readB1.observedCodes, [1000]);
+
+          const readB2 = openAndTrack("read-b");
+          readB2.raw.emitOpen();
+          readB2.wrapped.close(1000, "local");
+
+          // Read B's healthy frame and clean closes must NEVER reset Read A's counter:
+          // Read A's 3rd rapid 4000 must still be rewritten to 4001.
+          const readA3 = openAndTrack("read-a");
+          readA3.raw.emitOpen();
+          readA3.raw.emitClose(REAUTHORIZE_CLOSE_CODE, "reauthorize");
+          assert.deepStrictEqual(readA3.observedCodes, [REAUTHORIZE_BACKOFF_CLOSE_CODE]);
+
+          // Three concurrent reads on the same (api, workspace) each get their own full budget (2).
+          for (const id of ["read-1", "read-2", "read-3"]) {
+            const first = openAndTrack(id);
+            first.raw.emitOpen();
+            first.raw.emitClose(REAUTHORIZE_CLOSE_CODE, "reauthorize");
+            assert.deepStrictEqual(first.observedCodes, [REAUTHORIZE_CLOSE_CODE]);
+
+            const second = openAndTrack(id);
+            second.raw.emitOpen();
+            second.raw.emitClose(REAUTHORIZE_CLOSE_CODE, "reauthorize");
+            assert.deepStrictEqual(second.observedCodes, [REAUTHORIZE_CLOSE_CODE]);
+          }
+
+          // Only the 3rd rapid 4000 for each read triggers backoff (4001).
+          for (const id of ["read-1", "read-2", "read-3"]) {
+            const third = openAndTrack(id);
+            third.raw.emitOpen();
+            third.raw.emitClose(REAUTHORIZE_CLOSE_CODE, "reauthorize");
+            assert.deepStrictEqual(third.observedCodes, [REAUTHORIZE_BACKOFF_CLOSE_CODE]);
+          }
+        }).pipe(Effect.provide(wsLayer));
+      }),
+  );
+
+  it.effect(
+    "isolates concurrent Domain.protocolWebSocket live reads on one workspace using ?read= ids",
+    () =>
+      Effect.gen(function* isolatedProtocolReads() {
+        const opened: FakeSocket[] = [];
+        const wsLayer = boundedReauthWebSocket().pipe(
+          Layer.provide(
+            Layer.succeed(Socket.WebSocketConstructor, (url) => {
+              const socket = makeFakeSocket(url);
+              opened.push(socket);
+
+              return socket;
+            }),
+          ),
+        );
+
+        const protocolLayer = byWorkspace(base, Domain.protocolWebSocket).pipe(
+          Layer.provide(Layer.mergeAll(FetchHttpClient.layer, wsLayer)),
+        );
+
+        const socketsFor = (requestId: number) =>
+          opened.filter((socket) => {
+            const raw = new URL(socket.url).searchParams.get("read");
+            if (raw === null) {
+              return false;
+            }
+            const parsed = JSON.parse(raw) as { readonly id?: string | number };
+
+            return String(parsed.id) === String(requestId);
+          });
+
+        return yield* Effect.gen(function* run() {
+          const protocol = yield* RpcClient.Protocol;
+          yield* protocol
+            .run(1, () => Effect.void)
+            .pipe(Effect.forkChild({ startImmediately: true }));
+
+          const readAFiber = yield* protocol
+            .send(1, request(1, "Outbox.watch", [["peal-workspace", "ws_a"]]))
+            .pipe(Effect.forkChild({ startImmediately: true }));
+          const readBFiber = yield* protocol
+            .send(1, request(2, "Details.watch", [["peal-workspace", "ws_a"]]))
+            .pipe(Effect.forkChild({ startImmediately: true }));
+          yield* Effect.yieldNow;
+
+          assert.strictEqual(socketsFor(1).length, 1);
+          assert.strictEqual(socketsFor(2).length, 1);
+
+          // Burn Read A's 2 immediate 4000 reconnects.
+          for (let attempt = 0; attempt < 2; attempt += 1) {
+            const socketA = socketsFor(1).at(-1);
+            assert.isDefined(socketA);
+            socketA.emitOpen();
+            yield* Effect.yieldNow;
+            socketA.emitClose(REAUTHORIZE_CLOSE_CODE, "reauthorize");
+            yield* Effect.yieldNow;
+          }
+          assert.strictEqual(socketsFor(1).length, 3);
+
+          // Read B receives healthy frames and then closes cleanly via Interrupt (1000).
+          const socketB = socketsFor(2).at(-1);
+          assert.isDefined(socketB);
+          socketB.emitOpen();
+          yield* Effect.yieldNow;
+          socketB.emitMessage(
+            JSON.stringify({ _tag: "Chunk", cursor: 1, requestId: "2", values: ["healthy"] }),
+          );
+          yield* Effect.yieldNow;
+          yield* protocol.send(1, { _tag: "Interrupt", requestId: 2 });
+          yield* Fiber.await(readBFiber);
+
+          // Read A's 3rd rapid 4000 must still back off (200ms) instead of reconnecting immediately.
+          const socketA3 = socketsFor(1).at(-1);
+          assert.isDefined(socketA3);
+          socketA3.emitOpen();
+          yield* Effect.yieldNow;
+          socketA3.emitClose(REAUTHORIZE_CLOSE_CODE, "reauthorize");
+          yield* Effect.yieldNow;
+          assert.strictEqual(socketsFor(1).length, 3);
+
+          yield* TestClock.adjust("199 millis");
+          assert.strictEqual(socketsFor(1).length, 3);
+          yield* TestClock.adjust("1 millis");
+          assert.strictEqual(socketsFor(1).length, 4);
+
+          yield* protocol.send(1, { _tag: "Interrupt", requestId: 1 });
+          yield* Fiber.await(readAFiber);
         }).pipe(Effect.provide(protocolLayer));
       }),
   );
