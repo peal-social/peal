@@ -2,7 +2,9 @@ import * as Axiom from "@alchemy.run/axiom";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PostHog from "peal-stacks-providers/PostHog/Providers";
 import { generated } from "./src/Env.generated.ts";
 import { isTelemetryStage, telemetrySettings, telemetryStages } from "./src/Settings.ts";
 import { Telemetry } from "./src/Stack.ts";
@@ -25,7 +27,7 @@ import { telemetry } from "./src/Telemetry.ts";
  */
 export default Telemetry.make(
   {
-    providers: Axiom.providers(),
+    providers: Layer.mergeAll(Axiom.providers(), PostHog.providers()),
     state: Cloudflare.state(),
     secrets: [Alchemy.Secrets.ProcessEnv()],
   },

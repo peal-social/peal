@@ -55,7 +55,7 @@ const makeDashboard = (
 });
 
 /**
- * The 8 Axiom dashboards declared as code for each stage:
+ * The 9 Axiom dashboards declared as code for each stage:
  * 1. SLOs & Overview
  * 2. API RED
  * 3. Publishing & Platforms
@@ -63,7 +63,8 @@ const makeDashboard = (
  * 5. Postgres & Host
  * 6. AI Usage
  * 7. Frontend Errors
- * 8. Ingest & Cost
+ * 8. Billing & Correlation
+ * 9. Ingest & Cost
  *
  * Every chart uses live-validated Axiom OTel APL schema fields
  * (`['attributes.custom']['...']` on `otel:traces:v1`, `['attributes.db.system.name']`,
@@ -315,6 +316,43 @@ export const dashboardsOf = (settings: TelemetrySettings): ReadonlyArray<Dashboa
       ],
     ),
     makeDashboard(
+      "BillingCorrelation",
+      settings,
+      "Billing & Correlation",
+      "Cross-system correlation across PostHog sessions, workspace traces, and Stripe webhooks/metering.",
+      [
+        {
+          id: "corr-note",
+          type: "Note",
+          text: `Correlates \`peal.workspace_id\`, \`peal.billing_account_id\`, \`posthog.session_id\`, \`stripe.event_id\`, and \`stripe.customer_id\`. Metrics MPL: \`${metricsName}\`:\`peal.product_analytics.events\`, \`peal.product_analytics.correlation\`, \`peal.billing.webhooks\`, \`peal.billing.metering\`.`,
+        },
+        {
+          id: "corr-stripe-webhooks",
+          name: "Stripe webhook & meter spans (15m)",
+          type: "TimeSeries",
+          query: {
+            apl: `${traces} | where name in ("Peal.Billing.receiveEvent", "Peal.Billing.receiveThinEvent", "Peal.Billing.meterEvent", "Peal.Billing.checkout", "Peal.Billing.portal") | summarize count() by name, ['status.code'], bin(_time, 15m)`,
+          },
+        },
+        {
+          id: "corr-session-traces",
+          name: "Traces correlated to PostHog sessions by surface (15m)",
+          type: "TimeSeries",
+          query: {
+            apl: `${traces} | where isnotnull(['attributes.custom']['posthog.session_id']) | summarize count() by tostring(['attributes.custom']['peal.surface']), bin(_time, 15m)`,
+          },
+        },
+        {
+          id: "corr-billing-lookup",
+          name: "Recent Stripe & workspace correlation traces",
+          type: "Table",
+          query: {
+            apl: `${traces} | where isnotnull(['attributes.custom']['stripe.event_id']) or isnotnull(['attributes.custom']['stripe.customer_id']) | project _time, trace_id, name, ['status.code'], ['attributes.custom']['peal.workspace_id'], ['attributes.custom']['peal.billing_account_id'], ['attributes.custom']['stripe.customer_id'], ['attributes.custom']['stripe.event_id'] | take 30`,
+          },
+        },
+      ],
+    ),
+    makeDashboard(
       "IngestCost",
       settings,
       "Ingest & Cost",
@@ -410,6 +448,30 @@ export const mplQueryPackOf = (settings: TelemetrySettings): ReadonlyArray<MplQu
       id: "genai-tokens",
       title: "GenAI token usage by model and task",
       mpl: `${m("gen_ai.client.token.usage")}\n| map increase\n| align to 15m using sum\n| group by \`gen_ai.request.model\`, \`peal.ai.task\`, \`gen_ai.token.type\` using sum`,
+    },
+    {
+      dashboard: "Billing & Correlation",
+      id: "product-analytics-events",
+      title: "PostHog product analytics outcomes",
+      mpl: `${m("peal.product_analytics.events")}\n| map increase\n| align to 15m using sum\n| group by outcome using sum`,
+    },
+    {
+      dashboard: "Billing & Correlation",
+      id: "product-analytics-correlation",
+      title: "Product analytics correlation completeness",
+      mpl: `${m("peal.product_analytics.correlation")}\n| map increase\n| align to 15m using sum\n| group by status using sum`,
+    },
+    {
+      dashboard: "Billing & Correlation",
+      id: "billing-webhooks",
+      title: "Stripe webhook deliveries by kind and outcome",
+      mpl: `${m("peal.billing.webhooks")}\n| map increase\n| align to 15m using sum\n| group by kind, outcome using sum`,
+    },
+    {
+      dashboard: "Billing & Correlation",
+      id: "billing-metering",
+      title: "Stripe usage metering outcomes",
+      mpl: `${m("peal.billing.metering")}\n| map increase\n| align to 15m using sum\n| group by outcome using sum`,
     },
     {
       dashboard: "Ingest & Cost",

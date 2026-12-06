@@ -110,17 +110,26 @@ describe("the signals the monitors read", () => {
     expect(monitors).toContain("`peal.surface`");
   });
 
-  it("read client error and product analytics counters under the names the server emits", () => {
+  it("read client error, product analytics, and billing correlation counters under the names the server emits", () => {
     const clientErrors = read("src/ClientErrors.ts");
     const analytics = read("src/ProductAnalytics/PostHogProductAnalytics.ts");
+    const correlation = read("src/ProductAnalytics/Correlation.ts");
+    const domainMetrics = read("src/DomainMetrics.ts");
     expect(clientErrors).toContain('Metric.counter("peal.client_errors"');
     expect(clientErrors).toContain('Metric.counter("peal.client_errors.dropped"');
     expect(clientErrors).toContain("The web app reported an error");
     expect(analytics).toContain('Metric.counter("peal.product_analytics.events"');
+    expect(correlation).toContain('Metric.counter("peal.product_analytics.correlation"');
+    expect(domainMetrics).toContain('Metric.counter("peal.billing.webhooks"');
+    expect(domainMetrics).toContain('Metric.counter("peal.billing.metering"');
 
     expect(monitors).toContain('metric("peal.client_errors")');
     expect(monitors).toContain('metric("peal.client_errors.dropped")');
     expect(monitors).toContain('metric("peal.product_analytics.events")');
+    expect(monitors).toContain('metric("peal.product_analytics.correlation")');
+    expect(monitors).toContain('metric("peal.billing.webhooks")');
+    expect(monitors).toContain('metric("peal.billing.metering")');
+    expect(monitors).toContain('startswith "/pulse"');
     expect(monitors).toContain('body != "The web app reported an error"');
   });
 
