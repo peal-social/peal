@@ -4,6 +4,7 @@ import { Stack } from "alchemy/Stack";
 import * as Effect from "effect/Effect";
 import { Engine } from "./Engine.ts";
 import { engineLock } from "./EngineLock.ts";
+import { Settings } from "./Settings.ts";
 
 /**
  * The build cache a server keeps after a deploy: the newest records, up to
@@ -55,9 +56,9 @@ export const pruneScript = [
   "set -euo pipefail",
   ...engineLock("TARGET").take,
   'engine() { docker --context "$TARGET" "$@"; }',
-  // Keep only the active task plus one previous task for rollback (default Swarm
-  // retention is 5, which pins 4 stale multi-GB images and their BuildKit cache).
-  "engine swarm update --task-history-limit 2 >/dev/null 2>&1 || true",
+  // On Peal's own servers, keep only the active task plus one previous task for rollback
+  // (default Swarm retention is 5, which pins 4 stale multi-GB images and their BuildKit cache).
+  '[ -z "${TASK_HISTORY_LIMIT:-}" ] || engine swarm update --task-history-limit "$TASK_HISTORY_LIMIT" >/dev/null || echo "could not cap task history" >&2',
   // What the swarm's services name, and what each container was made from.
   "named=$(engine service ls --format '{{.Image}}' 2>/dev/null | sed 's/@sha256:.*//' | sort -u || true)",
   // One listing rather than `ps` then `container inspect`: a stopped task container
@@ -94,6 +95,7 @@ export const ServerPrune = (after: ReadonlyArray<Output.Output<unknown>>) =>
   Effect.gen(function* () {
     const engine = yield* Engine;
     if (engine.context === undefined) return;
+    const settings = yield* Settings;
     const stack = yield* Stack;
     yield* Command.Exec("ServerPrune", {
       command: pruneScript,
@@ -104,6 +106,7 @@ export const ServerPrune = (after: ReadonlyArray<Output.Output<unknown>>) =>
         TARGET: engine.context.name,
         KEEP_CACHE: keptBuildCache,
         OWN_REPOSITORIES: ownRepositories(stack.name),
+        TASK_HISTORY_LIMIT: settings.kind === "local" || settings.kind === "self-host" ? "" : "2",
         // Orders the prune after what it names; the value itself is unused.
         AFTER: Output.map(Output.all(...after), (done) => `${done.length}`),
       },

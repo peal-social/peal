@@ -101,8 +101,12 @@ export const PostgresImage = Effect.gen(function* () {
 /** The superuser's password, generated once and kept in the stack's state. */
 export const PostgresPassword = makeRandom("PostgresPassword", { bytes: 24 });
 
-/** The read-only monitoring role's password, generated once and kept in the stack's state. */
-export const PostgresMetricsPassword = makeRandom("PostgresMetricsPassword", { bytes: 24 });
+/**
+ * The read-only monitoring role's password, generated once and kept in the
+ * stack's state. Logical ID bumped to V2 to rotate the credential after
+ * Backups.ts fixed its `ALTER ROLE ... SET` SQL stderr leak.
+ */
+export const PostgresMetricsPassword = makeRandom("PostgresMetricsPasswordV2", { bytes: 24 });
 
 /**
  * Where a server's stage keeps its backups: the Environment stack's backups

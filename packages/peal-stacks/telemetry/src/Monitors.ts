@@ -925,7 +925,7 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
       description: describeMonitor({
         severity: "critical",
         summary:
-          "One or more Peal containers exited with OOMKilled / exit 137 (peal_container_oom_killed > 0).",
+          "One or more Peal containers were OOM-killed by the kernel in the last 15 minutes (peal_container_oom_killed > 0).",
         action:
           "Inspect `docker service ps` for the affected service and review its share in peal-server/src/Docker/Memory.ts.",
         startQuery: `${logsDs} | where severity_number >= 17 | summarize count() by ['service.name'], ['service.version']`,

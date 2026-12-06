@@ -66,6 +66,7 @@ const run = (server: Server = empty) => {
       TARGET: "peal-sandbox",
       KEEP_CACHE: keptBuildCache,
       OWN_REPOSITORIES: ownRepositories("App"),
+      TASK_HISTORY_LIMIT: "2",
     },
   });
   return readFileSync(log, "utf8").trim().split("\n");
