@@ -116,13 +116,14 @@ export const BillingPage = Html.component({
             uiSettingsGroup(
               h,
               {
-                description:
-                  value._tag === "Metered"
-                    ? tr.t("Billing.payment.description", {
+                ...(value._tag === "Metered"
+                  ? {
+                      description: tr.t("Billing.payment.description", {
                         ceiling: rateCard.unverifiedCeiling,
                         free: freeAccountsOf(),
-                      })
-                    : tr.t("Billing.off.description"),
+                      }),
+                    }
+                  : {}),
                 title:
                   value._tag === "Metered"
                     ? tr.t("Billing.current.title")

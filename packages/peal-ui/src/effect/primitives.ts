@@ -1521,7 +1521,7 @@ const uiListFrame = <Msg, R = never>(h: Html.H<Msg>, ...children: readonly View.
   h.div
     .attr("data-slot", "list-frame")
     .class(
-      "divide-hairline-tertiary border-border bg-card surface-highlight divide-y overflow-hidden rounded-xl border",
+      "divide-hairline-tertiary border-border bg-surface-2/60 shadow-card divide-y overflow-hidden rounded-xl border",
     )
     .children(...children);
 

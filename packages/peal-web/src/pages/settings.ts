@@ -21,7 +21,9 @@ import {
   uiSettingsRow,
   uiSkeleton,
   uiSwitch,
+  uiTag,
 } from "peal-ui/effect/primitives";
+import type { TagColour } from "peal-ui/effect/primitives";
 import {
   AccessUI,
   AuditLogsUI,
@@ -138,6 +140,7 @@ export const GeneralSettingsPage = Html.component({
                 disabled: model.saving,
                 onPress: GeneralSettingsMsg.ClickedSave(),
                 size: "sm",
+                variant: "brand",
               }).children(tr.t("WorkspaceSettings.general.rename")),
             ),
           ),
@@ -558,10 +561,28 @@ const TagCardRow = Html.component({
 
     const name = Option.isSome(kept) ? kept.value.name : h.props.tagId;
     const colour = Option.isSome(kept) ? kept.value.colour : "gray";
+    const validTagColour = (value: string): TagColour => {
+      switch (value) {
+        case "red":
+        case "orange":
+        case "amber":
+        case "green":
+        case "teal":
+        case "blue":
+        case "purple":
+        case "pink":
+          return value;
+        default:
+          return "gray";
+      }
+    };
 
     return h.div
       .class("flex items-center justify-between px-4 py-3 text-sm")
-      .children(h.span.class("font-medium").children(name), uiBadge(h, colour, "secondary"));
+      .children(
+        uiTag(h, name, validTagColour(colour)),
+        h.span.class("font-mono text-xs text-ink-tertiary").children(colour),
+      );
   },
 });
 
