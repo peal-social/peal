@@ -79,6 +79,6 @@ export const DrizzleStores = Layer.mergeAll(
   DrizzleIdempotencyKeys(indexDatabaseUrl),
   DrizzleWorkspaceLimits(indexDatabaseUrl),
 ).pipe(
-  Layer.provide(IndexDrizzle),
+  Layer.provideMerge(IndexDrizzle),
   Layer.provideMerge(indexDatabaseUrl.pipe(migrate, Effect.orDie, Layer.effectDiscard)),
 );

@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import { Pool } from "../Docker/Peal.ts";
-import { indexDatabaseUrl } from "../DrizzleStores.ts";
+import { IndexDrizzle, indexDatabaseUrl } from "../DrizzleStores.ts";
 import { cronLastSuccess, recordCronRun } from "../Jobs.ts";
 import { DrizzleAssetIndex } from "./DrizzleAssetIndex.ts";
 import { OrphanSweep, orphanSweep, s3FolderListing, sweepSettings } from "./OrphanSweep.ts";
@@ -36,7 +36,7 @@ export const OrphanSweepFromConfig = Layer.unwrap(
           Layer.provide(
             Layer.mergeAll(
               s3FolderListing(bucket),
-              DrizzleAssetIndex(indexDatabaseUrl),
+              DrizzleAssetIndex(indexDatabaseUrl).pipe(Layer.provide(IndexDrizzle)),
               s3Ownership(bucket),
               FolderRecordFromConfig,
             ),

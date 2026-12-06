@@ -88,7 +88,12 @@ export const sharedDrizzle = <E, R>(
     if (Option.isSome(shared)) {
       return shared.value;
     }
-    const db = yield* Drizzle.Postgres(url);
+    const db = yield* Drizzle.Postgres(url, {
+      client: {
+        maxConnections: sharedDrizzlePoolSize,
+        idleTimeout: sharedDrizzleIdleTimeout,
+      },
+    });
     const scope = yield* Effect.scope;
     return makeHandle(db, scope);
   });
