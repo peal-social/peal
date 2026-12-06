@@ -1,8 +1,16 @@
+import * as Domain from "@alchemy.run/domain";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Layer } from "effect";
+import { Deferred, Effect, Exit, Fiber, Layer } from "effect";
+import { FetchHttpClient } from "effect/http";
 import { RpcClient } from "effect/rpc";
 import type { RpcMessage } from "effect/rpc";
-import { byWorkspace } from "#api/workspace-protocol.ts";
+import { Socket } from "effect/socket";
+import { TestClock } from "effect/testing";
+import {
+  boundedReauthWebSocket,
+  byWorkspace,
+  REAUTHORIZE_CLOSE_CODE,
+} from "#api/workspace-protocol.ts";
 
 // A protocol that keeps what each address was sent, and answers a live
 // read through the writer its `run` was given, as the WebSocket protocol
@@ -158,5 +166,398 @@ describe(byWorkspace, () => {
         assert.deepStrictEqual(received, [{ _tag: "Chunk", requestId: "1", values: ["pushed"] }]);
       }).pipe(Effect.provide(byWorkspace(base, pushing)));
     },
+  );
+
+  it.effect(
+    "cancels a live read interrupted while workspace protocol setup is still pending without starting it",
+    () =>
+      Effect.gen(function* interruptedDuringSetup() {
+        const sent: Sent[] = [];
+        const workspaceReady = yield* Deferred.make<void>();
+
+        const delayedWorkspace = (url: string) =>
+          url === base
+            ? recording(sent)(url)
+            : workspaceReady.pipe(Deferred.await, Effect.as(recording(sent)(url)), Layer.unwrap);
+
+        return yield* Effect.gen(function* run() {
+          const protocol = yield* RpcClient.Protocol;
+          yield* protocol
+            .run(1, () => Effect.void)
+            .pipe(Effect.forkChild({ startImmediately: true }));
+
+          const readFiber = yield* protocol
+            .send(1, request(1, "Outbox.watch", [["peal-workspace", "ws_a"]]))
+            .pipe(Effect.forkChild({ startImmediately: true }));
+          yield* Effect.yieldNow;
+
+          // Interrupt arrives before workspace protocol setup finishes.
+          const interruptFiber = yield* protocol
+            .send(1, { _tag: "Interrupt", requestId: 1 })
+            .pipe(Effect.forkChild({ startImmediately: true }));
+          yield* Effect.yieldNow;
+
+          // Interrupt must not block on workspace setup and must not leak to plain.
+          assert.isDefined(interruptFiber.pollUnsafe());
+          assert.deepStrictEqual(sent, []);
+
+          // Now finish workspace protocol setup and verify the cancelled read never starts.
+          yield* Deferred.succeed(workspaceReady, undefined);
+          yield* Fiber.await(readFiber);
+          yield* Effect.yieldNow;
+
+          assert.deepStrictEqual(sent, []);
+
+          // Subsequent reads for the same workspace still work cleanly.
+          const live2 = yield* protocol
+            .send(1, request(2, "Outbox.watch", [["peal-workspace", "ws_a"]]))
+            .pipe(Effect.forkChild({ startImmediately: true }));
+          yield* Effect.yieldNow;
+          assert.deepStrictEqual(
+            sent.map(({ message, url }) => [
+              url,
+              message._tag === "Request" ? message.id : message._tag,
+            ]),
+            [[`${base}/w/ws_a`, 2]],
+          );
+          yield* Fiber.interrupt(live2);
+        }).pipe(Effect.provide(byWorkspace(base, delayedWorkspace)));
+      }),
+  );
+
+  it.effect(
+    "stops a dispatched live read even when the inner protocol drops its Interrupt message",
+    () =>
+      Effect.gen(function* droppedInterrupt() {
+        let finalized = false;
+        let receivedInterrupt = false;
+
+        const ignoringInterrupt = (_url: string) =>
+          Layer.succeed(
+            RpcClient.Protocol,
+            RpcClient.Protocol.of({
+              codecFor: () => {
+                throw new Error("not used");
+              },
+              run: () => Effect.never,
+              send: (_clientId, message) => {
+                if (message._tag === "Interrupt") {
+                  receivedInterrupt = true;
+
+                  return Effect.void;
+                }
+
+                return Effect.never.pipe(
+                  Effect.onInterrupt(() =>
+                    Effect.sync(() => {
+                      finalized = true;
+                    }),
+                  ),
+                );
+              },
+              supportsAck: false,
+              supportsTransferables: false,
+            }),
+          );
+
+        return yield* Effect.gen(function* run() {
+          const protocol = yield* RpcClient.Protocol;
+          const readFiber = yield* protocol
+            .send(1, request(1, "Outbox.watch", [["peal-workspace", "ws_a"]]))
+            .pipe(Effect.forkChild({ startImmediately: true }));
+          yield* Effect.yieldNow;
+
+          yield* protocol.send(1, { _tag: "Interrupt", requestId: 1 });
+          const exit = yield* Fiber.await(readFiber);
+
+          assert.isTrue(receivedInterrupt);
+          assert.isTrue(finalized);
+          assert.isTrue(Exit.isSuccess(exit));
+        }).pipe(Effect.provide(byWorkspace(base, ignoringInterrupt)));
+      }),
+  );
+});
+
+interface FakeSocket extends Socket.WebSocketLike {
+  readonly url: string;
+  readonly emitOpen: () => void;
+  readonly emitMessage: (data: string) => void;
+  readonly emitClose: (code: number, reason?: string) => void;
+  readonly closedCodes: number[];
+}
+
+const makeFakeSocket = (url: string): FakeSocket => {
+  let readyState = 0;
+  const closedCodes: number[] = [];
+  const listeners = new Map<
+    "open" | "message" | "error" | "close",
+    Set<{ readonly fn: (event: Socket.WebSocketEvent) => void; readonly once: boolean }>
+  >();
+
+  const emit = (type: "open" | "message" | "error" | "close", event: Socket.WebSocketEvent) => {
+    const entries = listeners.get(type);
+    if (entries === undefined) {
+      return;
+    }
+
+    for (const entry of Array.from(entries)) {
+      if (entry.once) {
+        entries.delete(entry);
+      }
+      entry.fn(event);
+    }
+  };
+
+  return {
+    addEventListener: (type, fn, options) => {
+      let set = listeners.get(type);
+      if (set === undefined) {
+        set = new Set();
+        listeners.set(type, set);
+      }
+      set.add({ fn, once: options?.once === true });
+    },
+    close: (code) => {
+      if (code !== undefined) {
+        closedCodes.push(code);
+      }
+      readyState = 3;
+    },
+    closedCodes,
+    emitClose: (code, reason) => {
+      readyState = 3;
+      emit("close", { code, reason, type: "close" });
+    },
+    emitMessage: (data) => {
+      emit("message", { data, type: "message" });
+    },
+    emitOpen: () => {
+      readyState = 1;
+      emit("open", { type: "open" });
+    },
+    get readyState() {
+      return readyState;
+    },
+    removeEventListener: (type, fn) => {
+      const set = listeners.get(type);
+      if (set === undefined) {
+        return;
+      }
+
+      for (const entry of set) {
+        if (entry.fn === fn) {
+          set.delete(entry);
+        }
+      }
+    },
+    send: () => undefined,
+    url,
+  };
+};
+
+describe(boundedReauthWebSocket, () => {
+  it.effect(
+    "bounds consecutive zero-backoff 4000 reconnects, engages exponential backoff, and fails cleanly",
+    () =>
+      Effect.gen(function* reauthLoop() {
+        const opened: FakeSocket[] = [];
+        const wsLayer = boundedReauthWebSocket().pipe(
+          Layer.provide(
+            Layer.succeed(Socket.WebSocketConstructor, (url) => {
+              const socket = makeFakeSocket(url);
+              opened.push(socket);
+
+              return socket;
+            }),
+          ),
+        );
+
+        const protocolLayer = byWorkspace(base, Domain.protocolWebSocket).pipe(
+          Layer.provide(Layer.mergeAll(FetchHttpClient.layer, wsLayer)),
+        );
+
+        return yield* Effect.gen(function* run() {
+          const protocol = yield* RpcClient.Protocol;
+          yield* protocol
+            .run(1, () => Effect.void)
+            .pipe(Effect.forkChild({ startImmediately: true }));
+
+          const readFiber = yield* protocol
+            .send(1, request(1, "Outbox.watch", [["peal-workspace", "ws_a"]]))
+            .pipe(Effect.forkChild({ startImmediately: true }));
+          yield* Effect.yieldNow;
+
+          // Attempt 1 opens and closes immediately with 4000 -> immediate reconnect #1.
+          assert.strictEqual(opened.length, 1);
+          opened[0]?.emitOpen();
+          yield* Effect.yieldNow;
+          opened[0]?.emitClose(REAUTHORIZE_CLOSE_CODE, "reauthorize");
+          yield* Effect.yieldNow;
+          assert.strictEqual(opened.length, 2);
+
+          // Attempt 2 opens and closes immediately with 4000 -> immediate reconnect #2.
+          opened[1]?.emitOpen();
+          yield* Effect.yieldNow;
+          opened[1]?.emitClose(REAUTHORIZE_CLOSE_CODE, "reauthorize");
+          yield* Effect.yieldNow;
+          assert.strictEqual(opened.length, 3);
+
+          // Attempt 3 closes immediately with 4000 -> exceeds immediate budget (2),
+          // so Domain.protocolWebSocket must back off (200ms) instead of reconnecting at t=0.
+          opened[2]?.emitOpen();
+          yield* Effect.yieldNow;
+          opened[2]?.emitClose(REAUTHORIZE_CLOSE_CODE, "reauthorize");
+          yield* Effect.yieldNow;
+          assert.strictEqual(opened.length, 3);
+
+          yield* TestClock.adjust("199 millis");
+          assert.strictEqual(opened.length, 3);
+          yield* TestClock.adjust("1 millis");
+          assert.strictEqual(opened.length, 4);
+
+          // Continued rapid 4000 closes continue backing off and terminate after RECONNECTS (8).
+          for (let failure = 2; failure <= 9; failure += 1) {
+            const current = opened.at(-1);
+            assert.isDefined(current);
+            current.emitOpen();
+            yield* Effect.yieldNow;
+            current.emitClose(REAUTHORIZE_CLOSE_CODE, "reauthorize");
+            yield* Effect.yieldNow;
+            if (failure <= 8) {
+              const expectedBackoffMs = Math.min(5_000, 100 * 2 ** failure);
+              const countBefore = opened.length;
+              yield* TestClock.adjust(`${String(expectedBackoffMs - 1)} millis`);
+              assert.strictEqual(opened.length, countBefore);
+              yield* TestClock.adjust("1 millis");
+              assert.strictEqual(opened.length, countBefore + 1);
+            }
+          }
+
+          const exit = yield* Fiber.await(readFiber);
+          assert.isTrue(Exit.isFailure(exit));
+        }).pipe(Effect.provide(protocolLayer));
+      }),
+  );
+
+  it.effect("resets the consecutive 4000 budget after healthy traffic or long open time", () =>
+    Effect.gen(function* resetsOnHealth() {
+      const opened: FakeSocket[] = [];
+      const received: RpcMessage.FromServerEncoded[] = [];
+      const wsLayer = boundedReauthWebSocket().pipe(
+        Layer.provide(
+          Layer.succeed(Socket.WebSocketConstructor, (url) => {
+            const socket = makeFakeSocket(url);
+            opened.push(socket);
+
+            return socket;
+          }),
+        ),
+      );
+
+      const protocolLayer = byWorkspace(base, Domain.protocolWebSocket).pipe(
+        Layer.provide(Layer.mergeAll(FetchHttpClient.layer, wsLayer)),
+      );
+
+      return yield* Effect.gen(function* run() {
+        const protocol = yield* RpcClient.Protocol;
+        yield* protocol
+          .run(1, (message) => Effect.sync(() => received.push(message)))
+          .pipe(Effect.forkChild({ startImmediately: true }));
+
+        const readFiber = yield* protocol
+          .send(1, request(1, "Outbox.watch", [["peal-workspace", "ws_a"]]))
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        yield* Effect.yieldNow;
+
+        // Burn both immediate 4000 retries and trigger the first backoff.
+        for (let i = 0; i < 3; i += 1) {
+          opened[i]?.emitOpen();
+          yield* Effect.yieldNow;
+          opened[i]?.emitClose(REAUTHORIZE_CLOSE_CODE, "reauthorize");
+          yield* Effect.yieldNow;
+        }
+        assert.strictEqual(opened.length, 3);
+
+        // Advance through backoff; socket 4 receives a healthy live frame.
+        yield* TestClock.adjust("200 millis");
+        assert.strictEqual(opened.length, 4);
+        opened[3]?.emitOpen();
+        yield* Effect.yieldNow;
+        opened[3]?.emitMessage(
+          JSON.stringify({ _tag: "Chunk", cursor: 1, requestId: "1", values: ["ok"] }),
+        );
+        yield* Effect.yieldNow;
+        assert.strictEqual(received.length, 1);
+
+        // Subsequent 4000 reauth after healthy traffic reconnects immediately again.
+        opened[3]?.emitClose(REAUTHORIZE_CLOSE_CODE, "reauthorize");
+        yield* Effect.yieldNow;
+        assert.strictEqual(opened.length, 5);
+
+        // Quiet socket staying open past healthyOpenMs (5s) also gets an immediate reauth.
+        opened[4]?.emitOpen();
+        yield* Effect.yieldNow;
+        yield* TestClock.adjust("5 seconds");
+        opened[4]?.emitClose(REAUTHORIZE_CLOSE_CODE, "reauthorize");
+        yield* Effect.yieldNow;
+        assert.strictEqual(opened.length, 6);
+
+        // Interrupt cleans up the live read cleanly.
+        yield* protocol.send(1, { _tag: "Interrupt", requestId: 1 });
+        yield* Fiber.await(readFiber);
+      }).pipe(Effect.provide(protocolLayer));
+    }),
+  );
+
+  it.effect(
+    "prevents any WebSocket from opening when a live read is interrupted during workspace setup",
+    () =>
+      Effect.gen(function* noOrphanWebSocket() {
+        const opened: FakeSocket[] = [];
+        const workspaceReady = yield* Deferred.make<void>();
+        const wsLayer = boundedReauthWebSocket().pipe(
+          Layer.provide(
+            Layer.succeed(Socket.WebSocketConstructor, (url) => {
+              const socket = makeFakeSocket(url);
+              opened.push(socket);
+
+              return socket;
+            }),
+          ),
+        );
+
+        const delayedProtocolAt = (url: string) =>
+          url === base
+            ? Domain.protocolWebSocket(url)
+            : workspaceReady.pipe(
+                Deferred.await,
+                Effect.as(Domain.protocolWebSocket(url)),
+                Layer.unwrap,
+              );
+
+        const protocolLayer = byWorkspace(base, delayedProtocolAt).pipe(
+          Layer.provide(Layer.mergeAll(FetchHttpClient.layer, wsLayer)),
+        );
+
+        return yield* Effect.gen(function* run() {
+          const protocol = yield* RpcClient.Protocol;
+          yield* protocol
+            .run(1, () => Effect.void)
+            .pipe(Effect.forkChild({ startImmediately: true }));
+
+          const readFiber = yield* protocol
+            .send(1, request(1, "Outbox.watch", [["peal-workspace", "ws_a"]]))
+            .pipe(Effect.forkChild({ startImmediately: true }));
+          yield* Effect.yieldNow;
+
+          yield* protocol.send(1, { _tag: "Interrupt", requestId: 1 });
+          yield* Deferred.succeed(workspaceReady, undefined);
+          const exit = yield* Fiber.await(readFiber);
+          yield* Effect.yieldNow;
+
+          assert.isTrue(Exit.isSuccess(exit));
+          assert.strictEqual(opened.length, 0);
+        }).pipe(Effect.provide(protocolLayer));
+      }),
   );
 });

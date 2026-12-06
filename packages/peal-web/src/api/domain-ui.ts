@@ -37,7 +37,7 @@ import {
 import type { DomainApiName, DomainClients } from "#api/domain.ts";
 import { noticingRefusals } from "#api/noticing-refusals.ts";
 import { serverUrl } from "#api/server-url.ts";
-import { byWorkspace } from "#api/workspace-protocol.ts";
+import { boundedReauthWebSocket, byWorkspace } from "#api/workspace-protocol.ts";
 import { generateTraceparent, rememberTraceId } from "#errors/trace-context.ts";
 import { namedSession, sessionHeader } from "#measurement/session-header.ts";
 
@@ -558,7 +558,12 @@ const serverProtocol = (name: DomainApiName) =>
 
 /** Shared Domain RPC clients in the browser (one set per tab). */
 export const BrowserClientsLayer: Layer.Layer<DomainClients> = clientsAt(browserProtocol).pipe(
-  Layer.provide(Layer.mergeAll(FetchHttpClient.layer, Socket.layerWebSocketConstructorGlobal)),
+  Layer.provide(
+    Layer.mergeAll(
+      FetchHttpClient.layer,
+      boundedReauthWebSocket().pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal)),
+    ),
+  ),
 );
 
 /** Shared Domain RPC clients on the SSR server. */
