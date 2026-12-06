@@ -225,7 +225,7 @@ export const CommentItem = Html.component({
       (r) => r.status._tag === "Pending" || r.status._tag === "Unconfirmed",
     );
 
-    return uiCard(h, "gap-3").children(
+    return uiCard(h, "gap-3 border-border bg-surface-2/60 p-4 shadow-card").children(
       h.div.class("flex flex-wrap items-center justify-between gap-2").children(
         h.div.class("flex flex-wrap items-center gap-2").children(
           h.span.class("text-sm font-medium text-foreground").children(h.props.authorName),
@@ -1157,73 +1157,79 @@ export const InboxPage = Html.component({
 
     return uiSplitPane(h, {
       className: "h-full",
-      detail: h.div.class("flex flex-col p-6").children(
-        h.props.activeId === null
-          ? uiEmptyState(h, {
-              description: tr.t("InboxList.nothingOpenHint"),
-              title: tr.t("InboxList.nothingOpen"),
-            })
-          : h.props.activeKind === "comment"
-            ? InboxThreadDetail(h, {
-                key: `thread-${h.props.activeId}`,
-                props: {
-                  channelLabel:
-                    activeThread !== null
-                      ? channelLabelOf(activeThread.socialAccountId, activeThread.platform)
-                      : tr.t("Inbox.comment.somePlatform"),
-                  locale: h.props.locale,
-                  socialAccountId: activeThread?.socialAccountId ?? null,
-                  threadId: h.props.activeId,
-                },
+      detail: h.div
+        .class(
+          h.props.activeId === null
+            ? "flex min-h-full flex-1 flex-col items-center justify-center p-6"
+            : "flex flex-col p-6",
+        )
+        .children(
+          h.props.activeId === null
+            ? uiEmptyState(h, {
+                description: tr.t("InboxList.nothingOpenHint"),
+                title: tr.t("InboxList.nothingOpen"),
               })
-            : h.props.activeKind === "message"
-              ? InboxConversationDetail(h, {
-                  key: `conv-${h.props.activeId}`,
+            : h.props.activeKind === "comment"
+              ? InboxThreadDetail(h, {
+                  key: `thread-${h.props.activeId}`,
                   props: {
                     channelLabel:
-                      activeConversation !== null
-                        ? channelLabelOf(
-                            activeConversation.socialAccountId,
-                            activeConversation.platform,
-                          )
+                      activeThread !== null
+                        ? channelLabelOf(activeThread.socialAccountId, activeThread.platform)
                         : tr.t("Inbox.comment.somePlatform"),
-                    conversationId: h.props.activeId,
                     locale: h.props.locale,
-                    peopleLabel:
-                      activeConversation !== null
-                        ? peopleLabelOf(activeConversation.participants)
-                        : tr.t("InboxMessages.message.them"),
-                    unread: activeConversation?.unread ?? false,
+                    socialAccountId: activeThread?.socialAccountId ?? null,
+                    threadId: h.props.activeId,
                   },
                 })
-              : activeReview !== null
-                ? InboxReviewDetail(h, {
-                    key: `review-${activeReview.reviewId}`,
+              : h.props.activeKind === "message"
+                ? InboxConversationDetail(h, {
+                    key: `conv-${h.props.activeId}`,
                     props: {
-                      archived: activeReview.archived,
-                      channelLabel: channelLabelOf(
-                        activeReview.socialAccountId,
-                        activeReview.platform ?? "googleBusiness",
-                      ),
-                      hasPendingReply: activeReview.replies.some(
-                        (r) => r.status._tag === "Pending" || r.status._tag === "Unconfirmed",
-                      ),
+                      channelLabel:
+                        activeConversation !== null
+                          ? channelLabelOf(
+                              activeConversation.socialAccountId,
+                              activeConversation.platform,
+                            )
+                          : tr.t("Inbox.comment.somePlatform"),
+                      conversationId: h.props.activeId,
                       locale: h.props.locale,
-                      locationReply: activeReview.locationReply,
-                      photos: activeReview.photos,
-                      reviewId: activeReview.reviewId,
-                      reviewer: activeReview.reviewer,
-                      stars: activeReview.stars,
-                      text: activeReview.text,
-                      updatedAtLabel: formatTimestamp(activeReview.updatedAt, h.props.locale),
-                      waiting: activeReview.waiting,
+                      peopleLabel:
+                        activeConversation !== null
+                          ? peopleLabelOf(activeConversation.participants)
+                          : tr.t("InboxMessages.message.them"),
+                      unread: activeConversation?.unread ?? false,
                     },
                   })
-                : uiEmptyState(h, {
-                    description: tr.t("InboxList.nothingOpenHint"),
-                    title: tr.t("InboxReviews.thread.title"),
-                  }),
-      ),
+                : activeReview !== null
+                  ? InboxReviewDetail(h, {
+                      key: `review-${activeReview.reviewId}`,
+                      props: {
+                        archived: activeReview.archived,
+                        channelLabel: channelLabelOf(
+                          activeReview.socialAccountId,
+                          activeReview.platform ?? "googleBusiness",
+                        ),
+                        hasPendingReply: activeReview.replies.some(
+                          (r) => r.status._tag === "Pending" || r.status._tag === "Unconfirmed",
+                        ),
+                        locale: h.props.locale,
+                        locationReply: activeReview.locationReply,
+                        photos: activeReview.photos,
+                        reviewId: activeReview.reviewId,
+                        reviewer: activeReview.reviewer,
+                        stars: activeReview.stars,
+                        text: activeReview.text,
+                        updatedAtLabel: formatTimestamp(activeReview.updatedAt, h.props.locale),
+                        waiting: activeReview.waiting,
+                      },
+                    })
+                  : uiEmptyState(h, {
+                      description: tr.t("InboxList.nothingOpenHint"),
+                      title: tr.t("InboxReviews.thread.title"),
+                    }),
+        ),
       list: h.div.class("p-3").children(
         uiTabs(h, {
           key: "inbox-tabs",
@@ -1360,7 +1366,11 @@ export const InboxPage = Html.component({
                                       .children(channelLabel),
                                   ),
                                 conv.unread &&
-                                  uiBadge(h, tr.t("InboxMessages.row.unread"), "default"),
+                                  h.span
+                                    .class(
+                                      "inline-flex h-5 shrink-0 items-center rounded-full bg-brand-tint px-2 text-xs font-medium text-brand-text",
+                                    )
+                                    .children(tr.t("InboxMessages.row.unread")),
                               );
                           }),
                         ),
@@ -1431,7 +1441,11 @@ export const InboxPage = Html.component({
                                     }),
                                   ),
                                   thread.unanswered > 0 &&
-                                    uiBadge(h, String(thread.unanswered), "default"),
+                                    h.span
+                                      .class(
+                                        "inline-flex h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-full bg-brand px-1.5 font-mono text-[11px] font-medium tabular-nums text-white",
+                                      )
+                                      .children(String(thread.unanswered)),
                                 ),
                             );
                         }),

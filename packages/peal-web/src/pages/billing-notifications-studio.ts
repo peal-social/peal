@@ -266,6 +266,56 @@ export const NotificationsPage = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
     const readFailure = readFailureOf(h.queries.list);
+    const formatNoticeTitle = (
+      kind: { readonly _tag: string } & Record<string, unknown>,
+    ): string => {
+      const workspace = tr.t("WorkspaceShell.pages.general");
+      const channel = tr.t("WorkspaceShell.pages.channels");
+
+      switch (kind._tag) {
+        case "CommentsReceived":
+          return tr.t("Notices.event.CommentsReceived", {
+            count: typeof kind["count"] === "number" ? kind["count"] : 1,
+            workspace,
+          });
+        case "MessagesReceived":
+          return tr.t("Notices.event.MessagesReceived", {
+            channel,
+            count: typeof kind["count"] === "number" ? kind["count"] : 1,
+            workspace,
+          });
+        case "PostPublished":
+          return tr.t("Notices.event.PostPublished", { channel, workspace });
+        case "PostUnconfirmed":
+          return tr.t("Notices.event.PostUnconfirmed", { channel, workspace });
+        case "PostFailed":
+          return tr.t("Notices.event.PostFailed", {
+            channel,
+            reason: typeof kind["reason"] === "string" ? kind["reason"] : "",
+            workspace,
+          });
+        case "PostApproved":
+          return tr.t("Notices.event.PostApproved", {
+            by: typeof kind["by"] === "string" ? kind["by"] : "member",
+            workspace,
+          });
+        case "PostChangesRequested":
+          return tr.t("Notices.event.PostChangesRequested", {
+            by: typeof kind["by"] === "string" ? kind["by"] : "member",
+            workspace,
+          });
+        case "PostCommented":
+          return tr.t("Notices.event.PostCommented", {
+            by: typeof kind["by"] === "string" ? kind["by"] : "member",
+            workspace,
+          });
+        case "ChannelReconnectRequired":
+          return tr.t("Notices.event.ChannelReconnectRequired", { channel, workspace });
+        default:
+          return kind._tag.replace(/([a-z])([A-Z])/gu, "$1 $2");
+      }
+    };
+
     const formatNoticeTime = (at: DateTime.Utc): string =>
       new Intl.DateTimeFormat(h.props.locale === "fr" ? "fr-FR" : "en-US", {
         day: "numeric",
@@ -339,19 +389,23 @@ export const NotificationsPage = Html.component({
                   ariaLabel: tr.t("WorkspaceShell.pages.notifications"),
                   children: items.map((n) =>
                     uiDataRow(h, {
-                      active: !n.read,
                       ...(!n.read
                         ? { onOpen: NotificationsMsg.ClickedMarkOneRead({ noticeId: n.noticeId }) }
                         : {}),
                       rowKey: n.noticeId,
                       timestamp: formatNoticeTime(n.issuedAt),
-                      title: n.kind._tag,
+                      title: formatNoticeTitle(n.kind),
                       tone: n.read ? "neutral" : "brand",
                       trailing: !n.read
-                        ? uiBadge(h, tr.t("Notices.page.unread"), "default")
+                        ? h.span
+                            .class(
+                              "inline-flex h-5 shrink-0 items-center rounded-full bg-brand-tint px-2 text-xs font-medium text-brand-text",
+                            )
+                            .children(tr.t("Notices.page.unread"))
                         : undefined,
                     }),
                   ),
+                  className: "pt-1.5",
                 }),
             page.more._tag === "Available" &&
               h.div.class("flex justify-center pb-4").children(
