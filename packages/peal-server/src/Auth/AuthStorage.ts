@@ -17,6 +17,9 @@ const expiry = (ttlSeconds: number | undefined) =>
     ? null
     : sql`now() + make_interval(secs => ${ttlSeconds})`;
 
+/** Minimum interval between expired-row cleanup sweeps per process (ms). */
+const purgeIntervalMs = 30_000;
+
 /**
  * Better Auth's secondary storage on Postgres, in `auth.storage`: strongly
  * consistent, as its sessions and rate limits need, and shared by every
@@ -25,9 +28,6 @@ const expiry = (ttlSeconds: number | undefined) =>
  * `increment` starts an expired or absent counter at 1 with its window and
  * never extends a running one. The pool belongs to this Layer's scope.
  */
-/** Minimum interval between expired-row cleanup sweeps per process (ms). */
-const purgeIntervalMs = 30_000;
-
 export const PostgresAuthStorage = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.effect(
     SecondaryStorage,
@@ -67,7 +67,7 @@ export const PostgresAuthStorage = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                     db
                       .delete(storage)
                       .where(
-                        sql`${storage.key} IN (SELECT ${storage.key} FROM ${storage} WHERE ${lt(storage.expiresAt, sql`now()`)} LIMIT 100)`,
+                        sql`${storage.key} IN (SELECT ${storage.key} FROM ${storage} WHERE ${lt(storage.expiresAt, sql`now()`)} LIMIT 5000)`,
                       ),
                   ).pipe(Effect.asVoid);
                 }),

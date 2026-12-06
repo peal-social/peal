@@ -189,10 +189,11 @@ const refused = (status: number, requestId: string) => {
  * - a path spelled in a way Peal refuses is answered 400 before any route;
  * - under `/api/v1`: a declared body past its limit is 413 before any
  *   route, and a body is read up to it; every answer carries `Peal-Version`
- *   and `Cache-Control: private, no-store` unless the route set its own; the
- *   version a client sent is counted; a deprecated endpoint's answers carry
- *   its deprecation; and every error answer is in the envelope, as it is
- *   under `/api/webhooks/`.
+ *   and `Cache-Control: private, no-store` unless the route set its own
+ *   (except `GET`/`HEAD` `200` on `/api/v1/openapi.json`, which is publicly
+ *   cacheable); the version a client sent is counted; a deprecated
+ *   endpoint's answers carry its deprecation; and every error answer is in
+ *   the envelope, as it is under `/api/webhooks/`.
  *
  * A failure no handler turned into an answer (a defect) is left to the
  * router, so it is logged, traced and counted as the failure it is.

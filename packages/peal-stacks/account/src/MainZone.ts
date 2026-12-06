@@ -214,6 +214,28 @@ export const mainZone = (settings: AccountSettings, secrets: AccountSecrets) =>
           description: "The blog's resized images, by their whole query",
           expression: `(http.host eq "${domain}" and http.request.uri.path eq "/blog/_image")`,
         },
+        {
+          action: "set_cache_settings",
+          actionParameters: {
+            cache: true,
+            edgeTtl: {
+              mode: "respect_origin",
+            },
+          },
+          description: "The docs pages, respecting origin Cache-Control",
+          expression: `(http.host eq "docs.${domain}" and not starts_with(http.request.uri.path, "/api/"))`,
+        },
+        {
+          action: "set_cache_settings",
+          actionParameters: {
+            cache: true,
+            edgeTtl: {
+              mode: "respect_origin",
+            },
+          },
+          description: "The public OpenAPI document, respecting origin Cache-Control",
+          expression: `(http.host eq "app.${domain}" and http.request.uri.path eq "/api/v1/openapi.json")`,
+        },
       ],
     }).pipe(RemovalPolicy.protect());
 
