@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import {
   and,
   desc,
@@ -77,6 +76,7 @@ import { type DueRow, ThreadIndex, type ThreadRow } from "peal-domain-inbox/Thre
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { dateAt } from "../Dates.ts";
+import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { ReviewLocations } from "./ReviewLocations.ts";
 import {
   automationMisses,
@@ -131,8 +131,7 @@ const pageOf = <R>(
 /** One pool for the inbox's stores, in this Layer's scope; a failed query is a defect, as the ports have no error. */
 const pool = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Effect.gen(function* () {
-    const db = yield* Drizzle.Postgres(url);
-    const scope = yield* Effect.scope;
+    const { db, scope } = yield* sharedDrizzle(url);
     const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) =>
       query.pipe(Scope.provide(scope), Effect.orDie);
     return { db, run };

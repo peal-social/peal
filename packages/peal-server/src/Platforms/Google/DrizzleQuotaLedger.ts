@@ -1,4 +1,3 @@
-import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { and, like, lt, lte, sql } from "drizzle-orm";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
@@ -7,6 +6,7 @@ import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Scope from "effect/Scope";
 import { indexDatabaseUrl } from "../../DrizzleStores.ts";
+import { sharedDrizzle } from "../../SharedDrizzle.ts";
 import { quotaDays } from "../schema.ts";
 import { QuotaLedger, MemoryQuotaLedger } from "./Quota.ts";
 
@@ -20,8 +20,7 @@ export const DrizzleQuotaLedger = <E, R>(url: Effect.Effect<Redacted.Redacted<st
   Layer.effect(
     QuotaLedger,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const scope = yield* Effect.scope;
+      const { db, scope } = yield* sharedDrizzle(url);
       const run = <A, E2, R2>(query: Effect.Effect<A, E2, R2>) =>
         query.pipe(Scope.provide(scope), Effect.option);
       return QuotaLedger.of({

@@ -1,4 +1,3 @@
-import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -10,6 +9,7 @@ import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import { sharedDrizzle } from "./SharedDrizzle.ts";
 
 /** The liveness probe: the process answers HTTP. */
 export const healthPath = "/api/health";
@@ -56,8 +56,7 @@ export const PostgresReadiness = <E, R>(
   Layer.effect(
     Readiness,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const scope = yield* Effect.scope;
+      const { db, scope } = yield* sharedDrizzle(url);
       // A runner that stopped keeps its row, marked healthy, until another
       // registers at its address: the cluster counts only a runner whose
       // heartbeat is younger than its shard lock's expiry (35 s, Effect

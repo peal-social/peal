@@ -1,4 +1,3 @@
-import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import * as Postgres from "@alchemy.run/sql/Postgres";
 import {
   and,
@@ -28,6 +27,7 @@ import {
   PostIndex,
   PostRow,
 } from "peal-domain-publishing/Post/PostIndex";
+import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { ClaimLedger } from "./ClaimLedger.ts";
 import { claims, posts } from "./schema.ts";
 
@@ -100,19 +100,12 @@ const orderOf = (sort: NonNullable<PostFilter["sort"]>) => {
   }
 };
 
-/** Runs each query in the Layer's scope, which owns the pool; a failed query is a defect. */
-const runner = Effect.gen(function* () {
-  const scope = yield* Effect.scope;
-  return <A, E, R>(query: Effect.Effect<A, E, R>) => query.pipe(Scope.provide(scope), Effect.orDie);
-});
-
 /** The PostIndex on Postgres (`publishing.posts`), with Drizzle. */
 export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.effect(
     PostIndex,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       return {
         insert: (row, targets) =>
           run(
@@ -229,8 +222,7 @@ export const DrizzleClaimLedger = <E, R>(url: Effect.Effect<Redacted.Redacted<st
   Layer.effect(
     ClaimLedger,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       const scope = yield* Effect.scope;
       // A small pool of its own for per-claim advisory locks, held across a claim/decision/rollback
       // or fenced release so concurrent callers on the same (post, month) take turns.

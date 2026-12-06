@@ -1,4 +1,3 @@
-import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { and, asc, count, desc, eq, gt, gte, inArray, lt, lte, notInArray, sql } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -6,7 +5,6 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import type { AdLeadStatus } from "peal-contract/AdsSchemasC2";
 import { AccountIndex, AccountRow } from "peal-domain-ads/AdAccount/AccountIndex";
 import { AdAccountId } from "peal-domain-ads/AdAccount/AdAccount.id";
@@ -21,6 +19,7 @@ import {
 } from "peal-domain-ads/Reads/ListingPace";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { dateAt } from "../Dates.ts";
+import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { AlertDismissals } from "./AlertDismissals.ts";
 import { ConversionDedup } from "./ConversionDedup.ts";
 import { LeadMetadata, type LeadMetadataRow } from "./LeadMetadata.ts";
@@ -40,12 +39,6 @@ import {
 } from "./schema.ts";
 import { type StagedChangeRow, StagedChanges } from "./StagedChanges.ts";
 
-/** Runs each query in the Layer's scope, which owns the pool; a failed query is a defect. */
-const runner = Effect.gen(function* () {
-  const scope = yield* Effect.scope;
-  return <A, E, R>(query: Effect.Effect<A, E, R>) => query.pipe(Scope.provide(scope), Effect.orDie);
-});
-
 type Url<E, R> = Effect.Effect<Redacted.Redacted<string>, E, R>;
 
 const decodeAccount = Schema.decodeUnknownEffect(AccountRow);
@@ -61,8 +54,7 @@ export const DrizzleAccountIndex = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     AccountIndex,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       const decodeAll = (rows: ReadonlyArray<unknown>) =>
         Effect.forEach(rows, (row) => decodeAccount(row).pipe(Effect.orDie));
       return AccountIndex.of({
@@ -155,8 +147,7 @@ export const DrizzleBoostIndex = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     BoostIndex,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       return BoostIndex.of({
         insert: (row) =>
           run(
@@ -236,8 +227,7 @@ export const DrizzleInsights = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     Insights,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       return Insights.of({
         save: (_workspaceId, adAccountId, snapshot, nextAt) =>
           run(
@@ -468,8 +458,7 @@ export const DrizzleListingPace = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     ListingPace,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       return ListingPace.of({
         take: (workspaceId, connectionId, network, now) =>
           Effect.gen(function* () {
@@ -541,8 +530,7 @@ export const DrizzleAlertDismissals = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     AlertDismissals,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       return AlertDismissals.of({
         list: (workspaceId) =>
           run(
@@ -567,8 +555,7 @@ export const DrizzleStagedChanges = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     StagedChanges,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       const toRow = (raw: typeof stagedChanges.$inferSelect): StagedChangeRow => ({
         id: raw.id,
         workspaceId: raw.workspaceId as StagedChangeRow["workspaceId"],
@@ -691,8 +678,7 @@ export const DrizzleLeadMetadata = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     LeadMetadata,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       const toRow = (row: typeof leadMetadata.$inferSelect): LeadMetadataRow => ({
         workspaceId: row.workspaceId as WorkspaceId,
         leadId: row.leadId,
@@ -767,8 +753,7 @@ export const DrizzleConversionDedup = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     ConversionDedup,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       return ConversionDedup.of({
         claimNewEvents: ({ workspaceId, adAccountId, tagId, eventIds, recordedAt }) =>
           Effect.gen(function* () {

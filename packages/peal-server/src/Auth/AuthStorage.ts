@@ -1,5 +1,4 @@
 import { BetterAuthStorageError, SecondaryStorage } from "@alchemy.run/better-auth";
-import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -7,6 +6,7 @@ import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
+import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { storage } from "./StorageSchema.ts";
 
 const failed = (cause: unknown) =>
@@ -32,8 +32,7 @@ export const PostgresAuthStorage = <E, R>(url: Effect.Effect<Redacted.Redacted<s
   Layer.effect(
     SecondaryStorage,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const scope = yield* Effect.scope;
+      const { db, scope } = yield* sharedDrizzle(url);
       const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) =>
         query.pipe(Scope.provide(scope), Effect.mapError(failed));
       const live = or(isNull(storage.expiresAt), gt(storage.expiresAt, sql`now()`));

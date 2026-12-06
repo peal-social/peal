@@ -21,7 +21,7 @@ import { PaymentsLive } from "./Billing/PaymentsLive.ts";
 import { fakeSite, fakeSiteOnPostgres, fakeSiteOver } from "./Blogs/FakeSite.ts";
 import { RealSites } from "./Blogs/RealSites.ts";
 import { MemoryClusterHealth, PostgresClusterHealth } from "./ClusterHealth.ts";
-import { indexDatabaseUrl } from "./DrizzleStores.ts";
+import { IndexDrizzle, indexDatabaseUrl } from "./DrizzleStores.ts";
 import { MemoryReadiness, PostgresReadiness } from "./Health.ts";
 import { FakeInbox, FakeInboxLive, fakeInboxOnPostgres, fakeInboxOver } from "./Inbox/FakeInbox.ts";
 import { InboxPlatforms } from "./Inbox/InboxPlatforms.ts";
@@ -284,7 +284,8 @@ export const OutsideFromConfig: Layer.Layer<OutsideServices> = Layer.unwrap(
     const realInbox = RealInboxPlatforms.pipe(Layer.provide(reach));
     const realMetrics = RealMetrics.pipe(Layer.provide(reach));
     const realNetworks = RealNetworks.pipe(Layer.provide(reach));
-    return Layer.mergeAll(
+    const hasIndexDb = Option.isSome(yield* Config.option(indexDatabaseUrl));
+    const layer = Layer.mergeAll(
       PaymentsLive,
       SocialAccountGateLive,
       // The ads' gate: two runners never call one ad account at once.
@@ -311,5 +312,6 @@ export const OutsideFromConfig: Layer.Layer<OutsideServices> = Layer.unwrap(
       ReceiptKeyLive,
       ProductAnalyticsLive,
     );
+    return hasIndexDb ? layer.pipe(Layer.provide(IndexDrizzle)) : layer;
   }),
 ).pipe(Layer.orDie);
