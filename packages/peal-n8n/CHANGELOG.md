@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2
+
+- Updated package homepage (`https://peal.social/n8n/`), npm keywords, and
+  README resource links. No functional changes to the Peal or Peal Trigger
+  nodes.
+
 ## 0.3.1
 
 - Removed a broken link from the package README. No functional changes to the

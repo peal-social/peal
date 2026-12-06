@@ -9,6 +9,7 @@ import type { Locale } from "peal-ui/lib/site/locales";
 
 import type { Translations } from "./chrome.ts";
 import { blogLink } from "./links.ts";
+import type { SeoPostRecord } from "./seo.ts";
 
 // What the pages read from EmDash: the published posts of a language, and
 // one post with its published translations. Kept in TypeScript, since
@@ -108,4 +109,40 @@ export const publishedTranslations = async (
         : []
     )
   );
+};
+
+/** Published posts across all locales with timestamps for sitemap, RSS, and llms.txt. */
+export const publishedPostsForSeo = async (): Promise<
+  readonly SeoPostRecord[]
+> => {
+  try {
+    const byLocale = await Promise.all(
+      locales.map(async (locale) => {
+        const { entries } = await getEmDashCollection("posts", {
+          locale,
+          orderBy: { published_at: "desc" },
+          status: "published",
+        });
+
+        return entries.flatMap(({ data }) =>
+          data.slug === null
+            ? []
+            : [
+                {
+                  excerpt: data.excerpt,
+                  locale,
+                  publishedAt: data.publishedAt ?? data.createdAt,
+                  slug: data.slug,
+                  title: data.title,
+                  updatedAt: data.updatedAt,
+                },
+              ]
+        );
+      })
+    );
+
+    return byLocale.flat();
+  } catch {
+    return [];
+  }
 };

@@ -1,0 +1,10 @@
+---
+import type { GetStaticPaths } from "astro";
+
+import LandingPage from "../../components/landing-page.astro";
+import { localePaths } from "../../i18n/locales.ts";
+
+export const getStaticPaths = (() => localePaths()) satisfies GetStaticPaths;
+---
+
+<LandingPage slug="scheduling-api" />

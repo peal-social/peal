@@ -13,15 +13,16 @@
 
 <p align="center">
   <a href="https://peal.social"><strong>Website</strong></a> ·
+  <a href="https://peal.social/pricing/"><strong>Pricing</strong></a> ·
+  <a href="https://peal.social/platforms/"><strong>Platforms</strong></a> ·
+  <a href="https://peal.social/platform-specs/"><strong>2026 Specs & Limits</strong></a> ·
+  <a href="https://peal.social/agents/"><strong>AI Agents & MCP</strong></a> ·
   <a href="https://docs.peal.social"><strong>Docs</strong></a> ·
   <a href="https://docs.peal.social/reference"><strong>API reference</strong></a> ·
   <a href="https://docs.peal.social/self-hosting"><strong>Self-hosting</strong></a> ·
+  <a href="https://peal.social/llms.txt"><strong>llms.txt</strong></a> ·
   <a href="https://status.peal.social"><strong>Status</strong></a> ·
-  <a href="https://github.com/peal-social/peal/discussions/categories/feedback"><strong>Feedback</strong></a> ·
-  <a href="https://github.com/orgs/peal-social/projects/1"><strong>Roadmap</strong></a> ·
-  <a href="https://github.com/peal-social/peal/releases"><strong>Changelog</strong></a> ·
-  <a href="https://discord.gg/VBZ5pPT9ss"><strong>Discord</strong></a> ·
-  <a href="https://github.com/peal-social/peal/issues/new/choose"><strong>Report an issue</strong></a>
+  <a href="https://discord.gg/VBZ5pPT9ss"><strong>Discord</strong></a>
 </p>
 
 <p align="center">
@@ -62,20 +63,24 @@ Here's what it does today:
 - **Rules that act for you.** A comment rule answers the comments that hold
   one of your keywords, 25 times a day at most. A follow-up comments under
   your own post, or reposts it, once it has the likes you set.
-- **Built to build on.** There's a typed HTTP API with SDKs in 8 languages, a
-  command line, an MCP endpoint, an agent skill and signed webhooks.
+- **Built to build on.** There's a typed OpenAPI 3.1 [HTTP API](https://peal.social/social-media-api/) with an official TypeScript SDK ([`@peal-social/sdk`](https://peal.social/sdk/)), a [command line](https://peal.social/cli/) (`@peal-social/cli`), a remote [MCP server](https://peal.social/mcp/) (`https://app.peal.social/api/mcp`), verified [n8n community nodes](https://peal.social/n8n/) (`@peal-social/n8n-nodes-peal`), an [agent skill](https://peal.social/agents/), and signed webhooks.
 - **Yours to run.** A server of your own needs Postgres and an S3-compatible
   store. Billing, captcha, AI and telemetry stay off until you set them up.
-- **Or ours.** Peal Cloud charges per connected account, by the day, and your
-  first accounts are free. Members, workspaces and posts aren't limited. The
-  [pricing page](https://peal.social/pricing/) has the figures.
+- **Or ours.** Peal Cloud is usage-based per connected account per UTC day in USD:
+  your first 2 connected accounts are free (no credit card), then $4/mo (accounts
+  3–10), $2/mo (accounts 11–100), and $1/mo (accounts 101+). Team members,
+  workspaces, and scheduled posts are unlimited on every tier. See the
+  [pricing page](https://peal.social/pricing/) or [pricing.md](https://peal.social/pricing.md)
+  for worked monthly examples.
 
 ## Platforms
 
 Peal posts to 12 social networks and 3 chats, publishes articles to 4 kinds
-of website, and reads ad accounts on 2 ad networks. Each platform's limits
-and media rules are in the docs' [Platforms](https://docs.peal.social/platforms)
-page.
+of website, and connects ad accounts. Each platform's verified limits,
+character counting engine, and media rules are generated from code in the
+[2026 Platform Specs & API Limits Reference](https://peal.social/platform-specs/),
+the [Platforms hub](https://peal.social/platforms/), and the docs'
+[Platforms](https://docs.peal.social/platforms) page.
 
 ### Social networks
 
@@ -277,6 +282,9 @@ lists every setting.
 
 Here's where to read more, ask for help or report a problem:
 
+- [Website](https://peal.social) · [Pricing](https://peal.social/pricing/) · [2026 Platform Specs & Limits](https://peal.social/platform-specs/)
+- [Social Media API](https://peal.social/social-media-api/) · [Scheduling API](https://peal.social/scheduling-api/) · [Unified Inbox API](https://peal.social/unified-inbox-api/) · [AI Agents & MCP](https://peal.social/agents/) · [n8n Nodes](https://peal.social/n8n/)
+- [Machine-readable index (`llms.txt`)](https://peal.social/llms.txt) · [API Catalog (`/.well-known/api-catalog`)](https://peal.social/.well-known/api-catalog) · [OpenAPI 3.1 (`openapi.json`)](https://peal.social/openapi.json)
 - [Documentation](https://docs.peal.social)
 - [Feedback](https://github.com/peal-social/peal/discussions/categories/feedback)
   (ask for a feature or a platform, and upvote the ones you want)
