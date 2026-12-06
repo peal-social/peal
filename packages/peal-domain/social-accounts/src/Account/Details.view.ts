@@ -105,13 +105,17 @@ export class Details extends Domain.View(
           tokenRenews: e.lifetime._tag === "Renewable",
         })),
       TokenRenewed: (v, e) =>
-        whilePresent(v, (p) => ({
-          ...p,
-          reconnectReason: null,
-          scopes: e.scopes,
-          tokenExpiresAt: expiryOf(e.lifetime),
-          tokenRenews: e.lifetime._tag === "Renewable",
-        })),
+        whilePresent(v, (p) => {
+          const next = {
+            ...p,
+            reconnectNeeded: false,
+            reconnectReason: null,
+            scopes: e.scopes,
+            tokenExpiresAt: expiryOf(e.lifetime),
+            tokenRenews: e.lifetime._tag === "Renewable",
+          };
+          return { ...next, status: restatus(next, p.status === "disabled") };
+        }),
       AccountMovedIn: (_, e, { at }) => ({
         _tag: "Present" as const,
         workspaceId: e.workspaceId,

@@ -73,12 +73,13 @@ export interface OpenSet {
 export class TokenVault extends Context.Service<
   TokenVault,
   {
-    /** Keeps a set as the account's next generation, and says which. */
+    /** Keeps a set as the account's next generation (strictly above `afterGeneration` when given), and says which. */
     readonly save: (
       accountId: SocialAccountId,
       platform: Platform,
       secret: Secret,
       source: TokenSource,
+      afterGeneration?: number,
     ) => Effect.Effect<number>;
     /** The account's newest set, opened; none when it has none, or none this keyring opens. */
     readonly current: (accountId: SocialAccountId) => Effect.Effect<Option.Option<OpenSet>>;
@@ -133,13 +134,15 @@ export const TokenVaultLive = Layer.effect(
       platform: Platform,
       secret: Secret,
       source: TokenSource,
+      afterGeneration = 0,
     ): Effect.Effect<number> =>
       Effect.gen(function* () {
         const latest = yield* rows.latest(accountId);
-        const generation = Option.match(latest, {
-          onNone: () => 1,
-          onSome: (row) => row.generation + 1,
-        });
+        const generation =
+          Math.max(
+            Option.match(latest, { onNone: () => 0, onSome: (row) => row.generation }),
+            afterGeneration,
+          ) + 1;
         const sealed = yield* cipher.seal(yield* encode(secret).pipe(Effect.orDie), accountId);
         const inserted = yield* rows.insert({
           accountId,
@@ -151,7 +154,9 @@ export const TokenVaultLive = Layer.effect(
           savedAt: yield* DateTime.nowAsDate,
         });
         // Another save took this generation meanwhile: take the next one.
-        return inserted ? generation : yield* save(accountId, platform, secret, source);
+        return inserted
+          ? generation
+          : yield* save(accountId, platform, secret, source, afterGeneration);
       });
     return TokenVault.of({
       save,
@@ -171,15 +176,39 @@ export const TokenVaultLive = Layer.effect(
         }),
       rebind: (from, to) =>
         Effect.gen(function* () {
-          for (const row of yield* rows.all(from)) {
-            const plain = yield* cipher.open(row.sealed, from).pipe(Effect.option);
-            if (Option.isNone(plain)) continue;
-            yield* rows.insert({
-              ...row,
-              accountId: to,
-              sealed: yield* cipher.seal(plain.value, to),
-              keyId: cipher.keyId,
-            });
+          const sourceRows = yield* rows.all(from);
+          const existing = yield* rows.latest(to);
+          let hasOwnNewerSet = false;
+          if (Option.isSome(existing)) {
+            const matchingFrom = sourceRows.find(
+              (row) => row.generation === existing.value.generation,
+            );
+            if (matchingFrom === undefined) {
+              hasOwnNewerSet = true;
+            } else {
+              const [plainTo, plainFrom] = yield* Effect.all([
+                cipher.open(existing.value.sealed, to).pipe(Effect.option),
+                cipher.open(matchingFrom.sealed, from).pipe(Effect.option),
+              ]);
+              hasOwnNewerSet =
+                Option.isNone(plainTo) ||
+                Option.isNone(plainFrom) ||
+                plainTo.value !== plainFrom.value;
+            }
+          }
+          // Never copy older rows from `from` onto `to` if `to` already holds an independent
+          // token set (e.g. a member reconnected `to` before `Departure` ran `rebind`).
+          if (!hasOwnNewerSet) {
+            for (const row of sourceRows) {
+              const plain = yield* cipher.open(row.sealed, from).pipe(Effect.option);
+              if (Option.isNone(plain)) continue;
+              yield* rows.insert({
+                ...row,
+                accountId: to,
+                sealed: yield* cipher.seal(plain.value, to),
+                keyId: cipher.keyId,
+              });
+            }
           }
           yield* rows.remove(from);
         }),

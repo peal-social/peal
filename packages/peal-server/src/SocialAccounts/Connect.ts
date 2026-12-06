@@ -61,10 +61,18 @@ const secretOf = (reached: Reached) => ({
  * comes after reads this newer set and renews nothing over it
  * (`renewAndSave`). Answers its generation.
  */
-export const saveSignIn = (accountId: SocialAccountId, platform: Platform, secret: Secret) =>
+export const saveSignIn = (
+  accountId: SocialAccountId,
+  platform: Platform,
+  secret: Secret,
+  afterGeneration = 0,
+) =>
   Effect.gen(function* () {
     const vault = yield* TokenVault;
-    return yield* vault.exclusive(accountId, vault.save(accountId, platform, secret, "signIn"));
+    return yield* vault.exclusive(
+      accountId,
+      vault.save(accountId, platform, secret, "signIn", afterGeneration),
+    );
   });
 
 /**
@@ -96,30 +104,53 @@ export const connectReached = Effect.fn("Peal.connectReached")(function* (
   const vault = yield* TokenVault;
   const reconnect = (accountId: SocialAccountId) =>
     Effect.gen(function* () {
-      const access = yield* client.Access.get(accountId, { atLeast: [] }).pipe(Effect.orDie);
+      let access = yield* client.Access.get(accountId, { atLeast: [] }).pipe(Effect.orDie);
       if (
         (access?._tag === "Connected" || access?._tag === "Pending") &&
         access.claim !== claimOf(access.workspaceId, access.platform, reached.platformAccountId)
       ) {
         return yield* ReconnectMismatch.make({ accountId });
       }
-      const generation = yield* saveSignIn(accountId, destination.platform, secretOf(reached)).pipe(
-        Effect.provideService(TokenVault, vault),
-      );
-      yield* client
-        .ReconnectAccount(
-          {
+      const attempt = (afterGeneration: number) =>
+        Effect.gen(function* () {
+          const generation = yield* saveSignIn(
             accountId,
-            platformAccountId: reached.platformAccountId,
-            login: destination.login,
-            ...profileOf(reached),
-            scopes: [...reached.scopes],
-            lifetime: reached.lifetime,
-            generation: Generation.make(generation),
-          },
-          { headers, consistency: "strong" },
-        )
-        .pipe(Effect.tapError(() => vault.drop(accountId, generation)));
+            destination.platform,
+            secretOf(reached),
+            afterGeneration,
+          ).pipe(Effect.provideService(TokenVault, vault));
+          const receipt = yield* client
+            .ReconnectAccount(
+              {
+                accountId,
+                platformAccountId: reached.platformAccountId,
+                login: destination.login,
+                ...profileOf(reached),
+                scopes: [...reached.scopes],
+                lifetime: reached.lifetime,
+                generation: Generation.make(generation),
+              },
+              { headers, consistency: "strong" },
+            )
+            .pipe(Effect.tapError(() => vault.drop(accountId, generation)));
+          return { generation, receipt };
+        });
+      const initialAfter =
+        access?._tag === "Connected" || access?._tag === "Pending" ? access.generation : 0;
+      const first = yield* attempt(initialAfter);
+      // If `Access` lagged behind a recent Move (before `rebind` copied rows into `accountId`),
+      // `first.generation` can be `<= account.generation` so `ReconnectAccount` no-oped. Wait for
+      // `Access` to catch up to the command's stream version; if the true generation is higher,
+      // drop that stale row and save above the true generation.
+      access = yield* client.Access.get(accountId, {
+        atLeast: first.receipt.commits.map(({ stream, version }) => ({ stream, version })),
+      }).pipe(Effect.orDie);
+      const trueAfter =
+        access?._tag === "Connected" || access?._tag === "Pending" ? access.generation : 0;
+      if (trueAfter > first.generation) {
+        yield* vault.drop(accountId, first.generation);
+        yield* attempt(trueAfter);
+      }
       return accountId;
     });
   if (destination.accountId !== null) return yield* reconnect(destination.accountId);

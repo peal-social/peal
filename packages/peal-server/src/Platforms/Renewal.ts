@@ -5,8 +5,9 @@ import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { TokenLifetime } from "peal-domain-social-accounts/Token/TokenLifetime";
-import { type OpenSet, TokenVault } from "../SocialAccounts/TokenVault.ts";
-import type { PlatformAdapter } from "./Adapter.ts";
+import { type OpenSet, type Secret, TokenVault } from "../SocialAccounts/TokenVault.ts";
+import type { OAuthClientOverride, PlatformAdapter } from "./Adapter.ts";
+import { OAuthAppsStore } from "./Connect/OAuthAppsStore.ts";
 import { NewerSignIn } from "./Refusal/NewerSignIn.ts";
 import { TokenRefused } from "./Refusal/TokenRefused.ts";
 import { Unavailable } from "./Refusal/Unavailable.ts";
@@ -59,6 +60,7 @@ export const renewAndSave = (
 ) =>
   Effect.gen(function* () {
     const vault = yield* TokenVault;
+    const oauthApps = yield* Effect.serviceOption(OAuthAppsStore);
     if (adapter.renew === undefined) return yield* TokenRefused.make();
     const renew = adapter.renew;
     return yield* vault.exclusive(
@@ -77,10 +79,27 @@ export const renewAndSave = (
           };
           return already;
         }
-        return yield* renewed(renew, vault, socialAccountId, set);
+        const client = yield* resolveByoClient(oauthApps, set);
+        return yield* renewed(renew, vault, socialAccountId, set, client);
       }),
     );
   }) satisfies Effect.Effect<Saved, TokenRefused | Unavailable | NewerSignIn, TokenVault>;
+
+/** Resolves a BYO OAuth app's client credentials when the token set was issued under `secret.oauthAppId`. */
+export const resolveByoClient = (
+  oauthApps: Option.Option<OAuthAppsStore["Service"]>,
+  set: Pick<OpenSet, "platform" | "secret">,
+): Effect.Effect<OAuthClientOverride | null, Unavailable> =>
+  Effect.gen(function* () {
+    const oauthAppId = set.secret.oauthAppId;
+    if (oauthAppId === undefined) return null;
+    if (Option.isNone(oauthApps)) return yield* Unavailable.make({ code: "clientRefused" });
+    const app = yield* oauthApps.value.credentialsById(oauthAppId);
+    if (Option.isNone(app) || app.value.platform !== set.platform) {
+      return yield* Unavailable.make({ code: "clientRefused" });
+    }
+    return { clientId: app.value.clientId, clientSecret: app.value.clientSecret };
+  });
 
 /** The platform's renewal and its save, uninterruptible: a rotating refresh token works once. */
 const renewed = (
@@ -88,17 +107,23 @@ const renewed = (
   vault: TokenVault["Service"],
   socialAccountId: SocialAccountId,
   set: OpenSet,
+  client: OAuthClientOverride | null,
 ): Effect.Effect<Saved, TokenRefused | Unavailable> =>
   Effect.uninterruptible(
     Effect.gen(function* () {
-      const answer = yield* renew({ socialAccountId, secret: set.secret });
+      const answer = yield* renew({
+        socialAccountId,
+        secret: set.secret,
+        ...(client === null ? {} : { client }),
+      });
+      const nextSecret: Secret = {
+        ...(set.secret.oauthAppId === undefined ? {} : { oauthAppId: set.secret.oauthAppId }),
+        ...answer.secret,
+        lifetime: answer.lifetime,
+        scopes: answer.scopes,
+      };
       const generation = yield* vault
-        .save(
-          socialAccountId,
-          set.platform,
-          { ...answer.secret, lifetime: answer.lifetime, scopes: answer.scopes },
-          "renewal",
-        )
+        .save(socialAccountId, set.platform, nextSecret, "renewal")
         .pipe(
           // A defect is tried again too: the cause, failure or defect, is what is retried.
           Effect.sandbox,

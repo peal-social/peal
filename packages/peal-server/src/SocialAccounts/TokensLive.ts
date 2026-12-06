@@ -8,8 +8,9 @@ import {
   Superseded,
   Tokens,
 } from "peal-domain-social-accounts/Tokens.external";
+import { OAuthAppsStore } from "../Platforms/Connect/OAuthAppsStore.ts";
 import { PlatformAdapters } from "../Platforms/Registry.ts";
-import { renewAndSave } from "../Platforms/Renewal.ts";
+import { renewAndSave, resolveByoClient } from "../Platforms/Renewal.ts";
 import { TokenVault } from "./TokenVault.ts";
 
 /**
@@ -30,6 +31,11 @@ export const TokensLive = Tokens.toLayer(
     const vault = yield* TokenVault;
     const gate = yield* Gate;
     const adapters = yield* PlatformAdapters;
+    const oauthApps = yield* Effect.serviceOption(OAuthAppsStore);
+    const withOAuthApps = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      Option.isSome(oauthApps)
+        ? effect.pipe(Effect.provideService(OAuthAppsStore, oauthApps.value))
+        : effect;
     const unavailable = PlatformUnavailable.make();
     return {
       renew: ({ accountId, generation }) =>
@@ -53,6 +59,7 @@ export const TokensLive = Tokens.toLayer(
               if (adapter?.renew === undefined) return yield* unavailable;
               const saved = yield* renewAndSave(adapter, accountId, set).pipe(
                 Effect.provideService(TokenVault, vault),
+                withOAuthApps,
                 Effect.catchTags({
                   TokenRefused: () => Effect.fail(RenewalRefused.make()),
                   Unavailable: () => Effect.fail(unavailable),
@@ -97,10 +104,14 @@ export const TokensLive = Tokens.toLayer(
                 grant !== undefined &&
                 (yield* vault.grantHeldElsewhere(accountId, current.value.platform, grant));
               if (revoke !== undefined && !shared) {
-                yield* revoke({ socialAccountId: accountId, secret: current.value.secret }).pipe(
-                  Effect.timeout("10 seconds"),
-                  Effect.ignore,
+                const client = yield* resolveByoClient(oauthApps, current.value).pipe(
+                  Effect.orElseSucceed(() => null),
                 );
+                yield* revoke({
+                  socialAccountId: accountId,
+                  secret: current.value.secret,
+                  ...(client === null ? {} : { client }),
+                }).pipe(Effect.timeout("10 seconds"), Effect.ignore);
               }
             }
             yield* vault.discard(accountId);

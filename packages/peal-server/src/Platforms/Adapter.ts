@@ -28,6 +28,8 @@ import type { Unavailable } from "./Refusal/Unavailable.ts";
 export interface Grant {
   readonly socialAccountId: SocialAccountId;
   readonly secret: Secret;
+  /** Resolved BYO OAuth app credentials when the token set belongs to `secret.oauthAppId`. */
+  readonly client?: OAuthClientOverride | null;
 }
 
 /** How a platform refuses a call that changes something, nothing having changed. */

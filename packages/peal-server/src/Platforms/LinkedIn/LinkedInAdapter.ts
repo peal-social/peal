@@ -516,15 +516,16 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
       Effect.gen(function* () {
         const refreshToken = grant.secret.refreshToken;
         const account = grant.secret.account?.id ?? "";
+        const client = grant.client ?? settings.pages;
         if (
           refreshToken === null ||
           refreshToken === "" ||
           !isOrganization(account) ||
-          settings.pages === null
+          client === null
         )
           return yield* TokenRefused.make();
         const at = yield* DateTime.now;
-        const answer = yield* tokenCall(settings.pages, {
+        const answer = yield* tokenCall(client, {
           grant_type: "refresh_token",
           refresh_token: refreshToken,
         }).pipe(

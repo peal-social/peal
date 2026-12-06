@@ -10,13 +10,21 @@ import type { TikTokOptions } from "peal-domain-publishing/Rules/TargetOptions";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import type { File, PublishCall } from "../../src/Platforms/Adapter.ts";
 import { CallNotes, MemoryCallNotes } from "../../src/Platforms/CallNotes.ts";
+import {
+  MemoryOAuthAppsRows,
+  OAuthAppsStore,
+  OAuthAppsStoreLive,
+} from "../../src/Platforms/Connect/OAuthAppsStore.ts";
 import { MediaFiles } from "../../src/Platforms/MediaFiles.ts";
-import type { PlatformHttp } from "../../src/Platforms/PlatformHttp.ts";
+import { type NoAnswer, PlatformHttp } from "../../src/Platforms/PlatformHttp.ts";
 import { MediaRefused } from "../../src/Platforms/Refusal/MediaRefused.ts";
+import { renewAndSave } from "../../src/Platforms/Renewal.ts";
 import { chunkPlanOf, isTikTok, tiktokAdapter } from "../../src/Platforms/TikTok/TikTokAdapter.ts";
 import type { TikTokSettings } from "../../src/Platforms/TikTok/TikTokApi.ts";
 import { tiktokMetrics } from "../../src/Platforms/TikTok/TikTokMetrics.ts";
-import type { Secret } from "../../src/SocialAccounts/TokenVault.ts";
+import { tokenCipherOf } from "../../src/SocialAccounts/TokenCipher.ts";
+import { MemoryTokenRows } from "../../src/SocialAccounts/TokenRows.ts";
+import { type Secret, TokenVault, TokenVaultLive } from "../../src/SocialAccounts/TokenVault.ts";
 import { fakeHttp } from "./fakeServers.ts";
 import { callOf, scripted, socialAccountId, workspaceId } from "./support.ts";
 import {
@@ -681,5 +689,196 @@ describe("TikTok", () => {
           assert.strictEqual(refused._tag, "TokenRefused");
         }),
       ),
+  );
+
+  it.live(
+    "lookAt propagates 401 TokenRefused during status polling instead of looping as processing, and resumes after renewal",
+    () =>
+      withTikTok({ fake: { pollsBeforeDone: 1_000 } }, ({ fake, adapter, secret, call }) =>
+        Effect.gen(function* () {
+          const sent = yield* call("key-lookat-401");
+          assert.deepStrictEqual(yield* adapter.publish(sent), {
+            _tag: "Unknown",
+            reason: "stillProcessing",
+          });
+          const [post] = fake.posts();
+          if (post === undefined) return assert.fail("one post");
+          post.polls = 2_000;
+          // Access token expires/revokes while status polling resumes: must fail TokenRefused, not Unknown.
+          const refused = yield* adapter
+            .resume({
+              ...sent,
+              grant: { socialAccountId, secret: { ...secret, accessToken: "expired-token" } },
+            })
+            .pipe(Effect.flip);
+          assert.strictEqual(refused._tag, "TokenRefused");
+
+          // Renewing and resuming finds the published post without creating a second one.
+          const renewed = yield* adapter.renew!({ socialAccountId, secret });
+          const live = yield* adapter.resume({
+            ...sent,
+            grant: { socialAccountId, secret: renewed.secret },
+          });
+          assert.strictEqual(live._tag === "Live" ? live.platformPostId : null, bigPostId);
+          assert.lengthOf(fake.posts(), 1);
+        }),
+      ),
+  );
+
+  it.live(
+    "a pre-send pull failure (unsent or 429) clears the pulling note so resume publishes instead of sticking in Unknown",
+    () =>
+      Effect.gen(function* () {
+        // Case 1: HTTP 429 on PULL_FROM_URL init
+        yield* withTikTok({ pullFrom: `${store}/` }, ({ fake, api, adapter, call }) =>
+          Effect.gen(function* () {
+            const sent = yield* call("key-pull-429");
+            api.answerNext((request) => request.path === "/v2/post/publish/video/init/", {
+              status: 429,
+              body: { error: { code: "rate_limit_exceeded", message: "synthetic" } },
+            });
+            const limited = yield* adapter.publish(sent).pipe(Effect.flip);
+            assert.strictEqual(limited._tag, "RateLimited");
+            assert.lengthOf(fake.posts(), 0);
+            const resumed = yield* adapter.resume(sent);
+            assert.strictEqual(resumed._tag, "Live");
+            assert.lengthOf(fake.posts(), 1);
+          }),
+        );
+
+        // Case 2: NoAnswer with sent: "unsent" on PULL_FROM_URL init
+        const fake = fakeTikTok();
+        const base = fakeHttp(fake.servers);
+        let failInitUnsent = true;
+        const wrappedHttp = Layer.effect(
+          PlatformHttp,
+          Effect.gen(function* () {
+            const inner = yield* PlatformHttp;
+            return PlatformHttp.of({
+              send: (request) => {
+                if (failInitUnsent && request.url.pathname === "/v2/post/publish/video/init/") {
+                  failInitUnsent = false;
+                  const unsent: NoAnswer = { _tag: "NoAnswer", sent: "unsent", reason: "dns" };
+                  return Effect.fail(unsent);
+                }
+                return inner.send(request);
+              },
+            });
+          }),
+        ).pipe(Layer.provide(withInt64s(base.layer)));
+        yield* Effect.gen(function* () {
+          const adapter = yield* tiktokAdapter(settingsOf(`${store}/`));
+          if (adapter.signIn._tag !== "Redirect") return yield* Effect.die("TikTok redirect");
+          const [reached] = yield* adapter.signIn.complete({
+            code: "synthetic-code",
+            redirectUri,
+            kept: "",
+            server: null,
+          });
+          if (reached === undefined) return yield* Effect.die("one creator reached");
+          const sent = yield* callOf(reached.secret, "key-pull-unsent", {
+            media: [{ assetId: video, altText: "" }],
+            options: optionsOf(),
+          });
+          const unavailable = yield* adapter.publish(sent).pipe(Effect.flip);
+          assert.strictEqual(unavailable._tag, "Unavailable");
+          assert.lengthOf(fake.posts(), 0);
+          const resumed = yield* adapter.resume(sent);
+          assert.strictEqual(resumed._tag, "Live");
+          assert.lengthOf(fake.posts(), 1);
+        }).pipe(Effect.provide(Layer.mergeAll(wrappedHttp, Files, MemoryCallNotes)));
+      }),
+  );
+
+  it.effect(
+    "renews a BYO OAuth app token with its oauthAppId credentials and preserves oauthAppId",
+    () =>
+      Effect.gen(function* () {
+        const seenTokens: Array<{
+          readonly clientKey: string | null;
+          readonly clientSecret: string | null;
+        }> = [];
+        const http = fakeHttp({
+          [tiktokApi]: (request) => {
+            if (request.path === "/v2/oauth/token/") {
+              const form = new URLSearchParams(request.text);
+              seenTokens.push({
+                clientKey: form.get("client_key"),
+                clientSecret: form.get("client_secret"),
+              });
+              if (
+                form.get("client_key") !== "byo-tiktok-client-key" ||
+                form.get("client_secret") !== "byo-tiktok-client-secret"
+              ) {
+                return { status: 401, body: { error: "invalid_client" } };
+              }
+              return {
+                status: 200,
+                body: {
+                  access_token: "byo-tiktok-access-2",
+                  refresh_token: "byo-tiktok-refresh-2",
+                  expires_in: 86_400,
+                  open_id: "synthetic-open-id",
+                  scope: "user.info.basic,video.publish",
+                },
+              };
+            }
+            return { status: 404, body: {} };
+          },
+        });
+        const keyring = `k1:${Buffer.alloc(32, 9).toString("base64")}`;
+        const cipher = tokenCipherOf(keyring);
+        const vaultLayer = TokenVaultLive.pipe(
+          Layer.provide(Layer.mergeAll(MemoryTokenRows, cipher)),
+        );
+        const oauthAppsLayer = OAuthAppsStoreLive.pipe(
+          Layer.provide(Layer.mergeAll(MemoryOAuthAppsRows, cipher)),
+        );
+        yield* Effect.gen(function* () {
+          const adapter = yield* tiktokAdapter(settingsOf(null));
+          const vault = yield* TokenVault;
+          const oauthApps = yield* OAuthAppsStore;
+          const app = yield* oauthApps.create({
+            id: "oa_byo_tiktok_1",
+            workspaceId,
+            platform: "tiktok",
+            name: "Customer TikTok App",
+            clientId: "byo-tiktok-client-key",
+            clientSecret: "byo-tiktok-client-secret",
+            redirectUri: null,
+            scopes: ["user.info.basic", "video.publish"],
+          });
+          yield* vault.save(
+            socialAccountId,
+            "tiktok",
+            {
+              accessToken: "byo-tiktok-access-1",
+              refreshToken: "byo-tiktok-refresh-1",
+              account: { id: "synthetic-open-id", server: null },
+              oauthAppId: app.id,
+            },
+            "signIn",
+          );
+          const current = Option.getOrThrow(yield* vault.current(socialAccountId));
+          const saved = yield* renewAndSave(adapter, socialAccountId, current);
+          assert.strictEqual(saved.generation, 2);
+          assert.deepStrictEqual(seenTokens, [
+            { clientKey: "byo-tiktok-client-key", clientSecret: "byo-tiktok-client-secret" },
+          ]);
+          const after = Option.getOrThrow(yield* vault.current(socialAccountId));
+          assert.strictEqual(after.secret.accessToken, "byo-tiktok-access-2");
+          assert.strictEqual(after.secret.oauthAppId, app.id);
+
+          // Deleting the BYO app fails with Unavailable(clientRefused) and never sends the token to Peal's default client.
+          yield* oauthApps.remove(workspaceId, app.id);
+          const missing = yield* renewAndSave(adapter, socialAccountId, after).pipe(Effect.flip);
+          assert.strictEqual(missing._tag, "Unavailable");
+          assert.strictEqual(seenTokens.length, 1);
+        }).pipe(
+          Effect.provide(
+            Layer.mergeAll(http.layer, Files, MemoryCallNotes, vaultLayer, oauthAppsLayer),
+          ),
+        );
+      }),
   );
 });

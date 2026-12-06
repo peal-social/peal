@@ -354,23 +354,24 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
 
     const signIn: PlatformAdapter["signIn"] = {
       _tag: "Redirect",
-      start: ({ state, redirectUri }) =>
+      start: ({ state, redirectUri, client }) =>
         Effect.succeed({
           ...authorization({
-            client: settings.client,
+            client: client ?? settings.client,
             redirectUri,
             state,
             scopes: googleBusinessScopes,
           }),
           server: null,
         }),
-      complete: ({ code, redirectUri, kept }) =>
+      complete: ({ code, redirectUri, kept, client }) =>
         Effect.gen(function* () {
           const issued = yield* oauth.exchange({
             code,
             verifier: kept,
             redirectUri,
             needed: [[googleBusinessReviewScope]],
+            client: client ?? null,
           });
           const reached = yield* reachedOf(issued);
           if (reached.length === 0) return yield* SignInRefused.make({ reason: "denied" });
@@ -379,7 +380,7 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
     };
 
     const renew = (grant: Grant) =>
-      oauth.refresh(grant.secret.refreshToken, grant.secret.scopes ?? []).pipe(
+      oauth.refresh(grant.secret.refreshToken, grant.secret.scopes ?? [], grant.client).pipe(
         Effect.map((issued) => ({
           secret: {
             ...grant.secret,

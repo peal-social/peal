@@ -397,6 +397,14 @@ export const DrizzleOAuthAppsRows = <E, R>(url: Effect.Effect<Redacted.Redacted<
                 : Effect.asSome(decodeRow(rows[0])),
             ),
           ),
+        getById: (id) =>
+          run(db.select().from(oauthApps).where(eq(oauthApps.id, id))).pipe(
+            Effect.flatMap((rows) =>
+              rows[0] === undefined
+                ? Effect.succeed(Option.none<OAuthAppRow>())
+                : Effect.asSome(decodeRow(rows[0])),
+            ),
+          ),
         insert: (row) =>
           run(
             db.insert(oauthApps).values({

@@ -12,6 +12,7 @@ import { Generation } from "peal-domain-social-accounts/Token/Generation";
 import { CurrentPlatform, recordPublishRetry } from "../DomainMetrics.ts";
 import { type OpenSet, TokenVault } from "../SocialAccounts/TokenVault.ts";
 import { type AnyAdapter, type Grant, makesPosts, type PlatformAdapter } from "./Adapter.ts";
+import { OAuthAppsStore } from "./Connect/OAuthAppsStore.ts";
 import { TokenRefused } from "./Refusal/TokenRefused.ts";
 import type { Unavailable } from "./Refusal/Unavailable.ts";
 import { Unusable } from "./Refusal/Unusable.ts";
@@ -82,6 +83,11 @@ export const PlatformCallsLive = Layer.effect(
     const socialAccounts = yield* SocialAccountsInternalApi.Client;
     const adapters = yield* PlatformAdapters;
     const vault = yield* TokenVault;
+    const oauthApps = yield* Effect.serviceOption(OAuthAppsStore);
+    const withOAuthApps = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      Option.isSome(oauthApps)
+        ? effect.pipe(Effect.provideService(OAuthAppsStore, oauthApps.value))
+        : effect;
 
     const recordRenewal = (socialAccountId: SocialAccountId, saved: Saved) =>
       socialAccounts
@@ -119,6 +125,7 @@ export const PlatformCallsLive = Layer.effect(
     ) =>
       renewAndSave(adapter, socialAccountId, set).pipe(
         Effect.provideService(TokenVault, vault),
+        withOAuthApps,
         Effect.tap((saved) => recordRenewal(socialAccountId, saved)),
         Effect.catchTags({
           TokenRefused: () => reject(socialAccountId, set.generation, "renewalRefused"),

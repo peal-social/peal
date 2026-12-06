@@ -124,6 +124,72 @@ for (const [name, rows, available] of implementations) {
         );
 
         it.effect(
+          "Move-then-Reconnect before rebind: afterGeneration allocates above moved generation and rebind never overwrites the newer sign-in",
+          () =>
+            Effect.gen(function* () {
+              const vault = yield* TokenVault;
+              const [from, to] = [
+                SocialAccountId.make(`acc-${unique()}`),
+                SocialAccountId.make(`acc-${unique()}`),
+              ];
+              // Source account A reached generation 3 before moving to B.
+              assert.strictEqual(yield* vault.save(from, "bluesky", secret(1), "signIn"), 1);
+              assert.strictEqual(yield* vault.save(from, "bluesky", secret(2), "renewal"), 2);
+              assert.strictEqual(yield* vault.save(from, "bluesky", secret(3), "renewal"), 3);
+              // Before rebind(A, B) runs, user reconnects B with afterGeneration=3 -> gen 4.
+              assert.strictEqual(yield* vault.save(to, "bluesky", secret(9), "signIn", 3), 4);
+              // Delayed Departure.rebind(A, B) must not overwrite B's newer sign-in, and must remove A.
+              yield* vault.rebind(from, to);
+              assert.isTrue(Option.isNone(yield* vault.current(from)));
+              assert.deepInclude(Option.getOrUndefined(yield* vault.current(to)), {
+                generation: 4,
+                source: "signIn",
+                secret: secret(9),
+              });
+            }),
+        );
+
+        it.effect(
+          "rebind skips copying old source generations even if target already holds an independent gen 1 sign-in, while still recovering partial rebind",
+          () =>
+            Effect.gen(function* () {
+              const vault = yield* TokenVault;
+              const [fromA, toB] = [
+                SocialAccountId.make(`acc-${unique()}`),
+                SocialAccountId.make(`acc-${unique()}`),
+              ];
+              yield* vault.save(fromA, "bluesky", secret(1), "signIn");
+              yield* vault.save(fromA, "bluesky", secret(2), "renewal");
+              yield* vault.save(fromA, "bluesky", secret(3), "renewal");
+              // Independent gen 1 sign-in on B (e.g. if Access lagged before drop/retry): rebind must not overwrite it with gen 2..3.
+              yield* vault.save(toB, "bluesky", secret(99), "signIn");
+              yield* vault.rebind(fromA, toB);
+              assert.isTrue(Option.isNone(yield* vault.current(fromA)));
+              assert.deepInclude(Option.getOrUndefined(yield* vault.current(toB)), {
+                generation: 1,
+                source: "signIn",
+                secret: secret(99),
+              });
+
+              // Partial crash mid-rebind (toC already has exact copy of fromC's gen 1): rebind finishes copying gen 2..3.
+              const [fromC, toC] = [
+                SocialAccountId.make(`acc-${unique()}`),
+                SocialAccountId.make(`acc-${unique()}`),
+              ];
+              yield* vault.save(fromC, "bluesky", secret(10), "signIn");
+              yield* vault.save(fromC, "bluesky", secret(11), "renewal");
+              yield* vault.save(toC, "bluesky", secret(10), "signIn");
+              yield* vault.rebind(fromC, toC);
+              assert.isTrue(Option.isNone(yield* vault.current(fromC)));
+              assert.deepInclude(Option.getOrUndefined(yield* vault.current(toC)), {
+                generation: 2,
+                source: "renewal",
+                secret: secret(11),
+              });
+            }),
+        );
+
+        it.effect(
           "tells whether another account on the platform holds a set of the same grant, by its newest set",
           () =>
             Effect.gen(function* () {

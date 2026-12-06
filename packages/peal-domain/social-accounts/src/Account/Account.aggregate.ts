@@ -381,6 +381,7 @@ export class Account extends Domain.Aggregate(
           generation: e.generation,
           lifetime: e.lifetime,
           scopes: e.scopes,
+          reconnectNeeded: false,
         })),
       TokenRejected: (s) => whileHeld(s, (a) => ({ ...a, reconnectNeeded: true })),
       ExpiryApproaching: (s) => s,

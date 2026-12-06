@@ -61,7 +61,12 @@ export class Access extends Domain.View(
       TokenIssued: (v, e) =>
         whileLive(v, (l) => ({ ...l, generation: e.generation, scopes: e.scopes })),
       TokenRenewed: (v, e) =>
-        whileLive(v, (l) => ({ ...l, generation: e.generation, scopes: e.scopes })),
+        whileLive(v, (l) => ({
+          ...l,
+          generation: e.generation,
+          scopes: e.scopes,
+          reconnectNeeded: false,
+        })),
       AccountMovedIn: (_, e) => ({
         _tag: "Connected" as const,
         workspaceId: e.workspaceId,

@@ -476,4 +476,116 @@ describe("a token the platform refused", () => {
       ),
     ),
   );
+
+  it.effect(
+    "RecordRenewal on a strictly newer generation clears reconnectNeeded set on the prior generation",
+    () =>
+      story(
+        Story.clock(at),
+        ...connectNow({ lifetime: first }),
+        // Gen 1 is rejected while a renewal to gen 2 is in flight.
+        Story.when(
+          RejectToken.make({
+            accountId: a1,
+            generation: 1,
+            cause: "tokenRefused",
+            issuedAt: null,
+          }),
+        ),
+        Story.then(
+          account1,
+          TokenRejected.make({
+            workspaceId: ws,
+            platform: "mastodon",
+            generation: 1,
+            cause: "tokenRefused",
+            disabled: false,
+          }),
+        ),
+        Story.view(Access, account1, { generation: 1, reconnectNeeded: true }),
+        Story.view(Details, account1, {
+          status: "reconnectNeeded",
+          reconnectNeeded: true,
+          reconnectReason: "tokenRejected",
+        }),
+        Story.view(Reconnecting, everyWorkspace, (view) => {
+          assert.isDefined(view.accounts[a1]);
+        }),
+        // In-flight renewal commits gen 2 -> must clear reconnectNeeded across aggregate and views!
+        Story.when(RecordRenewal.make({ accountId: a1, generation: 2, lifetime: second, scopes })),
+        Story.then(account1, TokenRenewed.make({ generation: 2, lifetime: second, scopes })),
+        Story.state(account1, { _tag: "Connected", generation: 2, reconnectNeeded: false }),
+        Story.view(Access, account1, { generation: 2, reconnectNeeded: false }),
+        Story.view(Details, account1, {
+          status: "active",
+          reconnectNeeded: false,
+          reconnectReason: null,
+        }),
+        Story.view(Roster, ws, (roster) => {
+          assert.deepInclude(roster.accounts[a1], {
+            status: "active",
+            reconnectNeeded: false,
+          });
+        }),
+        Story.view(Reconnecting, everyWorkspace, (view) => {
+          assert.isUndefined(view.accounts[a1]);
+        }),
+        // Gen 2's scheduled renewal is NOT blocked by stale reconnectNeeded.
+        Story.clock("2027-01-19T14:00:00Z"),
+        Story.then(account1, RenewalDue.make({ generation: 2 })),
+        Story.call(Tokens.renew, { accountId: a1, generation: 2 }),
+        Story.succeed(Tokens.renew, {
+          generation: 3,
+          lifetime: renewable("2027-01-19T16:00:00Z", "2027-02-18T16:00:00Z"),
+          scopes,
+        }),
+        Story.then(
+          account1,
+          TokenRenewed.make({
+            generation: 3,
+            lifetime: renewable("2027-01-19T16:00:00Z", "2027-02-18T16:00:00Z"),
+            scopes,
+          }),
+        ),
+      ),
+  );
+
+  it.effect(
+    "RecordRenewal on a disabled account clears reconnectNeeded while keeping status disabled",
+    () =>
+      story(
+        Story.clock(at),
+        ...connectNow({ lifetime: first }),
+        as(ws, connector),
+        Story.when(DisableAccount.make({ accountId: a1 })),
+        Story.then(account1, AccountDisabled.make({ workspaceId: ws, platform: "mastodon" })),
+        Story.when(
+          RejectToken.make({
+            accountId: a1,
+            generation: 1,
+            cause: "tokenRefused",
+            issuedAt: null,
+          }),
+        ),
+        Story.then(
+          account1,
+          TokenRejected.make({
+            workspaceId: ws,
+            platform: "mastodon",
+            generation: 1,
+            cause: "tokenRefused",
+            disabled: true,
+          }),
+        ),
+        Story.view(Details, account1, { status: "disabled", reconnectNeeded: true }),
+        Story.when(RecordRenewal.make({ accountId: a1, generation: 2, lifetime: second, scopes })),
+        Story.then(account1, TokenRenewed.make({ generation: 2, lifetime: second, scopes })),
+        Story.view(Details, account1, {
+          status: "disabled",
+          reconnectNeeded: false,
+          reconnectReason: null,
+        }),
+        Story.view(Access, account1, { generation: 2, disabled: true, reconnectNeeded: false }),
+      ),
+  );
 });

@@ -12,6 +12,7 @@ import type {
   CallRefusal,
   File,
   Grant,
+  OAuthClientOverride,
   Outcome,
   PlatformAdapter,
   PublishCall,
@@ -35,6 +36,7 @@ import {
   postJson,
   processingFailure,
   refusalOf,
+  refusesToken,
   tiktokAnswer,
   type TikTokSettings,
   type TikTokTiming,
@@ -290,9 +292,9 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
     const notes = yield* CallNotes;
     const timing: TikTokTiming = { ...defaultTiming, ...settings.timing };
     const tokenUrl = new URL("/v2/oauth/token/", settings.api);
-    const clientFields = () => ({
-      client_key: settings.clientKey,
-      client_secret: Redacted.value(settings.clientSecret),
+    const clientFields = (client?: OAuthClientOverride | null) => ({
+      client_key: client?.clientId ?? settings.clientKey,
+      client_secret: Redacted.value(client?.clientSecret ?? settings.clientSecret),
     });
 
     const lifetimeOf = (token: Token, at: DateTime.Utc) => ({
@@ -316,14 +318,16 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
     const start = ({
       state,
       redirectUri,
+      client,
     }: {
       readonly state: string;
       readonly redirectUri: string;
+      readonly client?: OAuthClientOverride | null;
     }) =>
       Effect.sync(() => {
         const url = new URL(settings.authorization);
         url.search = new URLSearchParams({
-          client_key: settings.clientKey,
+          client_key: client?.clientId ?? settings.clientKey,
           // Always shows the consent page, so the creator sees which account they connect, and may switch.
           disable_auto_auth: "1",
           redirect_uri: redirectUri,
@@ -344,9 +348,11 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
     const complete = ({
       code,
       redirectUri,
+      client,
     }: {
       readonly code: string;
       readonly redirectUri: string;
+      readonly client?: OAuthClientOverride | null;
     }) =>
       Effect.gen(function* () {
         const at = yield* DateTime.now;
@@ -355,7 +361,7 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
             url: tokenUrl,
             method: "POST",
             ...form({
-              ...clientFields(),
+              ...clientFields(client),
               code,
               grant_type: "authorization_code",
               redirect_uri: redirectUri,
@@ -422,7 +428,7 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
             url: tokenUrl,
             method: "POST",
             ...form({
-              ...clientFields(),
+              ...clientFields(grant.client),
               grant_type: "refresh_token",
               refresh_token: refreshToken,
             }),
@@ -453,7 +459,7 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
         const token = bodyAs(Token)(answer);
         if (Option.isNone(token)) return yield* TokenRefused.make();
         return {
-          secret: secretOf(token.value, refreshToken),
+          secret: { ...grant.secret, ...secretOf(token.value, refreshToken) },
           lifetime: lifetimeOf(token.value, at),
           scopes: scopesOf(token.value),
         };
@@ -465,7 +471,7 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
         .send({
           url: new URL("/v2/oauth/revoke/", settings.api),
           method: "POST",
-          ...form({ ...clientFields(), token: grant.secret.accessToken }),
+          ...form({ ...clientFields(grant.client), token: grant.secret.accessToken }),
           timeout: Duration.seconds(10),
         })
         .pipe(
@@ -508,22 +514,26 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
         ),
       );
 
-    /** Looks at a post's status once; any failure is "look again later". */
-    const lookAt = (secret: Secret, publishId: string) =>
+    /** Looks at a post's status once; a refused token propagates for renewal, any other failure is "look again later". */
+    const lookAt = (secret: Secret, publishId: string): Effect.Effect<Looked, TokenRefused> =>
       postJson(http, settings, secret, "/v2/post/publish/status/fetch/", {
         publish_id: publishId,
       }).pipe(
-        Effect.map((answer): Looked => {
-          if (!isOk(answer)) return { _tag: "processing" };
+        Effect.flatMap((answer): Effect.Effect<Looked, TokenRefused> => {
+          if (refusesToken(answer)) return Effect.fail(TokenRefused.make());
+          if (!isOk(answer)) return Effect.succeed({ _tag: "processing" });
           const data = Option.getOrUndefined(
             Option.flatMap(bodyAs(Status)(answer), ({ data }) => Option.fromUndefinedOr(data)),
           );
           if (data?.status === "PUBLISH_COMPLETE")
-            return { _tag: "complete", postIds: postIdsIn(answer) };
-          if (data?.status === "FAILED") return { _tag: "failed", reason: data.fail_reason };
-          return { _tag: "processing" };
+            return Effect.succeed({ _tag: "complete", postIds: postIdsIn(answer) });
+          if (data?.status === "FAILED")
+            return Effect.succeed({ _tag: "failed", reason: data.fail_reason });
+          return Effect.succeed({ _tag: "processing" });
         }),
-        Effect.orElseSucceed((): Looked => ({ _tag: "processing" })),
+        Effect.catchTag("NoAnswer", (): Effect.Effect<Looked> =>
+          Effect.succeed({ _tag: "processing" }),
+        ),
       );
 
     const permalinkOf = (kind: PostKind, id: string, username: string | null) =>
@@ -677,7 +687,10 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
           yield* noteBefore(call, { _tag: "finishing", publishId });
           const first = yield* putChunk(uploadUrl, file, lastBytes, lastStart, 1);
           // Refused on its first try: nothing goes live. Unanswered: sent again; its status tells.
-          if (first !== "taken" && first !== "unanswered") return yield* first.refused;
+          if (first !== "taken" && first !== "unanswered") {
+            yield* noteAfter(call, { _tag: "failed" });
+            return yield* first.refused;
+          }
           if (first === "unanswered")
             yield* putChunk(uploadUrl, file, lastBytes, lastStart, chunkTries - 1);
           return yield* awaitPublished(
@@ -713,6 +726,9 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
               ? Effect.succeed(null)
               : Effect.fail(failure),
           ),
+          // Any remaining failure proves TikTok refused or never received the pull (unsent, 429,
+          // 401, 4xx): clear the pre-send "pulling" note so a resume can retry instead of sticking in Unknown.
+          Effect.tapError(() => noteAfter(call, { _tag: "failed" })),
         );
         if (sent === null) return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
         if (Option.isNone(sent))

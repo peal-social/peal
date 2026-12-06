@@ -67,6 +67,7 @@ export class OAuthAppsRows extends Context.Service<
       workspaceId: WorkspaceId,
       id: string,
     ) => Effect.Effect<Option.Option<OAuthAppRow>>;
+    readonly getById: (id: string) => Effect.Effect<Option.Option<OAuthAppRow>>;
     readonly insert: (row: OAuthAppRow) => Effect.Effect<void>;
     readonly update: (row: OAuthAppRow) => Effect.Effect<boolean>;
     readonly remove: (workspaceId: WorkspaceId, id: string) => Effect.Effect<boolean>;
@@ -91,6 +92,7 @@ export const MemoryOAuthAppsRows = Layer.sync(OAuthAppsRows, () => {
           ? Option.some(found)
           : Option.none();
       }),
+    getById: (id) => Effect.sync(() => Option.fromUndefinedOr(rows.get(id))),
     insert: (row) => Effect.sync(() => void rows.set(row.id, row)),
     update: (row) =>
       Effect.sync(() => {
@@ -122,6 +124,8 @@ export class OAuthAppsStore extends Context.Service<
       workspaceId: WorkspaceId,
       id: string,
     ) => Effect.Effect<Option.Option<OAuthAppCredentials>>;
+    /** Opens a BYO OAuth app by its primary id, for token renewal/revocation where only `secret.oauthAppId` is held. */
+    readonly credentialsById: (id: string) => Effect.Effect<Option.Option<OAuthAppCredentials>>;
     readonly create: (input: {
       readonly id: string;
       readonly workspaceId: WorkspaceId;
@@ -166,6 +170,23 @@ export const OAuthAppsStoreLive = Layer.effect(
           const row = found.value;
           const opened = yield* cipher
             .open(row.sealedClientSecret, aadOf(workspaceId, id))
+            .pipe(Effect.option);
+          return Option.map(opened, (plain) => ({
+            id: row.id,
+            platform: row.platform,
+            clientId: row.clientId,
+            clientSecret: Redacted.make(plain),
+            redirectUri: row.redirectUri,
+            scopes: [...row.scopes],
+          }));
+        }),
+      credentialsById: (id) =>
+        Effect.gen(function* () {
+          const found = yield* rows.getById(id);
+          if (Option.isNone(found)) return Option.none();
+          const row = found.value;
+          const opened = yield* cipher
+            .open(row.sealedClientSecret, aadOf(row.workspaceId, row.id))
             .pipe(Effect.option);
           return Option.map(opened, (plain) => ({
             id: row.id,

@@ -146,16 +146,18 @@ const issuedOf = (
 export const googleOAuth = (client: GoogleClient) =>
   Effect.gen(function* () {
     const http = yield* PlatformHttp;
-    const token = (fields: Readonly<Record<string, string>>) =>
-      http.send({
+    const token = (fields: Readonly<Record<string, string>>, override?: GoogleClient | null) => {
+      const effective = override ?? client;
+      return http.send({
         url: new URL(googleOAuthEndpoints.token),
         method: "POST",
         ...form({
           ...fields,
-          client_id: client.clientId,
-          client_secret: Redacted.value(client.clientSecret),
+          client_id: effective.clientId,
+          client_secret: Redacted.value(effective.clientSecret),
         }),
       });
+    };
     const errorName = (body: Parameters<ReturnType<typeof bodyAs>>[0]) =>
       Option.getOrElse(
         Option.flatMap(bodyAs(OAuthError)(body), ({ error }) => Option.fromUndefinedOr(error)),
@@ -172,15 +174,19 @@ export const googleOAuth = (client: GoogleClient) =>
       readonly verifier: string;
       readonly redirectUri: string;
       readonly needed: ReadonlyArray<ReadonlyArray<string>>;
+      readonly client?: GoogleClient | null;
     }) =>
       Effect.gen(function* () {
         const issuedAt = yield* DateTime.now;
-        const answer = yield* token({
-          code: request.code,
-          code_verifier: request.verifier,
-          grant_type: "authorization_code",
-          redirect_uri: request.redirectUri,
-        }).pipe(Effect.mapError(unanswered));
+        const answer = yield* token(
+          {
+            code: request.code,
+            code_verifier: request.verifier,
+            grant_type: "authorization_code",
+            redirect_uri: request.redirectUri,
+          },
+          request.client,
+        ).pipe(Effect.mapError(unanswered));
         if (answer.status !== 200) {
           const down = outage(answer, yield* Clock.currentTimeMillis);
           if (down !== null)
@@ -209,14 +215,21 @@ export const googleOAuth = (client: GoogleClient) =>
      * which only a reconnection replaces; Peal's client refused, an outage
      * or an answer it cannot read is unavailable, and marks nothing.
      */
-    const refresh = (refreshToken: string | null, scopesBefore: ReadonlyArray<string>) =>
+    const refresh = (
+      refreshToken: string | null,
+      scopesBefore: ReadonlyArray<string>,
+      override?: GoogleClient | null,
+    ) =>
       Effect.gen(function* () {
         if (refreshToken === null) return yield* TokenRefused.make();
         const issuedAt = yield* DateTime.now;
-        const answer = yield* token({
-          grant_type: "refresh_token",
-          refresh_token: refreshToken,
-        }).pipe(Effect.mapError(unanswered));
+        const answer = yield* token(
+          {
+            grant_type: "refresh_token",
+            refresh_token: refreshToken,
+          },
+          override,
+        ).pipe(Effect.mapError(unanswered));
         if (answer.status !== 200) {
           if (answer.status >= 500 || answer.status === 429)
             return yield* Unavailable.make({ code: `http${answer.status}` });

@@ -234,12 +234,13 @@ export const xAdapter = (settings: XSettings) =>
 
     // --- Signing in -------------------------------------------------------
 
-    const tokenCall = (fields: Readonly<Record<string, string>>) => {
-      const body = form({ ...fields, client_id: settings.client.clientId });
+    const tokenCall = (fields: Readonly<Record<string, string>>, override?: OAuthClient | null) => {
+      const client = override ?? settings.client;
+      const body = form({ ...fields, client_id: client.clientId });
       return http.send({
         url: new URL("/2/oauth2/token", settings.api),
         method: "POST",
-        headers: { ...body.headers, authorization: basicOf(settings.client) },
+        headers: { ...body.headers, authorization: basicOf(client) },
         body: body.body,
       });
     };
@@ -259,15 +260,17 @@ export const xAdapter = (settings: XSettings) =>
     const start = ({
       state,
       redirectUri,
+      client,
     }: {
       readonly state: string;
       readonly redirectUri: string;
+      readonly client?: OAuthClient | null;
     }) =>
       Effect.sync(() => {
         const verifier = randomText();
         const url = new URL(settings.authorization);
         url.search = new URLSearchParams({
-          client_id: settings.client.clientId,
+          client_id: client?.clientId ?? settings.client.clientId,
           code_challenge: createHash("sha256").update(verifier).digest("base64url"),
           code_challenge_method: "S256",
           redirect_uri: redirectUri,
@@ -282,19 +285,24 @@ export const xAdapter = (settings: XSettings) =>
       code,
       redirectUri,
       kept,
+      client,
     }: {
       readonly code: string;
       readonly redirectUri: string;
       readonly kept: string;
+      readonly client?: OAuthClient | null;
     }) =>
       Effect.gen(function* () {
         const at = yield* DateTime.now;
-        const answer = yield* tokenCall({
-          code,
-          code_verifier: kept,
-          grant_type: "authorization_code",
-          redirect_uri: redirectUri,
-        }).pipe(Effect.mapError(unanswered));
+        const answer = yield* tokenCall(
+          {
+            code,
+            code_verifier: kept,
+            grant_type: "authorization_code",
+            redirect_uri: redirectUri,
+          },
+          client,
+        ).pipe(Effect.mapError(unanswered));
         if (answer.status === 429 || answer.status >= 500)
           return yield* Unavailable.make({ code: `http${answer.status}` });
         if (answer.status === 402)
@@ -354,10 +362,13 @@ export const xAdapter = (settings: XSettings) =>
         const refreshToken = grant.secret.refreshToken;
         if (refreshToken === null || refreshToken === "") return yield* TokenRefused.make();
         const at = yield* DateTime.now;
-        const answer = yield* tokenCall({
-          grant_type: "refresh_token",
-          refresh_token: refreshToken,
-        }).pipe(Effect.mapError(unanswered));
+        const answer = yield* tokenCall(
+          {
+            grant_type: "refresh_token",
+            refresh_token: refreshToken,
+          },
+          grant.client,
+        ).pipe(Effect.mapError(unanswered));
         if (answer.status === 429 || answer.status >= 500)
           return yield* Unavailable.make({ code: `http${answer.status}` });
         if (answer.status === 402)
@@ -390,17 +401,18 @@ export const xAdapter = (settings: XSettings) =>
     /** Takes the grant back at X: the refresh token, which revokes its access tokens with it. Best effort, ten seconds. */
     const revoke = (grant: Grant) =>
       Effect.gen(function* () {
+        const client = grant.client ?? settings.client;
         const token = grant.secret.refreshToken ?? grant.secret.accessToken;
         const body = form({
           token,
           token_type_hint: grant.secret.refreshToken === null ? "access_token" : "refresh_token",
-          client_id: settings.client.clientId,
+          client_id: client.clientId,
         });
         const answer = yield* http
           .send({
             url: new URL("/2/oauth2/revoke", settings.api),
             method: "POST",
-            headers: { ...body.headers, authorization: basicOf(settings.client) },
+            headers: { ...body.headers, authorization: basicOf(client) },
             body: body.body,
             timeout: Duration.seconds(10),
           })

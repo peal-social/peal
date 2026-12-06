@@ -316,10 +316,13 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
         const refreshToken = grant.secret.refreshToken;
         if (refreshToken === null || refreshToken === "") return yield* TokenRefused.make();
         const at = yield* DateTime.now;
-        const answer = yield* tokenCall({
-          grant_type: "refresh_token",
-          refresh_token: refreshToken,
-        }).pipe(Effect.mapError(unanswered));
+        const answer = yield* tokenCall(
+          {
+            grant_type: "refresh_token",
+            refresh_token: refreshToken,
+          },
+          grant.client,
+        ).pipe(Effect.mapError(unanswered));
         if (answer.status === 429 || answer.status >= 500)
           return yield* Unavailable.make({ code: `http${answer.status}` });
         if (answer.status === 401) return yield* Unavailable.make({ code: "clientRefused" });

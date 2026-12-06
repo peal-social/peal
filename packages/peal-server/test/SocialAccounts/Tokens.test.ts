@@ -3,15 +3,22 @@ import { RuntimeContext } from "alchemy";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { MemoryGate } from "peal-domain-social-accounts/Gate";
 import { Generation } from "peal-domain-social-accounts/Token/Generation";
 import { Tokens } from "peal-domain-social-accounts/Tokens.external";
 import type { Grant, SiteAccountAdapter } from "../../src/Platforms/Adapter.ts";
 import { adaptersOf } from "../../src/Platforms/Registry.ts";
-import { saveSignIn } from "../../src/SocialAccounts/Connect.ts";
+import {
+  claimOf,
+  connectReached,
+  saveSignIn,
+  type SocialAccountsClient,
+} from "../../src/SocialAccounts/Connect.ts";
 import { tokenCipherOf } from "../../src/SocialAccounts/TokenCipher.ts";
 import { MemoryTokenRows } from "../../src/SocialAccounts/TokenRows.ts";
 import { TokensLive } from "../../src/SocialAccounts/TokensLive.ts";
@@ -141,6 +148,94 @@ describe("Tokens", () => {
             source: "signIn",
             secret: secret(9),
           });
+        }).pipe(Effect.provide(Layer.mergeAll(layer, RuntimeContext.phantom)));
+      }),
+  );
+
+  it.effect(
+    "connectReached on a moved account before rebind allocates above the account generation (even if Access lagged) and rebind never overwrites it",
+    () =>
+      Effect.gen(function* () {
+        const { layer } = yield* setUp;
+        yield* Effect.gen(function* () {
+          const vault = yield* TokenVault;
+          const tokens = yield* Tokens;
+          const workspaceId = WorkspaceId.make("ws-move-race");
+          const [from, to] = [
+            SocialAccountId.make("acc-move-from"),
+            SocialAccountId.make("acc-move-to"),
+          ];
+          const platformAccountId = "ext-user-1";
+          const claim = claimOf(workspaceId, "devto", platformAccountId);
+
+          // Source account A holds gens 1..3 before Move; target account B starts at aggGen=3 with no vault rows yet.
+          yield* vault.save(from, "devto", secret(1), "signIn");
+          yield* vault.save(from, "devto", secret(2), "renewal");
+          yield* vault.save(from, "devto", secret(3), "renewal");
+
+          let aggGen = 3;
+          let accessReads = 0;
+          const recorded: Array<number> = [];
+          const fakeClient = {
+            Access: {
+              get: (_id: SocialAccountId) =>
+                Effect.sync(() => {
+                  accessReads += 1;
+                  // First read simulates lagging Access view returning Unknown; second read (caught up) returns gen 3.
+                  if (accessReads === 1) return { _tag: "Unknown" as const };
+                  return {
+                    _tag: "Connected" as const,
+                    workspaceId,
+                    platform: "devto" as const,
+                    login: null,
+                    claim,
+                    generation: aggGen,
+                    scopes: [],
+                    disabled: false,
+                    reconnectNeeded: false,
+                  };
+                }),
+            },
+            ReconnectAccount: (input: { readonly generation: number }) =>
+              Effect.sync(() => {
+                recorded.push(input.generation);
+                if (input.generation > aggGen) {
+                  aggGen = input.generation;
+                }
+                return {
+                  reply: { status: "active" as const, reconnectNeeded: false },
+                  stream: `Account/${to}`,
+                  version: 1,
+                  commits: [{ stream: `Account/${to}`, version: 1 }],
+                };
+              }),
+          } as unknown as SocialAccountsClient;
+
+          yield* connectReached(
+            fakeClient,
+            Headers.empty,
+            { workspaceId, platform: "devto", login: null, accountId: to },
+            {
+              platformAccountId,
+              handle: "@synthetic",
+              displayName: null,
+              avatarUrl: null,
+              secret: secret(99),
+              lifetime: { _tag: "Lasting" },
+              scopes: [],
+            },
+          );
+
+          // First try hit gen 1 (no-op on aggGen=3), dropped gen 1, caught Access up to 3, and committed gen 4.
+          assert.deepStrictEqual(recorded, [1, 4]);
+          assert.strictEqual(aggGen, 4);
+
+          // Delayed Departure.rebind(from, to) must remove `from` without overwriting `to`'s gen 4 sign-in.
+          yield* tokens.rebind({ from, to });
+          assert.isTrue(Option.isNone(yield* vault.current(from)));
+          const current = Option.getOrUndefined(yield* vault.current(to));
+          assert.strictEqual(current?.generation, 4);
+          assert.strictEqual(current?.secret.accessToken, secret(99).accessToken);
         }).pipe(Effect.provide(Layer.mergeAll(layer, RuntimeContext.phantom)));
       }),
   );

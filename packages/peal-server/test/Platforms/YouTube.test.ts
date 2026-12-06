@@ -810,4 +810,90 @@ describe("YouTube", () => {
         );
       }),
   );
+
+  it.live(
+    "propagates 401 TokenRefused on the final upload chunk instead of swallowing it as Unknown, and resumes after renewal",
+    () =>
+      Effect.gen(function* () {
+        const oauth = fakeGoogleOAuth();
+        const youtube = fakeYouTube(oauth);
+        let expiredBeforeFinal = false;
+        const uploads: Handler = (request) => {
+          if (
+            !expiredBeforeFinal &&
+            request.method === "PUT" &&
+            (request.headers["content-range"] ?? "").startsWith(`bytes ${2 * chunk}-`)
+          ) {
+            expiredBeforeFinal = true;
+            oauth.expireAccessTokens();
+          }
+          return youtube.upload(request);
+        };
+        const http = fakeHttp({
+          [googleOrigins.oauth]: oauth.handler,
+          [googleOrigins.youtube]: youtube.youtube,
+          [googleOrigins.uploads]: uploads,
+        });
+        const sliced: Array<{ start: number; end: number }> = [];
+        const context = yield* Layer.build(
+          Layer.mergeAll(http.layer, filesOf(sliced), MemoryUploadJournal, MemoryQuotaLedger),
+        );
+        const adapter = yield* youtubeAdapter({
+          client: {
+            clientId: "synthetic-google-client",
+            clientSecret: Redacted.make("synthetic-google-client-secret"),
+          },
+          comments: true,
+          dailyUploads: 100,
+          dailyThumbnails: 80,
+          chunkSize: chunk,
+          firstPoll: "10 millis",
+          processingLimit: "1 second",
+        }).pipe(Effect.provide(context));
+        if (adapter.signIn._tag !== "Redirect" || adapter.renew === undefined)
+          return yield* Effect.die("YouTube signs in and renews");
+        const started = yield* adapter.signIn.start({
+          state: "synthetic-state-401-final",
+          redirectUri,
+          server: null,
+        });
+        const { code } = oauth.approve(started.url);
+        const [reached] = yield* adapter.signIn.complete({
+          code,
+          redirectUri,
+          kept: started.kept,
+          server: null,
+        });
+        if (reached === undefined) return yield* Effect.die("one channel reached");
+        const secret: Secret = { ...reached.secret, scopes: reached.scopes };
+        const startedAt = yield* DateTime.now;
+        const call: PublishCall = {
+          grant: { socialAccountId, secret },
+          workspaceId,
+          text: "A synthetic description",
+          media: [{ assetId: video, altText: "" }],
+          replyTo: null,
+          poll: null,
+          options: options(),
+          idempotencyKey: "key-final-401",
+          startedAt,
+        };
+        // Final chunk hits 401 after finalPartSent was journaled: must propagate TokenRefused, NOT Unknown.
+        const refused = yield* adapter.publish(call).pipe(Effect.flip);
+        assert.strictEqual(refused._tag, "TokenRefused");
+        const kept = yield* Context.get(context, UploadJournal).find("key-final-401");
+        assert.isTrue(kept._tag === "Some" && kept.value.finalPartSent);
+        assert.strictEqual(youtube.videos().length, 0);
+
+        // Renewing and retrying resumes the same journaled session and completes the upload once.
+        const renewed = yield* adapter.renew({ socialAccountId, secret });
+        const live = yield* adapter.publish({
+          ...call,
+          grant: { socialAccountId, secret: renewed.secret },
+        });
+        assert.strictEqual(live._tag, "Live");
+        assert.strictEqual(youtube.uploads().length, 1);
+        assert.strictEqual(youtube.videos().length, 1);
+      }).pipe(Effect.scoped),
+  );
 });

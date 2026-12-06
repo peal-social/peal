@@ -325,23 +325,24 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
 
     const signIn: PlatformAdapter["signIn"] = {
       _tag: "Redirect",
-      start: ({ state, redirectUri }) =>
+      start: ({ state, redirectUri, client }) =>
         Effect.succeed({
           ...authorization({
-            client: settings.client,
+            client: client ?? settings.client,
             redirectUri,
             state,
             scopes: settings.comments ? [...youtubeScopes, youtubeCommentScope] : youtubeScopes,
           }),
           server: null,
         }),
-      complete: ({ code, redirectUri, kept }) =>
+      complete: ({ code, redirectUri, kept, client }) =>
         Effect.gen(function* () {
           const issued = yield* oauth.exchange({
             code,
             verifier: kept,
             redirectUri,
             needed: neededScopes,
+            client: client ?? null,
           });
           const reached = yield* reachedOf(issued);
           // A Google account without a channel reaches none: the member makes one on YouTube first.
@@ -351,7 +352,7 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
     };
 
     const renew = (grant: Grant) =>
-      oauth.refresh(grant.secret.refreshToken, grant.secret.scopes ?? []).pipe(
+      oauth.refresh(grant.secret.refreshToken, grant.secret.scopes ?? [], grant.client).pipe(
         Effect.map((issued) => ({
           secret: {
             ...grant.secret,
@@ -652,8 +653,8 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
               case "Expired":
                 return "Expired" as const;
               case "TokenRefused":
-                // Refused before the last part left: the gate renews and the call resumes the session.
-                if (yield* finalSent()) return { _tag: "Unknown", reason: "noResponse" } as const;
+                // A 401 proves YouTube rejected the request before accepting bytes: propagate
+                // TokenRefused so the gate renews the token and resumes the journaled session.
                 return yield* TokenRefused.make();
               case "Refused":
                 return yield* refused(standing.failed, quotaBuckets.uploads, settings.dailyUploads);

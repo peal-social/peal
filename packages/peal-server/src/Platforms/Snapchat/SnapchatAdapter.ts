@@ -11,6 +11,7 @@ import type {
   CallRefusal,
   File,
   Grant,
+  OAuthClientOverride,
   Outcome,
   PlatformAdapter,
   PublishCall,
@@ -172,9 +173,9 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
     const notes = yield* CallNotes;
     const partSize = settings.partSize ?? snapchatPartSize;
     const tokenUrl = new URL(tokenPath, settings.accounts);
-    const clientFields = () => ({
-      client_id: settings.clientId,
-      client_secret: Redacted.value(settings.clientSecret),
+    const clientFields = (client?: OAuthClientOverride | null) => ({
+      client_id: client?.clientId ?? settings.clientId,
+      client_secret: Redacted.value(client?.clientSecret ?? settings.clientSecret),
     });
 
     const lifetimeOf = (token: Token, at: DateTime.Utc) => ({
@@ -197,14 +198,16 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
     const start = ({
       state,
       redirectUri,
+      client,
     }: {
       readonly state: string;
       readonly redirectUri: string;
+      readonly client?: OAuthClientOverride | null;
     }) =>
       Effect.sync(() => {
         const url = new URL(authorizePath, settings.accounts);
         url.search = new URLSearchParams({
-          client_id: settings.clientId,
+          client_id: client?.clientId ?? settings.clientId,
           redirect_uri: redirectUri,
           response_type: "code",
           scope: snapchatScopes.join(" "),
@@ -272,9 +275,11 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
     const complete = ({
       code,
       redirectUri,
+      client,
     }: {
       readonly code: string;
       readonly redirectUri: string;
+      readonly client?: OAuthClientOverride | null;
     }) =>
       Effect.gen(function* () {
         const at = yield* DateTime.now;
@@ -283,7 +288,7 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
             url: tokenUrl,
             method: "POST",
             ...form({
-              ...clientFields(),
+              ...clientFields(client),
               code,
               grant_type: "authorization_code",
               redirect_uri: redirectUri,
@@ -325,7 +330,7 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
             url: tokenUrl,
             method: "POST",
             ...form({
-              ...clientFields(),
+              ...clientFields(grant.client),
               grant_type: "refresh_token",
               refresh_token: refreshToken,
             }),
@@ -348,6 +353,7 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
         if (Option.isNone(token)) return yield* Unavailable.make({ code: "unreadableAnswer" });
         return {
           secret: {
+            ...grant.secret,
             accessToken: token.value.access_token,
             refreshToken: token.value.refresh_token ?? refreshToken,
             ...(grant.secret.account === undefined ? {} : { account: grant.secret.account }),
