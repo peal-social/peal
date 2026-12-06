@@ -18,6 +18,7 @@ import { type Modes, modesOf } from "peal-domain-ads/Mode";
 import { Currency } from "peal-domain-ads/Money";
 import { NetworkAccountId } from "peal-domain-ads/Network";
 import { Posts } from "peal-domain-ads/Placement/Posts.external";
+import { Insights } from "peal-domain-ads/Reads/Insights";
 import { TimeZone } from "peal-domain-ads/TimeZone";
 import { type Actor, member, system } from "peal-domain-shared/Actor";
 import { Audited } from "peal-domain-shared/Audit.middleware";
@@ -156,7 +157,7 @@ export const nextRun = () => (runs += 1);
 /**
  * A workspace whose owner signed in to Meta, connected one ad account and
  * allowed it to spend `ceiling` a month, once the account's row is in the
- * index the network adapter reads.
+ * index the network adapter reads and `Syncing` has scheduled it on the sweep.
  */
 export const connected = (ceiling: number) =>
   Effect.gen(function* () {
@@ -184,6 +185,10 @@ export const connected = (ceiling: number) =>
     yield* owner.AllowSpending({ adAccountId, ceiling: { amount: ceiling, currency: eur } });
     yield* waitFor(owner.Accounts({}), (page) =>
       page.entries.some((row) => row.adAccountId === adAccountId),
+    );
+    const insights = yield* Insights;
+    yield* waitFor(insights.due(new Date(Date.now() + 60_000), 1_000), (due) =>
+      due.includes(adAccountId),
     );
     return {
       workspaceId,
