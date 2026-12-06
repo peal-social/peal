@@ -51,22 +51,25 @@ const Plan = Schema.Struct({
 /**
  * Forgets a person who closes their account, across every model.
  *
- * 1. `plan/1` reads their workspaces: those they alone belong to, those
- *    they share, and those they are the only owner of with others in it,
- *    which refuse the closing (`EndClosing` `lastOwner`, nothing forgotten).
- * 2. `hold`: the legal model keeps what the law has a host keep to
- *    identify them, sealed under its own keys, before anything is erased.
- * 3. Rounds, until a plan finds none of their workspaces left:
+ * 1. `plan/1` reads their workspaces from `Memberships`, then reads each
+ *    `Workspace` itself to check their current role: those they alone belong
+ *    to, those they share, and those they are the only owner of with others
+ *    in it, which refuse the closing (`EndClosing` `lastOwner`, nothing held
+ *    or forgotten).
+ * 2. Rounds, until a plan finds none of their workspaces left:
  *    `delete/<workspace>` deletes each they alone belong to, as the
  *    system, which reads its members again and keeps one somebody joined
  *    since (`StillShared`): that one is left instead; `leave/<workspace>`
  *    leaves each other one; then `plan/<n>` reads again, so a workspace
  *    made or joined while the account closes goes too. A workspace whose
  *    only owner they now are, with others in it (`LastOwner`), stops the
- *    run: `EndClosing` `lastOwner` names it, the account is open again,
- *    and what was deleted or left stays so. So do more than
- *    `maxRounds` rounds, which only a person joining as fast as the run
- *    leaves would cause.
+ *    run before any legal hold is placed: `EndClosing` `lastOwner` names it,
+ *    the account is open again, and what was deleted or left stays so. More
+ *    than `maxRounds` rounds proceeds to close, which only a person joining
+ *    as fast as the run leaves would cause.
+ * 3. `hold`: once refusal is no longer possible, the legal model keeps what
+ *    the law has a host keep to identify them, sealed under its own keys,
+ *    before their personal data or sign-in is erased.
  * 4. `forget/<model>/<n>`: each model forgets them in the workspaces they
  *    left, which keep what they wrote without them (asked again after
  *    `wait/<model>/<n>` when it answers `wait`).
@@ -90,7 +93,7 @@ export class ForgetAccount extends Domain.Saga(
   { key: ClosingId, input: { userId: Schema.optionalKey(UserId) } },
   {
     description:
-      "Forgets a person who closes their account, across every model, the legal hold first.",
+      "Forgets a person who closes their account, across every model, placing the legal hold once closure cannot be refused.",
   },
 ) {}
 
@@ -127,10 +130,12 @@ export const ForgetAccountLive = ForgetAccount.toLayer(
             const alone: Array<WorkspaceId> = [];
             const shared: Array<WorkspaceId> = [];
             const lastOwnerOf: Array<WorkspaceId> = [];
-            for (const [id, role] of Object.entries(mine?.workspaces ?? {})) {
+            for (const id of Object.keys(mine?.workspaces ?? {})) {
               const workspaceId = WorkspaceId.make(id);
               const workspace = yield* workspaces.get(workspaceId);
-              if (workspace._tag !== "Active" || workspace.members[userId] === undefined) continue;
+              if (workspace._tag !== "Active") continue;
+              const role = workspace.members[userId];
+              if (role === undefined) continue;
               const members = Object.keys(workspace.members);
               if (members.length === 1) alone.push(workspaceId);
               else if (role === "owner" && ownersIn(workspace.members) === 1)
@@ -228,16 +233,17 @@ export const ForgetAccountLive = ForgetAccount.toLayer(
       const first = yield* planned("plan/1");
       if (first.lastOwnerOf.length > 0) return yield* refuse(first.lastOwnerOf);
 
-      yield* Activity.make({ name: "hold", execute: erasure.hold({ userId }).pipe(Effect.orDie) });
-
       const left: Array<WorkspaceId> = [];
       let plan = first;
       for (let n = 1; n <= maxRounds && anyIn(plan); n += 1) {
+        if (plan.lastOwnerOf.length > 0) return yield* refuse(plan.lastOwnerOf);
         const round = yield* removed(`${n}/`, plan);
         left.push(...round.left);
         if (round.lastOwnerOf.length > 0) return yield* refuse(round.lastOwnerOf);
         plan = yield* planned(`plan/${n + 1}`);
       }
+
+      yield* Activity.make({ name: "hold", execute: erasure.hold({ userId }).pipe(Effect.orDie) });
 
       yield* forgotten("", left);
       yield* Activity.make({

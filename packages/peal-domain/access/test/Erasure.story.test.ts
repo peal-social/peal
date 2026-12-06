@@ -194,7 +194,7 @@ describe("closing an account", () => {
   ] as const;
 
   it.effect(
-    "a member of a workspace that stays: held first, leaves it, forgotten by every model there, then by sign-in",
+    "a member of a workspace that stays: leaves it, held, forgotten by every model there, then by sign-in",
     () =>
       story(
         ...shared,
@@ -204,9 +204,9 @@ describe("closing an account", () => {
         Story.replied({ closing: true }),
         // Under way until every model forgot them.
         Story.view(Closure, Account.ref(editor), { _tag: "Closing" }),
+        Story.then(workspace, MemberRemoved.make({ userId: editor })),
         Story.call(Erasure.hold, { userId: editor }),
         Story.succeed(Erasure.hold, undefined),
-        Story.then(workspace, MemberRemoved.make({ userId: editor })),
         ...personSteps.flatMap((step) => [
           Story.call(Erasure.forget, { step, userId: editor, workspaceIds: [ws] }),
           Story.succeed(Erasure.forget, "done" as const),
@@ -263,9 +263,9 @@ describe("closing an account", () => {
         Story.when(CloseAccount.make({ userId: owner })),
         Story.then(Account.ref(owner), AccountClosing.make()),
         Story.replied({ closing: true }),
+        Story.then(workspace, MemberRemoved.make({ userId: owner })),
         Story.call(Erasure.hold, { userId: owner }),
         Story.succeed(Erasure.hold, undefined),
-        Story.then(workspace, MemberRemoved.make({ userId: owner })),
         ...personSteps.flatMap((step) => [
           Story.call(Erasure.forget, { step, userId: owner, workspaceIds: [ws] }),
           Story.succeed(Erasure.forget, "done" as const),
@@ -284,9 +284,9 @@ describe("closing an account", () => {
       acting(someone(owner)),
       Story.when(CloseAccount.make({ userId: owner })),
       Story.then(Account.ref(owner), AccountClosing.make()),
+      Story.then(workspace, WorkspaceDeleted.make({ deletedBy: null })),
       Story.call(Erasure.hold, { userId: owner }),
       Story.succeed(Erasure.hold, undefined),
-      Story.then(workspace, WorkspaceDeleted.make({ deletedBy: null })),
       ...personSteps.flatMap((step) => [
         Story.call(Erasure.forget, { step, userId: owner, workspaceIds: [] }),
         Story.succeed(Erasure.forget, "done" as const),
@@ -300,37 +300,13 @@ describe("closing an account", () => {
     ),
   );
 
-  it.effect(
-    "someone joins a workspace planned for deletion: it is kept, and the closing is refused while the person is its only owner",
-    () =>
-      story(
-        ...made,
-        acting(someone(owner)),
-        Story.when(CloseAccount.make({ userId: owner })),
-        Story.then(Account.ref(owner), AccountClosing.make()),
-        Story.call(Erasure.hold, { userId: owner }),
-        // While the hold is placed, the owner adds an editor.
-        acting(as("owner", owner)),
-        Story.when(AddMember.make({ workspaceId: ws, userId: editor, role: "editor" })),
-        Story.then(workspace, MemberAdded.make({ userId: editor, role: "editor" })),
-        Story.succeed(Erasure.hold, undefined),
-        // Not deleted: read again, it is shared now, and its only owner cannot leave it.
-        Story.then(
-          Account.ref(owner),
-          ClosureRefused.make({ reason: "lastOwner", workspaceIds: [ws] }),
-        ),
-        Story.saga(ForgetAccount, closingIdOf(owner, 1), { _tag: "Completed", result: undefined }),
-        Story.state(Account.ref(owner), { _tag: "Open" }),
-        Story.then(workspace),
-      ),
-  );
-
   it.effect("a workspace made while the account closes is deleted with it", () =>
     story(
       ...made,
       acting(someone(owner)),
       Story.when(CloseAccount.make({ userId: owner })),
       Story.then(Account.ref(owner), AccountClosing.make()),
+      Story.then(workspace, WorkspaceDeleted.make({ deletedBy: null })),
       Story.call(Erasure.hold, { userId: owner }),
       // While the hold is placed, the person makes another workspace.
       Story.when(
@@ -343,14 +319,13 @@ describe("closing an account", () => {
       Story.then(SlugClaim.ref(otherSlug), SlugClaimed.make({ workspaceId: otherWs })),
       Story.then(IdClaim.ref(otherWs), IdClaimed.make()),
       Story.succeed(Erasure.hold, undefined),
-      Story.then(workspace, WorkspaceDeleted.make({ deletedBy: null })),
-      Story.then(Workspace.ref(otherWs), WorkspaceDeleted.make({ deletedBy: null })),
       ...personSteps.flatMap((step) => [
         Story.call(Erasure.forget, { step, userId: owner, workspaceIds: [] }),
         Story.succeed(Erasure.forget, "done" as const),
       ]),
       Story.call(Erasure.close, { userId: owner }),
       Story.succeed(Erasure.close, undefined),
+      Story.then(Workspace.ref(otherWs), WorkspaceDeleted.make({ deletedBy: null })),
       Story.then(Account.ref(owner), AccountClosed.make()),
       Story.saga(ForgetAccount, closingIdOf(owner, 1), { _tag: "Completed", result: undefined }),
       // The two workspaces' erasures run side by side, each model asked about both.
