@@ -1,14 +1,12 @@
 // The docs assistant's rate limit counts readers by the address serve.ts
 // puts in X-Forwarded-For. One IPv6 network (a /64) is one reader there,
 // as anyone holding it can pick any address in it for every question.
-import { once } from "node:events";
 import { readFileSync } from "node:fs";
-import { createServer } from "node:http";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { readerAddressOf } from "../config/docs/serve.ts";
+import { docsLinkHeaderOf, readerAddressOf } from "../config/docs/serve.ts";
 
 describe("config/docs/serve.ts runtime dependencies", () => {
   it("imports only Node built-in modules (node:*)", () => {
@@ -71,24 +69,32 @@ describe(readerAddressOf, () => {
 });
 
 describe("the docs' Node server", () => {
-  it("keeps every answer out of search, until peal.social is indexable", async () => {
-    const server = createServer((_, response) => {
-      response.end("docs");
-    });
+  it("never emits an X-Robots-Tag noindex header", () => {
+    const source = readFileSync(
+      path.join(import.meta.dirname, "../config/docs/serve.ts"),
+      "utf-8"
+    );
 
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
+    expect(source).not.toContain("noindex");
+  });
 
-    try {
-      const address = server.address();
-      const port = address instanceof Object ? address.port : 0;
+  it("builds Link headers with alternate Markdown, llms.txt, and api-catalog for HTML routes", () => {
+    expect(docsLinkHeaderOf("/")).toContain(
+      '</index.md>; rel="alternate"; type="text/markdown"'
+    );
+    expect(docsLinkHeaderOf("/api-quickstart")).toContain(
+      '</api-quickstart.md>; rel="alternate"; type="text/markdown"'
+    );
+    expect(docsLinkHeaderOf("/api-quickstart")).toContain(
+      '</llms.txt>; rel="describedby"; type="text/markdown"'
+    );
+    expect(docsLinkHeaderOf("/api-quickstart")).toContain(
+      '</.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json"'
+    );
+  });
 
-      const response = await fetch(`http://127.0.0.1:${port}/`);
-
-      expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
-    } finally {
-      server.close();
-      await once(server, "close");
-    }
+  it("omits rel=alternate on non-HTML asset and machine-readable routes", () => {
+    expect(docsLinkHeaderOf("/llms.txt")).not.toContain('rel="alternate"');
+    expect(docsLinkHeaderOf("/_astro/app.js")).not.toContain('rel="alternate"');
   });
 });

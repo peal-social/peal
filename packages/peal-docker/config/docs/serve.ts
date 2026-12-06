@@ -21,10 +21,9 @@
 // TURNSTILE_SITE_KEY, stops the server), and Blume reads it as
 // TURNSTILE_SECRET_KEY.
 //
-// Every answer says noindex, nofollow in a header, as the static image's
-// docs do (config/static/default.conf), until peal.social's pages are
-// indexable (packages/peal-ui/src/lib/site/links.ts): Blume has no setting
-// for every page.
+// Every HTML docs page announces its Markdown mirror, llms.txt, and
+// API catalog in HTTP Link headers so AI crawlers and developer tools can
+// discover machine-readable representations without parsing HTML.
 import { subscribe } from "node:diagnostics_channel";
 import type { IncomingHttpHeaders } from "node:http";
 import { IncomingMessage, ServerResponse } from "node:http";
@@ -434,6 +433,43 @@ const recordDocsRequest = (
   }
 };
 
+/**
+ * Builds the HTTP Link header for a docs route: always links llms.txt and
+ * the API catalog, and adds rel="alternate" type="text/markdown" for HTML
+ * doc pages.
+ */
+export const docsLinkHeaderOf = (rawUrl: string | undefined): string => {
+  const baseLinks = [
+    '</llms.txt>; rel="describedby"; type="text/markdown"',
+    '</.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json"',
+  ];
+
+  const [pathname = "/"] = (rawUrl ?? "/").split("?");
+  const cleaned = pathname.replace(/\/+$/u, "");
+
+  if (
+    cleaned === "" ||
+    cleaned.startsWith("/_astro") ||
+    cleaned.startsWith("/api/") ||
+    cleaned.startsWith("/.well-known/") ||
+    /\.[a-z0-9]+$/iu.test(cleaned)
+  ) {
+    if (cleaned === "") {
+      return [
+        '</index.md>; rel="alternate"; type="text/markdown"',
+        ...baseLinks,
+      ].join(", ");
+    }
+
+    return baseLinks.join(", ");
+  }
+
+  return [
+    `<${cleaned}.md>; rel="alternate"; type="text/markdown"`,
+    ...baseLinks,
+  ].join(", ");
+};
+
 subscribe("http.server.request.start", (message) => {
   if (!(message instanceof Object)) {
     return;
@@ -454,7 +490,7 @@ subscribe("http.server.request.start", (message) => {
   }
 
   if (response !== undefined) {
-    response.setHeader("X-Robots-Tag", "noindex, nofollow");
+    response.setHeader("Link", docsLinkHeaderOf(request?.url));
 
     if (request !== undefined && docsOtlpEndpoint() !== undefined) {
       const started = Date.now();

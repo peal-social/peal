@@ -1,0 +1,42 @@
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /api/
+Disallow: /pulse/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /api/
+Disallow: /pulse/
+
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /api/
+Disallow: /pulse/
+
+User-agent: Claude-User
+Allow: /
+Disallow: /api/
+Disallow: /pulse/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /api/
+Disallow: /pulse/
+
+User-agent: Perplexity-User
+Allow: /
+Disallow: /api/
+Disallow: /pulse/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /api/
+Disallow: /pulse/
+
+User-agent: *
+Content-Signal: search=yes, ai-train=yes, ai-input=yes
+Allow: /
+Disallow: /api/
+Disallow: /pulse/
+
+Sitemap: https://docs.peal.social/sitemap.xml

@@ -1,2 +1,68 @@
-User-agent: *
+User-agent: OAI-SearchBot
 Allow: /
+Disallow: /_emdash/
+Disallow: /api/
+Disallow: /auth/
+Disallow: /callback/
+Disallow: /pulse/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /_emdash/
+Disallow: /api/
+Disallow: /auth/
+Disallow: /callback/
+Disallow: /pulse/
+
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /_emdash/
+Disallow: /api/
+Disallow: /auth/
+Disallow: /callback/
+Disallow: /pulse/
+
+User-agent: Claude-User
+Allow: /
+Disallow: /_emdash/
+Disallow: /api/
+Disallow: /auth/
+Disallow: /callback/
+Disallow: /pulse/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /_emdash/
+Disallow: /api/
+Disallow: /auth/
+Disallow: /callback/
+Disallow: /pulse/
+
+User-agent: Perplexity-User
+Allow: /
+Disallow: /_emdash/
+Disallow: /api/
+Disallow: /auth/
+Disallow: /callback/
+Disallow: /pulse/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /_emdash/
+Disallow: /api/
+Disallow: /auth/
+Disallow: /callback/
+Disallow: /pulse/
+
+User-agent: *
+Content-Signal: search=yes, ai-train=yes, ai-input=yes
+Allow: /
+Disallow: /_emdash/
+Disallow: /api/
+Disallow: /auth/
+Disallow: /callback/
+Disallow: /pulse/
+
+Sitemap: https://peal.social/sitemap.xml
+Sitemap: https://peal.social/blog/sitemap.xml
+Sitemap: https://docs.peal.social/sitemap.xml

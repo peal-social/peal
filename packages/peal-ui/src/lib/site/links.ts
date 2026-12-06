@@ -51,12 +51,9 @@ export const socialAccounts: readonly SocialAccount[] = [
 ];
 
 /**
- * Whether search engines may index peal.social's pages. While false, every
- * page says noindex, nofollow. The site's robots.txt allows crawling all
- * the same: a crawler that may not fetch a page never reads its noindex,
- * and lists the bare address anyway for anyone who searches for it. The
- * docs say the same in a header until then (peal-docker's
- * config/static/default.conf and config/docs/serve.ts): at launch, drop it
- * there too.
+ * Whether search engines and AI search crawlers may index peal.social's
+ * public pages. True in production; pages that must stay out of search
+ * (such as draft legal documents, 404s, and the web app) set noindex on
+ * their own.
  */
-export const indexable = false;
+export const indexable = true;

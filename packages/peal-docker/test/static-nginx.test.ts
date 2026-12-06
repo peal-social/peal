@@ -80,24 +80,32 @@ describe("the static image's nginx", () => {
     ).toStrictEqual([]);
   });
 
-  it("keeps the docs out of search from every block of theirs that sets headers", () => {
-    const blocks = blocksWithHeaders(docsServer);
-
-    expect(blocks.map(({ name }) => name)).toContain("server");
-
-    expect(
-      blocks
-        .filter(
-          ({ own }) =>
-            !own.includes('add_header X-Robots-Tag "noindex, nofollow" always;')
-        )
-        .map(({ name }) => name)
-    ).toStrictEqual([]);
+  it("allows indexing of both site and docs (no X-Robots-Tag noindex header)", () => {
+    expect(config).not.toContain("X-Robots-Tag");
   });
 
-  it("leaves the site's pages to their own robots tag", () => {
-    expect(config.slice(0, config.indexOf(docsServer))).not.toContain(
-      "X-Robots-Tag"
+  it("emits Link discovery headers for llms.txt, Markdown mirrors, and api-catalog", () => {
+    expect(config).toContain('rel="describedby"; type="text/markdown"');
+    expect(config).toContain(
+      'rel="api-catalog"; type="application/linkset+json"'
     );
+    expect(config).toContain(
+      '</index.md>; rel="alternate"; type="text/markdown"'
+    );
+    expect(config).toContain(
+      '</pricing.md>; rel="alternate"; type="text/markdown"'
+    );
+    expect(config).toContain(
+      '</agents.md>; rel="alternate"; type="text/markdown"'
+    );
+  });
+
+  it("serves /.well-known/api-catalog as application/linkset+json on both site and docs", () => {
+    const siteServer = config.slice(0, config.indexOf(docsServer));
+
+    expect(siteServer).toContain("location = /.well-known/api-catalog");
+    expect(siteServer).toContain('default_type "application/linkset+json";');
+    expect(docsServer).toContain("location = /.well-known/api-catalog");
+    expect(docsServer).toContain('default_type "application/linkset+json";');
   });
 });

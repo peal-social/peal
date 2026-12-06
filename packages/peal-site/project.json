@@ -2,7 +2,7 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "peal-site",
   "projectType": "application",
-  "implicitDependencies": ["peal-skills"],
+  "implicitDependencies": ["peal-contract", "peal-skills"],
   "targets": {
     "typegen": {
       "command": "astro sync",
@@ -25,6 +25,7 @@
     },
     "build": {
       "command": "astro build",
+      "dependsOn": ["peal-contract:generate"],
       "options": {
         "cwd": "{projectRoot}"
       },

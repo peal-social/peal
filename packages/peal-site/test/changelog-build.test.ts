@@ -44,9 +44,8 @@ afterAll(() => {
 });
 
 describe("the built changelog", () => {
-  it.runIf(ownFile)(
-    "names the release that shipped an entry, from the release file",
-    () => {
+  if (ownFile) {
+    it("names the release that shipped an entry, from the release file", () => {
       writeFileSync(
         releaseFile,
         JSON.stringify({
@@ -88,7 +87,6 @@ describe("the built changelog", () => {
         "https://github.com/peal-social/peal/releases/tag/v2026.11.29"
       );
       expect(french).toContain("Livrée dans v2026.11.29");
-    },
-    180_000
-  );
+    }, 180_000);
+  }
 });

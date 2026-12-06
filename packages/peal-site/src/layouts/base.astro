@@ -18,12 +18,20 @@ import "../styles/global.css";
 interface Props {
   readonly current?: PageLinks["current"];
   readonly description: string;
+  readonly markdownHref?: string;
   readonly noindex?: boolean;
   readonly path: string;
   readonly title: string;
 }
 
-const { current, description, noindex = false, path, title } = Astro.props;
+const {
+  current,
+  description,
+  markdownHref,
+  noindex = false,
+  path,
+  title,
+} = Astro.props;
 
 const locale = pageLocale(Astro.currentLocale);
 
@@ -95,6 +103,17 @@ const support =
     {
       fallback !== undefined && (
         <link rel="alternate" hreflang="x-default" href={fallback} />
+      )
+    }
+    <link rel="describedby" type="text/markdown" href="/llms.txt" />
+    <link
+      rel="api-catalog"
+      type="application/linkset+json"
+      href="/.well-known/api-catalog"
+    />
+    {
+      markdownHref !== undefined && (
+        <link rel="alternate" type="text/markdown" href={markdownHref} />
       )
     }
     <slot name="head" />
