@@ -44,14 +44,50 @@ describe("workspace geometry and motion tokens", () => {
     expect(tokensCss).toContain(`--speed-highlight-out: ${motionMs.highlightOut}ms;`);
     expect(tokensCss).toContain(`--speed-quick: ${motionMs.quick}ms;`);
     expect(tokensCss).toContain(`--speed-regular: ${motionMs.regular}ms;`);
+    expect(tokensCss).toContain(`--speed-slow: ${motionMs.slow}ms;`);
   });
 
-  it("ships top-layer popover UA reset and reduced-motion overlay transitions in globals.css", () => {
+  it("ships top-layer popover UA reset, focus/selection physics, and reduced-motion overlay transitions in globals.css", () => {
     expect(globalsCss).toContain("[popover]:is(");
     expect(globalsCss).toContain("@utility overlay-motion");
     expect(globalsCss).toContain("&[data-starting-style]");
     expect(globalsCss).toContain("&[data-ending-style]");
     expect(globalsCss).toContain(":active-view-transition-type(nav)");
+    expect(globalsCss).toContain(":focus-visible");
+    expect(globalsCss).toContain("::selection");
+    expect(globalsCss).toContain("@utility text-ui-lg");
+    expect(globalsCss).toContain("@utility text-modal-title");
+  });
+
+  it("locks structural workspace, overlay, switch, and settings geometry targets", () => {
+    const primitives = readFileSync(
+      path.join(import.meta.dirname, "../src/effect/primitives.ts"),
+      "utf-8",
+    );
+    const command = readFileSync(
+      path.join(import.meta.dirname, "../src/effect/overlays/command.ts"),
+      "utf-8",
+    );
+    const dataList = readFileSync(
+      path.join(import.meta.dirname, "../src/effect/workspace/data-list.ts"),
+      "utf-8",
+    );
+    const splitPane = readFileSync(
+      path.join(import.meta.dirname, "../src/effect/workspace/split-pane.ts"),
+      "utf-8",
+    );
+
+    expect(primitives).toContain("max-w-160");
+    expect(primitives).toContain("h-5 w-7.5");
+    expect(primitives).toContain("h-3.5 w-5.5");
+    expect(command).toContain("max-w-180");
+    expect(command).toContain("pt-29.25");
+    expect(command).toContain("h-11.5");
+    expect(globalsCss).toContain("@utility ease-ui");
+    expect(dataList).toContain("ease-ui");
+    expect(dataList).toContain("border-0");
+    expect(dataList).toContain("h-13.75");
+    expect(splitPane).toContain("md:w-100");
   });
 
   it("documents workspace geometry in DESIGN.md and keyboard contract in INTERACTIONS.md", () => {

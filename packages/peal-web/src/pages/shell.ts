@@ -15,6 +15,7 @@ import {
   Inbox,
   KeyRound,
   LogOut,
+  Maximize2,
   Megaphone,
   Minus,
   Radio,
@@ -41,6 +42,7 @@ import type { WorkspaceOption } from "peal-ui/effect/workspace/sidebar";
 import type { ThemePreference } from "peal-ui/lib/theme";
 import type { SessionUser } from "#app-context.ts";
 import type { Translator } from "#i18n/translator.ts";
+import { AgentPage } from "#pages/agent.ts";
 import { localizePath } from "#routes.ts";
 import type { Locale } from "#routes.ts";
 import { goKeys } from "#shell/keys.ts";
@@ -81,9 +83,7 @@ export const plainFrame = <Msg, R = never>(
               h.p.class("text-sm text-muted-foreground").children(options.subtitle),
           ),
         h.div
-          .class(
-            "surface-highlight rounded-xl border border-border bg-card p-6 text-sm text-card-foreground",
-          )
+          .class("hairline rounded-dialog bg-card p-6 text-sm text-card-foreground shadow-panel")
           .children(content),
         h.div
           .class("mt-5 flex items-center justify-center gap-3 text-xs text-muted-foreground")
@@ -124,29 +124,27 @@ export const setupFrame = <Msg, R = never>(
   content: View.Content<Msg, R>,
 ) =>
   h.div.class("flex min-h-screen flex-col bg-canvas").children(
-    h.header
-      .class("flex h-11 items-center justify-between border-b border-hairline-tertiary px-6")
-      .children(
-        h.div.class("flex items-center gap-3").children(
-          pealMark(h, "size-6"),
-          h.span.class("text-sm font-semibold text-foreground").children("Peal"),
-          options.backHref !== null &&
-            h.a
-              .attr("href", localizePath(options.backHref, options.locale))
-              .class(
-                "ml-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground",
-              )
-              .children(icon(h, ArrowLeft, "size-3.5"), options.tr.t("AppPage.back")),
-        ),
-        h.div.class("flex items-center gap-3 text-xs text-muted-foreground").children(
-          h.span(options.user.email),
-          uiButton(h, {
-            onPress: options.onSignOut,
-            size: "xs",
-            variant: "ghost",
-          }).children(icon(h, LogOut, "size-3.5"), options.tr.t("UserMenu.signOut")),
-        ),
+    h.header.class("hairline-b flex h-11 items-center justify-between px-6").children(
+      h.div.class("flex items-center gap-3").children(
+        pealMark(h, "size-6"),
+        h.span.class("text-sm font-semibold text-foreground").children("Peal"),
+        options.backHref !== null &&
+          h.a
+            .attr("href", localizePath(options.backHref, options.locale))
+            .class(
+              "ml-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground",
+            )
+            .children(icon(h, ArrowLeft, "size-3.5"), options.tr.t("AppPage.back")),
       ),
+      h.div.class("flex items-center gap-3 text-xs text-muted-foreground").children(
+        h.span(options.user.email),
+        uiButton(h, {
+          onPress: options.onSignOut,
+          size: "xs",
+          variant: "ghost",
+        }).children(icon(h, LogOut, "size-3.5"), options.tr.t("UserMenu.signOut")),
+      ),
+    ),
     h.main
       .class("flex flex-1 items-center justify-center px-4 py-10")
       .children(h.div.class("w-full max-w-lg").children(content)),
@@ -202,10 +200,11 @@ export interface WorkspaceFrameOptions<Msg, R = never> {
   readonly onOpenCommandMenu?: Msg;
   readonly onOpenShortcuts?: Msg;
   readonly onStopImpersonating?: Msg;
+  readonly stoppingImpersonation?: boolean;
   readonly theme?: ThemePreference;
   readonly onChangeTheme?: (preference: ThemePreference) => Msg;
   readonly actions?: View.Content<Msg, R>;
-  readonly overlays?: View.Input<Msg>;
+  readonly overlays?: View.Input<Msg, R>;
   readonly pageTitleOverride?: string;
 }
 
@@ -446,6 +445,7 @@ export const workspaceFrame = <Msg, R = never>(
     options.onOpenShortcuts !== undefined &&
       uiButton(h, {
         ariaLabel: options.tr.t("WorkspaceShell.shortcuts"),
+        className: "rounded-lg text-ink-tertiary hover:text-foreground",
         onPress: options.onOpenShortcuts,
         size: "icon-xs",
         title: `${options.tr.t("WorkspaceShell.shortcuts")} (?)`,
@@ -464,12 +464,14 @@ export const workspaceFrame = <Msg, R = never>(
   const bottomTray =
     options.onToggleAgentPanel !== undefined
       ? uiButton(h, {
-          ariaLabel: options.tr.t("WorkspaceShell.pages.agent"),
+          ariaLabel: options.tr.t("Agent.dock.toggle"),
+          className:
+            "h-7 rounded-lg pl-2.5 pr-3 text-ui-xs font-medium text-ink-tertiary hover:text-foreground",
           onPress: options.onToggleAgentPanel,
           size: "xs",
           title: `${options.tr.t("WorkspaceShell.pages.agent")} (⌘J)`,
           variant: "ghost",
-        }).children(icon(h, Bot, "size-3.5"), options.tr.t("WorkspaceShell.pages.agent"))
+        }).children(icon(h, Bot, "size-3.5"), options.tr.t("Agent.dock.agent"))
       : undefined;
 
   const banner =
@@ -488,10 +490,15 @@ export const workspaceFrame = <Msg, R = never>(
             ),
             options.onStopImpersonating !== undefined &&
               uiButton(h, {
+                disabled: options.stoppingImpersonation === true,
                 onPress: options.onStopImpersonating,
                 size: "xs",
                 variant: "outline",
-              }).children(options.tr.t("Impersonation.stop")),
+              }).children(
+                options.stoppingImpersonation === true
+                  ? options.tr.t("Impersonation.stopping")
+                  : options.tr.t("Impersonation.stop"),
+              ),
           )
       : undefined;
 
@@ -499,57 +506,57 @@ export const workspaceFrame = <Msg, R = never>(
     options.agentPanelOpen === true
       ? h.section
           .attrs({
-            "aria-label": options.tr.t("WorkspaceShell.pages.agent"),
+            "aria-label": options.tr.t("Agent.panel.label"),
             "data-slot": "agent-drawer",
             role: "region",
           })
           .class(
-            "fixed right-4 bottom-4 z-40 flex h-104 w-full max-w-sm flex-col overflow-hidden rounded-xl border border-hairline-strong bg-card shadow-dialog",
+            "hairline-strong rounded-dialog fixed right-4 bottom-11 z-40 flex h-128 max-h-dvh w-full max-w-md flex-col overflow-hidden bg-popover shadow-dialog",
           )
           .children(
-            h.div
-              .class(
-                "flex h-11 shrink-0 items-center justify-between border-b border-hairline-tertiary px-3",
-              )
-              .children(
-                h.span
-                  .class("inline-flex items-center gap-2 text-xs font-semibold text-foreground")
-                  .children(
-                    icon(h, Bot, "size-4 text-brand"),
-                    options.tr.t("WorkspaceShell.pages.agent"),
-                  ),
-                h.div.class("flex items-center gap-1").children(
-                  options.onToggleAgentPanel !== undefined &&
-                    uiButton(h, {
-                      ariaLabel: options.tr.t("WorkspaceShell.closeMenu"),
-                      onPress: options.onToggleAgentPanel,
-                      size: "icon-xs",
-                      variant: "ghost",
-                    }).children(icon(h, Minus, "size-3.5")),
-                  options.onCloseAgentPanel !== undefined &&
-                    uiButton(h, {
-                      ariaLabel: options.tr.t("Shortcuts.close"),
-                      onPress: options.onCloseAgentPanel,
-                      size: "icon-xs",
-                      variant: "ghost",
-                    }).children(icon(h, X, "size-3.5")),
-                ),
-              ),
-            h.div
-              .class("flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center")
-              .children(
-                h.p
-                  .class("text-sm font-semibold text-foreground")
-                  .children(options.tr.t("Agent.welcome")),
-                h.p
-                  .class("text-xs text-muted-foreground")
-                  .children(options.tr.t("Agent.welcomeLine")),
+            h.div.class("hairline-b flex h-11 shrink-0 items-center justify-between px-3").children(
+              h.span
+                .class("inline-flex items-center gap-2 text-ui font-medium text-foreground")
+                .children(icon(h, Bot, "size-4 text-brand"), options.tr.t("Agent.panel.label")),
+              h.div.class("flex items-center gap-1").children(
                 uiLinkButton(h, {
+                  ariaLabel: options.tr.t("Agent.panel.fullPage"),
                   href: linkHref(`/${options.workspaceId}/agent`),
-                  size: "sm",
-                  variant: "brand",
-                }).children(options.tr.t("WorkspaceShell.pages.agent")),
+                  size: "icon-xs",
+                  variant: "ghost",
+                })
+                  .attr("title", options.tr.t("Agent.panel.fullPage"))
+                  .children(icon(h, Maximize2, "size-3.5")),
+                options.onToggleAgentPanel !== undefined &&
+                  uiButton(h, {
+                    ariaLabel: options.tr.t("Agent.panel.minimize"),
+                    onPress: options.onToggleAgentPanel,
+                    size: "icon-xs",
+                    title: options.tr.t("Agent.panel.minimize"),
+                    variant: "ghost",
+                  }).children(icon(h, Minus, "size-3.5")),
+                options.onCloseAgentPanel !== undefined &&
+                  uiButton(h, {
+                    ariaLabel: options.tr.t("Agent.panel.close"),
+                    onPress: options.onCloseAgentPanel,
+                    size: "icon-xs",
+                    title: options.tr.t("Agent.panel.close"),
+                    variant: "ghost",
+                  }).children(icon(h, X, "size-3.5")),
               ),
+            ),
+            h.div.class("flex min-h-0 flex-1 flex-col overflow-hidden").children(
+              AgentPage(h, {
+                key: `agent-drawer-${options.workspaceId}`,
+                props: {
+                  chatId: null,
+                  compact: true,
+                  locale: options.locale,
+                  userId: options.user.id,
+                  workspaceId: options.workspaceId,
+                },
+              }),
+            ),
           )
       : false;
 

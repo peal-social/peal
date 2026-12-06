@@ -59,7 +59,7 @@ export const uiWorkspaceShell = <Msg, R = never>(
       h.div
         .class(
           cx(
-            "flex min-h-0 flex-1 overflow-hidden px-2 pt-2 gap-0",
+            "flex min-h-0 flex-1 overflow-hidden pl-2 pr-2 pt-2 gap-0 md:pl-0",
             options.bottomTray !== undefined || options.sidebarBottom !== undefined
               ? "pb-0"
               : "pb-2",
@@ -74,8 +74,8 @@ export const uiWorkspaceShell = <Msg, R = never>(
             })
             .class(
               cx(
-                "hidden shrink-0 flex-col overflow-hidden pl-1 pr-3 transition-[width] duration-100 md:flex",
-                isCollapsed ? "w-13 px-0 pr-2" : "w-61",
+                "hidden shrink-0 flex-col overflow-hidden px-3 transition-[width] duration-100 md:flex",
+                isCollapsed ? "w-13 px-2" : "w-61",
               ),
             )
             .children(

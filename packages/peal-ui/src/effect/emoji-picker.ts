@@ -57,12 +57,12 @@ export const uiEmojiPicker = <Msg>(
     .attr("data-slot", "emoji-picker")
     .class(
       cx(
-        "border-hairline-strong bg-popover text-popover-foreground shadow-overlay flex w-72 flex-col overflow-hidden rounded-lg border",
+        "hairline-strong bg-popover/96 text-popover-foreground shadow-overlay flex w-72 flex-col overflow-hidden rounded-xl backdrop-blur-xl",
         options.className,
       ),
     )
     .children(
-      h.div.class("border-border flex items-center gap-2 border-b px-2.5").children(
+      h.div.class("hairline-b flex items-center gap-2 px-2.5").children(
         icon(h, Search, "size-3.5 text-muted-foreground"),
         Input(h, {
           onUpdate: ({ value }) => options.onQueryChange(value),
@@ -73,7 +73,7 @@ export const uiEmojiPicker = <Msg>(
             placeholder: options.placeholder ?? "Search emoji…",
           })
           .class(
-            "h-8.5 w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none",
+            "h-8 w-full bg-transparent text-ui text-foreground placeholder:text-muted-foreground outline-none",
           ),
       ),
       rows.length === 0
@@ -113,7 +113,7 @@ export const uiEmojiPicker = <Msg>(
                                 type: "button",
                               })
                               .class(
-                                "hover:bg-accent focus-visible:ring-ring inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-base transition-colors outline-none focus-visible:ring-2",
+                                "hover:bg-accent focus-visible:ring-brand-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-base transition-colors outline-none focus-visible:ring-1",
                               )
                               .on("click", () => options.onPick(entry.emoji))
                               .children(entry.emoji),

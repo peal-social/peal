@@ -2,7 +2,7 @@ import { Effect, Option, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Bot, PenSquare, Radio, Sparkles } from "lucide";
+import { Bot, PenSquare, Plus, Radio, Sparkles } from "lucide";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { icon } from "peal-ui/effect/icon";
@@ -10,6 +10,7 @@ import {
   uiBadge,
   uiCard,
   uiCopyButton,
+  uiEmptyState,
   uiLinkButton,
   uiListFrame,
   uiSkeleton,
@@ -75,6 +76,7 @@ export const WorkspaceHomePage = Html.component({
     const tr = createTranslator(h.props.locale);
     const ws = h.props.workspaceId;
     const href = (rest: string) => localizePath(`/${ws}${rest}`, h.props.locale);
+    const rosterFailure = readFailureOf(h.queries.roster);
 
     const accounts = Option.map(AsyncResult.value(h.queries.roster), (snapshot) =>
       Option.match(snapshot.state, {
@@ -85,23 +87,31 @@ export const WorkspaceHomePage = Html.component({
 
     const mcpUrl = `${(h.props.origin ?? "https://app.peal.social").replace(/\/+$/u, "")}/api/mcp`;
 
-    return h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-6 px-6 py-8").children(
+    return h.div.class("mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-6 px-6 py-8").children(
+      AsyncResult.isFailure(h.queries.roster) &&
+        readFailureAlert(h, rosterFailure, {
+          fallbackKey: "ChannelsPage.loadFailed",
+          locale: h.props.locale,
+          onRetry: HomeMsg.ClickedRetry(),
+          tr,
+          workspaceId: ws,
+        }),
       // Quickstart cards
-      h.div.class("grid gap-3.5 sm:grid-cols-3").children(
+      h.div.class("grid min-w-0 gap-3.5 sm:grid-cols-3").children(
         uiCard(
           h,
-          "justify-between gap-3 transition-colors duration-150 hover:bg-surface-2/75",
+          "min-w-0 justify-between gap-3 transition-colors duration-150 hover:bg-surface-2/75",
         ).children(
-          h.div.class("flex flex-col gap-1.5").children(
+          h.div.class("flex min-w-0 flex-col gap-1.5").children(
             h.h2
               .class("flex items-center gap-2 text-[13px] font-medium text-foreground")
               .children(
-                icon(h, Radio, "size-3.5 text-brand"),
+                icon(h, Radio, "size-3.5 shrink-0 text-brand"),
                 Option.isSome(accounts) && accounts.value.length === 0
                   ? tr.t("WorkspaceHome.channels.title")
                   : tr.t("WorkspaceShell.pages.channels"),
               ),
-            h.p.class("text-xs tabular-nums text-muted-foreground").children(
+            h.p.class("text-xs tabular-nums text-ink-tertiary").children(
               Option.match(accounts, {
                 onNone: () => tr.t("WorkspaceHome.channels.title"),
                 onSome: (list) =>
@@ -121,18 +131,18 @@ export const WorkspaceHomePage = Html.component({
         ),
         uiCard(
           h,
-          "justify-between gap-3 transition-colors duration-150 hover:bg-surface-2/75",
+          "min-w-0 justify-between gap-3 transition-colors duration-150 hover:bg-surface-2/75",
         ).children(
           h.div
-            .class("flex flex-col gap-1.5")
+            .class("flex min-w-0 flex-col gap-1.5")
             .children(
               h.div
                 .class("flex items-center gap-2 text-[13px] font-medium text-foreground")
                 .children(
-                  icon(h, PenSquare, "size-3.5 text-brand"),
+                  icon(h, PenSquare, "size-3.5 shrink-0 text-brand"),
                   tr.t("WorkspaceShell.pages.newPost"),
                 ),
-              h.p.class("text-xs text-muted-foreground").children(tr.t("WorkspaceHome.subtitle")),
+              h.p.class("text-xs text-ink-tertiary").children(tr.t("WorkspaceHome.subtitle")),
             ),
           h.div.class("pt-1").children(
             uiLinkButton(h, {
@@ -144,15 +154,18 @@ export const WorkspaceHomePage = Html.component({
         ),
         uiCard(
           h,
-          "justify-between gap-3 transition-colors duration-150 hover:bg-surface-2/75",
+          "min-w-0 justify-between gap-3 transition-colors duration-150 hover:bg-surface-2/75",
         ).children(
           h.div
-            .class("flex flex-col gap-1.5")
+            .class("flex min-w-0 flex-col gap-1.5")
             .children(
               h.div
                 .class("flex items-center gap-2 text-[13px] font-medium text-foreground")
-                .children(icon(h, Bot, "size-3.5 text-brand"), tr.t("WorkspaceShell.pages.agent")),
-              h.p.class("text-xs text-muted-foreground").children(tr.t("Agent.welcomeLine")),
+                .children(
+                  icon(h, Bot, "size-3.5 shrink-0 text-brand"),
+                  tr.t("WorkspaceShell.pages.agent"),
+                ),
+              h.p.class("text-xs text-ink-tertiary").children(tr.t("Agent.welcomeLine")),
             ),
           h.div.class("pt-1").children(
             uiLinkButton(h, {
@@ -164,22 +177,22 @@ export const WorkspaceHomePage = Html.component({
         ),
       ),
       // MCP endpoint setup card
-      uiCard(h, "gap-3").children(
+      uiCard(h, "min-w-0 gap-3").children(
         h.div
           .class("flex items-center justify-between gap-2")
           .children(
             h.div
               .class("flex items-center gap-2 text-[13px] font-medium text-foreground")
-              .children(icon(h, Sparkles, "size-3.5 text-brand"), "MCP"),
+              .children(icon(h, Sparkles, "size-3.5 shrink-0 text-brand"), "MCP"),
             uiBadge(h, "OAuth", "secondary"),
           ),
         h.p
-          .class("text-xs text-muted-foreground")
+          .class("text-xs leading-relaxed text-ink-tertiary")
           .children(tr.t("WorkspaceHome.agents.description")),
-        h.div.class("flex items-center justify-between gap-2").children(
+        h.div.class("flex min-w-0 items-center justify-between gap-2").children(
           h.pre
             .class(
-              "min-w-0 flex-1 overflow-x-auto rounded-lg border border-hairline-tertiary bg-surface-1 px-3 py-1.5 font-mono text-xs text-code-foreground",
+              "hairline min-w-0 flex-1 overflow-x-auto rounded-lg bg-surface-1 px-3 py-1.5 font-mono text-xs text-code-foreground",
             )
             .children(mcpUrl),
           uiCopyButton(h, {
@@ -224,18 +237,30 @@ export const PlatformsPage = Html.component({
   },
   view: (h) => {
     const tr = createTranslator(h.props.locale);
+    const ws = h.props.workspaceId;
+    const href = (rest: string) => localizePath(`/${ws}${rest}`, h.props.locale);
     const failure = readFailureOf(h.queries.roster);
 
-    return h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-6 p-6").children(
+    return h.div.class("mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-5 p-6").children(
+      h.div.class("flex flex-wrap items-center justify-between gap-3").children(
+        h.p
+          .class("min-w-0 flex-1 text-xs leading-relaxed text-ink-tertiary")
+          .children(tr.t("Platforms.description")),
+        uiLinkButton(h, {
+          href: href("/channels/new"),
+          size: "xs",
+          variant: "brand",
+        }).children(icon(h, Plus, "size-3.5"), tr.t("WorkspaceHome.channels.connect")),
+      ),
       Option.match(AsyncResult.value(h.queries.roster), {
         onNone: () =>
           AsyncResult.isFailure(h.queries.roster)
             ? readFailureAlert(h, failure, {
-                fallbackKey: "ChannelsPage.loadFailed",
+                fallbackKey: "Platforms.loadFailed",
                 locale: h.props.locale,
                 onRetry: PlatformsMsg.ClickedRetry(),
                 tr,
-                workspaceId: h.props.workspaceId,
+                workspaceId: ws,
               })
             : h.div
                 .class("flex flex-col gap-2")
@@ -252,34 +277,59 @@ export const PlatformsPage = Html.component({
             byPlatform.set(acc.platform, (byPlatform.get(acc.platform) ?? 0) + 1);
           }
 
-          return h.div.class("flex flex-col gap-3").children(
+          return h.div.class("flex min-w-0 flex-col gap-3").children(
             AsyncResult.isFailure(h.queries.roster) &&
               readFailureAlert(h, failure, {
-                fallbackKey: "ChannelsPage.loadFailed",
+                fallbackKey: "Platforms.loadFailed",
                 locale: h.props.locale,
                 onRetry: PlatformsMsg.ClickedRetry(),
                 tr,
-                workspaceId: h.props.workspaceId,
+                workspaceId: ws,
               }),
             list.length === 0
-              ? h.p.class("text-sm text-muted-foreground").children(tr.t("ChannelsPage.empty"))
+              ? uiEmptyState(h, {
+                  action: uiLinkButton(h, {
+                    href: href("/channels/new"),
+                    size: "sm",
+                    variant: "brand",
+                  }).children(tr.t("WorkspaceHome.channels.connect")),
+                  description: tr.t("Platforms.description"),
+                  title: tr.t("ChannelsPage.empty"),
+                })
               : uiListFrame(
                   h,
-                  ...[...byPlatform.entries()].map(([platform, count]) =>
-                    h.div
+                  ...[...byPlatform.entries()].map(([platform, count]) => {
+                    const platformLabel = tr.t("ChannelsPage.platform", { platform });
+
+                    return h.div
                       .key(platform)
-                      .class("flex items-center justify-between px-4 py-3 text-sm")
+                      .class("flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-ui")
                       .children(
                         h.span
-                          .class("inline-flex items-center gap-2 font-medium")
+                          .class(
+                            "inline-flex min-w-0 items-center gap-2 font-medium text-foreground",
+                          )
                           .children(
-                            uiStatusDot(h, "success"),
+                            uiStatusDot(h, "success", { className: "size-1.5" }),
                             platformMark(h, platform, "size-4 shrink-0"),
-                            tr.t("ChannelsPage.platform", { platform }),
+                            h.span.class("truncate").children(platformLabel),
                           ),
-                        uiBadge(h, String(count), "secondary"),
-                      ),
-                  ),
+                        h.div.class("flex shrink-0 items-center gap-2").children(
+                          uiBadge(
+                            h,
+                            tr.t("ChannelsPage.catalogue.connected", { count }),
+                            "secondary",
+                          ),
+                          uiLinkButton(h, {
+                            href: href(`/channels/new/${platform}`),
+                            size: "xs",
+                            variant: "outline",
+                          }).children(
+                            tr.t("ChannelsPage.catalogue.connect", { platform: platformLabel }),
+                          ),
+                        ),
+                      );
+                  }),
                 ),
           );
         },

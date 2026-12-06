@@ -8,6 +8,7 @@ import { BoostId } from "peal-domain-ads/Boost/Boost.id";
 import { Network, networkOf } from "peal-domain-ads/Network";
 import { uiBarChart } from "peal-ui/effect/chart";
 import { icon } from "peal-ui/effect/icon";
+import { uiAlertDialog } from "peal-ui/effect/overlays";
 import {
   uiAlert,
   uiBadge,
@@ -24,11 +25,13 @@ import {
   uiTableHead,
   uiTableHeader,
   uiTableRow,
+  uiToggleGroup,
 } from "peal-ui/effect/primitives";
 import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
 import { digitsOfCurrency, formatMoney } from "#ads/money.ts";
 import { rememberAdSignIn, signInErrorOf, startAdSignIn } from "#ads/sign-in.ts";
 import { AdsUI } from "#api/domain-ui.ts";
+import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { loadAnew } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
 
@@ -54,13 +57,61 @@ const lastDaysIn = (
 const formatInt = (n: number, locale: "en" | "fr"): string =>
   new Intl.NumberFormat(locale === "fr" ? "fr-FR" : "en-US").format(n);
 
+const formatDateShort = (at: DateTime.Utc, locale: "en" | "fr"): string =>
+  new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(DateTime.toDateUtc(at));
+
+const boostStateKeyOf = (status: string): string => {
+  switch (status) {
+    case "Active": {
+      return "active";
+    }
+
+    case "Completed": {
+      return "ended";
+    }
+
+    case "Failed": {
+      return "failed";
+    }
+
+    case "Paused": {
+      return "paused";
+    }
+
+    case "Requested": {
+      return "requested";
+    }
+
+    case "Stopped": {
+      return "stopped";
+    }
+
+    case "Unconfirmed": {
+      return "unconfirmed";
+    }
+
+    default: {
+      return status.toLowerCase();
+    }
+  }
+};
+
 // ---------------------------------------------------------------------------
-// Per-account Campaigns & Daily Spend Insights panel (30-day window)
+// Per-account Campaigns & Daily Spend Insights panel (7d / 30d / 90d window)
 // ---------------------------------------------------------------------------
 
+const AdAccountInsightsMsg = UiSchema.TaggedEnum({
+  ChangedDays: { days: Schema.Number },
+  ClickedLoadMoreCampaigns: {},
+});
+
 const AdAccountInsightsPanel = Html.component({
-  message: UiSchema.TaggedEnum({}),
+  message: AdAccountInsightsMsg,
   model: Schema.Struct({
+    days: Schema.Number,
     since: Schema.String,
     until: Schema.String,
   }),
@@ -104,18 +155,32 @@ const AdAccountInsightsPanel = Html.component({
   init: ($) => {
     const range = lastDaysIn(DateTime.nowUnsafe(), $.props.timeZone, 30);
 
-    return { since: range.since, until: range.until };
+    return { days: 30, since: range.since, until: range.until };
   },
-  update: {},
+  update: {
+    ChangedDays: ($, { days }) => {
+      const normalized = days === 7 || days === 90 ? days : 30;
+      const range = lastDaysIn(DateTime.nowUnsafe(), $.props.timeZone, normalized);
+
+      return $.evolve({ days: normalized, since: range.since, until: range.until });
+    },
+    ClickedLoadMoreCampaigns: ($) => $.loadMore("campaigns"),
+  },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
     const intlLocale = h.props.locale === "fr" ? "fr-FR" : "en-US";
     const digits = digitsOfCurrency(h.props.currency);
     const fmtMoney = (amount: number) => formatMoney(intlLocale, amount, h.props.currency, digits);
+    const daySuffix = h.props.locale === "fr" ? "j" : "d";
 
-    const listedCampaigns = Option.match(AsyncResult.value(h.queries.campaigns), {
+    const campaignsValue = AsyncResult.value(h.queries.campaigns);
+    const listedCampaigns = Option.match(campaignsValue, {
       onNone: () => [],
       onSome: (value) => value.items,
+    });
+    const hasMoreCampaigns = Option.match(campaignsValue, {
+      onNone: () => false,
+      onSome: (value) => value.more._tag === "Available",
     });
 
     const insightCampaigns = Option.match(AsyncResult.value(h.queries.campaignInsights), {
@@ -143,13 +208,12 @@ const AdAccountInsightsPanel = Html.component({
       AsyncResult.isInitial(h.queries.campaigns) &&
       AsyncResult.isInitial(h.queries.campaignInsights);
 
-    return h.div.class("flex flex-col gap-5 border-t border-border pt-4").children(
+    return h.div.class("hairline-t flex min-w-0 flex-col gap-5 pt-4").children(
       // Campaigns section backed by peal-ui uiTable*
-      h.div
-        .class("flex flex-col gap-2.5")
-        .children(
+      h.div.class("flex min-w-0 flex-col gap-2.5").children(
+        h.div.class("flex flex-wrap items-start justify-between gap-2").children(
           h.div
-            .class("flex flex-col gap-0.5")
+            .class("flex min-w-0 flex-col gap-0.5")
             .children(
               h.h3
                 .class("text-sm font-semibold text-foreground")
@@ -158,11 +222,31 @@ const AdAccountInsightsPanel = Html.component({
                 .class("text-xs text-muted-foreground")
                 .children(tr.t("Ads.campaigns.description", { network: h.props.network })),
             ),
-          campaignsLoading
-            ? uiSkeleton(h, "h-16 w-full")
-            : mergedCampaigns.length === 0
-              ? h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.campaigns.empty"))
-              : uiTable(
+          uiToggleGroup(h, {
+            ariaLabel: tr.t("Lists.period"),
+            items: [
+              { label: `7${daySuffix}`, value: "7" },
+              { label: `30${daySuffix}`, value: "30" },
+              { label: `90${daySuffix}`, value: "90" },
+            ],
+            key: `ads-range-${h.props.adAccountId}`,
+            onChange: (values) => {
+              const parsed = Number(values[0] ?? "30");
+
+              return AdAccountInsightsMsg.ChangedDays({
+                days: parsed === 7 || parsed === 90 ? parsed : 30,
+              });
+            },
+            value: [String(model.days)],
+            variant: "pill",
+          }),
+        ),
+        campaignsLoading
+          ? uiSkeleton(h, "h-16 w-full")
+          : mergedCampaigns.length === 0
+            ? h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.campaigns.empty"))
+            : h.div.class("flex min-w-0 flex-col gap-2.5").children(
+                uiTable(
                   h,
                   { className: "text-xs" },
                   uiTableHeader(
@@ -216,18 +300,34 @@ const AdAccountInsightsPanel = Html.component({
                     ),
                   ),
                 ),
-        ),
+                hasMoreCampaigns &&
+                  h.div.class("flex justify-center").children(
+                    uiButton(h, {
+                      onPress: AdAccountInsightsMsg.ClickedLoadMoreCampaigns(),
+                      size: "xs",
+                      variant: "outline",
+                    }).children(tr.t("InboxList.showMore")),
+                  ),
+              ),
+      ),
       // Daily spend section (paid metrics kept strictly separate from organic analytics)
-      h.div.class("flex flex-col gap-2.5").children(
+      h.div.class("flex min-w-0 flex-col gap-2.5").children(
         h.div
-          .class("flex flex-col gap-0.5")
+          .class("flex flex-wrap items-baseline justify-between gap-2")
           .children(
-            h.h3
-              .class("text-sm font-semibold text-foreground")
-              .children(tr.t("Ads.insights.title")),
-            h.p
-              .class("text-xs text-muted-foreground")
-              .children(tr.t("Ads.insights.description", { network: h.props.network })),
+            h.div
+              .class("flex min-w-0 flex-col gap-0.5")
+              .children(
+                h.h3
+                  .class("text-sm font-semibold text-foreground")
+                  .children(tr.t("Ads.insights.title")),
+                h.p
+                  .class("text-xs text-muted-foreground")
+                  .children(tr.t("Ads.insights.description", { network: h.props.network })),
+              ),
+            h.span
+              .class("font-mono text-xs tabular-nums text-ink-tertiary")
+              .children(tr.t("Lists.lastDays", { days: model.days })),
           ),
         Option.match(AsyncResult.value(h.queries.accountInsights), {
           onNone: () =>
@@ -246,8 +346,8 @@ const AdAccountInsightsPanel = Html.component({
               value: d.spend,
             }));
 
-            return h.div.class("flex flex-col gap-3").children(
-              h.div.class("grid gap-2 sm:grid-cols-4").children(
+            return h.div.class("flex min-w-0 flex-col gap-3").children(
+              h.div.class("grid min-w-0 grid-cols-2 gap-2.5 sm:grid-cols-4").children(
                 uiMetricTile(h, {
                   label: tr.t("Ads.insights.spend"),
                   value: fmtMoney(value.totals.spend),
@@ -268,14 +368,18 @@ const AdAccountInsightsPanel = Html.component({
                       : formatInt(value.totals.results, h.props.locale),
                 }),
               ),
-              uiBarChart(h, chartData, {
-                ariaLabel: tr.t("Ads.insights.caption", {
-                  currency: value.currency,
-                  from: model.since,
-                  to: model.until,
-                }),
-                height: 160,
-              }),
+              h.div
+                .class("hairline rounded-card min-w-0 overflow-hidden bg-surface-2/35 p-3")
+                .children(
+                  uiBarChart(h, chartData, {
+                    ariaLabel: tr.t("Ads.insights.caption", {
+                      currency: value.currency,
+                      from: model.since,
+                      to: model.until,
+                    }),
+                    height: 160,
+                  }),
+                ),
             );
           },
         }),
@@ -290,14 +394,29 @@ const AdAccountInsightsPanel = Html.component({
 
 const decodeNetwork = Schema.decodeUnknownOption(Network);
 
+const AdsCommandError = Schema.Union([AdsUI.DisconnectAdAccount.error, AdsUI.StopBoost.error]);
+
+const AdsRetryAction = Schema.Union([
+  Schema.TaggedStruct("Disconnect", { adAccountId: Schema.String }),
+  Schema.TaggedStruct("StopBoost", { boostId: Schema.String }),
+]);
+
 const AdsMsg = UiSchema.TaggedEnum({
   ClickedConnectNetwork: { network: Network },
   ClickedDisconnectAccount: { adAccountId: Schema.String },
+  ClickedLoadMoreAccounts: {},
+  ClickedLoadMoreBoosts: {},
   ClickedOpenGoogleDisclosure: {},
+  ClickedRetryCommand: { commandId: Schema.String },
   ClickedStopBoost: { boostId: Schema.String },
+  ClosedDisconnectConfirm: {},
   ClosedGoogleDisclosure: {},
+  ClosedStopBoostConfirm: {},
+  CommandFailed: { action: AdsRetryAction, failure: AdsCommandError },
   Done: {},
   Failed: { message: Schema.String },
+  OpenedDisconnectConfirm: { adAccountId: Schema.String, name: Schema.String },
+  OpenedStopBoostConfirm: { boostId: Schema.String },
 });
 
 const startAdSignInCmd = Command.make(
@@ -345,6 +464,19 @@ const startAdSignInCmd = Command.make(
 export const AdsPage = Html.component({
   message: AdsMsg,
   model: Schema.Struct({
+    commandFailure: Schema.NullOr(
+      Schema.Struct({
+        action: AdsRetryAction,
+        error: AdsCommandError,
+      }),
+    ),
+    confirmDisconnect: Schema.NullOr(
+      Schema.Struct({
+        adAccountId: Schema.String,
+        name: Schema.String,
+      }),
+    ),
+    confirmStopBoostId: Schema.NullOr(Schema.String),
     connectingNetwork: Schema.NullOr(Network),
     error: Schema.NullOr(Schema.String),
     googleDisclosureOpen: Schema.Boolean,
@@ -370,6 +502,9 @@ export const AdsPage = Html.component({
   },
 }).make({
   init: () => ({
+    commandFailure: null,
+    confirmDisconnect: null,
+    confirmStopBoostId: null,
     connectingNetwork: null,
     error: null,
     googleDisclosureOpen: false,
@@ -381,6 +516,7 @@ export const AdsPage = Html.component({
       }
 
       return $.evolve({
+        commandFailure: null,
         connectingNetwork: network,
         error: null,
         googleDisclosureOpen: false,
@@ -392,45 +528,105 @@ export const AdsPage = Html.component({
         }),
       );
     },
-    ClickedDisconnectAccount: ($, { adAccountId }) =>
-      $.evolve({ error: null }).run(
+    ClickedDisconnectAccount: ($, { adAccountId }) => {
+      const action = { _tag: "Disconnect" as const, adAccountId };
+
+      return $.evolve({ commandFailure: null, confirmDisconnect: null, error: null }).run(
         AdsUI.DisconnectAdAccount.make({
           input: { adAccountId: AdAccountId.make(adAccountId) },
         }).pipe(
           Command.match({
-            onFailure: (f) => AdsMsg.Failed({ message: f._tag }),
+            onFailure: (failure) => AdsMsg.CommandFailed({ action, failure }),
             onSuccess: () => AdsMsg.Done(),
           }),
         ),
-      ),
-    ClickedOpenGoogleDisclosure: ($) => $.evolve({ error: null, googleDisclosureOpen: true }),
-    ClickedStopBoost: ($, { boostId }) =>
-      $.evolve({ error: null }).run(
+      );
+    },
+    ClickedLoadMoreAccounts: ($) => $.loadMore("accounts"),
+    ClickedLoadMoreBoosts: ($) => $.loadMore("boosts"),
+    ClickedOpenGoogleDisclosure: ($) =>
+      $.evolve({ commandFailure: null, error: null, googleDisclosureOpen: true }),
+    ClickedRetryCommand: ($, { commandId }) => {
+      if ($.model.commandFailure === null) {
+        return $.model;
+      }
+
+      const { action } = $.model.commandFailure;
+
+      if (action._tag === "Disconnect") {
+        return $.evolve({ commandFailure: null, error: null }).run(
+          AdsUI.DisconnectAdAccount.make({
+            commandId,
+            input: { adAccountId: AdAccountId.make(action.adAccountId) },
+          }).pipe(
+            Command.match({
+              onFailure: (failure) => AdsMsg.CommandFailed({ action, failure }),
+              onSuccess: () => AdsMsg.Done(),
+            }),
+          ),
+        );
+      }
+
+      return $.evolve({ commandFailure: null, error: null }).run(
+        AdsUI.StopBoost.make({
+          commandId,
+          input: { boostId: BoostId.make(action.boostId) },
+        }).pipe(
+          Command.match({
+            onFailure: (failure) => AdsMsg.CommandFailed({ action, failure }),
+            onSuccess: () => AdsMsg.Done(),
+          }),
+        ),
+      );
+    },
+    ClickedStopBoost: ($, { boostId }) => {
+      const action = { _tag: "StopBoost" as const, boostId };
+
+      return $.evolve({ commandFailure: null, confirmStopBoostId: null, error: null }).run(
         AdsUI.StopBoost.make({
           input: { boostId: BoostId.make(boostId) },
         }).pipe(
           Command.match({
-            onFailure: (f) => AdsMsg.Failed({ message: f._tag }),
+            onFailure: (failure) => AdsMsg.CommandFailed({ action, failure }),
             onSuccess: () => AdsMsg.Done(),
           }),
         ),
-      ),
+      );
+    },
+    ClosedDisconnectConfirm: ($) => $.evolve({ confirmDisconnect: null }),
     ClosedGoogleDisclosure: ($) => $.evolve({ googleDisclosureOpen: false }),
-    Done: ($) => $.evolve({ connectingNetwork: null, error: null }),
-    Failed: ($, { message }) => $.evolve({ connectingNetwork: null, error: message }),
+    ClosedStopBoostConfirm: ($) => $.evolve({ confirmStopBoostId: null }),
+    CommandFailed: ($, { action, failure }) =>
+      $.evolve({
+        commandFailure: { action, error: failure },
+        connectingNetwork: null,
+        error: null,
+      }),
+    Done: ($) => $.evolve({ commandFailure: null, connectingNetwork: null, error: null }),
+    Failed: ($, { message }) =>
+      $.evolve({ commandFailure: null, connectingNetwork: null, error: message }),
+    OpenedDisconnectConfirm: ($, { adAccountId, name }) =>
+      $.evolve({ confirmDisconnect: { adAccountId, name } }),
+    OpenedStopBoostConfirm: ($, { boostId }) => $.evolve({ confirmStopBoostId: boostId }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
     const intlLocale = h.props.locale === "fr" ? "fr-FR" : "en-US";
+    const accountsFailure = readFailureOf(h.queries.accounts);
 
     const enabledNetworks = Option.match(AsyncResult.value(h.queries.networks), {
       onNone: () => [],
       onSome: (value) => value.filter((n) => n.mode !== "off"),
     });
 
+    const accountsById = Option.match(AsyncResult.value(h.queries.accounts), {
+      onNone: () => new Map<string, string>(),
+      onSome: (value) => new Map(value.items.map((acc) => [acc.adAccountId, acc.name])),
+    });
+
     const anySpend = enabledNetworks.some((n) => n.mode === "spend" && n.spends);
 
-    return h.div.class("flex min-h-0 flex-1 flex-col").children(
+    return h.div.class("flex min-h-0 min-w-0 flex-1 flex-col").children(
       uiViewBar(h, {
         left: h.span
           .class("text-xs font-medium text-ink-muted")
@@ -463,7 +659,7 @@ export const AdsPage = Html.component({
               })
             : undefined,
       }),
-      h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-5 p-6").children(
+      h.div.class("mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-5 p-6").children(
         h.p
           .class("text-xs leading-relaxed text-ink-tertiary")
           .children(tr.t("Ads.page.description")),
@@ -471,9 +667,16 @@ export const AdsPage = Html.component({
           !anySpend &&
           h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.page.readOnlyServer")),
         model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
+        model.commandFailure !== null &&
+          commandFailureAlert(h, model.commandFailure.error, {
+            locale: h.props.locale,
+            onRetry: (commandId) => AdsMsg.ClickedRetryCommand({ commandId }),
+            tr,
+            workspaceId: h.props.workspaceId,
+          }),
         // Mandatory Google Ads disclosure before redirecting to Google OAuth
         model.googleDisclosureOpen &&
-          uiCard(h, "border-primary/40 bg-card p-5").children(
+          uiCard(h, "border-brand/40 bg-surface-2/65 p-5").children(
             h.h2.class("text-sm font-semibold text-foreground").children(tr.t("Ads.google.title")),
             h.div
               .class("flex flex-col gap-2 text-xs text-muted-foreground")
@@ -494,16 +697,19 @@ export const AdsPage = Html.component({
                 disabled: model.connectingNetwork !== null,
                 onPress: AdsMsg.ClickedConnectNetwork({ network: "google" }),
                 size: "sm",
+                variant: "brand",
               }).children(icon(h, ExternalLink, "size-3.5"), tr.t("Ads.google.continue")),
             ),
           ),
         // Connected ad accounts
-        h.section.class("flex flex-col gap-4").children(
+        h.section.class("flex min-w-0 flex-col gap-4").children(
           h.h2.class("text-sm font-medium text-foreground").children(tr.t("Ads.accounts.title")),
           AsyncResult.isFailure(h.queries.accounts) &&
-            uiAlert(h, {
-              description: tr.t("Ads.errors.unknown"),
-              variant: "destructive",
+            readFailureAlert(h, accountsFailure, {
+              fallbackKey: "Ads.errors.unknown",
+              locale: h.props.locale,
+              tr,
+              workspaceId: h.props.workspaceId,
             }),
           Option.match(AsyncResult.value(h.queries.accounts), {
             onNone: () =>
@@ -515,23 +721,23 @@ export const AdsPage = Html.component({
                 return uiEmptyState(h, { title: tr.t("Ads.accounts.empty") });
               }
 
-              return h.div.class("flex flex-col gap-4").children(
+              return h.div.class("flex min-w-0 flex-col gap-4").children(
                 ...list.map((acc) => {
                   const digits = digitsOfCurrency(acc.currency);
                   const fmt = (amount: number) =>
                     formatMoney(intlLocale, amount, acc.currency, digits);
                   const network = networkOf(acc.networkAccountId);
 
-                  return uiCard(h, "gap-4 p-5")
+                  return uiCard(h, "min-w-0 gap-4 p-5")
                     .key(acc.adAccountId)
                     .children(
                       h.div.class("flex flex-wrap items-center justify-between gap-2").children(
                         h.div
-                          .class("flex flex-wrap items-center gap-2")
+                          .class("flex min-w-0 flex-wrap items-center gap-2")
                           .children(
                             uiStatusDot(h, acc.status === "active" ? "success" : "destructive"),
                             h.span
-                              .class("text-base font-semibold text-foreground")
+                              .class("truncate text-base font-semibold text-foreground")
                               .children(acc.name),
                             uiBadge(h, tr.t("Ads.network", { network }), "secondary"),
                             uiBadge(
@@ -542,18 +748,19 @@ export const AdsPage = Html.component({
                           ),
                         uiButton(h, {
                           ariaLabel: `${tr.t("Ads.accounts.disconnect")} ${acc.name}`,
-                          onPress: AdsMsg.ClickedDisconnectAccount({
+                          onPress: AdsMsg.OpenedDisconnectConfirm({
                             adAccountId: acc.adAccountId,
+                            name: acc.name,
                           }),
                           size: "xs",
                           variant: "ghost",
                         }).children(icon(h, Trash2, "size-3.5"), tr.t("Ads.accounts.disconnect")),
                       ),
                       h.dl
-                        .class("grid gap-3 text-xs sm:grid-cols-4")
+                        .class("grid grid-cols-2 gap-3 text-xs sm:grid-cols-4")
                         .children(
                           h.div
-                            .class("flex flex-col gap-0.5")
+                            .class("flex min-w-0 flex-col gap-0.5")
                             .children(
                               h.dt
                                 .class("text-muted-foreground")
@@ -563,17 +770,17 @@ export const AdsPage = Html.component({
                                 .children(acc.currency),
                             ),
                           h.div
-                            .class("flex flex-col gap-0.5")
+                            .class("flex min-w-0 flex-col gap-0.5")
                             .children(
                               h.dt
                                 .class("text-muted-foreground")
                                 .children(tr.t("Ads.accounts.timeZone")),
                               h.dd
-                                .class("font-mono font-medium text-foreground")
+                                .class("truncate font-mono font-medium text-foreground")
                                 .children(acc.timeZone),
                             ),
                           h.div
-                            .class("flex flex-col gap-0.5")
+                            .class("flex min-w-0 flex-col gap-0.5")
                             .children(
                               h.dt
                                 .class("text-muted-foreground")
@@ -587,7 +794,7 @@ export const AdsPage = Html.component({
                                 ),
                             ),
                           h.div
-                            .class("flex flex-col gap-0.5")
+                            .class("flex min-w-0 flex-col gap-0.5")
                             .children(
                               h.dt
                                 .class("text-muted-foreground")
@@ -613,6 +820,14 @@ export const AdsPage = Html.component({
                       }),
                     );
                 }),
+                value.more._tag === "Available" &&
+                  h.div.class("flex justify-center").children(
+                    uiButton(h, {
+                      onPress: AdsMsg.ClickedLoadMoreAccounts(),
+                      size: "xs",
+                      variant: "outline",
+                    }).children(tr.t("InboxList.showMore")),
+                  ),
               );
             },
           }),
@@ -627,40 +842,113 @@ export const AdsPage = Html.component({
               return null;
             }
 
-            return h.section.class("flex flex-col gap-3").children(
+            return h.section.class("flex min-w-0 flex-col gap-3").children(
               h.h2
                 .class("text-sm font-medium text-foreground")
                 .children(tr.t("Ads.paid.boostsTitle")),
               list.length === 0
                 ? uiEmptyState(h, { title: tr.t("Ads.paid.noBoosts") })
-                : uiListFrame(
-                    h,
-                    ...list.map((boost) =>
-                      h.div
-                        .key(boost.boostId)
-                        .class("flex items-center justify-between px-4 py-3 text-sm")
-                        .children(
-                          h.div
-                            .class("flex items-center gap-2")
-                            .children(
-                              h.span
-                                .class("font-mono font-medium tabular-nums")
-                                .children(boost.boostId),
-                              uiBadge(h, boost.status, "secondary"),
-                            ),
-                          boost.status === "Active" &&
-                            uiButton(h, {
-                              onPress: AdsMsg.ClickedStopBoost({
-                                boostId: boost.boostId,
-                              }),
-                              size: "xs",
-                              variant: "destructive",
-                            }).children(tr.t("Ads.paid.stop")),
-                        ),
+                : h.div.class("flex min-w-0 flex-col gap-3").children(
+                    uiListFrame(
+                      h,
+                      ...list.map((boost) => {
+                        const accountName =
+                          accountsById.get(boost.adAccountId) ?? tr.t("Ads.paid.unknownAccount");
+                        const committedLabel = formatMoney(
+                          intlLocale,
+                          boost.committed,
+                          boost.currency,
+                          digitsOfCurrency(boost.currency),
+                        );
+                        const stateKey = boostStateKeyOf(boost.status);
+
+                        return h.div
+                          .key(boost.boostId)
+                          .class(
+                            "flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-ui",
+                          )
+                          .children(
+                            h.div
+                              .class("flex min-w-0 flex-col gap-0.5")
+                              .children(
+                                h.div
+                                  .class("flex flex-wrap items-center gap-2")
+                                  .children(
+                                    h.span
+                                      .class("truncate font-medium text-foreground")
+                                      .children(accountName),
+                                    uiBadge(
+                                      h,
+                                      tr.t("Ads.paid.state", { state: stateKey }),
+                                      boost.status === "Active"
+                                        ? "success"
+                                        : boost.status === "Failed"
+                                          ? "destructive"
+                                          : boost.status === "Unconfirmed"
+                                            ? "unconfirmed"
+                                            : "secondary",
+                                    ),
+                                  ),
+                                h.span
+                                  .class("font-mono text-xs tabular-nums text-ink-tertiary")
+                                  .children(
+                                    `${committedLabel} · ${formatDateShort(boost.endsAt, h.props.locale)}`,
+                                  ),
+                              ),
+                            boost.status === "Active" &&
+                              uiButton(h, {
+                                onPress: AdsMsg.OpenedStopBoostConfirm({
+                                  boostId: boost.boostId,
+                                }),
+                                size: "xs",
+                                variant: "destructive",
+                              }).children(tr.t("Ads.paid.stop")),
+                          );
+                      }),
                     ),
+                    value.more._tag === "Available" &&
+                      h.div.class("flex justify-center").children(
+                        uiButton(h, {
+                          onPress: AdsMsg.ClickedLoadMoreBoosts(),
+                          size: "xs",
+                          variant: "outline",
+                        }).children(tr.t("InboxList.showMore")),
+                      ),
                   ),
             );
           },
+        }),
+        uiAlertDialog(h, {
+          cancelLabel: tr.t("Ads.google.cancel"),
+          confirmLabel: tr.t("Ads.accounts.disconnect"),
+          description: tr.t("Ads.accounts.disconnectDescription"),
+          destructive: true,
+          key: "ads-disconnect-confirm",
+          onCancel: () => AdsMsg.ClosedDisconnectConfirm(),
+          onConfirm: () =>
+            model.confirmDisconnect !== null
+              ? AdsMsg.ClickedDisconnectAccount({
+                  adAccountId: model.confirmDisconnect.adAccountId,
+                })
+              : AdsMsg.ClosedDisconnectConfirm(),
+          open: model.confirmDisconnect !== null,
+          title: tr.t("Ads.accounts.disconnectTitle", {
+            name: model.confirmDisconnect?.name ?? "",
+          }),
+        }),
+        uiAlertDialog(h, {
+          cancelLabel: tr.t("Ads.paid.keep"),
+          confirmLabel: tr.t("Ads.paid.stop"),
+          description: tr.t("Ads.paid.stopDescription"),
+          destructive: true,
+          key: "ads-stop-boost-confirm",
+          onCancel: () => AdsMsg.ClosedStopBoostConfirm(),
+          onConfirm: () =>
+            model.confirmStopBoostId !== null
+              ? AdsMsg.ClickedStopBoost({ boostId: model.confirmStopBoostId })
+              : AdsMsg.ClosedStopBoostConfirm(),
+          open: model.confirmStopBoostId !== null,
+          title: tr.t("Ads.paid.stopTitle"),
         }),
       ),
     );

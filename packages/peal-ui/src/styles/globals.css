@@ -312,6 +312,23 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+  :focus-visible {
+    outline: 1px solid var(--brand-focus);
+  }
+  ::selection {
+    background-color: color-mix(in oklab, var(--ink-tertiary) 32%, transparent);
+  }
+  input:focus::selection,
+  textarea:focus::selection {
+    background-color: color-mix(in oklab, var(--brand) 36%, transparent);
+  }
+  [data-hide-scrollbar] {
+    scrollbar-width: none;
+    scrollbar-color: transparent transparent;
+  }
+  [data-hide-scrollbar]::-webkit-scrollbar {
+    display: none;
+  }
   /* Top-layer kit popovers, backdrops, positioners, and toast viewports render
      as popover="manual"; strip browser UA border/padding/background/margin. */
   [popover]:is(
@@ -432,6 +449,10 @@
   }
 }
 
+@utility ease-ui {
+  transition-timing-function: var(--ease-out-quad);
+}
+
 /* Dense workspace typography scale with crisp optical tracking. */
 @utility text-ui {
   font-size: 0.8125rem;
@@ -451,6 +472,18 @@
   font-weight: 450;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
+}
+
+@utility text-ui-lg {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+@utility text-modal-title {
+  font-size: 1.125rem;
+  line-height: 1.6;
+  font-weight: 600;
+  letter-spacing: -0.1px;
 }
 
 @utility rounded-card {

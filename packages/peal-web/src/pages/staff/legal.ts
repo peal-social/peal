@@ -234,7 +234,7 @@ export const StaffLegalPage = Html.component({
       }
 
       return $.evolve({ failure: null, submitting: true, validationError: null }).run(
-        AllocateIdCommand.make({ prefix: "req_" }).pipe(
+        AllocateIdCommand.make({ prefix: "req" }).pipe(
           Command.map((requestId) => StaffLegalMsg.AllocatedRequestId({ requestId })),
         ),
       );

@@ -87,7 +87,7 @@ export const uiCommand = <Msg>(
           .viewport(
             h.div
               .attr("data-slot", "command-viewport")
-              .class("fixed inset-0 z-50 flex items-start justify-center px-4 pt-28"),
+              .class("fixed inset-0 z-50 flex items-start justify-center px-4 pt-29.25 pb-4"),
           )
           .children(
             dialog
@@ -95,7 +95,7 @@ export const uiCommand = <Msg>(
                 h.div
                   .attr("data-slot", "command")
                   .class(
-                    "overlay-motion hairline-strong bg-popover/96 text-popover-foreground shadow-dialog flex w-full max-w-2xl flex-col overflow-hidden rounded-xl backdrop-blur-xl outline-none",
+                    "overlay-motion hairline-strong bg-popover/96 text-popover-foreground shadow-dialog flex w-full max-w-180 flex-col overflow-hidden rounded-xl backdrop-blur-xl outline-none",
                   ),
               )
               .children(
@@ -135,7 +135,7 @@ export const uiCommand = <Msg>(
                   },
                   view: (combobox) =>
                     h.div.class("flex flex-col").children(
-                      h.div.class("flex h-12 items-center gap-2.5 px-4").children(
+                      h.div.class("flex h-11.5 items-center gap-2.5 px-3 pt-1.5").children(
                         activeSubpage !== null && options.onPopSubpage !== undefined
                           ? h.button
                               .attrs({
@@ -158,7 +158,7 @@ export const uiCommand = <Msg>(
                                 placeholder: options.placeholder ?? "Type a command or search…",
                               })
                               .class(
-                                "h-11 w-full bg-transparent text-ui text-foreground placeholder:text-ink-tertiary outline-none",
+                                "h-10 w-full border-0 bg-transparent text-ui text-foreground placeholder:text-ink-tertiary outline-none",
                               )
                               .on("keydown", (event) => {
                                 if (
@@ -224,7 +224,7 @@ export const uiCommand = <Msg>(
                                       element: h.div
                                         .attr("data-slot", "command-item")
                                         .class(
-                                          "flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 text-left text-ui text-ink-muted outline-none select-none transition-colors duration-100 data-[highlighted]:bg-foreground/10 data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+                                          "flex h-11.5 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 text-left text-ui-lg text-ink-muted outline-none select-none transition-colors duration-100 data-[highlighted]:bg-foreground/10 data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
                                         ),
                                       value: entry.value,
                                     })
@@ -233,11 +233,7 @@ export const uiCommand = <Msg>(
                                         .class("flex min-w-0 items-center gap-2")
                                         .children(
                                           meta?.icon !== undefined &&
-                                            icon(
-                                              h,
-                                              meta.icon,
-                                              "size-3.5 shrink-0 text-ink-tertiary",
-                                            ),
+                                            icon(h, meta.icon, "size-4 shrink-0 text-ink-tertiary"),
                                           h.span.class("truncate").children(entry.label),
                                         ),
                                       h.span

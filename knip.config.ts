@@ -134,6 +134,7 @@ const config: KnipConfig = {
         "src/entry.server.ts",
         "src/server.ts",
         "src/styles.css",
+        "src/**/*.cases.ts",
         "scripts/*.ts",
         "test/**/*.test.{ts,tsx}",
       ],

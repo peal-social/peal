@@ -100,7 +100,7 @@ const SignatureCardRow = Html.component({
           onSome: (sig) =>
             sig._tag !== "Kept"
               ? h.div.class("hidden")
-              : h.div.class("flex flex-col gap-2 px-4 py-3 text-sm").children(
+              : h.div.class("flex min-h-15 flex-col gap-2 px-4 py-3 text-ui").children(
                   model.failure !== null &&
                     commandFailureAlert(h, model.failure, {
                       locale: h.props.locale,
@@ -118,7 +118,7 @@ const SignatureCardRow = Html.component({
                           .children(sig.text),
                       ),
                     uiButton(h, {
-                      ariaLabel: "Remove signature",
+                      ariaLabel: tr.t("Tags.deleteTitle", { name: sig.name }),
                       disabled: model.removing,
                       onPress: SignatureRowMsg.ClickedRemove(),
                       size: "xs",
@@ -219,18 +219,27 @@ export const SignaturesSettingsPage = Html.component({
       $.model.submitting || $.model.name.trim() === "" || $.model.text.trim() === ""
         ? $.model
         : $.evolve({ failure: null, submitting: true }).run(
-            AllocateIdCommand.make({ prefix: "sig_" }).pipe(
+            AllocateIdCommand.make({ prefix: "sig" }).pipe(
               Command.map((signatureId) => SignaturesMsg.AllocatedId({ signatureId })),
             ),
           ),
-    Succeeded: ($) =>
-      $.evolve({ failure: null, name: "", pendingId: null, submitting: false, text: "" }).run(
+    Succeeded: ($) => {
+      const tr = createTranslator($.props.locale);
+
+      return $.evolve({
+        failure: null,
+        name: "",
+        pendingId: null,
+        submitting: false,
+        text: "",
+      }).run(
         ShowToastCommand.make({
           id: "signature-saved",
-          title: "Signature saved.",
+          title: tr.t("Signatures.listTitle"),
           type: "success",
         }).pipe(Command.asNoop),
-      ),
+      );
+    },
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -257,14 +266,14 @@ export const SignaturesSettingsPage = Html.component({
               .children(
                 uiInput(h, {
                   onUpdate: (value) => SignaturesMsg.ChangedName({ value }),
-                  placeholder: "Signature name",
+                  placeholder: tr.t("Signatures.name"),
                   required: true,
                   type: "text",
                   value: model.name,
                 }),
                 uiTextarea(h, {
                   onUpdate: (value) => SignaturesMsg.ChangedText({ value }),
-                  placeholder: "Sign-off or hashtags appended to posts",
+                  placeholder: tr.t("Signatures.text"),
                   required: true,
                   rows: 3,
                   value: model.text,
@@ -274,7 +283,8 @@ export const SignaturesSettingsPage = Html.component({
                     disabled: model.submitting,
                     size: "sm",
                     type: "submit",
-                  }).children("Save signature"),
+                    variant: "brand",
+                  }).children(tr.t("Tags.save")),
                 ),
               ),
           ),
@@ -297,7 +307,7 @@ export const SignaturesSettingsPage = Html.component({
             });
 
             return ids.length === 0
-              ? uiEmptyState(h, { title: "No saved signatures" })
+              ? uiEmptyState(h, { title: tr.t("Signatures.empty") })
               : uiListFrame(
                   h,
                   ...ids.map((signatureId) =>
@@ -389,7 +399,7 @@ const SetCardRow = Html.component({
           onSome: (set) =>
             set._tag !== "Kept"
               ? h.div.class("hidden")
-              : h.div.class("flex flex-col gap-2 px-4 py-3 text-sm").children(
+              : h.div.class("flex min-h-15 flex-col gap-2 px-4 py-3 text-ui").children(
                   model.failure !== null &&
                     commandFailureAlert(h, model.failure, {
                       locale: h.props.locale,
@@ -462,7 +472,7 @@ export const ChannelSetsSettingsPage = Html.component({
             const ids = Option.match(snap.state, { onNone: () => [], onSome: (s) => s.set });
 
             return ids.length === 0
-              ? uiEmptyState(h, { title: "No channel sets saved" })
+              ? uiEmptyState(h, { title: tr.t("ChannelSets.empty") })
               : uiListFrame(
                   h,
                   ...ids.map((setId) =>

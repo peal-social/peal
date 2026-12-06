@@ -13,12 +13,14 @@ import { withToasts } from "peal-ui/effect/toast";
 import { getThemePreference, setThemePreference, subscribeTheme } from "peal-ui/lib/theme";
 import type { ThemePreference } from "peal-ui/lib/theme";
 import { AccessUI, NotificationsUI, workspaceDomainLayer } from "#api/domain-ui.ts";
+import { browserStaff, staffPost } from "#api/staff.ts";
 import {
   CurrentSessionQuery,
   effectiveLocale,
   fetchSignedInUserId,
   loadAnew,
   SessionUserSchema,
+  ShowToastCommand,
   SignOutCommand,
 } from "#app-context.ts";
 import { browserTabSide, mountOtherTabsSync, reconcileTabSession } from "#auth/other-tabs.ts";
@@ -112,6 +114,7 @@ const WorkspaceMsg = UiSchema.TaggedEnum({
   ChangedCommandQuery: { query: Schema.String },
   ChangedTheme: { preference: ThemePrefSchema },
   ClickedSignOut: {},
+  ClickedStopImpersonating: {},
   ClosedAccountMenu: {},
   ClosedAgentPanel: {},
   ClosedCommandMenu: {},
@@ -128,6 +131,7 @@ const WorkspaceMsg = UiSchema.TaggedEnum({
   PoppedCommandSubpage: {},
   RanAccountAction: { action: Schema.String },
   RanCommandItem: { value: Schema.String },
+  StopImpersonatingFailed: {},
   SyncedTheme: { preference: ThemePrefSchema },
   ToggledAgentPanel: {},
   ToggledSidebar: {},
@@ -155,6 +159,26 @@ const OpenExternalUrlCmd = Command.make(
 
       return Component.noop;
     }),
+);
+
+const StopImpersonatingCmd = Command.make(
+  "WorkspaceStopImpersonating",
+  { args: { locale: Schema.Literals(["en", "fr"]) } },
+  ({ locale }) =>
+    staffPost(browserStaff(), {
+      body: {},
+      path: "impersonation/stop",
+      success: Schema.Struct({ staffId: Schema.String }),
+    }).pipe(
+      Effect.match({
+        onFailure: () => WorkspaceMsg.StopImpersonatingFailed(),
+        onSuccess: () => {
+          loadAnew(localizePath("/admin/users", locale));
+
+          return Component.noop;
+        },
+      }),
+    ),
 );
 
 const twoStepRefusalStream = Stream.callback<void>((queue) =>
@@ -202,6 +226,7 @@ const WorkspaceArea = Html.component({
     mobileMenuOpen: Schema.Boolean,
     shortcutsOpen: Schema.Boolean,
     sidebarCollapsed: Schema.Boolean,
+    stoppingImpersonation: Schema.Boolean,
     switcherOpen: Schema.Boolean,
     theme: ThemePrefSchema,
     twoStepRequired: Schema.Boolean,
@@ -238,6 +263,7 @@ const WorkspaceArea = Html.component({
     mobileMenuOpen: false,
     shortcutsOpen: false,
     sidebarCollapsed: false,
+    stoppingImpersonation: false,
     switcherOpen: false,
     theme: "system" as const,
     twoStepRequired: false,
@@ -258,6 +284,12 @@ const WorkspaceArea = Html.component({
       $.evolve({ theme: preference }).run(ApplyWorkspaceThemeCmd.make({ preference })),
     ClickedSignOut: ($) =>
       $.run(SignOutCommand.make({ redirectTo: "/login" }).pipe(Command.asNoop)),
+    ClickedStopImpersonating: ($) =>
+      $.model.stoppingImpersonation
+        ? $.model
+        : $.evolve({ stoppingImpersonation: true }).run(
+            StopImpersonatingCmd.make({ locale: $.props.locale }),
+          ),
     ClosedAccountMenu: ($) => $.evolve({ accountMenuOpen: false }),
     ClosedAgentPanel: ($) => $.evolve({ agentPanelOpen: false }),
     ClosedCommandMenu: ($) =>
@@ -364,10 +396,25 @@ const WorkspaceArea = Html.component({
 
       return $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null });
     },
+    StopImpersonatingFailed: ($) => {
+      const tr = createTranslator($.props.locale);
+
+      return $.evolve({ stoppingImpersonation: false }).run(
+        ShowToastCommand.make({
+          id: "stop-impersonation-failed",
+          title: tr.t("Impersonation.stopFailed"),
+          type: "error",
+        }).pipe(Command.asNoop),
+      );
+    },
     SyncedTheme: ($, { preference }) => $.evolve({ theme: preference }),
     ToggledAgentPanel: ($) => $.evolve({ agentPanelOpen: (open) => !open }),
     ToggledSidebar: ($) => $.evolve({ sidebarCollapsed: (collapsed) => !collapsed }),
     TriggeredKeymapBinding: ($, { id }) => {
+      if (id === "close-agent-panel") {
+        return $.evolve({ agentPanelOpen: false });
+      }
+
       if (id === "palette") {
         return $.evolve({
           commandOpen: (open) => !open,
@@ -443,7 +490,7 @@ const WorkspaceArea = Html.component({
     });
 
     const twoStepBanner = model.twoStepRequired
-      ? h.div.class("border-b border-border bg-muted/40 px-4 py-2").children(
+      ? h.div.class("hairline-b bg-muted/40 px-4 py-2").children(
           h.div.class("mx-auto flex max-w-4xl items-center justify-between gap-3").children(
             uiAlert(h, {
               description: tr.t("Refusals.SecondStepRequired"),
@@ -465,12 +512,37 @@ const WorkspaceArea = Html.component({
         )
       : null;
 
-    const keymapBindings = workspaceKeymapBindings({
-      canAskAgent,
-      canCreate,
-      permissions,
-      workspaceId: wsId,
-    });
+    const canCloseAgentWithEscape =
+      model.agentPanelOpen &&
+      !model.commandOpen &&
+      !model.shortcutsOpen &&
+      !model.switcherOpen &&
+      !model.accountMenuOpen &&
+      !model.mobileMenuOpen;
+
+    const keymapBindings = [
+      ...workspaceKeymapBindings({
+        canAskAgent,
+        canCreate,
+        permissions,
+        workspaceId: wsId,
+      }),
+      {
+        id: "sidebar",
+        keys: ["["] as const,
+        scope: "global" as const,
+      },
+      ...(canCloseAgentWithEscape
+        ? [
+            {
+              id: "close-agent-panel",
+              keys: ["Escape"] as const,
+              scope: "global" as const,
+              whileTyping: true,
+            },
+          ]
+        : []),
+    ];
 
     const commandItems = workspaceCommandItems({
       canCreate,
@@ -543,6 +615,7 @@ const WorkspaceArea = Html.component({
                 onSelectAccountAction: (action) => WorkspaceMsg.RanAccountAction({ action }),
                 onSelectWorkspace: (nextId) => WorkspaceMsg.NavigatedToPath({ path: `/${nextId}` }),
                 onSignOut: WorkspaceMsg.ClickedSignOut(),
+                onStopImpersonating: WorkspaceMsg.ClickedStopImpersonating(),
                 ...(canAskAgent ? { onToggleAgentPanel: WorkspaceMsg.ToggledAgentPanel() } : {}),
                 onToggleSidebar: WorkspaceMsg.ToggledSidebar(),
                 overlays: [
@@ -576,6 +649,7 @@ const WorkspaceArea = Html.component({
                 pathname,
                 permissions,
                 sidebarCollapsed: model.sidebarCollapsed,
+                stoppingImpersonation: model.stoppingImpersonation,
                 switcherOpen: model.switcherOpen,
                 theme: model.theme,
                 tr,
@@ -665,11 +739,20 @@ const WorkspaceArea = Html.component({
             ? ("calendar" as const)
             : ("list" as const);
 
+        const initialStatus =
+          route._tag === "WorkspacePosts" ? (route.search.status ?? null) : null;
+        const initialOutcome =
+          route._tag === "WorkspacePosts" ? (route.search.outcome ?? null) : null;
+        const initialQuery = route._tag === "WorkspacePosts" ? (route.search.q ?? null) : null;
+
         return wrap(
           PostsPage(h, {
-            key: `posts-${wsId}-${initialTab}-${initialLayout}`,
+            key: `posts-${wsId}-${initialTab}-${initialLayout}-${initialStatus ?? ""}-${initialOutcome ?? ""}-${initialQuery ?? ""}`,
             props: {
               initialLayout,
+              initialOutcome,
+              initialQuery,
+              initialStatus,
               initialTab,
               locale,
               workspaceId: wsId,
@@ -685,10 +768,20 @@ const WorkspaceArea = Html.component({
       }
 
       case "WorkspacePostsNew": {
+        const initialChannel = route.search.channel ?? null;
+        const initialDate = route.search.date ?? null;
+        const initialMedia = route.search.media ?? null;
+
         return wrap(
           PostComposerPage(h, {
-            key: `post-new-${wsId}`,
-            props: { locale, workspaceId: wsId },
+            key: `post-new-${wsId}-${initialChannel ?? ""}-${initialDate ?? ""}-${initialMedia ?? ""}`,
+            props: {
+              initialChannel,
+              initialDate,
+              initialMedia,
+              locale,
+              workspaceId: wsId,
+            },
           }),
         );
       }
@@ -1461,6 +1554,7 @@ export const App = Html.component({
         case "AdminSystem": {
           return renderStaffConsole(h, {
             locale,
+            onSignOut: AppMsg.ClickedSignOut(),
             section: { _tag: "System" },
             user,
           });
@@ -1470,6 +1564,7 @@ export const App = Html.component({
         case "AdminWorkspaceDetail": {
           return renderStaffConsole(h, {
             locale,
+            onSignOut: AppMsg.ClickedSignOut(),
             section: {
               _tag: "Workspaces",
               workspaceId: route._tag === "AdminWorkspaceDetail" ? route.params.workspaceId : null,
@@ -1482,6 +1577,7 @@ export const App = Html.component({
         case "AdminUserDetail": {
           return renderStaffConsole(h, {
             locale,
+            onSignOut: AppMsg.ClickedSignOut(),
             section: {
               _tag: "Users",
               query: route._tag === "AdminUsers" ? (route.search.q ?? "") : route.params.userId,
@@ -1493,6 +1589,7 @@ export const App = Html.component({
         case "AdminShortLinks": {
           return renderStaffConsole(h, {
             locale,
+            onSignOut: AppMsg.ClickedSignOut(),
             section: { _tag: "ShortLinks", code: route.search.code ?? null },
             user,
           });
@@ -1501,6 +1598,7 @@ export const App = Html.component({
         case "AdminBillingAccounts": {
           return renderStaffConsole(h, {
             locale,
+            onSignOut: AppMsg.ClickedSignOut(),
             section: { _tag: "BillingAccounts" },
             user,
           });
@@ -1509,6 +1607,7 @@ export const App = Html.component({
         case "AdminContractRequests": {
           return renderStaffConsole(h, {
             locale,
+            onSignOut: AppMsg.ClickedSignOut(),
             section: { _tag: "ContractRequests" },
             user,
           });
@@ -1517,6 +1616,7 @@ export const App = Html.component({
         case "AdminAudit": {
           return renderStaffConsole(h, {
             locale,
+            onSignOut: AppMsg.ClickedSignOut(),
             section: { _tag: "Audit" },
             user,
           });
@@ -1525,6 +1625,7 @@ export const App = Html.component({
         case "AdminRateLimits": {
           return renderStaffConsole(h, {
             locale,
+            onSignOut: AppMsg.ClickedSignOut(),
             section: { _tag: "RateLimits" },
             user,
           });
@@ -1533,6 +1634,7 @@ export const App = Html.component({
         case "AdminLegal": {
           return renderStaffConsole(h, {
             locale,
+            onSignOut: AppMsg.ClickedSignOut(),
             section: { _tag: "Legal" },
             user,
           });

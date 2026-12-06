@@ -47,7 +47,7 @@ export const uiCollapsible = <Msg, C extends View.Children<Msg> = []>(
                 })
                 .class(
                   cx(
-                    "group/collapsible flex h-6 w-full cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs font-medium text-ink-tertiary outline-none select-none hover:text-ink-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
+                    "group/collapsible flex h-7 w-full cursor-pointer items-center gap-1 rounded-lg px-1.5 text-ui-xs font-medium text-ink-tertiary outline-none select-none transition-colors duration-150 hover:text-ink-muted focus-visible:ring-1 focus-visible:ring-brand-focus/40 disabled:pointer-events-none disabled:opacity-50",
                     options.triggerClassName,
                   ),
                 ),

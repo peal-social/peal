@@ -197,7 +197,7 @@ export const uiWorkspaceSwitcher = <Msg>(
         trigger: triggerContent,
         triggerAriaLabel: options.currentName,
         triggerClassName: cx(
-          "inline-flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 text-ui font-medium text-foreground outline-none transition-colors duration-150 hover:bg-surface-2 focus-visible:ring-1 focus-visible:ring-brand-focus",
+          "inline-flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-card px-1.5 text-ui font-medium text-foreground outline-none transition-colors duration-150 hover:bg-surface-2 focus-visible:ring-1 focus-visible:ring-brand-focus",
           isCollapsed && "w-full justify-center px-0",
         ),
       }),

@@ -41,13 +41,16 @@ const uiDialog = <Msg>(
     readonly title: string;
     readonly description?: string;
     readonly closeLabel?: string;
+    readonly size?: "composer" | "default";
     readonly className?: string;
     readonly onClose: () => Msg;
     readonly content: View.Input<Msg>;
     readonly footer?: View.Input<Msg>;
   },
-) =>
-  Dialog(h, {
+) => {
+  const isComposer = options.size === "composer";
+
+  return Dialog(h, {
     key: options.key,
     onEmit: (event) => (event._tag === "RequestedClose" ? options.onClose() : undefined),
     props: { open: options.open },
@@ -62,7 +65,11 @@ const uiDialog = <Msg>(
           .viewport(
             h.div
               .attr("data-slot", "dialog-viewport")
-              .class("fixed inset-0 z-50 flex items-center justify-center p-4"),
+              .class(
+                isComposer
+                  ? "fixed inset-0 z-50 flex items-start justify-center px-4 pt-29.25 pb-4"
+                  : "fixed inset-0 z-50 flex items-center justify-center p-4",
+              ),
           )
           .children(
             d
@@ -71,7 +78,8 @@ const uiDialog = <Msg>(
                   .attr("data-slot", "dialog-popup")
                   .class(
                     cx(
-                      "overlay-motion hairline-strong rounded-dialog bg-popover/98 text-popover-foreground shadow-dialog relative w-full max-w-md p-5 text-ui backdrop-blur-xl outline-none",
+                      "overlay-motion hairline-strong rounded-dialog bg-popover/98 text-popover-foreground shadow-dialog relative w-full p-5 text-ui backdrop-blur-xl outline-none",
+                      isComposer ? "max-w-187.5" : "max-w-md",
                       options.className,
                     ),
                   ),
@@ -85,7 +93,11 @@ const uiDialog = <Msg>(
                         .title(
                           h.h2
                             .attr("data-slot", "dialog-title")
-                            .class("text-[15px] font-semibold tracking-tight text-foreground"),
+                            .class(
+                              isComposer
+                                ? "text-modal-title text-foreground"
+                                : "text-[15px] font-semibold tracking-tight text-foreground",
+                            ),
                         )
                         .children(options.title),
                       options.description !== undefined &&
@@ -105,7 +117,7 @@ const uiDialog = <Msg>(
                           "data-slot": "dialog-close",
                         })
                         .class(
-                          "cursor-pointer rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring outline-none",
+                          "inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus outline-none",
                         ),
                     )
                     .children(icon(h, X, "size-4")),
@@ -117,6 +129,7 @@ const uiDialog = <Msg>(
           ),
       ) ?? h.div.class("hidden"),
   });
+};
 
 /**
  * Destructive or high-stakes confirmation dialog over `effect/ui/kit`'s `AlertDialog`.
@@ -214,10 +227,10 @@ const drawerViewportClasses: Readonly<Record<DrawerSide, string>> = {
 
 const drawerPopupClasses: Readonly<Record<DrawerSide, string>> = {
   bottom:
-    "border-hairline-strong bg-popover text-popover-foreground shadow-dialog relative flex max-h-[85dvh] w-full flex-col rounded-t-xl border-t p-5 outline-none",
-  left: "border-hairline-strong bg-popover text-popover-foreground shadow-dialog relative flex h-full w-full max-w-sm flex-col border-r p-5 outline-none",
+    "overlay-motion hairline-t bg-popover/98 text-popover-foreground shadow-dialog relative flex max-h-[85dvh] w-full flex-col rounded-t-xl p-5 backdrop-blur-xl outline-none",
+  left: "overlay-motion hairline-r bg-popover/98 text-popover-foreground shadow-dialog relative flex h-full w-full max-w-sm flex-col p-5 backdrop-blur-xl outline-none",
   right:
-    "border-hairline-strong bg-popover text-popover-foreground shadow-dialog relative flex h-full w-full max-w-md flex-col border-l p-5 outline-none",
+    "overlay-motion hairline-l bg-popover/98 text-popover-foreground shadow-dialog relative flex h-full w-full max-w-md flex-col p-5 backdrop-blur-xl outline-none",
 };
 
 const drawerSwipeDirection: Readonly<Record<DrawerSide, "down" | "left" | "right">> = {
@@ -295,7 +308,7 @@ const uiDrawer = <Msg>(
                           "data-slot": "drawer-close",
                         })
                         .class(
-                          "cursor-pointer rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring outline-none",
+                          "inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus outline-none",
                         ),
                     )
                     .children(icon(h, X, "size-4")),
@@ -307,7 +320,7 @@ const uiDrawer = <Msg>(
                   .children(options.content),
                 options.footer !== undefined &&
                   h.div
-                    .class("border-border mt-4 flex items-center justify-end gap-2 border-t pt-4")
+                    .class("hairline-t mt-4 flex items-center justify-end gap-2 pt-4")
                     .children(options.footer),
               ),
           ),
@@ -417,7 +430,7 @@ const menuPopupClass =
 
 const menuItemClass = (destructive?: boolean): string =>
   cx(
-    "data-[highlighted]:bg-foreground/8 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 relative flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-ui transition-colors duration-100 outline-none select-none",
+    "data-[highlighted]:bg-foreground/8 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 relative flex min-h-8 cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-ui transition-colors duration-100 outline-none select-none",
     destructive === true
       ? "text-destructive-text data-[highlighted]:bg-destructive-tint"
       : "text-ink-muted data-[highlighted]:text-foreground",
@@ -485,7 +498,7 @@ const uiDropdownMenu = <Msg>(
             .children(
               ...options.items.flatMap((item) => [
                 item.separatorBefore === true
-                  ? menu.separator(h.div.key(`sep-${item.value}`).class("bg-border my-1 h-px"))
+                  ? menu.separator(h.div.key(`sep-${item.value}`).class("hairline-t my-1"))
                   : null,
                 item.checked === undefined
                   ? menu
@@ -575,7 +588,7 @@ const uiContextMenu = <Msg>(
             .children(
               ...options.items.flatMap((item) => [
                 item.separatorBefore === true
-                  ? menu.separator(h.div.key(`sep-${item.value}`).class("bg-border my-1 h-px"))
+                  ? menu.separator(h.div.key(`sep-${item.value}`).class("hairline-t my-1"))
                   : null,
                 menu
                   .item({
@@ -679,7 +692,7 @@ const uiSelect = <Msg>(
     readonly placeholder?: string;
     readonly name?: string;
     readonly disabled?: boolean;
-    readonly size?: "default" | "sm";
+    readonly size?: "default" | "sm" | "xs";
     readonly ariaLabel?: string;
     readonly items: readonly SelectOption[];
     readonly onOpen: () => Msg;
@@ -721,7 +734,7 @@ const uiSelect = <Msg>(
         .attrs({ "data-size": size, "data-slot": "select-trigger" })
         .class(
           cx(
-            "hairline-strong bg-surface-2/55 text-foreground focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 inline-flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 text-ui transition-[background-color,border-color,box-shadow] duration-150 outline-none focus-visible:ring-1 data-[size=default]:h-8.5 data-[size=sm]:h-7.5 data-[size=sm]:text-ui data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+            "hairline-strong bg-surface-2/55 text-foreground focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 inline-flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 text-ui transition-[background-color,border-color,box-shadow] duration-150 outline-none focus-visible:ring-1 data-[size=default]:h-8 data-[size=sm]:h-7.5 data-[size=sm]:text-ui data-[size=xs]:h-6 data-[size=xs]:px-2 data-[size=xs]:text-ui-xs data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
             options.className,
           ),
         );
@@ -757,7 +770,7 @@ const uiSelect = <Msg>(
                       .key(item.value)
                       .attr("data-slot", "select-item")
                       .class(
-                        "data-[highlighted]:bg-foreground/8 data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 relative flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-ui text-ink-muted outline-none select-none",
+                        "data-[highlighted]:bg-foreground/8 data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 relative flex min-h-8 cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-ui text-ink-muted outline-none select-none",
                       ),
                     value: item.value,
                   })
@@ -875,7 +888,7 @@ const uiCombobox = <Msg>(
               h.div
                 .attr("data-slot", "combobox-content")
                 .class(
-                  "border-hairline-strong bg-popover text-popover-foreground shadow-overlay max-h-64 min-w-[var(--anchor-width,14rem)] overflow-y-auto rounded-lg border p-1 text-sm outline-none",
+                  "overlay-motion hairline-strong bg-popover/96 text-popover-foreground shadow-overlay max-h-64 min-w-[var(--anchor-width,14rem)] overflow-y-auto rounded-xl p-1.5 text-ui backdrop-blur-xl outline-none",
                 ),
             )
             .children(
@@ -891,7 +904,7 @@ const uiCombobox = <Msg>(
                             .key(item.value)
                             .attr("data-slot", "combobox-item")
                             .class(
-                              "data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-[13px] outline-none select-none",
+                              "data-[highlighted]:bg-foreground/8 data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 flex min-h-8 cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-ui text-ink-muted outline-none select-none",
                             ),
                           value: item.value,
                         })
@@ -917,7 +930,7 @@ const uiCombobox = <Msg>(
 // ---------------------------------------------------------------------------
 
 /**
- * Styled horizontal tabs built over `effect/ui/kit`'s `Tabs` (`h-8.5` = `34px`).
+ * Styled horizontal tabs built over `effect/ui/kit`'s `Tabs` (`h-8` = `32px`).
  */
 const uiTabs = <Msg, R = never>(
   h: Html.H<Msg>,
@@ -960,9 +973,9 @@ const uiTabs = <Msg, R = never>(
                 .attrs({ "data-slot": "tabs-list", "data-variant": variant })
                 .class(
                   cx(
-                    "group/tabs-list text-muted-foreground inline-flex h-8.5 w-fit items-center justify-center rounded-lg p-[3px]",
+                    "group/tabs-list text-muted-foreground inline-flex h-8 w-fit items-center justify-center rounded-lg p-[3px]",
                     variant === "line"
-                      ? "border-border gap-1 rounded-none border-b bg-transparent p-0"
+                      ? "hairline-b gap-1 rounded-none bg-transparent p-0"
                       : "bg-muted",
                   ),
                 ),
@@ -975,7 +988,7 @@ const uiTabs = <Msg, R = never>(
                       .attr("data-slot", "tabs-trigger")
                       .class(
                         cx(
-                          "text-muted-foreground hover:text-foreground focus-visible:border-ring focus-visible:ring-ring/50 relative inline-flex h-[calc(100%-1px)] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 disabled:pointer-events-none disabled:opacity-50",
+                          "text-muted-foreground hover:text-foreground focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 relative inline-flex h-[calc(100%-1px)] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-ui font-medium whitespace-nowrap transition-colors duration-150 outline-none focus-visible:ring-1 disabled:pointer-events-none disabled:opacity-50",
                           variant === "line"
                             ? "data-[active]:border-b-brand data-[active]:text-foreground rounded-none border-b-2 border-b-transparent"
                             : "data-[active]:bg-card data-[active]:text-foreground data-[active]:shadow-xs",
@@ -1037,7 +1050,7 @@ const uiAccordion = <Msg>(
         .root(
           h.div
             .attr("data-slot", "accordion")
-            .class(cx("divide-border border-border divide-y border-y", options.className)),
+            .class(cx("hairline-divide hairline-t hairline-b", options.className)),
         )
         .children(
           ...options.items.map((entry, index) =>
@@ -1060,7 +1073,7 @@ const uiAccordion = <Msg>(
                             h.button
                               .attr("data-slot", "accordion-trigger")
                               .class(
-                                "group/acc focus-visible:ring-ring/50 flex w-full cursor-pointer items-center justify-between gap-4 py-3.5 text-left text-sm font-medium text-foreground transition-colors outline-none hover:text-foreground/85 focus-visible:ring-2",
+                                "group/acc focus-visible:ring-brand-focus/40 flex w-full cursor-pointer items-center justify-between gap-4 py-3.5 text-left text-ui font-medium text-foreground transition-colors duration-150 outline-none hover:text-foreground/85 focus-visible:ring-1",
                               ),
                           )
                           .children(
@@ -1120,10 +1133,7 @@ const uiCalendar = <Msg>(
           h.div
             .attr("data-slot", "calendar")
             .class(
-              cx(
-                "border-border bg-card w-fit rounded-xl border p-3 text-sm tabular-nums",
-                options.className,
-              ),
+              cx("hairline bg-card w-fit rounded-xl p-3 text-ui tabular-nums", options.className),
             ),
         )
         .children(
@@ -1190,7 +1200,7 @@ const uiCalendar = <Msg>(
                                   element: h.button
                                     .attr("type", "button")
                                     .class(
-                                      "data-[selected]:bg-brand data-[selected]:text-white data-[today]:ring-brand/50 data-[outside-month]:text-ink-tertiary/60 hover:bg-accent inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring data-[today]:ring-1 disabled:pointer-events-none disabled:opacity-40",
+                                      "data-[selected]:bg-brand data-[selected]:text-white data-[today]:ring-brand/50 data-[outside-month]:text-ink-tertiary/60 hover:bg-accent inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-xs font-medium transition-colors duration-150 outline-none focus-visible:ring-1 focus-visible:ring-brand-focus data-[today]:ring-1 disabled:pointer-events-none disabled:opacity-40",
                                     ),
                                 })
                                 .children(String(DateTime.getPartUtc(date, "day"))),
@@ -1265,7 +1275,7 @@ const uiDatePicker = <Msg>(
                 h.div
                   .attr("aria-label", options.ariaLabel)
                   .class(
-                    "border-hairline-strong bg-popover text-popover-foreground shadow-overlay rounded-xl border p-3 outline-none",
+                    "overlay-motion hairline-strong bg-popover/96 text-popover-foreground shadow-overlay rounded-xl p-3 backdrop-blur-xl outline-none",
                   ),
               )
               .children(
@@ -1332,7 +1342,7 @@ const uiDatePicker = <Msg>(
                                         element: h.button
                                           .attr("type", "button")
                                           .class(
-                                            "data-[selected]:bg-brand data-[selected]:text-white data-[today]:ring-brand/50 data-[outside-month]:text-ink-tertiary/60 hover:bg-accent inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring data-[today]:ring-1",
+                                            "data-[selected]:bg-brand data-[selected]:text-white data-[today]:ring-brand/50 data-[outside-month]:text-ink-tertiary/60 hover:bg-accent inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-xs font-medium transition-colors duration-150 outline-none focus-visible:ring-1 focus-visible:ring-brand-focus data-[today]:ring-1",
                                           ),
                                       })
                                       .children(String(DateTime.getPartUtc(date, "day"))),

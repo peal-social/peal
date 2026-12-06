@@ -31,6 +31,7 @@ export const renderStaffConsole = <Msg>(
   h: Html.H<Msg>,
   options: {
     readonly locale: "en" | "fr";
+    readonly onSignOut?: Msg;
     readonly section: StaffSection;
     readonly user: SessionUser | null;
   },
@@ -45,13 +46,14 @@ export const renderStaffConsole = <Msg>(
     );
   }
 
-  const { locale, section, user } = options;
+  const { locale, onSignOut, section, user } = options;
+  const signOutOpt = onSignOut === undefined ? {} : { onSignOut };
 
   switch (section._tag) {
     case "System": {
       return staffShell(
         h,
-        { locale, pathname: "/admin", title: tr.t("Staff.nav.system"), user },
+        { ...signOutOpt, locale, pathname: "/admin", title: tr.t("Staff.nav.system"), user },
         StaffSystemPage(h, { key: "staff-system", props: { locale } }),
       );
     }
@@ -59,7 +61,13 @@ export const renderStaffConsole = <Msg>(
     case "Workspaces": {
       return staffShell(
         h,
-        { locale, pathname: "/admin/workspaces", title: tr.t("Staff.nav.workspaces"), user },
+        {
+          ...signOutOpt,
+          locale,
+          pathname: "/admin/workspaces",
+          title: tr.t("Staff.nav.workspaces"),
+          user,
+        },
         StaffWorkspacesPage(h, {
           key: `staff-workspaces-${section.workspaceId ?? "index"}`,
           props: { initialWorkspaceId: section.workspaceId, locale },
@@ -70,7 +78,7 @@ export const renderStaffConsole = <Msg>(
     case "Users": {
       return staffShell(
         h,
-        { locale, pathname: "/admin/users", title: tr.t("Staff.nav.users"), user },
+        { ...signOutOpt, locale, pathname: "/admin/users", title: tr.t("Staff.nav.users"), user },
         StaffUsersPage(h, {
           key: "staff-users",
           props: { initialQuery: section.query, locale },
@@ -81,7 +89,13 @@ export const renderStaffConsole = <Msg>(
     case "ShortLinks": {
       return staffShell(
         h,
-        { locale, pathname: "/admin/short-links", title: tr.t("Staff.nav.shortLinks"), user },
+        {
+          ...signOutOpt,
+          locale,
+          pathname: "/admin/short-links",
+          title: tr.t("Staff.nav.shortLinks"),
+          user,
+        },
         StaffShortLinksPage(h, {
           key: `staff-short-links-${section.code ?? "index"}`,
           props: { initialCode: section.code, locale },
@@ -93,6 +107,7 @@ export const renderStaffConsole = <Msg>(
       return staffShell(
         h,
         {
+          ...signOutOpt,
           locale,
           pathname: "/admin/billing-accounts",
           title: tr.t("Staff.nav.billingAccounts"),
@@ -106,6 +121,7 @@ export const renderStaffConsole = <Msg>(
       return staffShell(
         h,
         {
+          ...signOutOpt,
           locale,
           pathname: "/admin/contract-requests",
           title: tr.t("Staff.nav.contractRequests"),
@@ -118,7 +134,7 @@ export const renderStaffConsole = <Msg>(
     case "Audit": {
       return staffShell(
         h,
-        { locale, pathname: "/admin/audit", title: tr.t("Staff.nav.audit"), user },
+        { ...signOutOpt, locale, pathname: "/admin/audit", title: tr.t("Staff.nav.audit"), user },
         StaffAuditPage(h, { key: "staff-audit", props: { locale } }),
       );
     }
@@ -126,7 +142,13 @@ export const renderStaffConsole = <Msg>(
     case "RateLimits": {
       return staffShell(
         h,
-        { locale, pathname: "/admin/rate-limits", title: tr.t("Staff.nav.rateLimits"), user },
+        {
+          ...signOutOpt,
+          locale,
+          pathname: "/admin/rate-limits",
+          title: tr.t("Staff.nav.rateLimits"),
+          user,
+        },
         StaffRateLimitsPage(h, { key: "staff-rate-limits", props: { locale } }),
       );
     }
@@ -134,7 +156,7 @@ export const renderStaffConsole = <Msg>(
     case "Legal": {
       return staffShell(
         h,
-        { locale, pathname: "/admin/legal", title: tr.t("Staff.nav.legal"), user },
+        { ...signOutOpt, locale, pathname: "/admin/legal", title: tr.t("Staff.nav.legal"), user },
         StaffLegalPage(h, { key: "staff-legal", props: { locale } }),
       );
     }

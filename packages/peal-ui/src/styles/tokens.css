@@ -83,13 +83,14 @@
   --workspace-nav-item-height: 28px;
   --workspace-group-header-height: 36px;
   --workspace-row-height: 44px;
-  --workspace-split-list-width: 384px;
+  --workspace-split-list-width: 400px;
   --workspace-inspector-width: 380px;
   --ease-out-quad: cubic-bezier(0.25, 0.46, 0.45, 0.94);
   --speed-highlight-in: 0ms;
   --speed-highlight-out: 150ms;
   --speed-quick: 100ms;
   --speed-regular: 250ms;
+  --speed-slow: 350ms;
   --hairline-width: 0.5px;
   --hairline-panel: color-mix(in oklab, var(--border) 95%, transparent);
   --hairline-overlay: color-mix(in oklab, var(--hairline-strong) 90%, transparent);
@@ -97,7 +98,8 @@
     0 1px 1px 0 rgb(12 10 9 / 12%), inset 0 1px 0 0 rgb(255 255 255 / 22%);
   --shadow-control:
     0 1px 1px 0 rgb(12 10 9 / 6%), 0 3px 6px -2px rgb(12 10 9 / 4%);
-  --shadow-panel: 0 0.5px 1.5px 0 rgb(12 10 9 / 6%);
+  --shadow-panel:
+    0 3px 6px -2px rgb(12 10 9 / 2%), 0 1px 1px 0 rgb(12 10 9 / 4%);
   --shadow-card: 0 1px 2px 0 rgb(12 10 9 / 4%);
   --shadow-overlay:
     0 3px 8px 0 rgb(12 10 9 / 8%), 0 2px 5px 0 rgb(12 10 9 / 6%),
@@ -273,7 +275,8 @@
   --shadow-button:
     0 0.5px 1px 1px rgb(0 0 0 / 32%), inset 0 1px 0 0 rgb(255 255 255 / 14%);
   --shadow-control:
-    0 1px 1px 0 rgb(0 0 0 / 24%), inset 0 1px 0 0 rgb(255 255 255 / 5%);
+    0 4px 4px -1px rgb(0 0 0 / 4%), 0 1px 1px 0 rgb(0 0 0 / 8%),
+    inset 0 1px 0 0 rgb(255 255 255 / 5%);
   --shadow-panel: 0 0.5px 1px 1px rgb(0 0 0 / 30%);
   --shadow-card:
     0 0.5px 1px 0 rgb(0 0 0 / 24%), inset 0 1px 0 0 var(--surface-highlight);

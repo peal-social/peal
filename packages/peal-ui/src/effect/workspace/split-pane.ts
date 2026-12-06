@@ -6,8 +6,8 @@ import { icon } from "../icon";
 import { uiButton } from "../primitives";
 
 /**
- * Two-column workspace split pane (`384px` left list / flexible right detail)
- * separated by a hairline `--hairline-tertiary` divider (zero drop shadow).
+ * Two-column workspace split pane (`400px` left list / flexible right detail)
+ * separated by a `0.5px` hairline divider (zero drop shadow).
  */
 export const uiSplitPane = <Msg, R = never>(
   h: Html.H<Msg>,
@@ -32,7 +32,7 @@ export const uiSplitPane = <Msg, R = never>(
         .class(
           cx(
             "flex min-h-0 w-full shrink-0 flex-col overflow-y-auto hairline-b md:border-b-0 md:hairline-r",
-            options.listClassName ?? "md:w-96",
+            options.listClassName ?? "md:w-100",
           ),
         )
         .children(options.list),

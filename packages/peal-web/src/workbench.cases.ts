@@ -1,0 +1,1950 @@
+import { DateTime, Effect, Layer, Schema } from "effect";
+import { Command, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Toaster } from "effect/ui/kit";
+import { Case } from "effect/ui/testing";
+import {
+  Bell,
+  Calendar as CalendarIcon,
+  HelpCircle,
+  Inbox,
+  LayoutList,
+  MessageSquare,
+  Plus,
+  Search,
+  Settings,
+  SlidersHorizontal,
+  Sparkles,
+} from "lucide";
+import { uiBarChart, uiLineChart } from "peal-ui/effect/chart";
+import { uiEmojiPicker } from "peal-ui/effect/emoji-picker";
+import { icon } from "peal-ui/effect/icon";
+import {
+  initialListSelection,
+  ListSelectionState,
+  toggleSelected,
+} from "peal-ui/effect/keyboard/list-selection";
+import { uiShortcutSheet } from "peal-ui/effect/keyboard/shortcut-sheet";
+import {
+  uiAccordion,
+  uiAlertDialog,
+  uiCalendar,
+  uiCombobox,
+  uiCommand,
+  uiContextMenu,
+  uiDatePicker,
+  uiDialog,
+  uiDrawer,
+  uiDropdownMenu,
+  uiPopover,
+  uiSelect,
+  uiTabs,
+  uiTooltip,
+  withTooltips,
+} from "peal-ui/effect/overlays";
+import type { CommandItem } from "peal-ui/effect/overlays";
+import {
+  uiAlert,
+  uiAvatar,
+  uiBadge,
+  uiButton,
+  uiCard,
+  uiCardContent,
+  uiCardDescription,
+  uiCardFooter,
+  uiCardHeader,
+  uiCardTitle,
+  uiCheckbox,
+  uiEmptyState,
+  uiField,
+  uiFieldset,
+  uiFileDrop,
+  uiFileInput,
+  uiForm,
+  uiInput,
+  uiKbd,
+  uiKbdSequence,
+  uiLinkButton,
+  uiListFrame,
+  uiListToolbar,
+  uiNativeSelect,
+  uiProgress,
+  uiRadioGroup,
+  uiScrollArea,
+  uiSelectionBar,
+  uiSeparator,
+  uiSettingsCard,
+  uiSettingsCardBody,
+  uiSettingsGroup,
+  uiSettingsPage,
+  uiSettingsRow,
+  uiSkeleton,
+  uiSlider,
+  uiSwitch,
+  uiTable,
+  uiTableBody,
+  uiTableCell,
+  uiTableHead,
+  uiTableHeader,
+  uiTableRow,
+  uiTag,
+  uiTextarea,
+  uiThemeToggle,
+} from "peal-ui/effect/primitives";
+import { uiCollapsible } from "peal-ui/effect/primitives/collapsible";
+import {
+  uiCopyButton,
+  uiFilterChip,
+  uiKeyValueRow,
+  uiMetricTile,
+  uiStatusDot,
+} from "peal-ui/effect/primitives/display";
+import { uiToggle, uiToggleGroup } from "peal-ui/effect/primitives/toggle";
+import { uiToolbar } from "peal-ui/effect/primitives/toolbar";
+import { withToasts } from "peal-ui/effect/toast";
+import { uiDataGroupHeader, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
+import { uiWorkspaceShell } from "peal-ui/effect/workspace/shell";
+import {
+  uiAccountMenu,
+  uiSidebarItem,
+  uiSidebarSection,
+  uiWorkspaceSwitcher,
+} from "peal-ui/effect/workspace/sidebar";
+import { uiInspectorPane, uiSplitPane } from "peal-ui/effect/workspace/split-pane";
+import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
+import { applyTheme } from "peal-ui/lib/theme";
+import type { ThemePreference } from "peal-ui/lib/theme";
+import { ShowToastCommand } from "#app-context.ts";
+
+if (
+  globalThis.document !== undefined &&
+  globalThis.document.querySelector('link[data-peal-workbench-styles="true"]') === null
+) {
+  const link = globalThis.document.createElement("link");
+
+  link.rel = "stylesheet";
+  link.href = "/src/styles.css";
+  link.dataset["pealWorkbenchStyles"] = "true";
+  globalThis.document.head.append(link);
+}
+
+class ApplyWorkbenchThemeCommand extends Command.Service<ApplyWorkbenchThemeCommand>()(
+  "peal/workbench/ApplyTheme",
+  {
+    args: Schema.Struct({
+      preference: Schema.Literals(["system", "light", "dark"]),
+    }),
+    success: Schema.Void,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(({ preference }) =>
+      Effect.sync(() => {
+        applyTheme(preference);
+      }),
+    ),
+  );
+}
+
+const WorkbenchServicesLayer = Layer.mergeAll(
+  ApplyWorkbenchThemeCommand.layer,
+  Layer.provideMerge(ShowToastCommand.layer, Toaster.layer),
+);
+
+const FIXED_MONTH = DateTime.makeUnsafe("2026-12-01T00:00:00Z");
+const FIXED_TODAY = DateTime.makeUnsafe("2026-12-06T00:00:00Z");
+
+// ---------------------------------------------------------------------------
+// 1. Primitives & Controls Workbench
+// ---------------------------------------------------------------------------
+
+const PrimitivesMsg = UiSchema.TaggedEnum({
+  ChangedNativeSelect: { value: Schema.String },
+  ChangedRadio: { value: Schema.String },
+  ChangedSelectCompact: { value: Schema.String },
+  ChangedSelectDefault: { value: Schema.String },
+  ChangedSlider: { value: Schema.Number },
+  ChangedTheme: { preference: Schema.Literals(["system", "light", "dark"]) },
+  ChangedToggleGroup: { value: Schema.Array(Schema.String) },
+  ClosedSelectCompact: {},
+  ClosedSelectDefault: {},
+  CopiedText: {},
+  OpenedSelectCompact: {},
+  OpenedSelectDefault: {},
+  PickedFiles: { count: Schema.Number },
+  SubmittedForm: {},
+  ToggledCheckbox: { checked: Schema.Boolean },
+  ToggledCollapsible: { open: Schema.Boolean },
+  ToggledSwitchCompact: { checked: Schema.Boolean },
+  ToggledSwitchDefault: { checked: Schema.Boolean },
+  ToggledToggle: { pressed: Schema.Boolean },
+  TypedEmail: { value: Schema.String },
+  TypedNotes: { value: Schema.String },
+  TypedSearch: { value: Schema.String },
+});
+
+const PrimitivesModel = Schema.Struct({
+  checkboxChecked: Schema.Boolean,
+  collapsibleOpen: Schema.Boolean,
+  copied: Schema.Boolean,
+  email: Schema.String,
+  fileCount: Schema.Number,
+  formSubmitted: Schema.Boolean,
+  nativeSelect: Schema.String,
+  notes: Schema.String,
+  radio: Schema.String,
+  search: Schema.String,
+  selectCompact: Schema.String,
+  selectCompactOpen: Schema.Boolean,
+  selectDefault: Schema.String,
+  selectDefaultOpen: Schema.Boolean,
+  slider: Schema.Number,
+  switchCompact: Schema.Boolean,
+  switchDefault: Schema.Boolean,
+  theme: Schema.Literals(["system", "light", "dark"]),
+  toggleGroup: Schema.Array(Schema.String),
+  togglePressed: Schema.Boolean,
+});
+
+export const PrimitivesWorkbench = Html.component({
+  message: PrimitivesMsg,
+  model: PrimitivesModel,
+  name: "PrimitivesWorkbench",
+}).make({
+  init: () => ({
+    checkboxChecked: true,
+    collapsibleOpen: true,
+    copied: false,
+    email: "alex@peal.social",
+    fileCount: 0,
+    formSubmitted: false,
+    nativeSelect: "scheduled",
+    notes: "Launch thread copy ready for review.",
+    radio: "immediate",
+    search: "",
+    selectCompact: "priority",
+    selectCompactOpen: false,
+    selectDefault: "utc",
+    selectDefaultOpen: false,
+    slider: 24,
+    switchCompact: true,
+    switchDefault: true,
+    theme: "system" as ThemePreference,
+    toggleGroup: ["list"],
+    togglePressed: false,
+  }),
+  update: {
+    ChangedNativeSelect: ($, { value }) => $.evolve({ nativeSelect: value }),
+    ChangedRadio: ($, { value }) => $.evolve({ radio: value }),
+    ChangedSelectCompact: ($, { value }) =>
+      $.evolve({ selectCompact: value, selectCompactOpen: false }),
+    ChangedSelectDefault: ($, { value }) =>
+      $.evolve({ selectDefault: value, selectDefaultOpen: false }),
+    ChangedSlider: ($, { value }) => $.evolve({ slider: value }),
+    ChangedTheme: ($, { preference }) =>
+      $.evolve({ theme: preference }).run(
+        ApplyWorkbenchThemeCommand.make({ preference }).pipe(Command.asNoop),
+      ),
+    ChangedToggleGroup: ($, { value }) =>
+      $.evolve({ toggleGroup: value.length > 0 ? [...value] : $.model.toggleGroup }),
+    ClosedSelectCompact: ($) => $.evolve({ selectCompactOpen: false }),
+    ClosedSelectDefault: ($) => $.evolve({ selectDefaultOpen: false }),
+    CopiedText: ($) => $.evolve({ copied: (c) => !c }),
+    OpenedSelectCompact: ($) => $.evolve({ selectCompactOpen: true }),
+    OpenedSelectDefault: ($) => $.evolve({ selectDefaultOpen: true }),
+    PickedFiles: ($, { count }) => $.evolve({ fileCount: count }),
+    SubmittedForm: ($) => $.evolve({ formSubmitted: true }),
+    ToggledCheckbox: ($, { checked }) => $.evolve({ checkboxChecked: checked }),
+    ToggledCollapsible: ($, { open }) => $.evolve({ collapsibleOpen: open }),
+    ToggledSwitchCompact: ($, { checked }) => $.evolve({ switchCompact: checked }),
+    ToggledSwitchDefault: ($, { checked }) => $.evolve({ switchDefault: checked }),
+    ToggledToggle: ($, { pressed }) => $.evolve({ togglePressed: pressed }),
+    TypedEmail: ($, { value }) => $.evolve({ email: value }),
+    TypedNotes: ($, { value }) => $.evolve({ notes: value }),
+    TypedSearch: ($, { value }) => $.evolve({ search: value }),
+  },
+  view: (h, model) =>
+    h.div
+      .attr("data-slot", "workbench-primitives")
+      .class("min-h-dvh bg-canvas p-8 text-foreground")
+      .children(
+        h.div.class("mx-auto flex max-w-4xl flex-col gap-8").children(
+          h.header.class("flex flex-wrap items-center justify-between gap-4").children(
+            h.div
+              .class("flex flex-col gap-0.5")
+              .children(
+                h.h1.class("text-base font-semibold tracking-tight").children("Peal UI Primitives"),
+                h.p
+                  .class("text-ui text-ink-tertiary")
+                  .children(
+                    "Buttons, inputs, selects, switches, radios, sliders, fields & toggles",
+                  ),
+              ),
+            uiThemeToggle(h, {
+              onChange: (preference) => PrimitivesMsg.ChangedTheme({ preference }),
+              preference: model.theme,
+            }),
+          ),
+          h.section
+            .class("hairline rounded-card bg-card p-5 shadow-panel flex flex-col gap-4")
+            .children(
+              h.h2
+                .class("text-ui font-medium text-ink-muted")
+                .children("Buttons — variants & sizes"),
+              h.div
+                .class("flex flex-wrap items-center gap-2")
+                .children(
+                  uiButton(h, { variant: "brand" }).children("Brand"),
+                  uiButton(h, { variant: "default" }).children("Default"),
+                  uiButton(h, { variant: "secondary" }).children("Secondary"),
+                  uiButton(h, { variant: "outline" }).children("Outline"),
+                  uiButton(h, { variant: "ghost" }).children("Ghost"),
+                  uiButton(h, { variant: "destructive" }).children("Destructive"),
+                  uiButton(h, { variant: "link" }).children("Link"),
+                  uiButton(h, { disabled: true, variant: "brand" }).children("Disabled"),
+                  uiLinkButton(h, { href: "#preview", variant: "outline" }).children("Link button"),
+                ),
+              h.div.class("flex flex-wrap items-center gap-2").children(
+                uiButton(h, { size: "xs", variant: "brand" }).children("XS 28px"),
+                uiButton(h, { size: "sm", variant: "outline" }).children("SM 30px"),
+                uiButton(h, { size: "default", variant: "secondary" }).children("Default 32px"),
+                uiButton(h, { size: "lg", variant: "brand" }).children("LG 38px"),
+                uiButton(h, {
+                  ariaLabel: "Add XS",
+                  size: "icon-xs",
+                  variant: "secondary",
+                }).children(icon(h, Plus, "size-3.5")),
+                uiButton(h, { ariaLabel: "Add SM", size: "icon-sm", variant: "outline" }).children(
+                  icon(h, Plus, "size-3.5"),
+                ),
+                uiButton(h, { ariaLabel: "Add", size: "icon", variant: "outline" }).children(
+                  icon(h, Plus, "size-4"),
+                ),
+                uiCopyButton(h, {
+                  copied: model.copied,
+                  copiedLabel: "Copied",
+                  label: "Copy token",
+                  onCopy: PrimitivesMsg.CopiedText(),
+                }),
+              ),
+              h.div.class("flex flex-wrap items-center gap-3").children(
+                uiToolbar(h, {
+                  ariaLabel: "Sample toolbar",
+                  controls: [
+                    {
+                      icon: Search,
+                      kind: "button",
+                      label: "Filter",
+                      onPress: PrimitivesMsg.CopiedText(),
+                      value: "filter",
+                      variant: "ghost",
+                    },
+                    {
+                      icon: SlidersHorizontal,
+                      kind: "button",
+                      label: "Display",
+                      onPress: PrimitivesMsg.CopiedText(),
+                      value: "display",
+                      variant: "outline",
+                    },
+                    { kind: "separator" },
+                    {
+                      icon: Plus,
+                      kind: "button",
+                      label: "New post",
+                      onPress: PrimitivesMsg.SubmittedForm(),
+                      value: "new",
+                      variant: "brand",
+                    },
+                  ],
+                  key: "wb-toolbar",
+                }),
+                uiToggle(h, {
+                  children: [h.span.children("Auto-queue")],
+                  onToggle: (pressed) => PrimitivesMsg.ToggledToggle({ pressed }),
+                  pressed: model.togglePressed,
+                }),
+                uiToggleGroup(h, {
+                  ariaLabel: "Layout pill",
+                  items: [
+                    { icon: LayoutList, label: "List", value: "list" },
+                    { icon: CalendarIcon, label: "Calendar", value: "calendar" },
+                  ],
+                  key: "wb-toggle-pill",
+                  onChange: (value) => PrimitivesMsg.ChangedToggleGroup({ value: [...value] }),
+                  value: model.toggleGroup,
+                  variant: "pill",
+                }),
+                uiToggleGroup(h, {
+                  ariaLabel: "Layout segmented",
+                  items: [
+                    { label: "List", value: "list" },
+                    { label: "Board", value: "board" },
+                  ],
+                  key: "wb-toggle-seg",
+                  onChange: (value) => PrimitivesMsg.ChangedToggleGroup({ value: [...value] }),
+                  value: model.toggleGroup,
+                  variant: "segmented",
+                }),
+              ),
+            ),
+          uiForm(
+            h,
+            {
+              className: "hairline rounded-card bg-card p-5 shadow-panel",
+              key: "wb-form",
+              onSubmit: () => PrimitivesMsg.SubmittedForm(),
+            },
+            uiFieldset(
+              h,
+              {
+                description: "Controlled Effect UI inputs, selects, and form bindings.",
+                key: "wb-fieldset",
+                legend: "Form controls",
+              },
+              h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-2").children(
+                uiField(h, {
+                  control: (bind) =>
+                    bind(
+                      uiInput(h, {
+                        onUpdate: (value) => PrimitivesMsg.TypedEmail({ value }),
+                        placeholder: "you@peal.social",
+                        type: "email",
+                        value: model.email,
+                      }),
+                    ),
+                  description: "32px default control height, 0.5px border, 8px radius.",
+                  key: "wb-email-field",
+                  label: "Work email",
+                  required: true,
+                }),
+                uiField(h, {
+                  control: (bind) =>
+                    bind(
+                      uiInput(h, {
+                        onUpdate: (value) => PrimitivesMsg.TypedSearch({ value }),
+                        placeholder: "Search campaigns…",
+                        size: "search",
+                        value: model.search,
+                      }),
+                    ),
+                  description: "38px search input height.",
+                  key: "wb-search-field",
+                  label: "Search",
+                }),
+              ),
+              h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-3").children(
+                h.div.class("flex flex-col gap-1.5").children(
+                  h.span.class("text-ui font-medium").children("Native select (32px)"),
+                  uiNativeSelect(h, {
+                    ariaLabel: "Status",
+                    onChange: (value) => PrimitivesMsg.ChangedNativeSelect({ value }),
+                    options: [
+                      { label: "Scheduled", value: "scheduled" },
+                      { label: "Draft", value: "draft" },
+                      { label: "Published", value: "published" },
+                    ],
+                    value: model.nativeSelect,
+                  }),
+                ),
+                h.div.class("flex flex-col gap-1.5").children(
+                  h.span.class("text-ui font-medium").children("Select (32px)"),
+                  uiSelect(h, {
+                    ariaLabel: "Timezone",
+                    items: [
+                      { label: "UTC", value: "utc" },
+                      { label: "Europe/Paris", value: "paris" },
+                      { label: "America/New_York", value: "ny" },
+                    ],
+                    key: "wb-select-default",
+                    onChange: (value) => PrimitivesMsg.ChangedSelectDefault({ value }),
+                    onClose: () => PrimitivesMsg.ClosedSelectDefault(),
+                    onOpen: () => PrimitivesMsg.OpenedSelectDefault(),
+                    open: model.selectDefaultOpen,
+                    value: model.selectDefault,
+                  }),
+                ),
+                h.div.class("flex flex-col gap-1.5").children(
+                  h.span.class("text-ui font-medium").children("Compact select (24px)"),
+                  uiSelect(h, {
+                    ariaLabel: "Ordering",
+                    items: [
+                      { label: "Priority", value: "priority" },
+                      { label: "Updated", value: "updated" },
+                      { label: "Created", value: "created" },
+                    ],
+                    key: "wb-select-compact",
+                    onChange: (value) => PrimitivesMsg.ChangedSelectCompact({ value }),
+                    onClose: () => PrimitivesMsg.ClosedSelectCompact(),
+                    onOpen: () => PrimitivesMsg.OpenedSelectCompact(),
+                    open: model.selectCompactOpen,
+                    size: "xs",
+                    value: model.selectCompact,
+                  }),
+                ),
+              ),
+              uiTextarea(h, {
+                ariaLabel: "Post caption",
+                onUpdate: (value) => PrimitivesMsg.TypedNotes({ value }),
+                rows: 3,
+                value: model.notes,
+              }),
+              h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-3").children(
+                h.div.class("flex flex-col gap-3").children(
+                  h.label.class("flex items-center gap-2 text-ui").children(
+                    uiCheckbox(h, {
+                      ariaLabel: "Notify reviewers",
+                      checked: model.checkboxChecked,
+                      id: "wb-checkbox",
+                      onToggle: (checked) => PrimitivesMsg.ToggledCheckbox({ checked }),
+                    }),
+                    "Notify reviewers",
+                  ),
+                  h.label.class("flex items-center gap-2 text-ui").children(
+                    uiSwitch(h, {
+                      ariaLabel: "Auto-publish (30x20)",
+                      checked: model.switchDefault,
+                      id: "wb-switch-default",
+                      onToggle: (checked) => PrimitivesMsg.ToggledSwitchDefault({ checked }),
+                      size: "default",
+                    }),
+                    "Switch 30×20",
+                  ),
+                  h.label.class("flex items-center gap-2 text-ui").children(
+                    uiSwitch(h, {
+                      ariaLabel: "Create more (22x14)",
+                      checked: model.switchCompact,
+                      id: "wb-switch-compact",
+                      onToggle: (checked) => PrimitivesMsg.ToggledSwitchCompact({ checked }),
+                      size: "sm",
+                    }),
+                    "Switch 22×14",
+                  ),
+                ),
+                uiRadioGroup(h, {
+                  ariaLabel: "Publishing cadence",
+                  items: [
+                    {
+                      description: "Publish right after approval",
+                      label: "Immediate",
+                      value: "immediate",
+                    },
+                    {
+                      description: "Place in next open queue slot",
+                      label: "Queue",
+                      value: "queue",
+                    },
+                  ],
+                  key: "wb-radio",
+                  onChange: (value) => PrimitivesMsg.ChangedRadio({ value }),
+                  value: model.radio,
+                }),
+                h.div.class("flex flex-col gap-2").children(
+                  h.span
+                    .class("text-ui font-medium tabular-nums")
+                    .children(`Connected accounts: ${String(model.slider)}`),
+                  uiSlider(h, {
+                    ariaLabel: "Connected accounts",
+                    key: "wb-slider",
+                    max: 50,
+                    min: 1,
+                    onMove: (value) => PrimitivesMsg.ChangedSlider({ value }),
+                    value: model.slider,
+                  }),
+                  uiCollapsible(h, {
+                    children: [
+                      h.p
+                        .class("px-1.5 text-ui-xs text-ink-tertiary")
+                        .children("Collapsible details panel content."),
+                    ],
+                    count: 1,
+                    key: "wb-collapsible",
+                    onToggle: (open) => PrimitivesMsg.ToggledCollapsible({ open }),
+                    open: model.collapsibleOpen,
+                    title: "Advanced options",
+                  }),
+                ),
+              ),
+              h.div.class("flex flex-col gap-2").children(
+                uiFileDrop(h, {
+                  description: "PNG, JPG, MP4 up to 50 MB",
+                  key: "wb-file-drop",
+                  label:
+                    model.fileCount > 0
+                      ? `${String(model.fileCount)} files selected`
+                      : "Drop media or browse",
+                  multiple: true,
+                  onPick: (files) => PrimitivesMsg.PickedFiles({ count: files.length }),
+                }),
+                uiFileInput(h, { ariaLabel: "Hidden file input" }),
+              ),
+              h.div
+                .class("flex items-center justify-end gap-2")
+                .children(
+                  model.formSubmitted && uiBadge(h, "Saved", "success"),
+                  uiButton(h, { type: "submit", variant: "brand" }).children("Save form"),
+                ),
+            ),
+          ),
+        ),
+      ),
+});
+
+export const PrimitivesWorkbenchCases = Case.make(PrimitivesWorkbench, {
+  controlsActive: {
+    layer: WorkbenchServicesLayer,
+    messages: [PrimitivesMsg.OpenedSelectDefault(), PrimitivesMsg.ToggledToggle({ pressed: true })],
+    props: {},
+  },
+  default: {
+    layer: WorkbenchServicesLayer,
+    props: {},
+  },
+});
+
+// ---------------------------------------------------------------------------
+// 2. Data Display, Tables, Charts & Settings Workbench
+// ---------------------------------------------------------------------------
+
+const DataDisplayMsg = UiSchema.TaggedEnum({
+  ChangedName: { value: Schema.String },
+  ChangedRole: { value: Schema.String },
+  ClearedSelection: {},
+  ClosedRole: {},
+  OpenedRole: {},
+  PickedEmoji: { emoji: Schema.String },
+  RemovedChip: {},
+  ToggledDigest: { checked: Schema.Boolean },
+  TypedEmojiQuery: { query: Schema.String },
+});
+
+const DataDisplayModel = Schema.Struct({
+  chipVisible: Schema.Boolean,
+  digest: Schema.Boolean,
+  emojiQuery: Schema.String,
+  fullName: Schema.String,
+  lastEmoji: Schema.String,
+  role: Schema.String,
+  roleOpen: Schema.Boolean,
+  selectedCount: Schema.Number,
+});
+
+export const DataDisplayWorkbench = Html.component({
+  message: DataDisplayMsg,
+  model: DataDisplayModel,
+  name: "DataDisplayWorkbench",
+  props: Schema.Struct({
+    section: Schema.optionalKey(Schema.Literals(["all", "emptyState", "settings"])),
+  }),
+}).make({
+  init: () => ({
+    chipVisible: true,
+    digest: true,
+    emojiQuery: "",
+    fullName: "Alex Mercer",
+    lastEmoji: "🚀",
+    role: "editor",
+    roleOpen: false,
+    selectedCount: 2,
+  }),
+  update: {
+    ChangedName: ($, { value }) => $.evolve({ fullName: value }),
+    ChangedRole: ($, { value }) => $.evolve({ role: value, roleOpen: false }),
+    ClearedSelection: ($) => $.evolve({ selectedCount: 0 }),
+    ClosedRole: ($) => $.evolve({ roleOpen: false }),
+    OpenedRole: ($) => $.evolve({ roleOpen: true }),
+    PickedEmoji: ($, { emoji }) => $.evolve({ lastEmoji: emoji }),
+    RemovedChip: ($) => $.evolve({ chipVisible: false }),
+    ToggledDigest: ($, { checked }) => $.evolve({ digest: checked }),
+    TypedEmojiQuery: ($, { query }) => $.evolve({ emojiQuery: query }),
+  },
+  view: (h, model) => {
+    const mode = h.props.section ?? "all";
+
+    if (mode === "settings") {
+      return h.div.class("min-h-dvh bg-card text-foreground").children(
+        uiSettingsPage(
+          h,
+          uiSettingsGroup(
+            h,
+            {
+              description: "Manage your profile, notifications, and workspace defaults.",
+              title: "Profile",
+            },
+            uiSettingsCard(
+              h,
+              uiSettingsRow(
+                h,
+                {
+                  description: "Shown across posts, reviews, and approval logs.",
+                  htmlFor: "wb-settings-name",
+                  label: "Full name",
+                },
+                uiInput(h, {
+                  className: "w-45",
+                  id: "wb-settings-name",
+                  onUpdate: (value) => DataDisplayMsg.ChangedName({ value }),
+                  value: model.fullName,
+                }),
+              ),
+              uiSettingsRow(
+                h,
+                {
+                  description: "Default workspace publishing permission.",
+                  label: "Workspace role",
+                },
+                uiSelect(h, {
+                  ariaLabel: "Workspace role",
+                  className: "w-40",
+                  items: [
+                    { label: "Owner", value: "owner" },
+                    { label: "Editor", value: "editor" },
+                    { label: "Reviewer", value: "reviewer" },
+                  ],
+                  key: "wb-settings-role",
+                  onChange: (value) => DataDisplayMsg.ChangedRole({ value }),
+                  onClose: () => DataDisplayMsg.ClosedRole(),
+                  onOpen: () => DataDisplayMsg.OpenedRole(),
+                  open: model.roleOpen,
+                  size: "sm",
+                  value: model.role,
+                }),
+              ),
+              uiSettingsRow(
+                h,
+                {
+                  description: "Send a daily summary of pending approvals.",
+                  label: "Daily digest",
+                },
+                uiSwitch(h, {
+                  ariaLabel: "Daily digest",
+                  checked: model.digest,
+                  onToggle: (checked) => DataDisplayMsg.ToggledDigest({ checked }),
+                  size: "sm",
+                }),
+              ),
+            ),
+          ),
+          uiSettingsGroup(
+            h,
+            {
+              danger: true,
+              description: "Permanent actions that cannot be undone.",
+              title: "Danger zone",
+            },
+            uiSettingsCard(
+              h,
+              uiSettingsCardBody(
+                h,
+                h.div
+                  .class("flex items-center justify-between gap-4")
+                  .children(
+                    h.span
+                      .class("text-ui text-ink-muted")
+                      .children("Archive this workspace and revoke tokens."),
+                    uiButton(h, { variant: "destructive" }).children("Archive workspace"),
+                  ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (mode === "emptyState") {
+      return h.div.class("flex min-h-dvh flex-col bg-card text-foreground").children(
+        uiEmptyState(h, {
+          action: h.div
+            .class("contents")
+            .children(
+              uiButton(h, { size: "xs", variant: "brand" }).children(
+                "New campaign",
+                uiKbdSequence(h, ["N", "P"]),
+              ),
+              uiButton(h, { size: "xs", variant: "secondary" }).children("Import CSV"),
+            ),
+          description: "Group scheduled posts, briefs, and assets into a focused launch plan.",
+          title: "No campaigns yet",
+        }),
+      );
+    }
+
+    return h.div
+      .attr("data-slot", "workbench-data-display")
+      .class("min-h-dvh bg-canvas p-8 pb-24 text-foreground")
+      .children(
+        h.div.class("mx-auto flex max-w-5xl flex-col gap-6").children(
+          h.div.class("flex flex-wrap items-center gap-2").children(
+            uiBadge(h, "Brand", "brand"),
+            uiBadge(h, "Default", "default"),
+            uiBadge(h, "Secondary", "secondary"),
+            uiBadge(h, "Outline", "outline"),
+            uiBadge(h, "Success", "success"),
+            uiBadge(h, "Warning", "warning"),
+            uiBadge(h, "Destructive", "destructive"),
+            uiBadge(h, "Unconfirmed", "unconfirmed"),
+            uiTag(h, "Product launch", "blue"),
+            uiTag(h, "Editorial", "purple"),
+            uiTag(h, "Approved", "green"),
+            uiStatusDot(h, "brand", { ariaLabel: "Scheduled" }),
+            uiStatusDot(h, "success", { ariaLabel: "Published" }),
+            uiKbd(h, "Tab"),
+            uiKbd(h, "K"),
+            uiKbdSequence(h, ["G", "P"]),
+            uiKbdSequence(h, ["⌘", "K"]),
+            model.chipVisible &&
+              uiFilterChip(h, {
+                label: "Status",
+                onRemove: DataDisplayMsg.RemovedChip(),
+                tone: "brand",
+                value: "Scheduled",
+              }),
+          ),
+          h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-3").children(
+            uiMetricTile(h, {
+              caption: "Organic impressions (last 7 days)",
+              delta: "+14.2%",
+              label: "Organic reach",
+              tone: "brand",
+              value: "48,920",
+            }),
+            uiMetricTile(h, {
+              caption: "Scheduled across 6 channels",
+              delta: "12 queued",
+              label: "Publishing queue",
+              tone: "success",
+              value: "28",
+            }),
+            uiCard(h).children(
+              uiCardHeader(h).children(
+                uiCardTitle(h).children("Workspace health"),
+                uiCardDescription(h).children("All channels connected and healthy."),
+              ),
+              uiCardContent(h).children(
+                uiProgress(h, 72, 100, "", "Monthly post quota"),
+                uiKeyValueRow(h, { children: "6 / 10 accounts", label: "Channels" }),
+                uiSkeleton(h, "h-3 w-2/3"),
+              ),
+              uiCardFooter(h).children(
+                uiAvatar(h, { alt: "Alex Mercer", fallback: "AM", key: "wb-av-sm", size: "sm" }),
+                uiAvatar(h, { alt: "Alex Mercer", fallback: "AM", key: "wb-av-md", size: "md" }),
+                uiButton(h, { size: "xs", variant: "outline" }).children("Inspect"),
+              ),
+            ),
+          ),
+          h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
+            uiAlert(h, {
+              description: "All publishing queues are processing within SLA.",
+              title: "Publishing operational",
+              variant: "success",
+            }),
+            uiAlert(h, {
+              description: "Reconnect LinkedIn token before Dec 14 to keep auto-publishing active.",
+              title: "Token expiring soon",
+              variant: "warning",
+            }),
+          ),
+          uiSeparator(h, "horizontal"),
+          uiListToolbar(h, {
+            leading: h.span.class("text-ui font-medium").children("Connected channels"),
+            trailing: uiButton(h, { size: "xs", variant: "brand" }).children("Connect channel"),
+          }),
+          uiTable(
+            h,
+            {},
+            uiTableHeader(
+              h,
+              uiTableRow(
+                h,
+                undefined,
+                uiTableHead(h, undefined, "Channel"),
+                uiTableHead(h, undefined, "Status"),
+                uiTableHead(h, undefined, "Scheduled"),
+              ),
+            ),
+            uiTableBody(
+              h,
+              uiTableRow(
+                h,
+                undefined,
+                uiTableCell(h, undefined, "@peal_studio"),
+                uiTableCell(h, undefined, uiBadge(h, "Connected", "success")),
+                uiTableCell(h, undefined, "14"),
+              ),
+              uiTableRow(
+                h,
+                undefined,
+                uiTableCell(h, undefined, "Peal Engineering"),
+                uiTableCell(h, undefined, uiBadge(h, "Review", "warning")),
+                uiTableCell(h, undefined, "6"),
+              ),
+            ),
+          ),
+          h.div.class("grid grid-cols-1 gap-4 lg:grid-cols-3").children(
+            uiListFrame(
+              h,
+              h.div.class("p-4").children(
+                uiBarChart(
+                  h,
+                  [
+                    { label: "Mon", value: 14 },
+                    { label: "Tue", value: 22 },
+                    { label: "Wed", value: 18 },
+                    { label: "Thu", value: 31 },
+                    { label: "Fri", value: 26 },
+                  ],
+                  { ariaLabel: "Organic posts per day" },
+                ),
+              ),
+            ),
+            uiListFrame(
+              h,
+              h.div.class("p-4").children(
+                uiLineChart(
+                  h,
+                  [
+                    { label: "W1", value: 120 },
+                    { label: "W2", value: 185 },
+                    { label: "W3", value: 164 },
+                    { label: "W4", value: 242 },
+                  ],
+                  { ariaLabel: "Weekly impressions" },
+                ),
+              ),
+            ),
+            h.div.class("flex flex-col gap-2").children(
+              uiEmojiPicker(h, {
+                entries: [
+                  { emoji: "🚀", keywords: ["launch"], label: "rocket" },
+                  { emoji: "✨", keywords: ["sparkle"], label: "sparkles" },
+                  { emoji: "📅", keywords: ["schedule"], label: "calendar" },
+                  { emoji: "📣", keywords: ["announce"], label: "megaphone" },
+                  { emoji: "✅", keywords: ["done"], label: "check mark" },
+                  { emoji: "🎯", keywords: ["goal"], label: "target" },
+                  { emoji: "🔥", keywords: ["hot"], label: "fire" },
+                  { emoji: "💡", keywords: ["idea"], label: "light bulb" },
+                ],
+                key: "wb-emoji",
+                onPick: (emoji) => DataDisplayMsg.PickedEmoji({ emoji }),
+                onQueryChange: (query) => DataDisplayMsg.TypedEmojiQuery({ query }),
+                query: model.emojiQuery,
+              }),
+              uiScrollArea(
+                h,
+                { className: "hairline h-20 rounded-lg bg-card p-2", key: "wb-scroll" },
+                h.p
+                  .class("text-ui-xs text-ink-tertiary")
+                  .children(`Selected emoji: ${model.lastEmoji}`),
+                h.p.class("text-ui-xs text-ink-tertiary").children("Scrollable area line 2"),
+                h.p.class("text-ui-xs text-ink-tertiary").children("Scrollable area line 3"),
+                h.p.class("text-ui-xs text-ink-tertiary").children("Scrollable area line 4"),
+              ),
+            ),
+          ),
+          uiSelectionBar(h, {
+            actions: h.div
+              .class("contents")
+              .children(
+                uiButton(h, { size: "xs", variant: "secondary" }).children("Reschedule"),
+                uiButton(h, { size: "xs", variant: "destructive" }).children("Archive"),
+              ),
+            count: model.selectedCount,
+            countLabel: `${String(model.selectedCount)} selected`,
+            onClear: DataDisplayMsg.ClearedSelection(),
+          }),
+        ),
+      );
+  },
+});
+
+export const DataDisplayWorkbenchCases = Case.make(DataDisplayWorkbench, {
+  default: {
+    layer: WorkbenchServicesLayer,
+    props: { section: "all" },
+  },
+  emptyState: {
+    layer: WorkbenchServicesLayer,
+    props: { section: "emptyState" },
+  },
+  settings: {
+    layer: WorkbenchServicesLayer,
+    props: { section: "settings" },
+  },
+});
+
+// ---------------------------------------------------------------------------
+// 3. Overlays & Popups Workbench
+// ---------------------------------------------------------------------------
+
+const OverlaysMsg = UiSchema.TaggedEnum({
+  ChangedAccordion: { open: Schema.Array(Schema.String) },
+  ChangedCalendarMonth: { month: Schema.String },
+  ChangedComboboxInput: { text: Schema.String },
+  ChangedComboboxValue: { value: Schema.NullOr(Schema.String) },
+  ChangedCommandQuery: { query: Schema.String },
+  ChangedDisplaySort: { value: Schema.String },
+  ChangedTab: { value: Schema.String },
+  ClosedAll: {},
+  OpenedAlertDialog: {},
+  OpenedCombobox: {},
+  OpenedCommand: {},
+  OpenedComposerDialog: {},
+  OpenedContextMenu: {},
+  OpenedDatePicker: {},
+  OpenedDialog: {},
+  OpenedDisplaySort: {},
+  OpenedDrawer: {},
+  OpenedDropdown: {},
+  OpenedPopover: {},
+  OpenedShortcutSheet: {},
+  OpenedTooltip: {},
+  PickedDate: { date: Schema.NullOr(Schema.String) },
+  PoppedCommandSubpage: {},
+  SelectedCommand: { id: Schema.String },
+  SelectedMenuItem: { value: Schema.String },
+  ToggledCreateMore: { checked: Schema.Boolean },
+  TriggeredToast: {},
+});
+
+const OverlaysModel = Schema.Struct({
+  accordion: Schema.Array(Schema.String),
+  alertOpen: Schema.Boolean,
+  comboboxInput: Schema.String,
+  comboboxOpen: Schema.Boolean,
+  comboboxValue: Schema.NullOr(Schema.String),
+  commandOpen: Schema.Boolean,
+  commandQuery: Schema.String,
+  commandSubpage: Schema.NullOr(Schema.Struct({ id: Schema.String, title: Schema.String })),
+  composerOpen: Schema.Boolean,
+  contextMenuOpen: Schema.Boolean,
+  createMore: Schema.Boolean,
+  dateIso: Schema.NullOr(Schema.String),
+  datePickerOpen: Schema.Boolean,
+  dialogOpen: Schema.Boolean,
+  displaySort: Schema.String,
+  displaySortOpen: Schema.Boolean,
+  drawerOpen: Schema.Boolean,
+  dropdownOpen: Schema.Boolean,
+  monthIso: Schema.String,
+  popoverOpen: Schema.Boolean,
+  shortcutSheetOpen: Schema.Boolean,
+  tab: Schema.String,
+  tooltipOpen: Schema.Boolean,
+});
+
+const overlayCommands: readonly CommandItem[] = [
+  {
+    group: "Navigation",
+    icon: LayoutList,
+    id: "nav:posts",
+    label: "Go to Posts",
+    shortcut: ["G", "P"],
+  },
+  { group: "Navigation", icon: Inbox, id: "nav:inbox", label: "Go to Inbox", shortcut: ["G", "I"] },
+  { group: "Actions", icon: Plus, id: "act:new-post", label: "Create new post", shortcut: ["C"] },
+  { group: "Workspace", hasSubpage: true, icon: Settings, id: "sub:theme", label: "Switch theme…" },
+];
+
+const overlayThemeSubCommands: readonly CommandItem[] = [
+  { group: "Theme", id: "theme:dark", label: "Dark mode" },
+  { group: "Theme", id: "theme:light", label: "Light mode" },
+];
+
+export const OverlaysWorkbench = Html.component({
+  message: OverlaysMsg,
+  model: OverlaysModel,
+  name: "OverlaysWorkbench",
+}).make({
+  init: () => ({
+    accordion: ["shipping"],
+    alertOpen: false,
+    comboboxInput: "",
+    comboboxOpen: false,
+    comboboxValue: "linkedin",
+    commandOpen: false,
+    commandQuery: "",
+    commandSubpage: null,
+    composerOpen: false,
+    contextMenuOpen: false,
+    createMore: false,
+    dateIso: "2026-12-08T00:00:00Z",
+    datePickerOpen: false,
+    dialogOpen: false,
+    displaySort: "manual",
+    displaySortOpen: false,
+    drawerOpen: false,
+    dropdownOpen: false,
+    monthIso: "2026-12-01T00:00:00Z",
+    popoverOpen: false,
+    shortcutSheetOpen: false,
+    tab: "overview",
+    tooltipOpen: false,
+  }),
+  update: {
+    ChangedAccordion: ($, { open }) => $.evolve({ accordion: [...open] }),
+    ChangedCalendarMonth: ($, { month }) => $.evolve({ monthIso: month }),
+    ChangedComboboxInput: ($, { text }) => $.evolve({ comboboxInput: text }),
+    ChangedComboboxValue: ($, { value }) => $.evolve({ comboboxOpen: false, comboboxValue: value }),
+    ChangedCommandQuery: ($, { query }) => $.evolve({ commandQuery: query }),
+    ChangedDisplaySort: ($, { value }) => $.evolve({ displaySort: value, displaySortOpen: false }),
+    ChangedTab: ($, { value }) => $.evolve({ tab: value }),
+    ClosedAll: ($) =>
+      $.evolve({
+        alertOpen: false,
+        comboboxOpen: false,
+        commandOpen: false,
+        composerOpen: false,
+        contextMenuOpen: false,
+        datePickerOpen: false,
+        dialogOpen: false,
+        displaySortOpen: false,
+        drawerOpen: false,
+        dropdownOpen: false,
+        popoverOpen: false,
+        shortcutSheetOpen: false,
+        tooltipOpen: false,
+      }),
+    OpenedAlertDialog: ($) => $.evolve({ alertOpen: true }),
+    OpenedCombobox: ($) => $.evolve({ comboboxOpen: true }),
+    OpenedCommand: ($) => $.evolve({ commandOpen: true, commandQuery: "", commandSubpage: null }),
+    OpenedComposerDialog: ($) => $.evolve({ composerOpen: true }),
+    OpenedContextMenu: ($) => $.evolve({ contextMenuOpen: true }),
+    OpenedDatePicker: ($) => $.evolve({ datePickerOpen: true }),
+    OpenedDialog: ($) => $.evolve({ dialogOpen: true }),
+    OpenedDisplaySort: ($) => $.evolve({ displaySortOpen: true }),
+    OpenedDrawer: ($) => $.evolve({ drawerOpen: true }),
+    OpenedDropdown: ($) => $.evolve({ dropdownOpen: true }),
+    OpenedPopover: ($) => $.evolve({ popoverOpen: true }),
+    OpenedShortcutSheet: ($) => $.evolve({ shortcutSheetOpen: true }),
+    OpenedTooltip: ($) => $.evolve({ tooltipOpen: true }),
+    PickedDate: ($, { date }) => $.evolve({ dateIso: date, datePickerOpen: false }),
+    PoppedCommandSubpage: ($) => $.evolve({ commandQuery: "", commandSubpage: null }),
+    SelectedCommand: ($, { id }) =>
+      id === "sub:theme"
+        ? $.evolve({ commandQuery: "", commandSubpage: { id: "theme", title: "Theme" } })
+        : $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null }),
+    SelectedMenuItem: ($) => $.evolve({ contextMenuOpen: false, dropdownOpen: false }),
+    ToggledCreateMore: ($, { checked }) => $.evolve({ createMore: checked }),
+    TriggeredToast: ($) =>
+      $.run(
+        ShowToastCommand.make({
+          description: "Scheduled for Dec 8 at 09:00 UTC across 3 channels.",
+          id: "wb-toast-1",
+          title: "Post scheduled",
+          type: "success",
+        }).pipe(Command.asNoop),
+      ),
+  },
+  view: (h, model) => {
+    const selectedDate = model.dateIso === null ? null : DateTime.makeUnsafe(model.dateIso);
+    const activeMonth = DateTime.makeUnsafe(model.monthIso);
+    const commandItems = model.commandSubpage === null ? overlayCommands : overlayThemeSubCommands;
+
+    return withToasts(
+      h,
+      withTooltips(
+        h,
+        h.div
+          .attr("data-slot", "workbench-overlays")
+          .class("min-h-dvh bg-canvas p-8 text-foreground")
+          .children(
+            h.div.class("mx-auto flex max-w-4xl flex-col gap-6").children(
+              h.h1.class("text-base font-semibold tracking-tight").children("Peal UI Overlays"),
+              h.div.class("flex flex-wrap items-center gap-2").children(
+                uiButton(h, {
+                  onPress: OverlaysMsg.OpenedDialog(),
+                  size: "xs",
+                  variant: "outline",
+                }).children("Dialog"),
+                uiButton(h, {
+                  onPress: OverlaysMsg.OpenedComposerDialog(),
+                  size: "xs",
+                  variant: "brand",
+                }).children("Composer modal (750px)"),
+                uiButton(h, {
+                  onPress: OverlaysMsg.OpenedAlertDialog(),
+                  size: "xs",
+                  variant: "destructive",
+                }).children("AlertDialog"),
+                uiButton(h, {
+                  onPress: OverlaysMsg.OpenedDrawer(),
+                  size: "xs",
+                  variant: "outline",
+                }).children("Drawer"),
+                uiButton(h, {
+                  onPress: OverlaysMsg.OpenedCommand(),
+                  size: "xs",
+                  variant: "outline",
+                }).children("Command (⌘K)"),
+                uiButton(h, {
+                  onPress: OverlaysMsg.OpenedShortcutSheet(),
+                  size: "xs",
+                  variant: "outline",
+                }).children("Shortcuts (?)"),
+                uiButton(h, {
+                  onPress: OverlaysMsg.TriggeredToast(),
+                  size: "xs",
+                  variant: "secondary",
+                }).children("Show toast"),
+                uiPopover(h, {
+                  content: h.div.class("flex flex-col gap-3").children(
+                    h.div.class("flex items-center justify-between gap-2").children(
+                      h.span.class("text-ui-xs font-medium text-ink-tertiary").children("Ordering"),
+                      uiSelect(h, {
+                        ariaLabel: "Ordering",
+                        className: "w-28",
+                        items: [
+                          { label: "Manual", value: "manual" },
+                          { label: "Scheduled", value: "scheduled" },
+                        ],
+                        key: "wb-pop-select",
+                        onChange: (value) => OverlaysMsg.ChangedDisplaySort({ value }),
+                        onClose: () => OverlaysMsg.ClosedAll(),
+                        onOpen: () => OverlaysMsg.OpenedDisplaySort(),
+                        open: model.displaySortOpen,
+                        size: "xs",
+                        value: model.displaySort,
+                      }),
+                    ),
+                    h.p
+                      .class("text-ui-xs text-ink-tertiary")
+                      .children("12px radius, 0.5px border, 3-layer shadow."),
+                  ),
+                  key: "wb-popover",
+                  onClose: () => OverlaysMsg.ClosedAll(),
+                  onOpen: () => OverlaysMsg.OpenedPopover(),
+                  open: model.popoverOpen,
+                  trigger: "Display popover",
+                }),
+                uiDropdownMenu(h, {
+                  items: [
+                    { label: "Duplicate", shortcut: "D", value: "duplicate" },
+                    { checked: true, label: "Pin to top", value: "pin" },
+                    { destructive: true, label: "Delete", separatorBefore: true, value: "delete" },
+                  ],
+                  key: "wb-dropdown",
+                  onClose: () => OverlaysMsg.ClosedAll(),
+                  onOpen: () => OverlaysMsg.OpenedDropdown(),
+                  onSelect: (value) => OverlaysMsg.SelectedMenuItem({ value }),
+                  open: model.dropdownOpen,
+                  trigger: "Actions menu",
+                }),
+                uiTooltip(h, {
+                  key: "wb-tooltip",
+                  label: "Open command menu",
+                  onClose: () => OverlaysMsg.ClosedAll(),
+                  onOpen: () => OverlaysMsg.OpenedTooltip(),
+                  open: model.tooltipOpen,
+                  shortcut: "⌘K",
+                  trigger: icon(h, HelpCircle, "size-4 text-ink-tertiary"),
+                }),
+              ),
+              h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-2").children(
+                h.div.class("hairline rounded-card bg-card p-4 flex flex-col gap-3").children(
+                  h.span.class("text-ui font-medium").children("Combobox & DatePicker"),
+                  uiCombobox(h, {
+                    ariaLabel: "Target platform",
+                    inputValue: model.comboboxInput,
+                    items: [
+                      { label: "LinkedIn", value: "linkedin" },
+                      { label: "Bluesky", value: "bluesky" },
+                      { label: "Instagram", value: "instagram" },
+                      { label: "YouTube", value: "youtube" },
+                    ],
+                    key: "wb-combobox",
+                    onChange: (value) => OverlaysMsg.ChangedComboboxValue({ value }),
+                    onClose: () => OverlaysMsg.ClosedAll(),
+                    onInputValue: (text) => OverlaysMsg.ChangedComboboxInput({ text }),
+                    onOpen: () => OverlaysMsg.OpenedCombobox(),
+                    open: model.comboboxOpen,
+                    placeholder: "Select channel…",
+                    value: model.comboboxValue,
+                  }),
+                  uiDatePicker(h, {
+                    ariaLabel: "Publish date",
+                    key: "wb-date-picker",
+                    month: activeMonth,
+                    onClose: () => OverlaysMsg.ClosedAll(),
+                    onMonthChange: (month) =>
+                      OverlaysMsg.ChangedCalendarMonth({ month: DateTime.formatIso(month) }),
+                    onOpen: () => OverlaysMsg.OpenedDatePicker(),
+                    onPick: (date) =>
+                      OverlaysMsg.PickedDate({
+                        date: date === null ? null : DateTime.formatIso(date),
+                      }),
+                    open: model.datePickerOpen,
+                    today: FIXED_TODAY,
+                    value: selectedDate,
+                  }),
+                ),
+                uiContextMenu(h, {
+                  items: [
+                    { label: "Copy link", shortcut: "L", value: "copy" },
+                    { label: "Move to draft", value: "draft" },
+                    { destructive: true, label: "Delete", separatorBefore: true, value: "delete" },
+                  ],
+                  key: "wb-context-menu",
+                  onClose: () => OverlaysMsg.ClosedAll(),
+                  onOpen: () => OverlaysMsg.OpenedContextMenu(),
+                  onSelect: (value) => OverlaysMsg.SelectedMenuItem({ value }),
+                  open: model.contextMenuOpen,
+                  target: h.div
+                    .class(
+                      "hairline rounded-card bg-card flex h-full min-h-32 items-center justify-center p-4 text-ui text-ink-tertiary",
+                    )
+                    .children("Right-click here for ContextMenu"),
+                }),
+              ),
+              h.div.class("grid grid-cols-1 gap-4 lg:grid-cols-2").children(
+                h.div.class("hairline rounded-card bg-card p-4 flex flex-col gap-4").children(
+                  uiTabs(h, {
+                    key: "wb-tabs",
+                    onChange: (value) => OverlaysMsg.ChangedTab({ value }),
+                    panel: (active) =>
+                      h.p.class("text-ui text-ink-muted").children(`Active tab: ${active}`),
+                    tabs: [
+                      { label: "Overview", value: "overview" },
+                      { count: 4, label: "Approvals", value: "approvals" },
+                      { label: "Activity", value: "activity" },
+                    ],
+                    value: model.tab,
+                  }),
+                  uiAccordion(h, {
+                    items: [
+                      {
+                        content: h.p.children("Schedule posts across channels in one composer."),
+                        title: "Multi-channel publishing",
+                        value: "shipping",
+                      },
+                      {
+                        content: h.p.children("Share review links with external stakeholders."),
+                        title: "External approvals",
+                        value: "review",
+                      },
+                    ],
+                    key: "wb-accordion",
+                    onChange: (open) => OverlaysMsg.ChangedAccordion({ open: [...open] }),
+                    value: model.accordion,
+                  }),
+                ),
+                uiCalendar(h, {
+                  key: "wb-calendar",
+                  month: activeMonth,
+                  onMonthChange: (month) =>
+                    OverlaysMsg.ChangedCalendarMonth({ month: DateTime.formatIso(month) }),
+                  onPick: (date) => OverlaysMsg.PickedDate({ date: DateTime.formatIso(date) }),
+                  today: FIXED_TODAY,
+                  value: selectedDate,
+                }),
+              ),
+            ),
+            uiDialog(h, {
+              content: h.p
+                .class("text-ui text-ink-muted")
+                .children("Configure workspace defaults and approval policies."),
+              description: "Changes apply immediately to all members.",
+              footer: [
+                uiButton(h, { onPress: OverlaysMsg.ClosedAll(), variant: "outline" }).children(
+                  "Cancel",
+                ),
+                uiButton(h, { onPress: OverlaysMsg.ClosedAll(), variant: "brand" }).children(
+                  "Save changes",
+                ),
+              ],
+              key: "wb-dialog",
+              onClose: () => OverlaysMsg.ClosedAll(),
+              open: model.dialogOpen,
+              title: "Workspace settings",
+            }),
+            uiDialog(h, {
+              content: h.div
+                .class("flex flex-col gap-4")
+                .children(
+                  h.p
+                    .class("text-ui-lg text-ink-muted")
+                    .children(
+                      "Draft multi-channel post copy, attach media, and pick a schedule slot.",
+                    ),
+                  h.div
+                    .class("flex flex-wrap items-center gap-1.5")
+                    .children(
+                      uiFilterChip(h, { label: "Status", tone: "brand", value: "Scheduled" }),
+                      uiFilterChip(h, { label: "Channel", value: "LinkedIn" }),
+                      uiFilterChip(h, { label: "Tag", tone: "success", value: "Launch" }),
+                    ),
+                ),
+              footer: [
+                h.label
+                  .class("mr-auto flex items-center gap-2 text-ui-xs text-ink-tertiary")
+                  .children(
+                    uiSwitch(h, {
+                      ariaLabel: "Create more",
+                      checked: model.createMore,
+                      onToggle: (checked) => OverlaysMsg.ToggledCreateMore({ checked }),
+                      size: "sm",
+                    }),
+                    "Create more",
+                  ),
+                uiButton(h, {
+                  onPress: OverlaysMsg.ClosedAll(),
+                  size: "xs",
+                  variant: "brand",
+                }).children("Create post"),
+              ],
+              key: "wb-composer-dialog",
+              onClose: () => OverlaysMsg.ClosedAll(),
+              open: model.composerOpen,
+              size: "composer",
+              title: "New scheduled post",
+            }),
+            uiAlertDialog(h, {
+              confirmLabel: "Delete post",
+              description: "This removes the scheduled post from all connected channels.",
+              destructive: true,
+              key: "wb-alert-dialog",
+              onCancel: () => OverlaysMsg.ClosedAll(),
+              onConfirm: () => OverlaysMsg.ClosedAll(),
+              open: model.alertOpen,
+              title: "Delete scheduled post?",
+            }),
+            uiDrawer(h, {
+              content: h.p
+                .class("text-ui text-ink-muted")
+                .children("Slide-over inspection drawer backed by Effect UI Drawer."),
+              description: "Swipe or press Escape to close.",
+              footer: uiButton(h, {
+                onPress: OverlaysMsg.ClosedAll(),
+                variant: "outline",
+              }).children("Done"),
+              key: "wb-drawer",
+              onClose: () => OverlaysMsg.ClosedAll(),
+              open: model.drawerOpen,
+              side: "right",
+              title: "Post details",
+            }),
+            uiCommand(h, {
+              items: commandItems,
+              key: "wb-command",
+              onClose: () => OverlaysMsg.ClosedAll(),
+              onPopSubpage: () => OverlaysMsg.PoppedCommandSubpage(),
+              onQueryChange: (query) => OverlaysMsg.ChangedCommandQuery({ query }),
+              onSelect: (id) => OverlaysMsg.SelectedCommand({ id }),
+              open: model.commandOpen,
+              query: model.commandQuery,
+              subpage: model.commandSubpage,
+              title: "Command menu",
+            }),
+            uiShortcutSheet(h, {
+              groups: [
+                {
+                  id: "navigation",
+                  rows: [
+                    { keys: ["G", "P"], label: "Go to Posts" },
+                    { keys: ["G", "I"], label: "Go to Inbox" },
+                    { keys: ["⌘", "K"], label: "Command menu" },
+                  ],
+                  title: "Navigation",
+                },
+                {
+                  id: "actions",
+                  rows: [
+                    { keys: ["C"], label: "Compose post" },
+                    { keys: ["["], label: "Toggle sidebar" },
+                    { keys: ["?"], label: "Keyboard shortcuts" },
+                  ],
+                  title: "Actions",
+                },
+              ],
+              key: "wb-shortcuts",
+              onClose: () => OverlaysMsg.ClosedAll(),
+              open: model.shortcutSheetOpen,
+              title: "Keyboard shortcuts",
+            }),
+          ),
+      ),
+    );
+  },
+});
+
+export const OverlaysWorkbenchCases = Case.make(OverlaysWorkbench, {
+  alertDialogOpen: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.OpenedAlertDialog()],
+    props: {},
+  },
+  comboboxOpen: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.OpenedCombobox()],
+    props: {},
+  },
+  commandOpen: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.OpenedCommand()],
+    props: {},
+  },
+  composerDialogOpen: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.OpenedComposerDialog()],
+    props: {},
+  },
+  datePickerOpen: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.OpenedDatePicker()],
+    props: {},
+  },
+  default: {
+    layer: WorkbenchServicesLayer,
+    props: {},
+  },
+  dialogOpen: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.OpenedDialog()],
+    props: {},
+  },
+  drawerOpen: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.OpenedDrawer()],
+    props: {},
+  },
+  dropdownOpen: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.OpenedDropdown()],
+    props: {},
+  },
+  popoverOpen: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.OpenedPopover()],
+    props: {},
+  },
+  shortcutSheetOpen: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.OpenedShortcutSheet()],
+    props: {},
+  },
+  toastOpen: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.TriggeredToast()],
+    props: {},
+  },
+  tooltipOpen: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.OpenedTooltip()],
+    props: {},
+  },
+});
+
+// ---------------------------------------------------------------------------
+// 4. Workspace Shell, ViewBar, DataList, SplitPane & Inspector Workbench
+// ---------------------------------------------------------------------------
+
+const WorkspaceMsg = UiSchema.TaggedEnum({
+  ChangedCommandQuery: { query: Schema.String },
+  ChangedLayout: { value: Schema.Array(Schema.String) },
+  ChangedTheme: { preference: Schema.Literals(["system", "light", "dark"]) },
+  ClosedAccountMenu: {},
+  ClosedCommand: {},
+  ClosedInspector: {},
+  ClosedMobile: {},
+  ClosedShortcuts: {},
+  ClosedSwitcher: {},
+  OpenedAccountMenu: {},
+  OpenedCommand: {},
+  OpenedInspector: { key: Schema.String },
+  OpenedMobile: {},
+  OpenedShortcuts: {},
+  OpenedSwitcher: {},
+  PoppedCommandSubpage: {},
+  SelectedCommand: { id: Schema.String },
+  SelectedRow: { key: Schema.String },
+  ToggledCollapsed: {},
+  ToggledSection: { open: Schema.Boolean },
+});
+
+const WorkspaceModel = Schema.Struct({
+  accountOpen: Schema.Boolean,
+  collapsed: Schema.Boolean,
+  commandOpen: Schema.Boolean,
+  commandQuery: Schema.String,
+  commandSubpage: Schema.NullOr(Schema.Struct({ id: Schema.String, title: Schema.String })),
+  inspectorKey: Schema.NullOr(Schema.String),
+  layout: Schema.Array(Schema.String),
+  mobileOpen: Schema.Boolean,
+  sectionOpen: Schema.Boolean,
+  selection: ListSelectionState,
+  shortcutsOpen: Schema.Boolean,
+  switcherOpen: Schema.Boolean,
+  theme: Schema.Literals(["system", "light", "dark"]),
+});
+
+const workspaceRows = [
+  {
+    date: "Dec 8",
+    id: "PST-104",
+    key: "pst-104",
+    title: "Spring launch thread",
+    tone: "brand" as const,
+  },
+  {
+    date: "Dec 9",
+    id: "PST-105",
+    key: "pst-105",
+    title: "Dual-theme token notes",
+    tone: "success" as const,
+  },
+  {
+    date: "Dec 12",
+    id: "PST-108",
+    key: "pst-108",
+    title: "Campaign reel awaiting review",
+    tone: "warning" as const,
+  },
+];
+
+const workspaceKeys = workspaceRows.map((row) => row.key);
+
+export const WorkspaceWorkbench = Html.component({
+  message: WorkspaceMsg,
+  model: WorkspaceModel,
+  name: "WorkspaceWorkbench",
+}).make({
+  init: () => ({
+    accountOpen: false,
+    collapsed: false,
+    commandOpen: false,
+    commandQuery: "",
+    commandSubpage: null,
+    inspectorKey: null,
+    layout: ["list"],
+    mobileOpen: false,
+    sectionOpen: true,
+    selection: { ...initialListSelection, activeKey: "pst-104" },
+    shortcutsOpen: false,
+    switcherOpen: false,
+    theme: "system" as ThemePreference,
+  }),
+  update: {
+    ChangedCommandQuery: ($, { query }) => $.evolve({ commandQuery: query }),
+    ChangedLayout: ($, { value }) =>
+      $.evolve({ layout: value.length > 0 ? [...value] : $.model.layout }),
+    ChangedTheme: ($, { preference }) =>
+      $.evolve({ theme: preference }).run(
+        ApplyWorkbenchThemeCommand.make({ preference }).pipe(Command.asNoop),
+      ),
+    ClosedAccountMenu: ($) => $.evolve({ accountOpen: false }),
+    ClosedCommand: ($) => $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null }),
+    ClosedInspector: ($) => $.evolve({ inspectorKey: null }),
+    ClosedMobile: ($) => $.evolve({ mobileOpen: false }),
+    ClosedShortcuts: ($) => $.evolve({ shortcutsOpen: false }),
+    ClosedSwitcher: ($) => $.evolve({ switcherOpen: false }),
+    OpenedAccountMenu: ($) => $.evolve({ accountOpen: true }),
+    OpenedCommand: ($) => $.evolve({ commandOpen: true, commandQuery: "", commandSubpage: null }),
+    OpenedInspector: ($, { key }) => $.evolve({ inspectorKey: key }),
+    OpenedMobile: ($) => $.evolve({ mobileOpen: true }),
+    OpenedShortcuts: ($) => $.evolve({ shortcutsOpen: true }),
+    OpenedSwitcher: ($) => $.evolve({ switcherOpen: true }),
+    PoppedCommandSubpage: ($) => $.evolve({ commandQuery: "", commandSubpage: null }),
+    SelectedCommand: ($, { id }) =>
+      id === "sub:theme"
+        ? $.evolve({ commandQuery: "", commandSubpage: { id: "theme", title: "Theme" } })
+        : $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null }),
+    SelectedRow: ($, { key }) =>
+      $.evolve({ selection: (sel) => toggleSelected(sel, workspaceKeys, key) }),
+    ToggledCollapsed: ($) => $.evolve({ collapsed: (v) => !v }),
+    ToggledSection: ($, { open }) => $.evolve({ sectionOpen: open }),
+  },
+  view: (h, model) => {
+    const activeLayout = model.layout[0] ?? "list";
+    const inspected = workspaceRows.find((row) => row.key === model.inspectorKey);
+    const commandItems = model.commandSubpage === null ? overlayCommands : overlayThemeSubCommands;
+
+    return uiWorkspaceShell(h, {
+      actions: uiToolbar(h, {
+        ariaLabel: "Page actions",
+        controls: [
+          {
+            icon: Search,
+            kind: "button",
+            label: "Search",
+            onPress: WorkspaceMsg.OpenedCommand(),
+            value: "search",
+            variant: "ghost",
+          },
+          {
+            icon: Plus,
+            kind: "button",
+            label: "New post",
+            onPress: WorkspaceMsg.OpenedShortcuts(),
+            value: "new",
+            variant: "brand",
+          },
+        ],
+        key: "wb-shell-toolbar",
+      }),
+      bottomTray: [
+        uiButton(h, {
+          onPress: WorkspaceMsg.OpenedCommand(),
+          size: "xs",
+          variant: "ghost",
+        }).children(icon(h, Sparkles, "size-3.5"), "Agent"),
+      ],
+      breadcrumbs: [{ label: "Peal Studio" }],
+      collapsed: model.collapsed,
+      drawerKey: "wb-mobile-drawer",
+      main: h.div.class("flex min-h-0 flex-1 flex-col").children(
+        uiViewBar(h, {
+          left: [
+            uiToggleGroup(h, {
+              ariaLabel: "View mode",
+              items: [
+                { icon: LayoutList, label: "All posts", value: "list" },
+                { icon: Inbox, label: "Inbox split", value: "split" },
+              ],
+              key: "wb-view-tabs",
+              onChange: (value) => WorkspaceMsg.ChangedLayout({ value: [...value] }),
+              value: model.layout,
+              variant: "pill",
+            }),
+            uiFilterChip(h, { label: "Status", tone: "brand", value: "Scheduled" }),
+          ],
+          right: [
+            uiButton(h, {
+              ariaLabel: "Filter",
+              size: "icon-xs",
+              variant: "secondary",
+            }).children(icon(h, SlidersHorizontal, "size-3.5")),
+            uiButton(h, {
+              ariaLabel: "Notifications",
+              size: "icon-xs",
+              variant: "secondary",
+            }).children(icon(h, Bell, "size-3.5")),
+          ],
+        }),
+        activeLayout === "split"
+          ? uiSplitPane(h, {
+              detail: h.div
+                .class("flex flex-col gap-4 p-6")
+                .children(
+                  h.h2.class("text-[15px] font-medium").children("Conversation thread"),
+                  h.p
+                    .class("text-ui text-ink-muted")
+                    .children(
+                      "400px split-pane list with 0.5px right hairline divider and 55px inbox rows.",
+                    ),
+                ),
+              list: uiDataList(h, {
+                ariaLabel: "Inbox threads",
+                children: workspaceRows.map((row) =>
+                  uiDataRow(h, {
+                    active: model.selection.activeKey === row.key,
+                    density: "inbox",
+                    identifier: row.id,
+                    onOpen: WorkspaceMsg.OpenedInspector({ key: row.key }),
+                    rowKey: row.key,
+                    timestamp: row.date,
+                    title: row.title,
+                    tone: row.tone,
+                  }),
+                ),
+              }),
+            })
+          : h.div.class("flex min-h-0 flex-1").children(
+              h.div.class("min-w-0 flex-1").children(
+                uiDataList(h, {
+                  ariaLabel: "Posts",
+                  children: [
+                    uiDataGroupHeader(h, {
+                      count: workspaceRows.length,
+                      title: "Scheduled",
+                      tone: "brand",
+                    }),
+                    ...workspaceRows.map((row) =>
+                      uiDataRow(h, {
+                        active: model.selection.activeKey === row.key,
+                        identifier: row.id,
+                        onOpen: WorkspaceMsg.OpenedInspector({ key: row.key }),
+                        onToggleSelect: WorkspaceMsg.SelectedRow({ key: row.key }),
+                        rowKey: row.key,
+                        selectable: true,
+                        selected: model.selection.selectedKeys.includes(row.key),
+                        timestamp: row.date,
+                        title: row.title,
+                        tone: row.tone,
+                      }),
+                    ),
+                  ],
+                  multiselectable: true,
+                }),
+              ),
+              inspected !== undefined &&
+                uiInspectorPane(h, {
+                  body: [
+                    uiKeyValueRow(h, { children: inspected.id, label: "ID" }),
+                    uiKeyValueRow(h, { children: inspected.date, label: "Scheduled" }),
+                    uiKeyValueRow(h, {
+                      children: uiBadge(h, "Scheduled", "brand"),
+                      label: "Status",
+                    }),
+                  ],
+                  onClose: WorkspaceMsg.ClosedInspector(),
+                  subtitle: inspected.id,
+                  title: inspected.title,
+                }),
+            ),
+      ),
+      mobileOpen: model.mobileOpen,
+      onCloseMobile: WorkspaceMsg.ClosedMobile(),
+      onOpenMobile: WorkspaceMsg.OpenedMobile(),
+      onToggleCollapsed: WorkspaceMsg.ToggledCollapsed(),
+      overlays: [
+        uiCommand(h, {
+          items: commandItems,
+          key: "wb-shell-command",
+          onClose: () => WorkspaceMsg.ClosedCommand(),
+          onPopSubpage: () => WorkspaceMsg.PoppedCommandSubpage(),
+          onQueryChange: (query) => WorkspaceMsg.ChangedCommandQuery({ query }),
+          onSelect: (id) => WorkspaceMsg.SelectedCommand({ id }),
+          open: model.commandOpen,
+          query: model.commandQuery,
+          subpage: model.commandSubpage,
+          title: "Command menu",
+        }),
+        uiShortcutSheet(h, {
+          groups: [
+            {
+              id: "general",
+              rows: [
+                { keys: ["⌘", "K"], label: "Command menu" },
+                { keys: ["G", "P"], label: "Go to Posts" },
+                { keys: ["["], label: "Toggle sidebar" },
+              ],
+              title: "General",
+            },
+          ],
+          key: "wb-shell-shortcuts",
+          onClose: () => WorkspaceMsg.ClosedShortcuts(),
+          open: model.shortcutsOpen,
+          title: "Keyboard shortcuts",
+        }),
+      ],
+      sidebar: h.div.class("flex min-h-0 flex-1 flex-col justify-between gap-2").children(
+        h.div.class("flex flex-col gap-1").children(
+          uiWorkspaceSwitcher(h, {
+            collapsed: model.collapsed,
+            currentName: "Peal Studio",
+            key: "wb-ws-switcher",
+            onClose: () => WorkspaceMsg.ClosedSwitcher(),
+            onNewAction: WorkspaceMsg.OpenedShortcuts(),
+            onOpen: () => WorkspaceMsg.OpenedSwitcher(),
+            onOpenCommand: WorkspaceMsg.OpenedCommand(),
+            onSelectWorkspace: () => WorkspaceMsg.ClosedSwitcher(),
+            open: model.switcherOpen,
+            workspaces: [{ active: true, id: "ws-1", name: "Peal Studio" }],
+          }),
+          uiSidebarSection(h, {
+            children: [
+              uiSidebarItem(h, {
+                active: true,
+                badge: 12,
+                collapsed: model.collapsed,
+                icon: LayoutList,
+                label: "Posts",
+                shortcut: ["G", "P"],
+              }),
+              uiSidebarItem(h, {
+                badge: 3,
+                collapsed: model.collapsed,
+                icon: Inbox,
+                label: "Inbox",
+                shortcut: ["G", "I"],
+              }),
+              uiSidebarItem(h, {
+                collapsed: model.collapsed,
+                icon: MessageSquare,
+                label: "Agent",
+                shortcut: ["G", "A"],
+              }),
+            ],
+            collapsed: model.collapsed,
+            title: "Workspace",
+          }),
+          !model.collapsed &&
+            uiCollapsible(h, {
+              children: [uiSidebarItem(h, { label: "Calendar", shortcut: ["G", "C"] })],
+              count: 1,
+              key: "wb-views-collapsible",
+              onToggle: (open) => WorkspaceMsg.ToggledSection({ open }),
+              open: model.sectionOpen,
+              title: "Views",
+            }),
+        ),
+        uiAccountMenu(h, {
+          collapsed: model.collapsed,
+          items: [
+            { label: "Keyboard shortcuts", shortcut: "?", value: "shortcuts" },
+            { label: "Sign out", value: "signout" },
+          ],
+          key: "wb-account-menu",
+          name: "Alex Mercer",
+          onClose: () => WorkspaceMsg.ClosedAccountMenu(),
+          onOpen: () => WorkspaceMsg.OpenedAccountMenu(),
+          onSelect: () => WorkspaceMsg.ClosedAccountMenu(),
+          open: model.accountOpen,
+          subtitle: "Owner",
+          unreadBadge: 3,
+        }),
+      ),
+      sidebarBottom: [
+        uiButton(h, {
+          ariaLabel: "Keyboard shortcuts",
+          onPress: WorkspaceMsg.OpenedShortcuts(),
+          size: "icon-xs",
+          variant: "ghost",
+        }).children("?"),
+        !model.collapsed &&
+          uiThemeToggle(h, {
+            compact: true,
+            onChange: (preference) => WorkspaceMsg.ChangedTheme({ preference }),
+            preference: model.theme,
+          }),
+      ],
+      title: "Posts",
+    });
+  },
+});
+
+export const WorkspaceWorkbenchCases = Case.make(WorkspaceWorkbench, {
+  collapsed: {
+    layer: WorkbenchServicesLayer,
+    messages: [WorkspaceMsg.ToggledCollapsed()],
+    props: {},
+  },
+  commandOpen: {
+    layer: WorkbenchServicesLayer,
+    messages: [WorkspaceMsg.OpenedCommand()],
+    props: {},
+  },
+  default: {
+    layer: WorkbenchServicesLayer,
+    props: {},
+  },
+  shortcutSheetOpen: {
+    layer: WorkbenchServicesLayer,
+    messages: [WorkspaceMsg.OpenedShortcuts()],
+    props: {},
+  },
+  splitInbox: {
+    layer: WorkbenchServicesLayer,
+    messages: [WorkspaceMsg.ChangedLayout({ value: ["split"] })],
+    props: {},
+  },
+  withInspector: {
+    layer: WorkbenchServicesLayer,
+    messages: [
+      WorkspaceMsg.SelectedRow({ key: "pst-104" }),
+      WorkspaceMsg.OpenedInspector({ key: "pst-104" }),
+    ],
+    props: {},
+  },
+});
+
+export { FIXED_MONTH };

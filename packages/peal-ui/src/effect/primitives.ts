@@ -41,7 +41,7 @@ type ButtonSize = "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" 
 type ButtonCorners = "default" | "round";
 
 const buttonBaseClass =
-  "group/button focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 aria-invalid:border-destructive aria-invalid:ring-destructive/20 inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full border border-transparent bg-clip-padding font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity,box-shadow] duration-150 outline-none select-none focus-visible:ring-1 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 aria-invalid:ring-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5";
+  "group/button focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 aria-invalid:border-destructive aria-invalid:ring-destructive/20 inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full border border-transparent bg-clip-padding font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity,box-shadow] duration-150 ease-ui outline-none select-none focus-visible:ring-1 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 aria-invalid:ring-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5";
 
 const buttonVariantClasses: Readonly<Record<ButtonVariant, string>> = {
   brand: "bg-brand text-white shadow-button hover:bg-brand-hover active:bg-brand-pressed",
@@ -58,8 +58,8 @@ const buttonVariantClasses: Readonly<Record<ButtonVariant, string>> = {
 };
 
 const buttonSizeClasses: Readonly<Record<ButtonSize, string>> = {
-  default: "h-8.5 gap-1.5 px-3.5 text-ui",
-  icon: "size-8.5",
+  default: "h-8 gap-1.5 px-3 text-ui",
+  icon: "size-8",
   "icon-lg": "size-9.5",
   "icon-sm": "size-7.5",
   "icon-xs": "size-7 [&_svg:not([class*='size-'])]:size-3.5",
@@ -152,13 +152,13 @@ const uiLinkButton = <Msg>(
 // ---------------------------------------------------------------------------
 
 const inputClasses =
-  "hairline-strong bg-surface-2/55 text-foreground placeholder:text-ink-tertiary focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[invalid]:border-destructive data-[disabled]:opacity-50 h-8.5 w-full min-w-0 rounded-lg px-2.5 py-1 text-ui transition-[background-color,border-color,box-shadow] duration-150 outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-ui file:font-medium focus-visible:bg-surface-1 focus-visible:ring-1 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-2";
+  "hairline-strong bg-surface-2/55 text-foreground placeholder:text-ink-tertiary focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[invalid]:border-destructive data-[disabled]:opacity-50 h-8 w-full min-w-0 rounded-lg px-3 py-1.5 text-ui transition-[background-color,border-color,box-shadow] duration-150 outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-ui file:font-medium focus-visible:bg-surface-1 focus-visible:ring-1 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-2";
 
 const textareaClasses =
   "hairline-strong bg-surface-2/55 text-foreground placeholder:text-ink-tertiary focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[invalid]:border-destructive flex field-sizing-content min-h-20 w-full rounded-lg px-3 py-2 text-ui transition-[background-color,border-color,box-shadow] duration-150 outline-none focus-visible:bg-surface-1 focus-visible:ring-1 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-2";
 
 const selectClasses =
-  "hairline-strong bg-surface-2/55 text-foreground focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 aria-invalid:border-destructive h-8.5 w-full rounded-lg px-2.5 py-1 text-ui transition-[background-color,border-color,box-shadow] duration-150 outline-none focus-visible:ring-1 disabled:cursor-not-allowed disabled:opacity-50";
+  "hairline-strong bg-surface-2/55 text-foreground focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 aria-invalid:border-destructive h-8 w-full rounded-lg px-2.5 py-1 text-ui transition-[background-color,border-color,box-shadow] duration-150 outline-none focus-visible:ring-1 disabled:cursor-not-allowed disabled:opacity-50";
 
 const labelClasses =
   "flex items-center gap-2 text-ui leading-none font-medium text-foreground select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50";
@@ -609,15 +609,15 @@ const uiCardContent = <Msg>(h: Html.H<Msg>, className?: string) =>
 const uiCardFooter = <Msg>(h: Html.H<Msg>, className?: string) =>
   h.div
     .attr("data-slot", "card-footer")
-    .class(cx("border-border flex items-center justify-end gap-2 border-t pt-3", className));
+    .class(cx("hairline-t flex items-center justify-end gap-2 pt-3", className));
 
 type AlertVariant = "default" | "destructive" | "success" | "warning";
 
 const alertVariantClasses: Readonly<Record<AlertVariant, string>> = {
-  default: "border-border bg-card text-card-foreground",
-  destructive: "border-destructive/30 bg-destructive-tint text-destructive-text",
-  success: "border-success/30 bg-success-tint text-success-text",
-  warning: "border-warning/30 bg-warning-tint text-warning-text",
+  default: "hairline bg-card text-card-foreground",
+  destructive: "hairline border-destructive/35 bg-destructive-tint text-destructive-text",
+  success: "hairline border-success/35 bg-success-tint text-success-text",
+  warning: "hairline border-warning/35 bg-warning-tint text-warning-text",
 };
 
 const uiAlert = <Msg>(
@@ -635,7 +635,7 @@ const uiAlert = <Msg>(
     .attrs({ "data-slot": "alert", role: "alert" })
     .class(
       cx(
-        "relative grid w-full gap-0.5 rounded-lg border px-3 py-2.5 text-left text-sm",
+        "relative grid w-full gap-0.5 rounded-lg px-3 py-2.5 text-left text-ui",
         alertVariantClasses[variant],
         options.className,
       ),
@@ -758,10 +758,13 @@ const uiSwitch = <Msg>(
     readonly id?: string;
     readonly name?: string;
     readonly ariaLabel?: string;
+    readonly size?: "default" | "sm";
     readonly onToggle: (checked: boolean) => Msg;
   },
-) =>
-  Switch(h, {
+) => {
+  const size = options.size ?? "default";
+
+  return Switch(h, {
     onToggle: ({ checked }) => options.onToggle(checked),
     props: {
       checked: options.checked,
@@ -772,9 +775,12 @@ const uiSwitch = <Msg>(
       const root = parts
         .root(
           h.button
-            .attr("data-slot", "switch")
+            .attrs({ "data-size": size, "data-slot": "switch" })
             .class(
-              "group/switch data-[checked]:bg-brand data-[unchecked]:bg-input focus-visible:border-ring focus-visible:ring-ring/50 inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent p-0.5 transition-colors outline-none focus-visible:ring-3 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+              cx(
+                "group/switch data-[checked]:bg-brand data-[unchecked]:bg-input focus-visible:ring-brand-focus inline-flex shrink-0 cursor-pointer items-center rounded-full border-0 p-0.5 transition-colors duration-150 outline-none focus-visible:ring-1 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+                size === "sm" ? "h-3.5 w-5.5" : "h-5 w-7.5",
+              ),
             ),
         )
         .children(
@@ -782,7 +788,12 @@ const uiSwitch = <Msg>(
             h.span
               .attr("data-slot", "switch-thumb")
               .class(
-                "bg-card pointer-events-none block size-4 rounded-full shadow-xs ring-0 transition-transform data-[checked]:translate-x-4 data-[unchecked]:translate-x-0",
+                cx(
+                  "bg-card pointer-events-none block rounded-full shadow-xs ring-0 transition-transform duration-150 data-[unchecked]:translate-x-0",
+                  size === "sm"
+                    ? "size-2.5 data-[checked]:translate-x-2"
+                    : "size-4 data-[checked]:translate-x-2.5",
+                ),
               ),
           ),
         );
@@ -794,6 +805,7 @@ const uiSwitch = <Msg>(
         : withId.attr("aria-label", options.ariaLabel);
     },
   });
+};
 
 const uiCheckbox = <Msg>(
   h: Html.H<Msg>,
@@ -822,7 +834,7 @@ const uiCheckbox = <Msg>(
           h.button
             .attr("data-slot", "checkbox")
             .class(
-              "border-input bg-card data-[checked]:bg-brand data-[checked]:border-brand data-[checked]:text-white focus-visible:border-ring focus-visible:ring-ring/50 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm border transition-colors outline-none focus-visible:ring-3 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+              "hairline-strong bg-card data-[checked]:bg-brand data-[checked]:border-brand data-[checked]:text-white focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm transition-colors duration-150 outline-none focus-visible:ring-1 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
             ),
         )
         .children(
@@ -920,7 +932,7 @@ const uiRadioGroup = <Msg>(
                     element: h.button
                       .attr("data-slot", "radio-group-item")
                       .class(
-                        "border-input bg-card data-[checked]:border-brand focus-visible:border-ring focus-visible:ring-ring/50 mt-0.5 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors outline-none focus-visible:ring-3 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+                        "hairline-strong bg-card data-[checked]:border-brand focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 mt-0.5 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-150 outline-none focus-visible:ring-1 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
                       ),
                     value: item.value,
                   })
@@ -1013,7 +1025,7 @@ const uiSlider = <Msg>(
                     element: h.div
                       .attr("data-slot", "slider-thumb")
                       .class(
-                        "border-brand bg-card focus-within:ring-ring/50 absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 shadow-xs transition-transform hover:scale-110 focus-within:ring-3",
+                        "border-brand bg-card focus-within:ring-brand-focus/40 absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 shadow-xs transition-transform hover:scale-110 focus-within:ring-1",
                       ),
                     input: h.input
                       .attr("aria-label", options.ariaLabel)
@@ -1089,7 +1101,7 @@ const uiAvatar = <Msg>(
             .attr("data-slot", "avatar")
             .class(
               cx(
-                "border-border bg-muted text-muted-foreground relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border font-medium select-none",
+                "hairline bg-muted text-muted-foreground relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-medium select-none",
                 sizeClass,
                 options.className,
               ),
@@ -1413,7 +1425,7 @@ const uiSelectionBar = <Msg, R = never>(
     })
     .class(
       cx(
-        "border-hairline-strong bg-popover text-popover-foreground shadow-overlay fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border px-3 py-1.5 text-sm",
+        "hairline-strong bg-popover/96 text-popover-foreground shadow-overlay fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full px-3 py-1.5 text-ui backdrop-blur-xl",
         options.className,
       ),
     )
@@ -1440,7 +1452,7 @@ const uiSettingsPage = <Msg, R = never>(
 ) =>
   h.div
     .attr("data-slot", "settings-page")
-    .class("mx-auto flex w-full max-w-2xl flex-col gap-7 px-6 py-10")
+    .class("mx-auto flex w-full max-w-160 flex-col gap-7 px-6 py-10")
     .children(...children);
 
 const uiSettingsGroup = <Msg, R = never>(
@@ -1462,7 +1474,7 @@ const uiSettingsGroup = <Msg, R = never>(
           h.h2
             .class(
               cx(
-                "text-[15px] font-medium tracking-tight",
+                "text-[15px] leading-[23px] font-medium tracking-tight",
                 options.danger === true ? "text-destructive-text" : "text-foreground",
               ),
             )

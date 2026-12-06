@@ -1237,7 +1237,8 @@
     "retry": "Réessayer",
     "empty": "Aucun compte n’est encore connecté.",
     "listTitle": "Comptes connectés",
-    "platform": "{platform, select, bluesky {Bluesky} facebook {Facebook} googleBusiness {Google Business Profile} discord {Discord} telegram {Telegram} slack {Slack} instagram {Instagram} linkedin {LinkedIn} mastodon {Mastodon} pinterest {Pinterest} threads {Threads} tiktok {TikTok} snapchat {Snapchat} wordpress {WordPress} devto {DEV} hashnode {Hashnode} wordpressCom {WordPress.com} x {X} youtube {YouTube} other {{platform}}}",
+    "platform": "{platform, select, bluesky {Bluesky} facebook {Facebook} googleBusiness {Google Business Profile} discord {Discord} telegram {Telegram} slack {Slack} whatsapp {WhatsApp} instagram {Instagram} linkedin {LinkedIn} mastodon {Mastodon} pinterest {Pinterest} threads {Threads} tiktok {TikTok} snapchat {Snapchat} wordpress {WordPress} devto {DEV} hashnode {Hashnode} wordpressCom {WordPress.com} x {X} youtube {YouTube} other {{platform}}}",
+    "channelOnPlatform": "{channel} sur {platform}",
     "platformVia": "{platform, select, instagram {Instagram} linkedin {LinkedIn} other {{platform}}} ({connection, select, instagramLogin {connexion Instagram} facebookLogin {via une Page Facebook} unifiedLogin {via un portefeuille business} linkedinProfile {profil} linkedinPage {page d’entreprise} other {{connection}}})",
     "status": {
       "active": "Connecté",
@@ -3722,6 +3723,11 @@
     "closeMenu": "Fermer le menu",
     "admin": "Administration"
   },
+  "CommandPalette": {
+    "footer": {
+      "open": "Ouvrir"
+    }
+  },
   "CommandMenu": {
     "title": "Menu des commandes",
     "trigger": "Chercher ou aller à…",
@@ -5482,6 +5488,7 @@
       "description": "Une publication qui demande des liens courts part avec ses liens longs remplacés par des adresses courtes, une par canal, qui comptent leurs clics. Le texte conservé reste tel qu’écrit, Pinterest, Instagram et TikTok gardent les liens tels qu’écrits, comme un lien vers la plateforme du canal, et les adresses courtes cessent de fonctionner quand l’espace de travail est supprimé.",
       "unavailable": "Ce serveur n’a pas de liens courts : son exploitant n’a pas indiqué où ils se trouvent.",
       "label": "Raccourcir les liens des nouvelles publications par défaut",
+      "toggle": "Raccourcir les liens des nouvelles publications par défaut",
       "hint": "Les publications faites par l’API, un agent, la ligne de commande ou un flux la prennent aussi, sauf si elles disent autrement. Chaque publication peut toujours choisir dans l’éditeur.",
       "readOnly": "Les propriétaires et les administrateurs choisissent la valeur par défaut.",
       "saved": "Valeur par défaut enregistrée.",

@@ -22,7 +22,7 @@ export const uiDataGroupHeader = <Msg, R = never>(
     .attr("data-slot", "data-group-header")
     .class(
       cx(
-        "mt-1 flex h-9 items-center justify-between gap-2 bg-surface-2/45 px-4 text-ui font-medium text-ink-muted first:mt-0",
+        "mx-1.5 mt-1 flex h-9 items-center justify-between gap-2 rounded-lg bg-surface-2/45 px-3 text-ui font-medium text-ink-muted first:mt-0",
         options.className,
       ),
     )
@@ -42,8 +42,9 @@ export const uiDataGroupHeader = <Msg, R = never>(
     );
 
 /**
- * Dense `40px` single-line workspace row with active keyboard cursor
- * (`--surface-3` + `2px --brand` left border), multi-select state
+ * Dense `44px` single-line workspace row (or `55px` `"inbox"` density) with
+ * borderless `0px` box geometry, active keyboard cursor indicator
+ * (`--surface-2` + `2px --brand` inset accent), multi-select state
  * (`--brand-tint`), mono identifier & timestamp (`tabular-nums`), and
  * right-aligned metadata slot.
  */
@@ -58,6 +59,7 @@ export const uiDataRow = <Msg, R = never>(
     readonly active?: boolean;
     readonly selected?: boolean;
     readonly selectable?: boolean;
+    readonly density?: "default" | "inbox";
     readonly onActivate?: Msg;
     readonly onOpen?: Msg;
     readonly onToggleSelect?: Msg;
@@ -69,6 +71,7 @@ export const uiDataRow = <Msg, R = never>(
 ) => {
   const isActive = options.active === true;
   const isSelected = options.selected === true;
+  const isInbox = options.density === "inbox";
 
   return h.div
     .key(options.rowKey)
@@ -82,12 +85,13 @@ export const uiDataRow = <Msg, R = never>(
     })
     .class(
       cx(
-        "group/row mx-1.5 flex h-11 items-center justify-between gap-2 rounded-lg border-l-2 px-3 text-ui outline-none select-none transition-colors duration-100 focus-visible:ring-1 focus-visible:ring-brand-focus",
+        "group/row relative mx-1.5 flex items-center justify-between gap-2 rounded-lg border-0 px-3 text-ui outline-none select-none transition-colors duration-150 ease-ui focus-visible:ring-1 focus-visible:ring-brand-focus",
+        isInbox ? "h-13.75" : "h-11",
         isSelected
-          ? "border-l-brand bg-brand-tint text-foreground"
+          ? "bg-brand-tint text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-brand"
           : isActive
-            ? "border-l-brand bg-surface-2/90 text-foreground"
-            : "border-l-transparent text-foreground hover:bg-surface-2/55",
+            ? "bg-surface-2/90 text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-brand"
+            : "text-foreground hover:bg-surface-2/55",
         options.className,
       ),
     )
@@ -105,10 +109,10 @@ export const uiDataRow = <Msg, R = never>(
           })
           .class(
             cx(
-              "inline-grid size-3.5 shrink-0 cursor-pointer place-items-center rounded-sm border text-[10px] transition-opacity",
+              "inline-grid size-3 shrink-0 cursor-pointer place-items-center rounded-sm text-[9px] leading-none transition-opacity",
               isSelected
-                ? "border-brand bg-brand text-white opacity-100"
-                : "border-hairline-strong bg-surface-1 text-transparent opacity-0 group-hover/row:border-ink-tertiary group-hover/row:opacity-100 group-focus-within/row:opacity-100",
+                ? "border border-brand bg-brand text-white opacity-100"
+                : "hairline-strong bg-surface-1 text-transparent opacity-0 group-hover/row:border-ink-tertiary group-hover/row:opacity-100 group-focus-within/row:opacity-100",
             ),
           )
           .on("click", () => options.onToggleSelect)

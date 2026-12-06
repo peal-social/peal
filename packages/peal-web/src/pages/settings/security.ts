@@ -104,14 +104,18 @@ export const SecuritySettingsPage = Html.component({
             ),
           ),
     Failed: ($, { error }) => $.evolve({ failure: error, submitting: false }),
-    Succeeded: ($) =>
-      $.evolve({ failure: null, submitting: false }).run(
+    Succeeded: ($) => {
+      const tr = createTranslator($.props.locale);
+
+      return $.evolve({ failure: null, submitting: false }).run(
         ShowToastCommand.make({
           id: "ws-two-step-updated",
-          title: "Two-step requirement updated.",
+          title:
+            $.model.lastRequired === true ? tr.t("TwoStep.requireOn") : tr.t("TwoStep.requireOff"),
           type: "success",
         }).pipe(Command.asNoop),
-      ),
+      );
+    },
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -149,16 +153,23 @@ export const SecuritySettingsPage = Html.component({
               return uiSettingsRow(
                 h,
                 {
-                  description:
-                    "Require every member of this workspace to enable two-step verification before acting.",
-                  label: "Require two-step verification",
+                  description: tr.t("TwoStep.securityAbout"),
+                  label: tr.t("TwoStep.requireLabel"),
                 },
                 uiButton(h, {
                   disabled: model.submitting,
                   onPress: SecuritySettingsMsg.ClickedToggleTwoStep({ required: !required }),
                   size: "sm",
-                  variant: required ? "secondary" : "outline",
-                }).children(required ? "Required (turn off)" : "Optional (require)"),
+                  variant: required ? "secondary" : "brand",
+                }).children(
+                  h.props.locale === "en"
+                    ? required
+                      ? "Required (turn off)"
+                      : "Optional (require)"
+                    : required
+                      ? tr.t("TwoStep.stopRequiring")
+                      : tr.t("TwoStep.requireConfirmAction"),
+                ),
               );
             },
           }),
@@ -319,10 +330,29 @@ export const ApiKeysSettingsPage = Html.component({
           workspaceId: h.props.workspaceId,
         }),
       model.issuedSecret !== null &&
-        uiAlert(h, {
-          description: Redacted.value(model.issuedSecret),
-          title: "Copy your API key now — it is shown once",
-        }),
+        uiSettingsCard(
+          h,
+          uiSettingsCardBody(
+            h,
+            h.div.class("flex flex-col gap-2.5").children(
+              h.p
+                .class("text-ui font-medium text-foreground")
+                .children(tr.t("Webhooks.secretDescription")),
+              h.code
+                .class(
+                  "hairline rounded-control bg-surface-3/60 px-3 py-2 font-mono text-ui-xs break-all text-foreground",
+                )
+                .children(Redacted.value(model.issuedSecret)),
+              h.div.class("flex flex-wrap items-center gap-2").children(
+                uiButton(h, {
+                  onPress: ApiKeysMsg.ClickedDismissSecret(),
+                  size: "xs",
+                  variant: "brand",
+                }).children(tr.t("Webhooks.done")),
+              ),
+            ),
+          ),
+        ),
       uiSettingsGroup(
         h,
         { title: tr.t("WorkspaceShell.pages.apiKeys") },
@@ -375,7 +405,9 @@ export const ApiKeysSettingsPage = Html.component({
                   ...entries.map(([keyId, item]) =>
                     h.div
                       .key(keyId)
-                      .class("flex items-center justify-between gap-2 px-4 py-3 text-xs")
+                      .class(
+                        "flex min-h-15 items-center justify-between gap-2 px-4 py-3 text-ui-xs",
+                      )
                       .children(
                         h.div
                           .class("flex flex-col")
@@ -630,7 +662,9 @@ export const PartnerSettingsPage = Html.component({
                   ...entries.map(([keyId, item]) =>
                     h.div
                       .key(keyId)
-                      .class("flex items-center justify-between gap-2 px-4 py-3 text-xs")
+                      .class(
+                        "flex min-h-15 items-center justify-between gap-2 px-4 py-3 text-ui-xs",
+                      )
                       .children(
                         h.span
                           .class("font-mono text-foreground")

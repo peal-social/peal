@@ -264,7 +264,7 @@ export const radiiPx = {
 } as const;
 
 export const controlHeightsPx = {
-  control: 34,
+  control: 32,
   search: 38,
   small: 30,
   touchMin: 44,
@@ -282,7 +282,7 @@ export const workspaceGeometryPx = {
   railCollapsedWidth: 52,
   railWidth: 244,
   rowHeight: 44,
-  splitListWidth: 384,
+  splitListWidth: 400,
   viewBarHeight: 44,
 } as const;
 
@@ -291,6 +291,7 @@ export const motionMs = {
   highlightOut: 150,
   quick: 100,
   regular: 250,
+  slow: 350,
 } as const;
 
 export const motionEasing = {

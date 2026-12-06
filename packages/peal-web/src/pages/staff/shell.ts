@@ -1,9 +1,12 @@
 import { Schema } from "effect";
+import { Command, UiSchema } from "effect/ui";
 import type { View } from "effect/ui";
-import type { Html } from "effect/ui/html";
-import { Shield } from "lucide";
+import { Html } from "effect/ui/html";
+import { LogOut, Shield } from "lucide";
 import { icon } from "peal-ui/effect/icon";
+import { uiButton, uiLinkButton } from "peal-ui/effect/primitives";
 import { uiSidebarItem, uiSidebarSection } from "peal-ui/effect/workspace/sidebar";
+import { SignOutCommand } from "#app-context.ts";
 import type { SessionUser } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { localizePath } from "#routes.ts";
@@ -25,10 +28,49 @@ const staffNav: readonly (readonly [string, string])[] = [
 export const isStaffUser = (user: SessionUser | null): user is SessionUser =>
   user !== null && (user.role?.split(",").some((r) => r.trim() === "admin") ?? false);
 
+const StaffSignOutMsg = UiSchema.TaggedEnum({
+  Clicked: {},
+});
+
+const StaffSignOutButton = Html.component({
+  message: StaffSignOutMsg,
+  model: Schema.Struct({
+    signingOut: Schema.Boolean,
+  }),
+  name: "StaffSignOutButton",
+  props: Schema.Struct({
+    locale: StaffLocaleSchema,
+  }),
+}).make({
+  init: () => ({ signingOut: false }),
+  update: {
+    Clicked: ($) =>
+      $.model.signingOut
+        ? $.model
+        : $.evolve({ signingOut: true }).run(
+            SignOutCommand.make({
+              redirectTo: localizePath("/login", $.props.locale),
+            }).pipe(Command.asNoop),
+          ),
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+
+    return uiButton(h, {
+      className: "w-full justify-start",
+      disabled: model.signingOut,
+      onPress: StaffSignOutMsg.Clicked(),
+      size: "xs",
+      variant: "ghost",
+    }).children(icon(h, LogOut, "size-3.5"), tr.t("UserMenu.signOut"));
+  },
+});
+
 export const staffShell = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly locale: "en" | "fr";
+    readonly onSignOut?: Msg;
     readonly pathname: string;
     readonly title: string;
     readonly user: SessionUser;
@@ -47,7 +89,7 @@ export const staffShell = <Msg, R = never>(
             "aria-label": tr.t("Staff.nav.label"),
             "data-slot": "workspace-rail",
           })
-          .class("flex w-58 shrink-0 flex-col justify-between gap-3 overflow-y-auto pr-2")
+          .class("flex w-61 shrink-0 flex-col justify-between gap-3 overflow-y-auto pr-2")
           .children(
             h.div.class("flex flex-col gap-2").children(
               h.div
@@ -66,27 +108,40 @@ export const staffShell = <Msg, R = never>(
                 }),
               ),
             ),
-            h.p
-              .class(
-                "truncate border-t border-hairline-tertiary px-2 pt-2 text-xs text-ink-tertiary",
-              )
-              .children(tr.t("Staff.signedInAs", { email: options.user.email })),
+            h.div.class("hairline-t flex flex-col gap-1.5 px-1 pt-2").children(
+              h.p
+                .class("truncate px-1.5 text-ui-xs text-ink-tertiary")
+                .children(tr.t("Staff.signedInAs", { email: options.user.email })),
+              uiLinkButton(h, {
+                className: "w-full justify-start",
+                href: localizePath("/", options.locale),
+                size: "xs",
+                variant: "ghost",
+              }).children(tr.t("UserMenu.app")),
+              options.onSignOut !== undefined
+                ? uiButton(h, {
+                    className: "w-full justify-start",
+                    onPress: options.onSignOut,
+                    size: "xs",
+                    variant: "ghost",
+                  }).children(icon(h, LogOut, "size-3.5"), tr.t("UserMenu.signOut"))
+                : StaffSignOutButton(h, {
+                    key: "staff-sign-out",
+                    props: { locale: options.locale },
+                  }),
+            ),
           ),
         h.div
           .attr("data-slot", "workspace-panel")
           .class(
-            "surface-highlight flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card",
+            "hairline flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl bg-card shadow-panel",
           )
           .children(
             h.header
               .attr("data-slot", "workspace-header")
-              .class(
-                "flex h-11 shrink-0 items-center justify-between gap-3 border-b border-hairline-tertiary px-4",
-              )
+              .class("hairline-b flex h-11 shrink-0 items-center justify-between gap-3 px-3.5")
               .children(
-                h.h1
-                  .class("truncate text-sm font-semibold tracking-tight text-foreground")
-                  .children(options.title),
+                h.h1.class("truncate text-ui font-medium text-ink-muted").children(options.title),
               ),
             h.main
               .attr("data-slot", "workspace-main")

@@ -345,9 +345,7 @@ export const PlatformConnectCallbackPage = Html.component({
 
               return h.div
                 .key(opt.platformAccountId)
-                .class(
-                  "flex items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm",
-                )
+                .class("hairline flex items-center gap-3 rounded-card px-3 py-2.5 text-sm")
                 .children(
                   uiCheckbox(h, {
                     checked,
@@ -700,9 +698,7 @@ export const AdsConnectCallbackPage = Html.component({
 
               return h.div
                 .key(acc.networkAccountId)
-                .class(
-                  "flex items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm",
-                )
+                .class("hairline flex items-center gap-3 rounded-card px-3 py-2.5 text-sm")
                 .children(
                   uiCheckbox(h, {
                     checked,
