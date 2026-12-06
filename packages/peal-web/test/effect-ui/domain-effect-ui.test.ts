@@ -53,9 +53,10 @@ import { ShowToastCommand } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { ConfirmEmailPage, LoginPage } from "#pages/auth.ts";
 import { CreateWorkspaceComponent, OAuthWorkspacePage } from "#pages/public.ts";
-import { SecuritySettingsPage } from "#pages/settings-more.ts";
 import { AuditLogSettingsPage, GeneralSettingsPage, MembersSettingsPage } from "#pages/settings.ts";
-import { StaffAuditPage, StaffLegalPage } from "#pages/staff.ts";
+import { SecuritySettingsPage } from "#pages/settings/security.ts";
+import { StaffLegalPage } from "#pages/staff/legal.ts";
+import { StaffAuditPage } from "#pages/staff/operations.ts";
 import { AppRoute } from "#routes.ts";
 
 // ---------------------------------------------------------------------------

@@ -60,21 +60,6 @@ import {
   ReviewPage,
 } from "#pages/public.ts";
 import {
-  AgentSettingsPage,
-  ApiKeysSettingsPage,
-  AssistantSettingsPage,
-  ChannelSetsSettingsPage,
-  CommentRulesSettingsPage,
-  FeedsSettingsPage,
-  FollowUpsSettingsPage,
-  MessagesSettingsPage,
-  PartnerSettingsPage,
-  QueuesSettingsPage,
-  RecyclingSettingsPage,
-  SecuritySettingsPage,
-  SignaturesSettingsPage,
-} from "#pages/settings-more.ts";
-import {
   AccountPreferencesPage,
   AccountSecurityPage,
   AuditLogSettingsPage,
@@ -86,6 +71,24 @@ import {
   TagsSettingsPage,
   WebhooksSettingsPage,
 } from "#pages/settings.ts";
+import {
+  CommentRulesSettingsPage,
+  FeedsSettingsPage,
+  FollowUpsSettingsPage,
+  QueuesSettingsPage,
+  RecyclingSettingsPage,
+} from "#pages/settings/automations.ts";
+import {
+  AgentSettingsPage,
+  AssistantSettingsPage,
+  MessagesSettingsPage,
+} from "#pages/settings/messaging-ai.ts";
+import { ChannelSetsSettingsPage, SignaturesSettingsPage } from "#pages/settings/publishing.ts";
+import {
+  ApiKeysSettingsPage,
+  PartnerSettingsPage,
+  SecuritySettingsPage,
+} from "#pages/settings/security.ts";
 import { plainFrame, setupFrame, workspaceFrame } from "#pages/shell.ts";
 import { renderStaffConsole } from "#pages/staff.ts";
 import { AppRoute, localizedRouteOf, localizePath, unwrapLocaleRoute } from "#routes.ts";

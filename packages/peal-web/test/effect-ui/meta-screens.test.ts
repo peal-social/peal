@@ -30,7 +30,7 @@ import { LoginPage } from "#pages/auth.ts";
 import { ChannelsPage } from "#pages/channels.ts";
 import { InboxPage } from "#pages/inbox.ts";
 import { PostComposerPage } from "#pages/posts.ts";
-import { MessagesSettingsPage } from "#pages/settings-more.ts";
+import { MessagesSettingsPage } from "#pages/settings/messaging-ai.ts";
 import { AppRoute } from "#routes.ts";
 
 const wsId = WorkspaceId.make("ws_1f7abae8d4fc420e99c99744895f3b10");
