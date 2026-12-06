@@ -44,8 +44,9 @@ export const fullAfterSeconds = 7 * 24 * 3600 - 3600;
  * 3. tells the collector, each time, when the last backup finished
  *    (`peal_backup_last_success_timestamp`, from the repository, so a
  *    restart loses nothing) and when the last attempt of this run failed
- *    (`peal_backup_last_failure_timestamp`), the gauges the Telemetry
- *    stack's backup monitors read. On a stage with no collector (`reports` false), it tells
+ *    (`peal_backup_last_failure_timestamp`, reset to `0` once a check or
+ *    backup cycle succeeds), the gauges the Telemetry stack's backup
+ *    monitors read. On a stage with no collector (`reports` false), it tells
  *    no one.
  *
  * The schedule is the repository's own state, not a clock: a scheduler
@@ -54,6 +55,8 @@ export const fullAfterSeconds = 7 * 24 * 3600 - 3600;
 export const schedulerScript = (reports = true): string => `
 set -u
 as_postgres() { gosu postgres "$@"; }
+any=""
+full=""
 failed_at=0
 
 report() {
@@ -70,14 +73,29 @@ ${reports ? "" : "  return 0\n"}  now="$(date +%s)"
 }
 
 # The last backup's end and the last full one's, from the repository: "<any> <full>", 0 for none.
+# Exits non-zero when pgbackrest info fails or returns invalid JSON so errors are never mistaken for zero backups.
 last_backups() {
-  as_postgres pgbackrest info --output=json 2>/dev/null | perl -MJSON::PP -e '
-    my $info = eval { JSON::PP->new->decode(join("", <STDIN>)) } || [];
+  local raw
+  raw="$(as_postgres pgbackrest info --output=json)" || return 1
+  printf '%s' "$raw" | perl -MJSON::PP -e '
+    my $raw = do { local $/; <STDIN> };
+    die "empty pgbackrest info\\n" unless defined $raw && $raw =~ /\\S/;
+    my $info = JSON::PP->new->decode($raw);
+    die "unexpected pgbackrest info shape\\n" unless ref($info) eq "ARRAY";
     my ($any, $full) = (0, 0);
-    for my $backup (@{ $info->[0]{backup} || [] }) {
-      my $stop = $backup->{timestamp}{stop} || 0;
-      $any = $stop if $stop > $any;
-      $full = $stop if $backup->{type} eq "full" && $stop > $full;
+    if (@$info) {
+      die "unexpected stanza shape\\n" unless ref($info->[0]) eq "HASH";
+      my $backups = $info->[0]{backup};
+      if (defined $backups) {
+        die "unexpected backup list shape\\n" unless ref($backups) eq "ARRAY";
+        for my $backup (@$backups) {
+          die "unexpected backup entry shape\\n" unless ref($backup) eq "HASH";
+          my $stop = ref($backup->{timestamp}) eq "HASH" ? ($backup->{timestamp}{stop} // 0) : 0;
+          die "invalid backup stop timestamp\\n" unless $stop =~ /^\\d+$/;
+          $any = $stop if $stop > $any;
+          $full = $stop if ($backup->{type} // "") eq "full" && $stop > $full;
+        }
+      }
     }
     print "$any $full\\n";'
 }
@@ -129,27 +147,44 @@ while true; do
       --command='SELECT pg_reload_conf()' > /dev/null
   fi
   if as_postgres pgbackrest stanza-create; then
-    read -r any full <<EOF
-$(last_backups)
+    if backups="$(last_backups)"; then
+      read -r any full <<EOF
+$backups
 EOF
-    now="$(date +%s)"
-    if [ "\${any:-0}" -eq 0 ] || [ $((now - any)) -ge ${dueAfterSeconds} ]; then
-      if [ "\${full:-0}" -eq 0 ] || [ $((now - full)) -ge ${fullAfterSeconds} ]; then type=full; else type=diff; fi
-      echo "peal-backup: a $type backup is due"
-      if as_postgres pgbackrest backup --type="$type"; then
-        read -r any full <<EOF
-$(last_backups)
+      now="$(date +%s)"
+      if [ "\${any:-0}" -eq 0 ] || [ $((now - any)) -ge ${dueAfterSeconds} ]; then
+        if [ "\${full:-0}" -eq 0 ] || [ $((now - full)) -ge ${fullAfterSeconds} ]; then type="full"; else type="diff"; fi
+        echo "peal-backup: a $type backup is due"
+        if as_postgres pgbackrest backup --type="$type"; then
+          if backups="$(last_backups)"; then
+            read -r any full <<EOF
+$backups
 EOF
+            failed_at=0
+          else
+            failed_at="$(date +%s)"
+            echo "peal-backup: could not read backup info after $type backup" >&2
+          fi
+        else
+          failed_at="$(date +%s)"
+          echo "peal-backup: the $type backup failed" >&2
+        fi
       else
-        failed_at="$(date +%s)"
-        echo "peal-backup: the $type backup failed" >&2
+        failed_at=0
       fi
+    else
+      failed_at="$(date +%s)"
+      echo "peal-backup: could not read backup info" >&2
     fi
   else
     failed_at="$(date +%s)"
     echo "peal-backup: the stanza ${stanza} does not match the database (a database made again?)" >&2
   fi
-  pairs="peal_backup_last_success_timestamp=\${any:-0} peal_backup_last_failure_timestamp=\${failed_at:-0} $(pg_health_pairs)"
+  pairs=""
+  if [ -n "\${any:-}" ]; then
+    pairs="peal_backup_last_success_timestamp=$any"
+  fi
+  pairs="\${pairs:+$pairs }peal_backup_last_failure_timestamp=\${failed_at:-0} $(pg_health_pairs)"
   # shellcheck disable=SC2086
   report $pairs
   sleep ${checkEverySeconds}
