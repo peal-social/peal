@@ -1,0 +1,145 @@
+---
+import type { GetStaticPaths } from "astro";
+import { getRelativeLocaleUrl } from "astro:i18n";
+import { renderEffectView } from "peal-ui/effect/astro";
+import { uiPixelGlowCss, uiSiteEyebrow } from "peal-ui/effect/site-static";
+
+import { localePaths, pageLocale } from "../../../i18n/locales.ts";
+import Base from "../../../layouts/base.astro";
+import {
+  platformHubOverview,
+  platformLimitsSummary,
+} from "../../../platform-pages.ts";
+
+export const getStaticPaths = (() => localePaths()) satisfies GetStaticPaths;
+
+const locale = pageLocale(Astro.currentLocale);
+const fr = locale === "fr";
+const hub = platformHubOverview();
+
+const rows = hub.publishingPlatforms.map((profile) => ({
+  href: getRelativeLocaleUrl(locale, `platforms/${profile.slug}`),
+  limits: platformLimitsSummary(profile.platform, locale),
+  profile,
+}));
+
+const title = fr
+  ? "Plateformes sociales et limites API prises en charge"
+  : "Supported Social Media Platforms & API Limits";
+
+const description = fr
+  ? `Comparez les ${hub.publishingPlatforms.length} plateformes sociales et messageries prises en charge par l’API Peal : limites texte, médias, fils, OAuth et webhooks, plus ${hub.blogs.length} blogs et ${hub.adNetworks.length} régies publicitaires.`
+  : `Compare all ${hub.publishingPlatforms.length} social and chat platforms supported by Peal's unified API: exact text limits, media caps, threads, OAuth, and webhooks, plus ${hub.blogs.length} blog platforms and ${hub.adNetworks.length} ad networks.`;
+
+const [glowHtml, eyebrowHtml] = await Promise.all([
+  renderEffectView((h) => uiPixelGlowCss(h, "band")),
+  renderEffectView((h) =>
+    uiSiteEyebrow(h, {
+      icon: "layers",
+      label: fr ? "Plateformes" : "Platforms",
+    })
+  ),
+]);
+---
+
+<Base description={description} path="platforms" title={`${title} · Peal`}>
+  <div class="border-border relative isolate mx-auto max-w-6xl overflow-hidden border-b">
+    <Fragment set:html={glowHtml} />
+    <section
+      aria-labelledby="platforms-hub-title"
+      class="mx-auto flex max-w-3xl flex-col items-center gap-5 px-6 pt-20 pb-16 text-center sm:pt-24"
+    >
+      <Fragment set:html={eyebrowHtml} />
+      <h1
+        id="platforms-hub-title"
+        class="text-4xl leading-[1.05] font-semibold tracking-[-0.025em] sm:text-[52px]"
+      >
+        {title}
+      </h1>
+      <p class="text-muted-foreground max-w-[42rem] text-base sm:text-lg">
+        {description}
+      </p>
+    </section>
+  </div>
+
+  <section class="border-border mx-auto max-w-6xl border-b px-4 py-16 sm:px-8">
+    <h2 class="text-2xl font-semibold tracking-[-0.02em]">
+      {
+        fr
+          ? "Tableau des limites exactes par plateforme"
+          : "Live publishing limits by platform"
+      }
+    </h2>
+    <div class="mt-6 overflow-x-auto rounded-lg border">
+      <table class="w-full text-left text-sm">
+        <thead class="bg-muted/40 border-b">
+          <tr>
+            <th scope="col" class="px-4 py-3 font-medium">
+              {fr ? "Plateforme" : "Platform"}
+            </th>
+            <th scope="col" class="px-4 py-3 font-medium">
+              {fr ? "Limite texte" : "Text limit"}
+            </th>
+            <th scope="col" class="px-4 py-3 font-medium">
+              {fr ? "Médias" : "Media"}
+            </th>
+            <th scope="col" class="px-4 py-3 font-medium">
+              {fr ? "Fils / commentaires" : "Threads / follow-ups"}
+            </th>
+            <th scope="col" class="px-4 py-3 font-medium">
+              {fr ? "Formats" : "Formats"}
+            </th>
+          </tr>
+        </thead>
+        <tbody class="divide-y">
+          {
+            rows.map(({ href, limits, profile }) => (
+              <tr>
+                <td class="px-4 py-3 font-medium">
+                  <a href={href} class="text-brand-text hover:underline">
+                    {profile.name}
+                  </a>
+                </td>
+                <td class="px-4 py-3">{limits.text}</td>
+                <td class="text-muted-foreground px-4 py-3">{limits.media}</td>
+                <td class="text-muted-foreground px-4 py-3">
+                  {limits.followUps}
+                </td>
+                <td class="text-muted-foreground px-4 py-3">{limits.formats}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="mx-auto max-w-6xl px-4 py-16 sm:px-8">
+    <div class="grid gap-6 md:grid-cols-2">
+      <div class="rounded-lg border p-6">
+        <h2 class="text-base font-semibold">
+          {
+            fr
+              ? `Blogs pris en charge (${hub.blogs.length})`
+              : `Supported blog platforms (${hub.blogs.length})`
+          }
+        </h2>
+        <p class="text-muted-foreground mt-2 text-sm">
+          {hub.blogs.map((entry) => entry.name).join(", ")}
+        </p>
+      </div>
+      <div class="rounded-lg border p-6">
+        <h2 class="text-base font-semibold">
+          {
+            fr
+              ? `Régies publicitaires (${hub.adNetworks.length})`
+              : `Supported ad networks (${hub.adNetworks.length})`
+          }
+        </h2>
+        <p class="text-muted-foreground mt-2 text-sm">
+          {hub.adNetworks.map((entry) => entry.name).join(", ")}
+        </p>
+      </div>
+    </div>
+  </section>
+</Base>

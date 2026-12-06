@@ -13,7 +13,9 @@ import { platformCount } from "./home.ts";
 import { defaultLocale, locales } from "./i18n/locales.ts";
 import type { Locale } from "./i18n/locales.ts";
 import { messages } from "./i18n/messages.ts";
+import { landingPageData, landingSlugs } from "./landing-pages.ts";
 import { legalDocuments } from "./legal.ts";
+import { platformProfiles, platformSlugs } from "./platform-pages.ts";
 import { pricingFaq, pricingSummary } from "./pricing-schema.ts";
 import { pricingPage } from "./pricing.ts";
 
@@ -122,6 +124,15 @@ export const siteSitemapRoutes = (
 ): readonly SitemapRoute[] => [
   { lastmod: latestChangelogDate, path: "" },
   { lastmod: latestChangelogDate, path: "pricing" },
+  { lastmod: latestChangelogDate, path: "platforms" },
+  ...landingSlugs.map((slug) => ({
+    lastmod: latestChangelogDate,
+    path: slug,
+  })),
+  ...platformSlugs.map((slug) => ({
+    lastmod: latestChangelogDate,
+    path: `platforms/${slug}`,
+  })),
   { lastmod: latestChangelogDate, path: "changelog" },
   { lastmod: latestChangelogDate, path: "legal" },
   ...legalDocuments.map((document) => ({
@@ -501,11 +512,22 @@ export const llmsTxt = (
     "",
     `- [Home (Markdown)](${absoluteUrl(origin, "/index.md")}): Product overview, supported platforms, developer interfaces, and FAQ.`,
     `- [Pricing (Markdown)](${absoluteUrl(origin, "/pricing.md")}): Complete rate card, account bands, worked monthly bill examples, meters, X pass-through rates, and limits.`,
-    `- [AI Agents Guide (Markdown)](${absoluteUrl(origin, "/agents.md")}): MCP setup for Claude Code, Cursor, ChatGPT, and headless agents, plus OAuth scopes and safety boundaries.`,
+    ...landingSlugs.map((slug) => {
+      const data = landingPageData(slug, "en");
+
+      return `- [${data.title} (Markdown)](${absoluteUrl(origin, `/${slug}.md`)}): ${data.description}`;
+    }),
     `- [Full Site Summary](${absoluteUrl(origin, "/llms-full.txt")}): Single-file Markdown bundle of Peal's site overview, pricing, agent guide, and recent releases.`,
     `- [API Catalog (RFC 9727)](${absoluteUrl(origin, "/.well-known/api-catalog")}): Linkset pointing to the OpenAPI spec, docs, and live status.`,
     `- [OpenAPI 3.1 Document](${absoluteUrl(origin, "/openapi.json")}): Complete public HTTP API specification generated from peal-contract.`,
     `- [Agent Skills Discovery](${absoluteUrl(origin, `${skillsRoot}/index.json`)}): Agent Skills 0.2.0 manifest and SKILL.md.`,
+    "",
+    "## Platform API Guides (Markdown)",
+    "",
+    ...Object.values(platformProfiles).map(
+      (profile) =>
+        `- [${profile.name} API & Limits](${absoluteUrl(origin, `/platforms/${profile.slug}.md`)}): ${profile.auth.en}.`
+    ),
     "",
     "## Documentation & Blog",
     "",

@@ -1,0 +1,254 @@
+---
+import type { GetStaticPaths } from "astro";
+import { getRelativeLocaleUrl } from "astro:i18n";
+import { renderEffectView } from "peal-ui/effect/astro";
+import { uiPixelGlowCss, uiSiteEyebrow } from "peal-ui/effect/site-static";
+
+import { appLink } from "../../../config.ts";
+import { pageLocale } from "../../../i18n/locales.ts";
+import Base from "../../../layouts/base.astro";
+import { siteOriginOf } from "../../../machine-readable.ts";
+import {
+  platformBySlug,
+  platformJsonLdText,
+  platformPageData,
+  platformStaticPaths,
+} from "../../../platform-pages.ts";
+
+export const getStaticPaths = (() =>
+  platformStaticPaths()) satisfies GetStaticPaths;
+
+const locale = pageLocale(Astro.currentLocale);
+const fr = locale === "fr";
+const platform = platformBySlug(Astro.params["platform"]);
+
+if (platform === undefined) {
+  throw new Error(`Unknown platform slug: ${Astro.params["platform"] ?? ""}`);
+}
+
+const data = platformPageData(platform, locale);
+const origin = siteOriginOf(Astro.site);
+const schema = platformJsonLdText(locale, data, origin);
+const signUpHref = appLink(locale, "signup");
+const pricingHref = getRelativeLocaleUrl(locale, "pricing");
+const hubHref = getRelativeLocaleUrl(locale, "platforms");
+
+const [glowHtml, eyebrowHtml] = await Promise.all([
+  renderEffectView((h) => uiPixelGlowCss(h, "band")),
+  renderEffectView((h) =>
+    uiSiteEyebrow(h, { icon: "layers", label: data.profile.name })
+  ),
+]);
+---
+
+<Base
+  description={data.description}
+  markdownHref={`/platforms/${data.profile.slug}.md`}
+  path={`platforms/${data.profile.slug}`}
+  title={`${data.title} · Peal`}
+>
+  <script slot="head" type="application/ld+json" is:inline set:html={schema} />
+
+  <div class="border-border relative isolate mx-auto max-w-6xl overflow-hidden border-b">
+    <Fragment set:html={glowHtml} />
+    <section
+      aria-labelledby="platform-title"
+      class="mx-auto flex max-w-3xl flex-col items-center gap-5 px-6 pt-20 pb-16 text-center sm:pt-24"
+    >
+      <Fragment set:html={eyebrowHtml} />
+      <h1
+        id="platform-title"
+        class="text-4xl leading-[1.05] font-semibold tracking-[-0.025em] sm:text-[52px]"
+      >
+        {data.title}
+      </h1>
+      <p class="text-foreground max-w-[42rem] text-base leading-relaxed sm:text-lg">
+        {data.answer}
+      </p>
+      <div class="mt-2 flex flex-wrap justify-center gap-3 text-sm font-medium">
+        {
+          signUpHref !== undefined && (
+            <a
+              href={signUpHref}
+              class="bg-primary text-primary-foreground rounded-md px-4 py-2 hover:opacity-90"
+            >
+              {fr ? "Commencer gratuitement" : "Start free (2 accounts)"}
+            </a>
+          )
+        }
+        <a
+          href={data.docsUrl}
+          class="border-border hover:bg-accent rounded-md border px-4 py-2"
+        >
+          {fr ? `Guide ${data.profile.name}` : `${data.profile.name} docs guide`}
+        </a>
+        <a
+          href={pricingHref}
+          class="border-border hover:bg-accent rounded-md border px-4 py-2"
+        >
+          {fr ? "Tarifs" : "Pricing"}
+        </a>
+      </div>
+    </section>
+  </div>
+
+  <section class="border-border mx-auto max-w-6xl border-b px-4 py-16 sm:px-8">
+    <div class="grid gap-10 lg:grid-cols-2">
+      <div>
+        <h2 class="text-2xl font-semibold tracking-[-0.02em]">
+          {
+            fr
+              ? `Limites de publication ${data.profile.name}`
+              : `${data.profile.name} publishing limits`
+          }
+        </h2>
+        <p class="text-muted-foreground mt-2 text-sm leading-relaxed">
+          {data.profile.notes[locale]}
+        </p>
+        <div class="mt-6 overflow-x-auto rounded-lg border">
+          <table class="w-full text-left text-sm">
+            <tbody class="divide-y">
+              <tr>
+                <th scope="row" class="bg-muted/30 px-4 py-3 font-medium">
+                  {fr ? "Limite texte" : "Text limit"}
+                </th>
+                <td class="px-4 py-3">{data.limits.text}</td>
+              </tr>
+              <tr>
+                <th scope="row" class="bg-muted/30 px-4 py-3 font-medium">
+                  {fr ? "Texte avec média" : "Caption with media"}
+                </th>
+                <td class="px-4 py-3">{data.limits.textWithMedia}</td>
+              </tr>
+              <tr>
+                <th scope="row" class="bg-muted/30 px-4 py-3 font-medium">
+                  {fr ? "Fichiers média" : "Media files"}
+                </th>
+                <td class="px-4 py-3">{data.limits.media}</td>
+              </tr>
+              <tr>
+                <th scope="row" class="bg-muted/30 px-4 py-3 font-medium">
+                  {fr ? "Taille combinée" : "Combined payload"}
+                </th>
+                <td class="px-4 py-3">{data.limits.mediaPayload}</td>
+              </tr>
+              <tr>
+                <th scope="row" class="bg-muted/30 px-4 py-3 font-medium">
+                  {fr ? "Fils / commentaires" : "Threads / follow-ups"}
+                </th>
+                <td class="px-4 py-3">{data.limits.followUps}</td>
+              </tr>
+              <tr>
+                <th scope="row" class="bg-muted/30 px-4 py-3 font-medium">
+                  {fr ? "Formats" : "Post formats"}
+                </th>
+                <td class="px-4 py-3">{data.limits.formats}</td>
+              </tr>
+              <tr>
+                <th scope="row" class="bg-muted/30 px-4 py-3 font-medium">
+                  {fr ? "Texte alternatif" : "Alt text visibility"}
+                </th>
+                <td class="px-4 py-3">{data.limits.altText}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-4">
+        <h2 class="text-2xl font-semibold tracking-[-0.02em]">
+          {
+            fr
+              ? "Authentification, analytics, inbox et webhooks"
+              : "OAuth, analytics, inbox & webhooks"
+          }
+        </h2>
+        <div class="rounded-lg border p-5">
+          <h3 class="text-sm font-semibold">
+            {fr ? "Authentification" : "Authentication"}
+          </h3>
+          <p class="text-muted-foreground mt-1 text-sm">
+            {data.profile.auth[locale]}
+          </p>
+        </div>
+        <div class="rounded-lg border p-5">
+          <h3 class="text-sm font-semibold">Analytics</h3>
+          <p class="text-muted-foreground mt-1 text-sm">
+            {data.profile.analytics[locale]}
+          </p>
+        </div>
+        <div class="rounded-lg border p-5">
+          <h3 class="text-sm font-semibold">
+            {fr ? "Boîte de réception" : "Inbox"}
+          </h3>
+          <p class="text-muted-foreground mt-1 text-sm">
+            {data.profile.inbox[locale]}
+          </p>
+        </div>
+        <div class="rounded-lg border p-5">
+          <h3 class="text-sm font-semibold">Webhooks</h3>
+          <p class="text-muted-foreground mt-1 font-mono text-xs">
+            {data.profile.webhooks.join(" · ")}
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="border-border mx-auto max-w-6xl border-b px-4 py-16 sm:px-8">
+    <h2 class="text-2xl font-semibold tracking-[-0.02em]">
+      {
+        fr
+          ? `Publier sur ${data.profile.name} avec le SDK ou MCP`
+          : `Publish to ${data.profile.name} via TypeScript SDK or MCP`
+      }
+    </h2>
+    <div class="mt-6 grid gap-6 lg:grid-cols-2">
+      <div>
+        <p class="text-muted-foreground mb-2 font-mono text-xs">
+          @peal-social/sdk (TypeScript)
+        </p>
+        <pre
+          class="bg-muted/30 overflow-x-auto rounded-lg border p-4 font-mono text-xs leading-relaxed"><code>{data.code.sdk}</code></pre>
+      </div>
+      <div>
+        <p class="text-muted-foreground mb-2 font-mono text-xs">
+          MCP / Claude Code / Cursor
+        </p>
+        <pre
+          class="bg-muted/30 overflow-x-auto rounded-lg border p-4 font-mono text-xs leading-relaxed"><code>{data.code.mcp}</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="mx-auto max-w-6xl px-4 py-16 sm:px-8">
+    <div class="flex flex-wrap items-baseline justify-between gap-4">
+      <h2 class="text-2xl font-semibold tracking-[-0.02em]">
+        {fr ? "Questions fréquentes" : "Frequently asked questions"}
+      </h2>
+      <div class="flex gap-4 text-xs font-medium">
+        <a
+          href={`/platforms/${data.profile.slug}.md`}
+          class="text-brand-text font-mono hover:underline"
+        >
+          {`/platforms/${data.profile.slug}.md`}
+        </a>
+        <a href={hubHref} class="text-brand-text hover:underline">
+          {fr ? "Toutes les plateformes" : "All platforms"}
+        </a>
+      </div>
+    </div>
+    <dl class="mt-6 grid gap-6 md:grid-cols-3">
+      {
+        data.faqs.map(({ answer, question }) => (
+          <div class="rounded-lg border p-5">
+            <dt class="text-sm font-semibold">{question}</dt>
+            <dd class="text-muted-foreground mt-2 text-sm leading-relaxed">
+              {answer}
+            </dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+</Base>
