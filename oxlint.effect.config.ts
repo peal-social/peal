@@ -655,12 +655,5 @@ export default defineConfig({
         ],
       },
     },
-    {
-      // Ratchet: removed when Phase 4 replaces AsyncResult.match in ads.ts with Option.match(AsyncResult.value(...)).
-      files: ["packages/peal-web/src/pages/ads.ts"],
-      rules: {
-        "peal-design/no-async-result-match": "off",
-      },
-    },
   ],
 });

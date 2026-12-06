@@ -1,4 +1,4 @@
-import { Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -6,7 +6,15 @@ import { Bot, PenSquare, Radio, Sparkles } from "lucide";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { icon } from "peal-ui/effect/icon";
-import { uiBadge, uiCard, uiLinkButton, uiListFrame, uiSkeleton } from "peal-ui/effect/primitives";
+import {
+  uiBadge,
+  uiCard,
+  uiCopyButton,
+  uiLinkButton,
+  uiListFrame,
+  uiSkeleton,
+  uiStatusDot,
+} from "peal-ui/effect/primitives";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { createTranslator } from "#i18n/translator.ts";
@@ -17,8 +25,20 @@ import { localizePath } from "#routes.ts";
 // ---------------------------------------------------------------------------
 
 const HomeMsg = UiSchema.TaggedEnum({
+  ClickedCopyMcp: { url: Schema.String },
   ClickedRetry: {},
+  CopiedMcp: {},
 });
+
+const copyMcpUrlCmd = Command.make(
+  "Home/CopyMcpUrl",
+  { args: Schema.Struct({ url: Schema.String }) },
+  ({ url }) =>
+    Effect.tryPromise(() => navigator.clipboard.writeText(url)).pipe(
+      Effect.as(HomeMsg.CopiedMcp()),
+      Effect.orElseSucceed(() => HomeMsg.CopiedMcp()),
+    ),
+);
 
 const retryHomeRosterCmd = Command.make(
   "Home/RetryRoster",
@@ -28,7 +48,9 @@ const retryHomeRosterCmd = Command.make(
 
 export const WorkspaceHomePage = Html.component({
   message: HomeMsg,
-  model: Schema.Struct({}),
+  model: Schema.Struct({
+    copiedMcp: Schema.Boolean,
+  }),
   name: "WorkspaceHomePage",
   props: Schema.Struct({
     locale: Schema.Literals(["en", "fr"]),
@@ -42,12 +64,14 @@ export const WorkspaceHomePage = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => ({ copiedMcp: false }),
   update: {
+    ClickedCopyMcp: ($, { url }) => $.run(copyMcpUrlCmd.make({ url })),
     ClickedRetry: ($) =>
       $.run(retryHomeRosterCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
+    CopiedMcp: ($) => $.evolve({ copiedMcp: true }),
   },
-  view: (h) => {
+  view: (h, model) => {
     const tr = createTranslator(h.props.locale);
     const ws = h.props.workspaceId;
     const href = (rest: string) => localizePath(`/${ws}${rest}`, h.props.locale);
@@ -127,11 +151,19 @@ export const WorkspaceHomePage = Html.component({
         h.p
           .class("text-xs text-muted-foreground")
           .children(tr.t("WorkspaceHome.agents.description")),
-        h.pre
-          .class(
-            "overflow-x-auto rounded-lg bg-code-background px-3 py-2 font-mono text-xs text-code-foreground",
-          )
-          .children(mcpUrl),
+        h.div.class("flex items-center justify-between gap-2").children(
+          h.pre
+            .class(
+              "min-w-0 flex-1 overflow-x-auto rounded-lg bg-code-background px-3 py-2 font-mono text-xs text-code-foreground",
+            )
+            .children(mcpUrl),
+          uiCopyButton(h, {
+            copied: model.copiedMcp,
+            copiedLabel: tr.t("WorkspaceHome.copied"),
+            label: tr.t("WorkspaceHome.copy"),
+            onCopy: HomeMsg.ClickedCopyMcp({ url: mcpUrl }),
+          }),
+        ),
       ),
     );
   },
@@ -215,7 +247,11 @@ export const PlatformsPage = Html.component({
                       .children(
                         h.span
                           .class("inline-flex items-center gap-2 font-medium capitalize")
-                          .children(platformMark(h, platform, "size-4 shrink-0"), platform),
+                          .children(
+                            uiStatusDot(h, "success"),
+                            platformMark(h, platform, "size-4 shrink-0"),
+                            platform,
+                          ),
                         uiBadge(h, String(count), "secondary"),
                       ),
                   ),

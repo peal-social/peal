@@ -19,7 +19,9 @@ import {
   uiLinkButton,
   uiListFrame,
   uiSkeleton,
+  uiStatusDot,
 } from "peal-ui/effect/primitives";
+import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { loadAnew } from "#app-context.ts";
@@ -148,151 +150,154 @@ export const ChannelsPage = Html.component({
     const snapshot = AsyncResult.value(h.queries.roster);
     const readFailure = readFailureOf(h.queries.roster);
 
-    return h.div.class("mx-auto flex max-w-4xl flex-col gap-4 p-6").children(
-      model.failure !== null &&
-        commandFailureAlert(h, model.failure, {
-          locale: h.props.locale,
-          onRetry: (commandId) => ChannelsMsg.ClickedRetryCommand({ commandId }),
-          tr,
-          workspaceId: h.props.workspaceId,
-        }),
-      h.div
-        .class("flex items-center justify-between gap-2")
-        .children(
-          h.div.children(
-            h.queries.roster.waiting && uiBadge(h, tr.t("ChannelsPage.reconnecting"), "outline"),
-          ),
-          uiLinkButton(h, { href: newHref, size: "sm" }).children(
-            icon(h, Plus, "size-3.5"),
-            tr.t("ChannelsPage.list.newChannel"),
-          ),
+    return h.div.class("flex min-h-0 flex-1 flex-col").children(
+      uiViewBar(h, {
+        left: h.queries.roster.waiting
+          ? uiBadge(h, tr.t("ChannelsPage.reconnecting"), "outline")
+          : uiStatusDot(h, "success"),
+        right: uiLinkButton(h, { href: newHref, size: "xs" }).children(
+          icon(h, Plus, "size-3.5"),
+          tr.t("ChannelsPage.list.newChannel"),
         ),
-      Option.match(snapshot, {
-        onNone: () =>
-          AsyncResult.isFailure(h.queries.roster)
-            ? readFailureAlert(h, readFailure, {
-                fallbackKey: "ChannelsPage.loadFailed",
-                locale: h.props.locale,
-                onRetry: ChannelsMsg.ClickedRetryRead(),
-                tr,
-                workspaceId: h.props.workspaceId,
-              })
-            : h.div
-                .class("flex flex-col gap-2")
-                .children(uiSkeleton(h, "h-14 w-full"), uiSkeleton(h, "h-14 w-full")),
-        onSome: ({ state }) => {
-          const accounts = Option.match(state, {
-            onNone: () => [],
-            onSome: (s) =>
-              Object.entries(s.accounts).map(([socialAccountId, info]) => ({
-                ...info,
-                socialAccountId,
-              })),
-          });
-
-          return h.div.class("flex flex-col gap-3").children(
-            AsyncResult.isFailure(h.queries.roster) &&
-              readFailureAlert(h, readFailure, {
-                fallbackKey: "ChannelsPage.loadFailed",
-                locale: h.props.locale,
-                onRetry: ChannelsMsg.ClickedRetryRead(),
-                tr,
-                workspaceId: h.props.workspaceId,
-              }),
-            accounts.length === 0
-              ? uiEmptyState(h, {
-                  action: uiLinkButton(h, { href: newHref, size: "sm" }).children(
-                    icon(h, Plus, "size-3.5"),
-                    tr.t("WorkspaceHome.channels.connect"),
-                  ),
-                  description: tr.t("ChannelsPage.connectDescription"),
-                  title: tr.t("ChannelsPage.empty"),
+      }),
+      h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-4 p-6").children(
+        model.failure !== null &&
+          commandFailureAlert(h, model.failure, {
+            locale: h.props.locale,
+            onRetry: (commandId) => ChannelsMsg.ClickedRetryCommand({ commandId }),
+            tr,
+            workspaceId: h.props.workspaceId,
+          }),
+        Option.match(snapshot, {
+          onNone: () =>
+            AsyncResult.isFailure(h.queries.roster)
+              ? readFailureAlert(h, readFailure, {
+                  fallbackKey: "ChannelsPage.loadFailed",
+                  locale: h.props.locale,
+                  onRetry: ChannelsMsg.ClickedRetryRead(),
+                  tr,
+                  workspaceId: h.props.workspaceId,
                 })
-              : uiListFrame(
-                  h,
-                  ...accounts.map((acc) => {
-                    const isEnabled = acc.status === "active";
-                    const title = channelTitle(acc);
-                    const platformLabel = tr.t("ChannelsPage.platform", {
-                      platform: acc.platform,
-                    });
-                    const reconnectHref = localizePath(
-                      `/${h.props.workspaceId}/channels/new/${encodeURIComponent(acc.platform)}?reconnect=${encodeURIComponent(acc.socialAccountId)}`,
-                      h.props.locale,
-                    );
+              : h.div
+                  .class("flex flex-col gap-2")
+                  .children(uiSkeleton(h, "h-14 w-full"), uiSkeleton(h, "h-14 w-full")),
+          onSome: ({ state }) => {
+            const accounts = Option.match(state, {
+              onNone: () => [],
+              onSome: (s) =>
+                Object.entries(s.accounts).map(([socialAccountId, info]) => ({
+                  ...info,
+                  socialAccountId,
+                })),
+            });
 
-                    return h.div
-                      .key(acc.socialAccountId)
-                      .class("flex items-center justify-between gap-3 px-4 py-3")
-                      .children(
-                        h.div
-                          .class("min-w-0 flex-1")
-                          .children(
-                            h.div
-                              .class("flex flex-wrap items-center gap-2")
-                              .children(
-                                platformMark(h, acc.platform, "size-4 shrink-0"),
-                                h.span
-                                  .class("truncate font-medium text-foreground")
-                                  .children(title),
-                                uiBadge(h, platformLabel, "secondary"),
-                                acc.reconnectNeeded &&
+            return h.div.class("flex flex-col gap-3").children(
+              AsyncResult.isFailure(h.queries.roster) &&
+                readFailureAlert(h, readFailure, {
+                  fallbackKey: "ChannelsPage.loadFailed",
+                  locale: h.props.locale,
+                  onRetry: ChannelsMsg.ClickedRetryRead(),
+                  tr,
+                  workspaceId: h.props.workspaceId,
+                }),
+              accounts.length === 0
+                ? uiEmptyState(h, {
+                    action: uiLinkButton(h, { href: newHref, size: "sm" }).children(
+                      icon(h, Plus, "size-3.5"),
+                      tr.t("WorkspaceHome.channels.connect"),
+                    ),
+                    description: tr.t("ChannelsPage.connectDescription"),
+                    title: tr.t("ChannelsPage.empty"),
+                  })
+                : uiListFrame(
+                    h,
+                    ...accounts.map((acc) => {
+                      const isEnabled = acc.status === "active";
+                      const title = channelTitle(acc);
+                      const platformLabel = tr.t("ChannelsPage.platform", {
+                        platform: acc.platform,
+                      });
+                      const reconnectHref = localizePath(
+                        `/${h.props.workspaceId}/channels/new/${encodeURIComponent(acc.platform)}?reconnect=${encodeURIComponent(acc.socialAccountId)}`,
+                        h.props.locale,
+                      );
+
+                      return h.div
+                        .key(acc.socialAccountId)
+                        .class("flex items-center justify-between gap-3 px-4 py-3")
+                        .children(
+                          h.div
+                            .class("min-w-0 flex-1")
+                            .children(
+                              h.div
+                                .class("flex flex-wrap items-center gap-2")
+                                .children(
+                                  platformMark(h, acc.platform, "size-4 shrink-0"),
+                                  h.span
+                                    .class("truncate font-medium text-foreground")
+                                    .children(title),
+                                  uiBadge(h, platformLabel, "secondary"),
+                                  acc.reconnectNeeded &&
+                                    uiBadge(
+                                      h,
+                                      tr.t("ChannelsPage.status.refreshNeeded"),
+                                      "destructive",
+                                    ),
                                   uiBadge(
                                     h,
-                                    tr.t("ChannelsPage.status.refreshNeeded"),
-                                    "destructive",
+                                    isEnabled
+                                      ? tr.t("ChannelsPage.status.active")
+                                      : tr.t("ChannelsPage.status.disabled"),
+                                    isEnabled ? "outline" : "destructive",
                                   ),
-                                uiBadge(
-                                  h,
-                                  isEnabled
-                                    ? tr.t("ChannelsPage.status.active")
-                                    : tr.t("ChannelsPage.status.disabled"),
-                                  isEnabled ? "outline" : "destructive",
                                 ),
+                              acc.handle !== null &&
+                                acc.handle !== title &&
+                                h.p
+                                  .class("truncate text-xs text-muted-foreground")
+                                  .children(acc.handle),
+                            ),
+                          h.div.class("flex shrink-0 items-center gap-1.5").children(
+                            h.a
+                              .attr("href", reconnectHref)
+                              .attr(
+                                "aria-label",
+                                `${tr.t("ChannelsPage.reconnect")} ${title} on ${platformLabel}`,
+                              )
+                              .class(
+                                "inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/50",
+                              )
+                              .children(
+                                icon(h, RefreshCw, "size-3"),
+                                tr.t("ChannelsPage.reconnect"),
                               ),
-                            acc.handle !== null &&
-                              acc.handle !== title &&
-                              h.p
-                                .class("truncate text-xs text-muted-foreground")
-                                .children(acc.handle),
+                            uiButton(h, {
+                              ariaLabel: isEnabled
+                                ? tr.t("ChannelsPage.power.off")
+                                : tr.t("ChannelsPage.power.on"),
+                              onPress: ChannelsMsg.ClickedToggle({
+                                accountId: acc.socialAccountId,
+                                enabled: isEnabled,
+                              }),
+                              size: "icon-sm",
+                              variant: "ghost",
+                            }).children(icon(h, Power, "size-3.5")),
+                            uiButton(h, {
+                              ariaLabel: tr.t("ChannelsPage.disconnect"),
+                              onPress: ChannelsMsg.ClickedDisconnect({
+                                accountId: acc.socialAccountId,
+                              }),
+                              size: "icon-sm",
+                              variant: "ghost",
+                            }).children(icon(h, Trash2, "size-3.5")),
                           ),
-                        h.div.class("flex shrink-0 items-center gap-1.5").children(
-                          h.a
-                            .attr("href", reconnectHref)
-                            .attr(
-                              "aria-label",
-                              `${tr.t("ChannelsPage.reconnect")} ${title} on ${platformLabel}`,
-                            )
-                            .class(
-                              "inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/50",
-                            )
-                            .children(icon(h, RefreshCw, "size-3"), tr.t("ChannelsPage.reconnect")),
-                          uiButton(h, {
-                            ariaLabel: isEnabled
-                              ? tr.t("ChannelsPage.power.off")
-                              : tr.t("ChannelsPage.power.on"),
-                            onPress: ChannelsMsg.ClickedToggle({
-                              accountId: acc.socialAccountId,
-                              enabled: isEnabled,
-                            }),
-                            size: "icon-sm",
-                            variant: "ghost",
-                          }).children(icon(h, Power, "size-3.5")),
-                          uiButton(h, {
-                            ariaLabel: tr.t("ChannelsPage.disconnect"),
-                            onPress: ChannelsMsg.ClickedDisconnect({
-                              accountId: acc.socialAccountId,
-                            }),
-                            size: "icon-sm",
-                            variant: "ghost",
-                          }).children(icon(h, Trash2, "size-3.5")),
-                        ),
-                      );
-                  }),
-                ),
-          );
-        },
-      }),
+                        );
+                    }),
+                  ),
+            );
+          },
+        }),
+      ),
     );
   },
 });

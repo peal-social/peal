@@ -4,7 +4,9 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { ExternalLink, Plus, Trash2 } from "lucide";
 import { AdAccountId } from "peal-domain-ads/AdAccount/AdAccount.id";
+import { BoostId } from "peal-domain-ads/Boost/Boost.id";
 import { Network, networkOf } from "peal-domain-ads/Network";
+import { uiBarChart } from "peal-ui/effect/chart";
 import { icon } from "peal-ui/effect/icon";
 import {
   uiAlert,
@@ -13,14 +15,22 @@ import {
   uiCard,
   uiEmptyState,
   uiListFrame,
+  uiMetricTile,
   uiSkeleton,
+  uiStatusDot,
+  uiTable,
+  uiTableBody,
+  uiTableCell,
+  uiTableHead,
+  uiTableHeader,
+  uiTableRow,
 } from "peal-ui/effect/primitives";
+import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
 import { digitsOfCurrency, formatMoney } from "#ads/money.ts";
 import { rememberAdSignIn, signInErrorOf, startAdSignIn } from "#ads/sign-in.ts";
 import { AdsUI } from "#api/domain-ui.ts";
 import { loadAnew } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { svgBarChart } from "#ui/widgets.ts";
 
 const lastDaysIn = (
   now: DateTime.Utc,
@@ -103,16 +113,14 @@ const AdAccountInsightsPanel = Html.component({
     const digits = digitsOfCurrency(h.props.currency);
     const fmtMoney = (amount: number) => formatMoney(intlLocale, amount, h.props.currency, digits);
 
-    const listedCampaigns = AsyncResult.match(h.queries.campaigns, {
-      onFailure: () => [],
-      onInitial: () => [],
-      onSuccess: ({ value }) => value.items,
+    const listedCampaigns = Option.match(AsyncResult.value(h.queries.campaigns), {
+      onNone: () => [],
+      onSome: (value) => value.items,
     });
 
-    const insightCampaigns = AsyncResult.match(h.queries.campaignInsights, {
-      onFailure: () => [],
-      onInitial: () => [],
-      onSuccess: ({ value }) => value.campaigns,
+    const insightCampaigns = Option.match(AsyncResult.value(h.queries.campaignInsights), {
+      onNone: () => [],
+      onSome: (value) => value.campaigns,
     });
 
     const byId = new Map(insightCampaigns.map((c) => [c.campaignId, c]));
@@ -136,7 +144,7 @@ const AdAccountInsightsPanel = Html.component({
       AsyncResult.isInitial(h.queries.campaignInsights);
 
     return h.div.class("flex flex-col gap-5 border-t border-border pt-4").children(
-      // Campaigns section
+      // Campaigns section backed by peal-ui uiTable*
       h.div
         .class("flex flex-col gap-2.5")
         .children(
@@ -154,78 +162,62 @@ const AdAccountInsightsPanel = Html.component({
             ? uiSkeleton(h, "h-16 w-full")
             : mergedCampaigns.length === 0
               ? h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.campaigns.empty"))
-              : h.div
-                  .class("overflow-x-auto rounded-lg border border-border")
-                  .children(
-                    h.table
-                      .class("w-full text-left text-xs")
-                      .children(
-                        h.thead
-                          .class("border-b border-border bg-muted/40 text-muted-foreground")
-                          .children(
-                            h.tr.children(
-                              h.th
-                                .class("px-3 py-2 font-medium")
-                                .children(tr.t("Ads.campaigns.name")),
-                              h.th
-                                .class("px-3 py-2 font-medium")
-                                .children(tr.t("Ads.campaigns.status")),
-                              h.th
-                                .class("px-3 py-2 text-right font-medium")
-                                .children(tr.t("Ads.campaigns.spend")),
-                              h.th
-                                .class("px-3 py-2 text-right font-medium")
-                                .children(tr.t("Ads.campaigns.impressions")),
-                              h.th
-                                .class("px-3 py-2 text-right font-medium")
-                                .children(tr.t("Ads.campaigns.clicks")),
-                              h.th
-                                .class("px-3 py-2 text-right font-medium")
-                                .children(tr.t("Ads.campaigns.results")),
-                            ),
-                          ),
-                        h.tbody
-                          .class("divide-y divide-border")
-                          .children(
-                            ...mergedCampaigns.map((camp) =>
-                              h.tr
-                                .key(camp.campaignId)
-                                .children(
-                                  h.td
-                                    .class("px-3 py-2 font-medium text-foreground")
-                                    .children(camp.name),
-                                  h.td
-                                    .class("px-3 py-2")
-                                    .children(
-                                      uiBadge(
-                                        h,
-                                        tr.t("Ads.campaigns.statusValue", { status: camp.status }),
-                                        camp.status === "active" ? "outline" : "secondary",
-                                      ),
-                                    ),
-                                  h.td
-                                    .class("px-3 py-2 text-right font-mono")
-                                    .children(fmtMoney(camp.spend)),
-                                  h.td
-                                    .class("px-3 py-2 text-right font-mono")
-                                    .children(formatInt(camp.impressions, h.props.locale)),
-                                  h.td
-                                    .class("px-3 py-2 text-right font-mono")
-                                    .children(formatInt(camp.clicks, h.props.locale)),
-                                  h.td
-                                    .class("px-3 py-2 text-right font-mono")
-                                    .children(
-                                      camp.results === null
-                                        ? tr.t("Ads.campaigns.noResults")
-                                        : formatInt(camp.results, h.props.locale),
-                                    ),
-                                ),
-                            ),
-                          ),
-                      ),
+              : uiTable(
+                  h,
+                  { className: "text-xs" },
+                  uiTableHeader(
+                    h,
+                    uiTableRow(
+                      h,
+                      undefined,
+                      uiTableHead(h, undefined, tr.t("Ads.campaigns.name")),
+                      uiTableHead(h, undefined, tr.t("Ads.campaigns.status")),
+                      uiTableHead(h, "text-right", tr.t("Ads.campaigns.spend")),
+                      uiTableHead(h, "text-right", tr.t("Ads.campaigns.impressions")),
+                      uiTableHead(h, "text-right", tr.t("Ads.campaigns.clicks")),
+                      uiTableHead(h, "text-right", tr.t("Ads.campaigns.results")),
+                    ),
                   ),
+                  uiTableBody(
+                    h,
+                    ...mergedCampaigns.map((camp) =>
+                      uiTableRow(
+                        h,
+                        undefined,
+                        uiTableCell(h, "font-medium text-foreground", camp.name),
+                        uiTableCell(
+                          h,
+                          undefined,
+                          uiBadge(
+                            h,
+                            tr.t("Ads.campaigns.statusValue", { status: camp.status }),
+                            camp.status === "active" ? "outline" : "secondary",
+                          ),
+                        ),
+                        uiTableCell(h, "text-right font-mono tabular-nums", fmtMoney(camp.spend)),
+                        uiTableCell(
+                          h,
+                          "text-right font-mono tabular-nums",
+                          formatInt(camp.impressions, h.props.locale),
+                        ),
+                        uiTableCell(
+                          h,
+                          "text-right font-mono tabular-nums",
+                          formatInt(camp.clicks, h.props.locale),
+                        ),
+                        uiTableCell(
+                          h,
+                          "text-right font-mono tabular-nums",
+                          camp.results === null
+                            ? tr.t("Ads.campaigns.noResults")
+                            : formatInt(camp.results, h.props.locale),
+                        ),
+                      ).key(camp.campaignId),
+                    ),
+                  ),
+                ),
         ),
-      // Daily spend section
+      // Daily spend section (paid metrics kept strictly separate from organic analytics)
       h.div.class("flex flex-col gap-2.5").children(
         h.div
           .class("flex flex-col gap-0.5")
@@ -237,11 +229,12 @@ const AdAccountInsightsPanel = Html.component({
               .class("text-xs text-muted-foreground")
               .children(tr.t("Ads.insights.description", { network: h.props.network })),
           ),
-        AsyncResult.match(h.queries.accountInsights, {
-          onFailure: () =>
-            h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.insights.empty")),
-          onInitial: () => uiSkeleton(h, "h-36 w-full"),
-          onSuccess: ({ value }) => {
+        Option.match(AsyncResult.value(h.queries.accountInsights), {
+          onNone: () =>
+            AsyncResult.isFailure(h.queries.accountInsights)
+              ? h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.insights.empty"))
+              : uiSkeleton(h, "h-36 w-full"),
+          onSome: (value) => {
             if (value.days.length === 0) {
               return h.p
                 .class("text-xs text-muted-foreground")
@@ -254,47 +247,28 @@ const AdAccountInsightsPanel = Html.component({
             }));
 
             return h.div.class("flex flex-col gap-3").children(
-              h.div
-                .class("grid gap-2 sm:grid-cols-4")
-                .children(
-                  uiCard(h, "p-3", "sm").children(
-                    h.span
-                      .class("text-xs text-muted-foreground")
-                      .children(tr.t("Ads.insights.spend")),
-                    h.span
-                      .class("font-mono text-base font-semibold text-foreground")
-                      .children(fmtMoney(value.totals.spend)),
-                  ),
-                  uiCard(h, "p-3", "sm").children(
-                    h.span
-                      .class("text-xs text-muted-foreground")
-                      .children(tr.t("Ads.insights.impressions")),
-                    h.span
-                      .class("font-mono text-base font-semibold text-foreground")
-                      .children(formatInt(value.totals.impressions, h.props.locale)),
-                  ),
-                  uiCard(h, "p-3", "sm").children(
-                    h.span
-                      .class("text-xs text-muted-foreground")
-                      .children(tr.t("Ads.insights.clicks")),
-                    h.span
-                      .class("font-mono text-base font-semibold text-foreground")
-                      .children(formatInt(value.totals.clicks, h.props.locale)),
-                  ),
-                  uiCard(h, "p-3", "sm").children(
-                    h.span
-                      .class("text-xs text-muted-foreground")
-                      .children(tr.t("Ads.insights.results")),
-                    h.span
-                      .class("font-mono text-base font-semibold text-foreground")
-                      .children(
-                        value.totals.results === null
-                          ? tr.t("Ads.insights.noResults")
-                          : formatInt(value.totals.results, h.props.locale),
-                      ),
-                  ),
-                ),
-              svgBarChart(h, chartData, {
+              h.div.class("grid gap-2 sm:grid-cols-4").children(
+                uiMetricTile(h, {
+                  label: tr.t("Ads.insights.spend"),
+                  value: fmtMoney(value.totals.spend),
+                }),
+                uiMetricTile(h, {
+                  label: tr.t("Ads.insights.impressions"),
+                  value: formatInt(value.totals.impressions, h.props.locale),
+                }),
+                uiMetricTile(h, {
+                  label: tr.t("Ads.insights.clicks"),
+                  value: formatInt(value.totals.clicks, h.props.locale),
+                }),
+                uiMetricTile(h, {
+                  label: tr.t("Ads.insights.results"),
+                  value:
+                    value.totals.results === null
+                      ? tr.t("Ads.insights.noResults")
+                      : formatInt(value.totals.results, h.props.locale),
+                }),
+              ),
+              uiBarChart(h, chartData, {
                 ariaLabel: tr.t("Ads.insights.caption", {
                   currency: value.currency,
                   from: model.since,
@@ -317,11 +291,11 @@ const AdAccountInsightsPanel = Html.component({
 const decodeNetwork = Schema.decodeUnknownOption(Network);
 
 const AdsMsg = UiSchema.TaggedEnum({
-  ClosedGoogleDisclosure: {},
   ClickedConnectNetwork: { network: Network },
   ClickedDisconnectAccount: { adAccountId: Schema.String },
   ClickedOpenGoogleDisclosure: {},
   ClickedStopBoost: { boostId: Schema.String },
+  ClosedGoogleDisclosure: {},
   Done: {},
   Failed: { message: Schema.String },
 });
@@ -433,7 +407,7 @@ export const AdsPage = Html.component({
     ClickedStopBoost: ($, { boostId }) =>
       $.evolve({ error: null }).run(
         AdsUI.StopBoost.make({
-          input: { boostId: boostId as never },
+          input: { boostId: BoostId.make(boostId) },
         }).pipe(
           Command.match({
             onFailure: (f) => AdsMsg.Failed({ message: f._tag }),
@@ -449,238 +423,241 @@ export const AdsPage = Html.component({
     const tr = createTranslator(h.props.locale);
     const intlLocale = h.props.locale === "fr" ? "fr-FR" : "en-US";
 
-    const enabledNetworks = AsyncResult.match(h.queries.networks, {
-      onFailure: () => [],
-      onInitial: () => [],
-      onSuccess: ({ value }) => value.filter((n) => n.mode !== "off"),
+    const enabledNetworks = Option.match(AsyncResult.value(h.queries.networks), {
+      onNone: () => [],
+      onSome: (value) => value.filter((n) => n.mode !== "off"),
     });
 
     const anySpend = enabledNetworks.some((n) => n.mode === "spend" && n.spends);
 
-    return h.div.class("mx-auto flex max-w-4xl flex-col gap-6 p-6").children(
-      // Intro + connect buttons
-      h.div.class("flex flex-wrap items-start justify-between gap-4").children(
-        h.div
-          .class("flex max-w-2xl flex-col gap-1")
-          .children(
-            h.p.class("text-sm text-muted-foreground").children(tr.t("Ads.page.description")),
-            enabledNetworks.length > 0 &&
-              !anySpend &&
-              h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.page.readOnlyServer")),
-          ),
-        enabledNetworks.length > 0 &&
-          h.div.class("flex flex-wrap items-center gap-2").children(
-            ...enabledNetworks.map((offer) => {
-              const networkLabel = tr.t("Ads.network", { network: offer.network });
-              const label = tr.t("Ads.connections.connect", {
-                network: networkLabel,
-                several: "true",
-              });
+    return h.div.class("flex min-h-0 flex-1 flex-col").children(
+      uiViewBar(h, {
+        left: h.span
+          .class("truncate text-xs text-ink-tertiary")
+          .children(tr.t("Ads.page.description")),
+        right:
+          enabledNetworks.length > 0
+            ? enabledNetworks.map((offer) => {
+                const networkLabel = tr.t("Ads.network", { network: offer.network });
+                const label = tr.t("Ads.connections.connect", {
+                  network: networkLabel,
+                  several: "true",
+                });
 
-              return uiButton(h, {
-                disabled: model.connectingNetwork !== null,
-                onPress:
-                  offer.network === "google"
-                    ? AdsMsg.ClickedOpenGoogleDisclosure()
-                    : AdsMsg.ClickedConnectNetwork({ network: offer.network }),
+                return uiButton(h, {
+                  disabled: model.connectingNetwork !== null,
+                  onPress:
+                    offer.network === "google"
+                      ? AdsMsg.ClickedOpenGoogleDisclosure()
+                      : AdsMsg.ClickedConnectNetwork({ network: offer.network }),
+                  size: "xs",
+                  variant: offer.network === "meta" ? "default" : "outline",
+                }).children(
+                  icon(h, Plus, "size-3.5"),
+                  model.connectingNetwork === offer.network
+                    ? tr.t("Ads.connections.connecting")
+                    : label,
+                );
+              })
+            : undefined,
+      }),
+      h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-5 p-6").children(
+        enabledNetworks.length > 0 &&
+          !anySpend &&
+          h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.page.readOnlyServer")),
+        model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
+        // Mandatory Google Ads disclosure before redirecting to Google OAuth
+        model.googleDisclosureOpen &&
+          uiCard(h, "border-primary/40 bg-card p-5").children(
+            h.h2.class("text-sm font-semibold text-foreground").children(tr.t("Ads.google.title")),
+            h.div
+              .class("flex flex-col gap-2 text-xs text-muted-foreground")
+              .children(
+                h.p(tr.t("Ads.google.reads")),
+                h.p(tr.t("Ads.google.changes")),
+                h.p(tr.t("Ads.google.every")),
+                h.p(tr.t("Ads.google.passkey")),
+                h.p(tr.t("Ads.google.remove")),
+              ),
+            h.div.class("flex flex-wrap items-center justify-end gap-2 pt-2").children(
+              uiButton(h, {
+                onPress: AdsMsg.ClosedGoogleDisclosure(),
                 size: "sm",
-                variant: offer.network === "meta" ? "default" : "outline",
-              }).children(
-                icon(h, Plus, "size-3.5"),
-                model.connectingNetwork === offer.network
-                  ? tr.t("Ads.connections.connecting")
-                  : label,
-              );
-            }),
-          ),
-      ),
-      model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
-      // Mandatory Google Ads disclosure before redirecting to Google OAuth
-      model.googleDisclosureOpen &&
-        uiCard(h, "border-primary/40 bg-card p-5").children(
-          h.h2.class("text-sm font-semibold text-foreground").children(tr.t("Ads.google.title")),
-          h.div
-            .class("flex flex-col gap-2 text-xs text-muted-foreground")
-            .children(
-              h.p(tr.t("Ads.google.reads")),
-              h.p(tr.t("Ads.google.changes")),
-              h.p(tr.t("Ads.google.every")),
-              h.p(tr.t("Ads.google.passkey")),
-              h.p(tr.t("Ads.google.remove")),
+                variant: "outline",
+              }).children(tr.t("Ads.google.cancel")),
+              uiButton(h, {
+                disabled: model.connectingNetwork !== null,
+                onPress: AdsMsg.ClickedConnectNetwork({ network: "google" }),
+                size: "sm",
+              }).children(icon(h, ExternalLink, "size-3.5"), tr.t("Ads.google.continue")),
             ),
-          h.div.class("flex flex-wrap items-center justify-end gap-2 pt-2").children(
-            uiButton(h, {
-              onPress: AdsMsg.ClosedGoogleDisclosure(),
-              size: "sm",
-              variant: "outline",
-            }).children(tr.t("Ads.google.cancel")),
-            uiButton(h, {
-              disabled: model.connectingNetwork !== null,
-              onPress: AdsMsg.ClickedConnectNetwork({ network: "google" }),
-              size: "sm",
-            }).children(icon(h, ExternalLink, "size-3.5"), tr.t("Ads.google.continue")),
           ),
-        ),
-      // Connected ad accounts
-      h.section.class("flex flex-col gap-4").children(
-        h.h2.class("text-sm font-medium text-foreground").children(tr.t("Ads.accounts.title")),
-        AsyncResult.match(h.queries.accounts, {
-          onFailure: () =>
+        // Connected ad accounts
+        h.section.class("flex flex-col gap-4").children(
+          h.h2.class("text-sm font-medium text-foreground").children(tr.t("Ads.accounts.title")),
+          AsyncResult.isFailure(h.queries.accounts) &&
             uiAlert(h, {
               description: tr.t("Ads.errors.unknown"),
               variant: "destructive",
             }),
-          onInitial: () => uiSkeleton(h, "h-24 w-full"),
-          onSuccess: ({ value }) => {
+          Option.match(AsyncResult.value(h.queries.accounts), {
+            onNone: () =>
+              AsyncResult.isFailure(h.queries.accounts) ? null : uiSkeleton(h, "h-24 w-full"),
+            onSome: (value) => {
+              const list = value.items;
+
+              if (list.length === 0) {
+                return uiEmptyState(h, { title: tr.t("Ads.accounts.empty") });
+              }
+
+              return h.div.class("flex flex-col gap-4").children(
+                ...list.map((acc) => {
+                  const digits = digitsOfCurrency(acc.currency);
+                  const fmt = (amount: number) =>
+                    formatMoney(intlLocale, amount, acc.currency, digits);
+                  const network = networkOf(acc.networkAccountId);
+
+                  return uiCard(h, "gap-4 p-5")
+                    .key(acc.adAccountId)
+                    .children(
+                      h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+                        h.div
+                          .class("flex flex-wrap items-center gap-2")
+                          .children(
+                            uiStatusDot(h, acc.status === "active" ? "success" : "destructive"),
+                            h.span
+                              .class("text-base font-semibold text-foreground")
+                              .children(acc.name),
+                            uiBadge(h, tr.t("Ads.network", { network }), "secondary"),
+                            uiBadge(
+                              h,
+                              tr.t("Ads.accounts.status", { status: acc.status }),
+                              acc.status === "active" ? "outline" : "destructive",
+                            ),
+                          ),
+                        uiButton(h, {
+                          ariaLabel: `${tr.t("Ads.accounts.disconnect")} ${acc.name}`,
+                          onPress: AdsMsg.ClickedDisconnectAccount({
+                            adAccountId: acc.adAccountId,
+                          }),
+                          size: "xs",
+                          variant: "ghost",
+                        }).children(icon(h, Trash2, "size-3.5"), tr.t("Ads.accounts.disconnect")),
+                      ),
+                      h.dl
+                        .class("grid gap-3 text-xs sm:grid-cols-4")
+                        .children(
+                          h.div
+                            .class("flex flex-col gap-0.5")
+                            .children(
+                              h.dt
+                                .class("text-muted-foreground")
+                                .children(tr.t("Ads.accounts.currency")),
+                              h.dd
+                                .class("font-mono font-medium tabular-nums text-foreground")
+                                .children(acc.currency),
+                            ),
+                          h.div
+                            .class("flex flex-col gap-0.5")
+                            .children(
+                              h.dt
+                                .class("text-muted-foreground")
+                                .children(tr.t("Ads.accounts.timeZone")),
+                              h.dd
+                                .class("font-mono font-medium text-foreground")
+                                .children(acc.timeZone),
+                            ),
+                          h.div
+                            .class("flex flex-col gap-0.5")
+                            .children(
+                              h.dt
+                                .class("text-muted-foreground")
+                                .children(tr.t("Ads.accounts.spendCap")),
+                              h.dd
+                                .class("font-mono font-medium tabular-nums text-foreground")
+                                .children(
+                                  acc.spendCap === null
+                                    ? tr.t("Ads.accounts.noSpendCap")
+                                    : fmt(acc.spendCap),
+                                ),
+                            ),
+                          h.div
+                            .class("flex flex-col gap-0.5")
+                            .children(
+                              h.dt
+                                .class("text-muted-foreground")
+                                .children(tr.t("Ads.accounts.amountSpent")),
+                              h.dd
+                                .class("font-mono font-medium tabular-nums text-foreground")
+                                .children(
+                                  acc.amountSpent === null
+                                    ? tr.t("Ads.accounts.neverSynced")
+                                    : fmt(acc.amountSpent),
+                                ),
+                            ),
+                        ),
+                      AdAccountInsightsPanel(h, {
+                        key: `insights-${acc.adAccountId}`,
+                        props: {
+                          adAccountId: acc.adAccountId,
+                          currency: acc.currency,
+                          locale: h.props.locale,
+                          network,
+                          timeZone: acc.timeZone,
+                        },
+                      }),
+                    );
+                }),
+              );
+            },
+          }),
+        ),
+        // Boosts section (shown when spend mode is on or boosts exist)
+        Option.match(AsyncResult.value(h.queries.boosts), {
+          onNone: () => null,
+          onSome: (value) => {
             const list = value.items;
 
-            if (list.length === 0) {
-              return uiEmptyState(h, { title: tr.t("Ads.accounts.empty") });
+            if (!anySpend && list.length === 0) {
+              return null;
             }
 
-            return h.div.class("flex flex-col gap-4").children(
-              ...list.map((acc) => {
-                const digits = digitsOfCurrency(acc.currency);
-                const fmt = (amount: number) =>
-                  formatMoney(intlLocale, amount, acc.currency, digits);
-                const network = networkOf(acc.networkAccountId);
-
-                return uiCard(h, "gap-4 p-5")
-                  .key(acc.adAccountId)
-                  .children(
-                    h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+            return h.section.class("flex flex-col gap-3").children(
+              h.h2
+                .class("text-sm font-medium text-foreground")
+                .children(tr.t("Ads.paid.boostsTitle")),
+              list.length === 0
+                ? uiEmptyState(h, { title: tr.t("Ads.paid.noBoosts") })
+                : uiListFrame(
+                    h,
+                    ...list.map((boost) =>
                       h.div
-                        .class("flex flex-wrap items-center gap-2")
+                        .key(boost.boostId)
+                        .class("flex items-center justify-between px-4 py-3 text-sm")
                         .children(
-                          h.span
-                            .class("text-base font-semibold text-foreground")
-                            .children(acc.name),
-                          uiBadge(h, tr.t("Ads.network", { network }), "secondary"),
-                          uiBadge(
-                            h,
-                            tr.t("Ads.accounts.status", { status: acc.status }),
-                            acc.status === "active" ? "outline" : "destructive",
-                          ),
+                          h.div
+                            .class("flex items-center gap-2")
+                            .children(
+                              h.span
+                                .class("font-mono font-medium tabular-nums")
+                                .children(boost.boostId),
+                              uiBadge(h, boost.status, "secondary"),
+                            ),
+                          boost.status === "Active" &&
+                            uiButton(h, {
+                              onPress: AdsMsg.ClickedStopBoost({
+                                boostId: boost.boostId,
+                              }),
+                              size: "xs",
+                              variant: "destructive",
+                            }).children(tr.t("Ads.paid.stop")),
                         ),
-                      uiButton(h, {
-                        ariaLabel: `${tr.t("Ads.accounts.disconnect")} ${acc.name}`,
-                        onPress: AdsMsg.ClickedDisconnectAccount({ adAccountId: acc.adAccountId }),
-                        size: "xs",
-                        variant: "ghost",
-                      }).children(icon(h, Trash2, "size-3.5"), tr.t("Ads.accounts.disconnect")),
                     ),
-                    h.dl
-                      .class("grid gap-3 text-xs sm:grid-cols-4")
-                      .children(
-                        h.div
-                          .class("flex flex-col gap-0.5")
-                          .children(
-                            h.dt
-                              .class("text-muted-foreground")
-                              .children(tr.t("Ads.accounts.currency")),
-                            h.dd
-                              .class("font-mono font-medium text-foreground")
-                              .children(acc.currency),
-                          ),
-                        h.div
-                          .class("flex flex-col gap-0.5")
-                          .children(
-                            h.dt
-                              .class("text-muted-foreground")
-                              .children(tr.t("Ads.accounts.timeZone")),
-                            h.dd
-                              .class("font-mono font-medium text-foreground")
-                              .children(acc.timeZone),
-                          ),
-                        h.div
-                          .class("flex flex-col gap-0.5")
-                          .children(
-                            h.dt
-                              .class("text-muted-foreground")
-                              .children(tr.t("Ads.accounts.spendCap")),
-                            h.dd
-                              .class("font-medium text-foreground")
-                              .children(
-                                acc.spendCap === null
-                                  ? tr.t("Ads.accounts.noSpendCap")
-                                  : fmt(acc.spendCap),
-                              ),
-                          ),
-                        h.div
-                          .class("flex flex-col gap-0.5")
-                          .children(
-                            h.dt
-                              .class("text-muted-foreground")
-                              .children(tr.t("Ads.accounts.amountSpent")),
-                            h.dd
-                              .class("font-medium text-foreground")
-                              .children(
-                                acc.amountSpent === null
-                                  ? tr.t("Ads.accounts.neverSynced")
-                                  : fmt(acc.amountSpent),
-                              ),
-                          ),
-                      ),
-                    AdAccountInsightsPanel(h, {
-                      key: `insights-${acc.adAccountId}`,
-                      props: {
-                        adAccountId: acc.adAccountId,
-                        currency: acc.currency,
-                        locale: h.props.locale,
-                        network,
-                        timeZone: acc.timeZone,
-                      },
-                    }),
-                  );
-              }),
+                  ),
             );
           },
         }),
       ),
-      // Boosts section (shown when spend mode is on or boosts exist)
-      AsyncResult.match(h.queries.boosts, {
-        onFailure: () => null,
-        onInitial: () => null,
-        onSuccess: ({ value }) => {
-          const list = value.items;
-
-          if (!anySpend && list.length === 0) {
-            return null;
-          }
-
-          return h.section.class("flex flex-col gap-3").children(
-            h.h2
-              .class("text-sm font-medium text-foreground")
-              .children(tr.t("Ads.paid.boostsTitle")),
-            list.length === 0
-              ? uiEmptyState(h, { title: tr.t("Ads.paid.noBoosts") })
-              : uiListFrame(
-                  h,
-                  ...list.map((boost) =>
-                    h.div
-                      .key(boost.boostId)
-                      .class("flex items-center justify-between px-4 py-3 text-sm")
-                      .children(
-                        h.div
-                          .class("flex items-center gap-2")
-                          .children(
-                            h.span.class("font-medium").children(boost.boostId),
-                            uiBadge(h, boost.status, "secondary"),
-                          ),
-                        boost.status === "Active" &&
-                          uiButton(h, {
-                            onPress: AdsMsg.ClickedStopBoost({
-                              boostId: boost.boostId,
-                            }),
-                            size: "xs",
-                            variant: "destructive",
-                          }).children(tr.t("Ads.paid.stop")),
-                      ),
-                  ),
-                ),
-          );
-        },
-      }),
     );
   },
 });
