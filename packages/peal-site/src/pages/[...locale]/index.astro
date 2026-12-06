@@ -23,7 +23,7 @@ import { homeCode } from "../../code/home-code.ts";
 import CodeBlock from "../../components/code-block.astro";
 import EffectIsland from "../../components/effect-island.astro";
 import { appLink, docsLink } from "../../config.ts";
-import { faqGroups, faqJsonLdText } from "../../faq.ts";
+import { faqGroups } from "../../faq.ts";
 import { latestPulls, repositoryStars } from "../../github.ts";
 import {
   apiCode,
@@ -44,6 +44,8 @@ import type { HomeSettings } from "../../home.ts";
 import { localePaths, pageLocale } from "../../i18n/locales.ts";
 import { messages } from "../../i18n/messages.ts";
 import Base from "../../layouts/base.astro";
+import { siteOriginOf } from "../../machine-readable.ts";
+import { homeJsonLdText } from "../../site-schema.ts";
 
 export const getStaticPaths = (() => localePaths()) satisfies GetStaticPaths;
 
@@ -79,6 +81,15 @@ const counter = (index: number) =>
   `[ ${pad(index + 1)} / ${pad(sections.length)} ] · ${sections[index] ?? ""}`;
 
 const faq = faqGroups(locale);
+
+const pageDescription = withPlatformCount(t.description);
+
+const homeSchema = homeJsonLdText(
+  locale,
+  siteOriginOf(Astro.site),
+  pageDescription,
+  faq
+);
 
 const hero = ctaLinks({ primary: t.hero.primary }, settings);
 
@@ -134,7 +145,7 @@ const [
       label: t.hero.stage,
       tabs: heroTabs(locale, catalogue, settings),
     },
-    "load"
+    "idle"
   ),
   renderEffectView((h) =>
     uiSiteSectionOpener(h, {
@@ -242,7 +253,7 @@ const [
 ---
 
 <Base
-  description={withPlatformCount(t.description)}
+  description={pageDescription}
   markdownHref="/index.md"
   path=""
   title={t.title}
@@ -251,7 +262,7 @@ const [
     slot="head"
     type="application/ld+json"
     is:inline
-    set:html={faqJsonLdText(faq)}
+    set:html={homeSchema}
   />
   <div class="mx-auto max-w-6xl">
     <section

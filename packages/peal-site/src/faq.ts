@@ -54,7 +54,3 @@ export const faqJsonLd = (groups: readonly FaqGroup[]) => ({
     }))
   ),
 });
-
-/** The JSON-LD as a script's text, safe inside HTML. */
-export const faqJsonLdText = (groups: readonly FaqGroup[]) =>
-  JSON.stringify(faqJsonLd(groups)).replaceAll("<", String.raw`<`);
