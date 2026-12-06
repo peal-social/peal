@@ -28,7 +28,7 @@ const SiteFooterMsg = UiSchema.TaggedEnum({
 type SiteFooterMsgType = typeof SiteFooterMsg.Type;
 
 const linkClassName =
-  "text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 rounded-[4px] underline-offset-4 outline-none hover:underline focus-visible:ring-3 aria-[current=page]:text-foreground aria-[current=page]:font-medium";
+  "text-muted-foreground hover:text-foreground focus-visible:ring-brand-focus/40 rounded-[4px] underline-offset-4 outline-none transition-colors duration-100 ease-ui hover:underline focus-visible:ring-1 aria-[current=page]:text-foreground aria-[current=page]:font-medium";
 
 const statusToneClass: Readonly<Record<SiteStatus, string>> = {
   degraded: "text-warning",
@@ -36,10 +36,28 @@ const statusToneClass: Readonly<Record<SiteStatus, string>> = {
   up: "text-success",
 };
 
+const isLocalCrossOrigin = (apiUrl: string): boolean => {
+  const host = globalThis.location?.hostname;
+
+  if (host !== "localhost" && host !== "127.0.0.1") {
+    return false;
+  }
+
+  try {
+    return new URL(apiUrl).origin !== globalThis.location?.origin;
+  } catch {
+    return false;
+  }
+};
+
 const statusPollStream = (apiUrl: string) =>
   Stream.callback<SiteFooterMsgType>((queue) =>
     Effect.acquireRelease(
       Effect.sync(() => {
+        if (isLocalCrossOrigin(apiUrl)) {
+          return () => undefined;
+        }
+
         const controller = new AbortController();
 
         const run = async () => {
@@ -101,7 +119,7 @@ export const SiteFooterIsland = Html.component({
 
     return h.footer
       .attr("data-slot", "site-footer")
-      .class(cx("bg-background border-border border-t", className))
+      .class(cx("bg-background hairline-t", className))
       .children(
         h.div.class("mx-auto max-w-6xl").children(
           h.div.class("grid sm:grid-cols-2 md:flex").children(
@@ -109,7 +127,7 @@ export const SiteFooterIsland = Html.component({
               h.a
                 .attrs({ "aria-label": home.label, href: home.href })
                 .class(
-                  "text-foreground focus-visible:ring-ring/50 flex w-fit items-center gap-2 rounded-[6px] text-[15px] font-semibold tracking-tight outline-none focus-visible:ring-3",
+                  "text-foreground focus-visible:ring-brand-focus/40 flex w-fit items-center gap-2 rounded-lg text-[15px] font-semibold tracking-tight outline-none focus-visible:ring-1",
                 )
                 .children(pealMark(h, "size-6"), home.name),
               languages === undefined || currentLanguage === undefined

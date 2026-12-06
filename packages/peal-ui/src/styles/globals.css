@@ -176,9 +176,9 @@
 @utility text-shimmer-brand {
   background-image: linear-gradient(
     90deg,
-    var(--brand) 35%,
+    var(--brand-text) 35%,
     var(--lavender) 50%,
-    var(--brand) 65%
+    var(--brand-text) 65%
   );
   background-size: 200% 100%;
   background-clip: text;
@@ -189,7 +189,7 @@
   @media (prefers-reduced-motion: reduce) {
     animation: none;
     background-image: none;
-    color: var(--brand);
+    color: var(--brand-text);
   }
 }
 
@@ -309,6 +309,7 @@
   }
   html {
     @apply font-sans;
+    font-feature-settings: "cv01", "ss03";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }

@@ -26,3 +26,10 @@
   --tw-prose-th-borders: var(--hairline-strong);
   --tw-prose-td-borders: var(--border);
 }
+
+/* Cap prose headings to Geist 500–600 with tight optical tracking across
+   changelog and legal documents. */
+.prose :is(h1, h2, h3, h4) {
+  font-weight: 600;
+  letter-spacing: -0.022em;
+}

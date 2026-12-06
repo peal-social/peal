@@ -47,14 +47,14 @@ const renderComposerMock = (
     .attr("data-slot", "composer-mock")
     .class(
       cx(
-        "bg-card border-border surface-highlight overflow-hidden rounded-xl border",
+        "bg-card hairline surface-highlight shadow-panel overflow-hidden rounded-xl",
         props.className,
       ),
     )
     .children(
       h.div
         .attr("aria-hidden", "true")
-        .class("border-border flex items-center gap-3 border-b px-3 py-2")
+        .class("hairline-b flex items-center gap-3 px-3 py-2")
         .children(
           h.span
             .class("flex gap-1")
@@ -80,24 +80,20 @@ const renderComposerMock = (
         },
         view: (tabs) =>
           h.div.children(
-            h.div
-              .class("border-border flex items-center gap-2 overflow-x-auto border-b px-2 py-2")
-              .children(
-                tabs
-                  .list(h.div.attr("aria-label", props.channelsLabel).class("flex gap-1"))
-                  .children(
-                    ...props.channels.map((channel) =>
-                      tabs
-                        .tab({
-                          element: h.button.class(
-                            "text-muted-foreground hover:text-foreground data-[active]:bg-muted data-[active]:text-foreground focus-visible:ring-ring/50 inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[6px] px-2.5 text-sm font-medium outline-none focus-visible:ring-3",
-                          ),
-                          value: channel.value,
-                        })
-                        .children(uiSiteMark(h, channel.mark), channel.name),
-                    ),
-                  ),
+            h.div.class("hairline-b flex items-center gap-2 overflow-x-auto px-2 py-2").children(
+              tabs.list(h.div.attr("aria-label", props.channelsLabel).class("flex gap-1")).children(
+                ...props.channels.map((channel) =>
+                  tabs
+                    .tab({
+                      element: h.button.class(
+                        "text-muted-foreground hover:text-foreground data-[active]:bg-muted data-[active]:text-foreground focus-visible:ring-ring/50 inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[6px] px-2.5 text-sm font-medium outline-none focus-visible:ring-3",
+                      ),
+                      value: channel.value,
+                    })
+                    .children(uiSiteMark(h, channel.mark), channel.name),
+                ),
               ),
+            ),
             ...props.channels.map(
               (channel) =>
                 tabs

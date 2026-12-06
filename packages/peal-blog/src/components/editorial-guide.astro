@@ -101,7 +101,7 @@ const page = createPublicPageContext({
       <h1 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.025em] sm:text-4xl">
         {guide.title}
       </h1>
-      <div class="border-border bg-muted/40 mt-6 rounded-xl border p-5">
+      <div class="hairline bg-muted/40 rounded-card mt-6 p-5 shadow-card">
         <p class="text-muted-foreground font-mono text-xs tracking-[0.06em] uppercase">
           {locale === "fr" ? "Réponse directe" : "Direct answer"}
         </p>
@@ -115,9 +115,9 @@ const page = createPublicPageContext({
       guide.tables.map((table) => (
         <section class="mt-12">
           <h2 class="text-xl font-semibold tracking-tight">{table.caption}</h2>
-          <div class="border-border mt-4 overflow-x-auto rounded-xl border">
+          <div class="hairline rounded-card mt-4 overflow-x-auto shadow-card">
             <table class="w-full text-left text-sm">
-              <thead class="bg-muted/50 border-border border-b text-xs uppercase">
+              <thead class="bg-muted/50 hairline-b text-xs uppercase">
                 <tr>
                   {table.headers.map((header) => (
                     <th class="px-4 py-3 font-medium">{header}</th>
@@ -148,7 +148,7 @@ const page = createPublicPageContext({
 
     <section class="mt-12">
       <h2 class="text-xl font-semibold tracking-tight">{guide.snippet.title}</h2>
-      <pre class="bg-muted/50 border-border mt-4 overflow-x-auto rounded-xl border p-5 font-mono text-xs leading-relaxed"><code>{guide.snippet.code}</code></pre>
+      <pre class="bg-muted/50 hairline rounded-card mt-4 overflow-x-auto p-5 font-mono text-xs leading-relaxed"><code>{guide.snippet.code}</code></pre>
     </section>
 
     {
@@ -171,7 +171,7 @@ const page = createPublicPageContext({
       <dl class="mt-5 space-y-4">
         {
           guide.faqs.map((faq) => (
-            <div class="border-border rounded-xl border p-5">
+            <div class="hairline rounded-card p-5">
               <dt class="text-base font-semibold">{faq.question}</dt>
               <dd class="text-muted-foreground mt-2 text-sm leading-relaxed">
                 {faq.answer}
@@ -182,7 +182,7 @@ const page = createPublicPageContext({
       </dl>
     </section>
 
-    <aside class="border-border bg-card mt-14 rounded-2xl border p-8">
+    <aside class="hairline bg-card rounded-dialog mt-14 p-8 shadow-panel">
       <h2 class="text-xl font-semibold tracking-tight">{guide.cta.heading}</h2>
       <p class="text-muted-foreground mt-2 text-sm leading-relaxed">
         {guide.cta.body}
@@ -190,7 +190,7 @@ const page = createPublicPageContext({
       <div class="mt-6 flex flex-wrap gap-3">
         <a
           href={guide.cta.primaryHref}
-          class={buttonClasses("primary", "default")}
+          class={buttonClasses("default", "default")}
         >
           {guide.cta.primaryLabel}
         </a>

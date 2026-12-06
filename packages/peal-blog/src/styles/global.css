@@ -23,3 +23,28 @@
   --tw-prose-th-borders: var(--hairline-strong);
   --tw-prose-td-borders: var(--border);
 }
+
+/* Cap editorial headings to Geist 500–600 with tight optical tracking and
+   crisp hairline framing on article cover/inline images. */
+.prose :is(h1, h2, h3, h4) {
+  font-weight: 600;
+  letter-spacing: -0.022em;
+}
+
+.prose h1 {
+  line-height: 1.1;
+}
+
+.prose h2 {
+  line-height: 1.2;
+}
+
+.prose p {
+  line-height: 1.65;
+}
+
+.prose img {
+  border-radius: 0.625rem;
+  border: var(--hairline-width) solid var(--hairline-panel);
+  box-shadow: var(--shadow-card);
+}

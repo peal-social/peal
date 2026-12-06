@@ -126,7 +126,11 @@ export const uiDataRow = <Msg, R = never>(
             .children(
               options.tone !== undefined && uiStatusDot(h, options.tone, { className: "size-2" }),
               options.identifier !== undefined &&
-                h.span.class("shrink-0 text-ui-id text-ink-tertiary").children(options.identifier),
+                h.span
+                  .class(
+                    cx("shrink-0 text-ui-id", isSelected ? "text-ink-subtle" : "text-ink-tertiary"),
+                  )
+                  .children(options.identifier),
               options.leading !== undefined && options.leading,
               h.span.class("truncate text-ui font-medium text-foreground").children(options.title),
             ),
@@ -136,7 +140,12 @@ export const uiDataRow = <Msg, R = never>(
               options.trailing !== undefined && options.trailing,
               options.timestamp !== undefined &&
                 h.span
-                  .class("min-w-12 text-right text-ui-xs tabular-nums text-ink-tertiary")
+                  .class(
+                    cx(
+                      "min-w-12 text-right text-ui-xs tabular-nums",
+                      isSelected ? "text-ink-subtle" : "text-ink-tertiary",
+                    ),
+                  )
                   .children(options.timestamp),
             ),
         ),

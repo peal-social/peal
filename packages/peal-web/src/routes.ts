@@ -164,7 +164,29 @@ export const AppRoute = Route.union({
 
   // French locale prefix routes (matched before /:workspaceId)
   FrRoot: Route.make("/fr"),
-  FrPath: Route.make("/fr/*"),
+  FrPath: Route.make("/fr/*", {
+    search: {
+      answer: optionalString,
+      channel: optionalString,
+      code: optionalString,
+      date: optionalString,
+      error: optionalString,
+      from: optionalString,
+      iss: optionalString,
+      layout: optionalString,
+      media: optionalString,
+      next: optionalString,
+      oauth_token: optionalString,
+      oauth_verifier: optionalString,
+      outcome: optionalString,
+      q: optionalString,
+      reconnect: optionalString,
+      state: optionalString,
+      status: optionalString,
+      tab: optionalString,
+      view: optionalString,
+    },
+  }),
 
   // Workspace routes
   WorkspaceHome: Route.make("/:workspaceId", {
@@ -370,7 +392,16 @@ export const unwrapLocaleRoute = (
 
   if (route._tag === "FrPath") {
     const rest = route.params["*"] ?? "";
-    const inner = AppRoute.resolve(`/${rest}`);
+    const query = new URLSearchParams();
+
+    for (const [key, value] of Object.entries(route.search)) {
+      if (typeof value === "string") {
+        query.set(key, value);
+      }
+    }
+
+    const suffix = query.size > 0 ? `?${query.toString()}` : "";
+    const inner = AppRoute.resolve(`/${rest}${suffix}`);
 
     if (Option.isSome(inner)) {
       return { locale: "fr", route: inner.value.route };
@@ -390,11 +421,71 @@ export const localizedRouteOf = (route: AppRouteValue, locale: Locale): AppRoute
     return canonical;
   }
 
-  const pathOnly = AppRoute.print(canonical).split("?")[0] ?? "/";
+  const printed = AppRoute.print(canonical);
+  const [pathOnly = "/", rawQuery] = printed.split("?");
 
   if (pathOnly === "/") {
     return AppRoute.FrRoot();
   }
 
-  return AppRoute.FrPath({ params: { "*": pathOnly.replace(/^\/+/u, "") } });
+  if (rawQuery === undefined || rawQuery === "") {
+    return AppRoute.FrPath({ params: { "*": pathOnly.replace(/^\/+/u, "") } });
+  }
+
+  const params = new URLSearchParams(rawQuery);
+  const pick = (key: string): string | undefined => params.get(key) ?? undefined;
+  const search: {
+    answer?: string;
+    channel?: string;
+    code?: string;
+    date?: string;
+    error?: string;
+    from?: string;
+    iss?: string;
+    layout?: string;
+    media?: string;
+    next?: string;
+    oauth_token?: string;
+    oauth_verifier?: string;
+    outcome?: string;
+    q?: string;
+    reconnect?: string;
+    state?: string;
+    status?: string;
+    tab?: string;
+    view?: string;
+  } = {};
+
+  for (const key of [
+    "answer",
+    "channel",
+    "code",
+    "date",
+    "error",
+    "from",
+    "iss",
+    "layout",
+    "media",
+    "next",
+    "oauth_token",
+    "oauth_verifier",
+    "outcome",
+    "q",
+    "reconnect",
+    "state",
+    "status",
+    "tab",
+    "view",
+  ] as const) {
+    const value = pick(key);
+
+    if (value !== undefined) {
+      search[key] = value;
+    }
+  }
+
+  return AppRoute.FrPath({
+    params: { "*": pathOnly.replace(/^\/+/u, "") },
+    search,
+  });
 };

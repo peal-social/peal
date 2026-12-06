@@ -1,4 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
+import { Option } from "effect";
+import { AppRoute, localizedRouteOf, unwrapLocaleRoute } from "#routes.ts";
 import {
   homeWorkspaceOf,
   isWorkspaceSegment,
@@ -85,5 +87,39 @@ describe(isWorkspaceSegment, () => {
     expect(isWorkspaceSegment("create")).toBeFalsy();
     expect(isWorkspaceSegment("login")).toBeFalsy();
     expect(isWorkspaceSegment("")).toBeFalsy();
+  });
+});
+
+describe("locale route search preservation", () => {
+  it("preserves query parameters when localizing to /fr and unwrapping back", () => {
+    const enRoute = AppRoute.WorkspacePosts({
+      params: { workspaceId: "ws_synth" },
+      search: { outcome: "failed", q: "launch", status: "draft" },
+    });
+
+    const frRoute = localizedRouteOf(enRoute, "fr");
+    const printed = AppRoute.print(frRoute);
+
+    expect(printed).toContain("/fr/ws_synth/posts?");
+    expect(printed).toContain("status=draft");
+    expect(printed).toContain("outcome=failed");
+    expect(printed).toContain("q=launch");
+
+    const resolved = AppRoute.resolve(printed);
+
+    expect(Option.isSome(resolved)).toBe(true);
+
+    if (Option.isSome(resolved)) {
+      const unwrapped = unwrapLocaleRoute(resolved.value.route);
+
+      expect(unwrapped.locale).toBe("fr");
+      expect(unwrapped.route._tag).toBe("WorkspacePosts");
+
+      if (unwrapped.route._tag === "WorkspacePosts") {
+        expect(unwrapped.route.search.status).toBe("draft");
+        expect(unwrapped.route.search.outcome).toBe("failed");
+        expect(unwrapped.route.search.q).toBe("launch");
+      }
+    }
   });
 });

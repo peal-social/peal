@@ -82,9 +82,9 @@ const page = createPublicPageContext({
 
   <section
     aria-labelledby="guides-heading"
-    class="mx-auto max-w-6xl border-t"
+    class="hairline-t mx-auto max-w-6xl"
   >
-    <div class="border-b px-6 py-4">
+    <div class="hairline-b px-6 py-4">
       <h2
         id="guides-heading"
         class="text-muted-foreground font-mono text-xs tracking-[0.08em] uppercase"
@@ -99,10 +99,10 @@ const page = createPublicPageContext({
     <ul class="grid md:grid-cols-2">
       {
         guides.map((guide) => (
-          <li class="border-b md:odd:border-r">
+          <li class="hairline-b md:odd:hairline-r">
             <a
               href={blogLink(locale, `guides/${guide.slug}`)}
-              class="hover:bg-accent flex h-full flex-col gap-2 px-6 py-8 transition-colors"
+              class="hover:bg-surface-2/70 ease-ui flex h-full flex-col gap-2 px-6 py-8 transition-colors duration-150"
             >
               <span class="text-muted-foreground font-mono text-xs tracking-[0.04em]">
                 {guide.category === "buyer-guide"
@@ -134,10 +134,10 @@ const page = createPublicPageContext({
       ) : (
         <ul class="grid md:grid-cols-2">
           {posts.map((post) => (
-            <li class="border-b md:odd:border-r">
+            <li class="hairline-b md:odd:hairline-r">
               <a
                 href={post.href}
-                class="hover:bg-accent flex h-full flex-col gap-2 px-6 py-8 transition-colors"
+                class="hover:bg-surface-2/70 ease-ui flex h-full flex-col gap-2 px-6 py-8 transition-colors duration-150"
               >
                 {post.date !== undefined && (
                   <span class="text-muted-foreground font-mono text-xs tracking-[0.04em]">

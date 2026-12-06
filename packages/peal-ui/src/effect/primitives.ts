@@ -725,7 +725,7 @@ const uiKbd = <Msg>(h: Html.H<Msg>, text: string, className?: string) =>
     .attr("data-slot", "kbd")
     .class(
       cx(
-        "hairline-strong bg-transparent text-ink-tertiary pointer-events-none inline-flex h-5 w-fit min-w-5 items-center justify-center gap-1 rounded-sm px-1 font-mono text-[11px] leading-none font-normal select-none",
+        "hairline-strong bg-surface-2 text-ink-muted pointer-events-none inline-flex h-5 w-fit min-w-5 items-center justify-center gap-1 rounded-sm px-1 font-mono text-[11px] leading-none font-normal select-none",
         className,
       ),
     )
@@ -740,7 +740,7 @@ const uiKbdSequence = <Msg>(h: Html.H<Msg>, keys: readonly string[], className?:
     .children(
       ...keys.flatMap((key, index) => [
         index > 0 && !modifierKeySymbols.has(keys[index - 1] ?? "")
-          ? h.span.class("text-ink-tertiary font-sans text-[11px]").children("then")
+          ? h.span.class("font-sans text-[11px] text-current").children("then")
           : undefined,
         uiKbd(h, key),
       ]),
