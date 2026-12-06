@@ -3716,7 +3716,11 @@
       "shortLinks": "Liens courts"
     },
     "help": "Aide",
-    "shortcuts": "Raccourcis clavier"
+    "shortcuts": "Raccourcis clavier",
+    "collapseSidebar": "Réduire la barre latérale",
+    "expandSidebar": "Développer la barre latérale",
+    "closeMenu": "Fermer le menu",
+    "admin": "Administration"
   },
   "CommandMenu": {
     "title": "Menu des commandes",
@@ -3729,11 +3733,28 @@
       "create": "Créer",
       "goTo": "Aller à",
       "workspaces": "Espaces de travail",
+      "appearance": "Apparence",
       "help": "Aide"
     },
     "newPost": "Nouvelle publication",
     "goTo": "Aller à la page {page}",
     "switchTo": "Ouvrir {workspace}",
+    "switchWorkspace": "Changer d’espace de travail…",
+    "filterPosts": "Filtrer les publications…",
+    "switchTheme": "Changer de thème…",
+    "theme": {
+      "system": "Système",
+      "light": "Clair",
+      "dark": "Sombre"
+    },
+    "postStates": {
+      "draft": "Brouillons",
+      "scheduled": "Programmées",
+      "awaitingApproval": "En attente d’approbation",
+      "failed": "En échec",
+      "partiallyPublished": "Partiellement publiées",
+      "unconfirmed": "Non confirmées"
+    },
     "footer": {
       "move": "Se déplacer",
       "open": "Ouvrir",
@@ -5734,6 +5755,7 @@
   },
   "Shortcuts": {
     "title": "Raccourcis clavier",
+    "description": "Appuyez sur n’importe quel raccourci hors d’un champ de saisie.",
     "search": "Chercher un raccourci",
     "empty": "Aucun raccourci ne correspond à « {query} ».",
     "close": "Fermer",

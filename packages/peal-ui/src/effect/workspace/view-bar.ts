@@ -6,15 +6,11 @@ import { cx } from "../cx";
  * Dense `40px` secondary view/filter bar directly under the `44px` location
  * header: left pill tabs / filter chips, right layout switcher / keyboard hints.
  */
-export const uiViewBar = <
-  Msg,
-  LeftC extends View.Input<Msg, any> = undefined,
-  RightC extends View.Input<Msg, any> = undefined,
->(
+export const uiViewBar = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
-    readonly left?: LeftC;
-    readonly right?: RightC;
+    readonly left?: View.Input<Msg, R>;
+    readonly right?: View.Input<Msg, R>;
     readonly className?: string;
   },
 ) =>

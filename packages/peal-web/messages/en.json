@@ -3716,7 +3716,11 @@
       "shortLinks": "Short links"
     },
     "help": "Help",
-    "shortcuts": "Keyboard shortcuts"
+    "shortcuts": "Keyboard shortcuts",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar",
+    "closeMenu": "Close menu",
+    "admin": "Admin"
   },
   "CommandMenu": {
     "title": "Command menu",
@@ -3729,11 +3733,28 @@
       "create": "Create",
       "goTo": "Go to",
       "workspaces": "Workspaces",
+      "appearance": "Appearance",
       "help": "Help"
     },
     "newPost": "New post",
     "goTo": "Go to {page}",
     "switchTo": "Open {workspace}",
+    "switchWorkspace": "Switch workspace…",
+    "filterPosts": "Filter posts…",
+    "switchTheme": "Switch theme…",
+    "theme": {
+      "system": "System",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "postStates": {
+      "draft": "Drafts",
+      "scheduled": "Scheduled",
+      "awaitingApproval": "Awaiting approval",
+      "failed": "Failed",
+      "partiallyPublished": "Partially published",
+      "unconfirmed": "Unconfirmed"
+    },
     "footer": {
       "move": "Move",
       "open": "Open",
@@ -5734,6 +5755,7 @@
   },
   "Shortcuts": {
     "title": "Keyboard shortcuts",
+    "description": "Press any shortcut while not typing in a field.",
     "search": "Search shortcuts",
     "empty": "No shortcut matches “{query}”.",
     "close": "Close",

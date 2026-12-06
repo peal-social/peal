@@ -5,8 +5,10 @@ import type { View } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { uiCommand, uiDialog } from "peal-ui/effect/overlays";
-import { uiAlert, uiButton, uiKbdSequence, uiLinkButton } from "peal-ui/effect/primitives";
+import { KeymapProvider } from "peal-ui/effect/keyboard/keymap-provider";
+import { uiShortcutSheet } from "peal-ui/effect/keyboard/shortcut-sheet";
+import { uiCommand, withTooltips } from "peal-ui/effect/overlays";
+import { uiAlert, uiButton, uiLinkButton } from "peal-ui/effect/primitives";
 import { withToasts } from "peal-ui/effect/toast";
 import { getThemePreference, setThemePreference, subscribeTheme } from "peal-ui/lib/theme";
 import type { ThemePreference } from "peal-ui/lib/theme";
@@ -15,6 +17,7 @@ import {
   CurrentSessionQuery,
   effectiveLocale,
   fetchSignedInUserId,
+  loadAnew,
   SessionUserSchema,
   SignOutCommand,
 } from "#app-context.ts";
@@ -86,6 +89,12 @@ import {
 import { plainFrame, setupFrame, workspaceFrame } from "#pages/shell.ts";
 import { renderStaffConsole } from "#pages/staff.ts";
 import { AppRoute, localizedRouteOf, localizePath, unwrapLocaleRoute } from "#routes.ts";
+import {
+  workspaceCommandItems,
+  workspaceKeymapBindings,
+  workspaceShortcutGroups,
+} from "#shell/workspace-commands.ts";
+import type { WorkspaceCommandSubpageId } from "#shell/workspace-commands.ts";
 import { onTwoStepRefusal } from "#two-step/refusals.ts";
 import { permissionsFor } from "#workspaces/permissions.ts";
 
@@ -94,21 +103,32 @@ import { permissionsFor } from "#workspaces/permissions.ts";
 // ---------------------------------------------------------------------------
 
 const ThemePrefSchema = Schema.Literals(["system", "light", "dark"]);
+const CommandSubpageSchema = Schema.Literals(["post-filters", "theme", "workspaces"]);
 
 const WorkspaceMsg = UiSchema.TaggedEnum({
   ChangedCommandQuery: { query: Schema.String },
   ChangedTheme: { preference: ThemePrefSchema },
   ClickedSignOut: {},
+  ClosedAccountMenu: {},
   ClosedAgentPanel: {},
   ClosedCommandMenu: {},
+  ClosedMobileMenu: {},
   ClosedShortcuts: {},
+  ClosedSwitcher: {},
   DismissedTwoStepBanner: {},
+  NavigatedToPath: { path: Schema.String },
+  OpenedAccountMenu: {},
   OpenedCommandMenu: {},
+  OpenedMobileMenu: {},
   OpenedShortcuts: {},
+  OpenedSwitcher: {},
+  PoppedCommandSubpage: {},
+  RanAccountAction: { action: Schema.String },
   RanCommandItem: { value: Schema.String },
   SyncedTheme: { preference: ThemePrefSchema },
   ToggledAgentPanel: {},
-  ToggledMobileMenu: {},
+  ToggledSidebar: {},
+  TriggeredKeymapBinding: { id: Schema.String },
   TwoStepRequired: {},
 });
 
@@ -123,14 +143,12 @@ const ApplyWorkspaceThemeCmd = Command.make(
     }),
 );
 
-const NavigateHrefCmd = Command.make(
-  "WorkspaceNavigateHref",
-  { args: { href: Schema.String } },
-  ({ href }) =>
+const OpenExternalUrlCmd = Command.make(
+  "WorkspaceOpenExternalUrl",
+  { args: { url: Schema.String } },
+  ({ url }) =>
     Effect.sync(() => {
-      if (typeof globalThis.window !== "undefined") {
-        globalThis.window.location.assign(href);
-      }
+      loadAnew(url);
 
       return Component.noop;
     }),
@@ -160,109 +178,28 @@ const workspaceThemeStream = Stream.callback<ThemePreference>((queue) =>
   ),
 );
 
-const isEditableElement = (target: EventTarget | null): boolean => {
-  if (!(target instanceof HTMLElement)) {
-    return false;
+const pushRouteForPath = (path: string, locale: "en" | "fr") => {
+  const resolved = AppRoute.resolve(path);
+
+  if (Option.isNone(resolved)) {
+    return null;
   }
 
-  const tag = target.tagName;
-
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+  return Router.push(AppRoute, localizedRouteOf(resolved.value.route, locale)).pipe(Command.asNoop);
 };
-
-const workspaceShortcutStream = (workspaceId: string, locale: "en" | "fr") =>
-  Stream.callback<typeof WorkspaceMsg.Type>((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        if (typeof globalThis.window === "undefined") {
-          return () => {};
-        }
-
-        let chordTimer: ReturnType<typeof setTimeout> | undefined;
-        let awaitingGo = false;
-
-        const clearChord = () => {
-          awaitingGo = false;
-
-          if (chordTimer !== undefined) {
-            clearTimeout(chordTimer);
-            chordTimer = undefined;
-          }
-        };
-
-        const goMap: Readonly<Record<string, string>> = {
-          a: `/${workspaceId}/analytics`,
-          c: `/${workspaceId}/channels`,
-          h: `/${workspaceId}`,
-          i: `/${workspaceId}/inbox`,
-          m: `/${workspaceId}/media`,
-          p: `/${workspaceId}/posts`,
-          s: `/${workspaceId}/settings`,
-        };
-
-        const onKeyDown = (event: KeyboardEvent) => {
-          if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-            event.preventDefault();
-            clearChord();
-            Queue.offerUnsafe(queue, WorkspaceMsg.OpenedCommandMenu());
-
-            return;
-          }
-
-          if (event.metaKey || event.ctrlKey || event.altKey || isEditableElement(event.target)) {
-            return;
-          }
-
-          const key = event.key.toLowerCase();
-
-          if (event.key === "?") {
-            event.preventDefault();
-            clearChord();
-            Queue.offerUnsafe(queue, WorkspaceMsg.OpenedShortcuts());
-
-            return;
-          }
-
-          if (awaitingGo) {
-            clearChord();
-            const targetPath = goMap[key];
-
-            if (targetPath !== undefined) {
-              event.preventDefault();
-              globalThis.window.location.assign(localizePath(targetPath, locale));
-            }
-
-            return;
-          }
-
-          if (key === "g") {
-            awaitingGo = true;
-            chordTimer = setTimeout(() => {
-              awaitingGo = false;
-              chordTimer = undefined;
-            }, 900);
-          }
-        };
-
-        globalThis.window.addEventListener("keydown", onKeyDown);
-
-        return () => {
-          clearChord();
-          globalThis.window.removeEventListener("keydown", onKeyDown);
-        };
-      }),
-      (stop) => Effect.sync(stop),
-    ),
-  );
 
 const WorkspaceArea = Html.component({
   message: WorkspaceMsg,
   model: Schema.Struct({
+    accountMenuOpen: Schema.Boolean,
     agentPanelOpen: Schema.Boolean,
     commandOpen: Schema.Boolean,
     commandQuery: Schema.String,
+    commandSubpage: Schema.NullOr(CommandSubpageSchema),
     mobileMenuOpen: Schema.Boolean,
     shortcutsOpen: Schema.Boolean,
+    sidebarCollapsed: Schema.Boolean,
+    switcherOpen: Schema.Boolean,
     theme: ThemePrefSchema,
     twoStepRequired: Schema.Boolean,
   }),
@@ -290,11 +227,15 @@ const WorkspaceArea = Html.component({
   },
 }).make({
   init: () => ({
+    accountMenuOpen: false,
     agentPanelOpen: false,
     commandOpen: false,
     commandQuery: "",
+    commandSubpage: null,
     mobileMenuOpen: false,
     shortcutsOpen: false,
+    sidebarCollapsed: false,
+    switcherOpen: false,
     theme: "system" as const,
     twoStepRequired: false,
   }),
@@ -307,9 +248,6 @@ const WorkspaceArea = Html.component({
         Stream.map((preference) => WorkspaceMsg.SyncedTheme({ preference })),
       ),
     ),
-    Subscription.make("workspace-shortcuts", `${props.workspaceId}:${props.locale}`, () =>
-      workspaceShortcutStream(props.workspaceId, props.locale),
-    ),
   ],
   update: {
     ChangedCommandQuery: ($, { query }) => $.evolve({ commandQuery: query }),
@@ -317,40 +255,155 @@ const WorkspaceArea = Html.component({
       $.evolve({ theme: preference }).run(ApplyWorkspaceThemeCmd.make({ preference })),
     ClickedSignOut: ($) =>
       $.run(SignOutCommand.make({ redirectTo: "/login" }).pipe(Command.asNoop)),
+    ClosedAccountMenu: ($) => $.evolve({ accountMenuOpen: false }),
     ClosedAgentPanel: ($) => $.evolve({ agentPanelOpen: false }),
-    ClosedCommandMenu: ($) => $.evolve({ commandOpen: false, commandQuery: "" }),
+    ClosedCommandMenu: ($) =>
+      $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null }),
+    ClosedMobileMenu: ($) => $.evolve({ mobileMenuOpen: false }),
     ClosedShortcuts: ($) => $.evolve({ shortcutsOpen: false }),
+    ClosedSwitcher: ($) => $.evolve({ switcherOpen: false }),
     DismissedTwoStepBanner: ($) => $.evolve({ twoStepRequired: false }),
+    NavigatedToPath: ($, { path }) => {
+      const cmd = pushRouteForPath(path, $.props.locale);
+
+      return cmd === null
+        ? $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false })
+        : $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false })
+            .run(cmd)
+            .viewTransition(["nav"]);
+    },
+    OpenedAccountMenu: ($) => $.evolve({ accountMenuOpen: true }),
     OpenedCommandMenu: ($) =>
-      $.evolve({ commandOpen: true, commandQuery: "", shortcutsOpen: false }),
-    OpenedShortcuts: ($) => $.evolve({ commandOpen: false, shortcutsOpen: true }),
+      $.evolve({
+        commandOpen: true,
+        commandQuery: "",
+        commandSubpage: null,
+        shortcutsOpen: false,
+      }),
+    OpenedMobileMenu: ($) => $.evolve({ mobileMenuOpen: true }),
+    OpenedShortcuts: ($) =>
+      $.evolve({ commandOpen: false, commandSubpage: null, shortcutsOpen: true }),
+    OpenedSwitcher: ($) => $.evolve({ switcherOpen: true }),
+    PoppedCommandSubpage: ($) => $.evolve({ commandQuery: "", commandSubpage: null }),
+    RanAccountAction: ($, { action }) => {
+      if (action === "action:signout") {
+        return $.evolve({ accountMenuOpen: false }).run(
+          SignOutCommand.make({ redirectTo: "/login" }).pipe(Command.asNoop),
+        );
+      }
+
+      if (action === "action:shortcuts") {
+        return $.evolve({ accountMenuOpen: false, shortcutsOpen: true });
+      }
+
+      if (action === "action:agent") {
+        return $.evolve({ accountMenuOpen: false, agentPanelOpen: (open) => !open });
+      }
+
+      if (action === "external:docs") {
+        return $.evolve({ accountMenuOpen: false }).run(
+          OpenExternalUrlCmd.make({ url: "https://peal.social/docs" }),
+        );
+      }
+
+      if (action.startsWith("nav:")) {
+        const cmd = pushRouteForPath(action.slice(4), $.props.locale);
+
+        return cmd === null
+          ? $.evolve({ accountMenuOpen: false })
+          : $.evolve({ accountMenuOpen: false }).run(cmd).viewTransition(["nav"]);
+      }
+
+      return $.evolve({ accountMenuOpen: false });
+    },
     RanCommandItem: ($, { value }) => {
+      if (value === "sub:theme" || value === "sub:workspaces" || value === "sub:post-filters") {
+        const nextSubpage: WorkspaceCommandSubpageId =
+          value === "sub:theme"
+            ? "theme"
+            : value === "sub:workspaces"
+              ? "workspaces"
+              : "post-filters";
+
+        return $.evolve({ commandQuery: "", commandSubpage: nextSubpage });
+      }
+
       if (value === "theme:system" || value === "theme:light" || value === "theme:dark") {
         const preference: ThemePreference =
           value === "theme:dark" ? "dark" : value === "theme:light" ? "light" : "system";
 
-        return $.evolve({ commandOpen: false, commandQuery: "", theme: preference }).run(
-          ApplyWorkspaceThemeCmd.make({ preference }),
-        );
+        return $.evolve({
+          commandOpen: false,
+          commandQuery: "",
+          commandSubpage: null,
+          theme: preference,
+        }).run(ApplyWorkspaceThemeCmd.make({ preference }));
       }
 
       if (value === "action:shortcuts") {
-        return $.evolve({ commandOpen: false, commandQuery: "", shortcutsOpen: true });
+        return $.evolve({
+          commandOpen: false,
+          commandQuery: "",
+          commandSubpage: null,
+          shortcutsOpen: true,
+        });
       }
 
       if (value.startsWith("nav:")) {
-        const href = localizePath(value.slice(4), $.props.locale);
+        const cmd = pushRouteForPath(value.slice(4), $.props.locale);
 
-        return $.evolve({ commandOpen: false, commandQuery: "" }).run(
-          NavigateHrefCmd.make({ href }),
-        );
+        return cmd === null
+          ? $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null })
+          : $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null })
+              .run(cmd)
+              .viewTransition(["nav"]);
       }
 
-      return $.evolve({ commandOpen: false, commandQuery: "" });
+      return $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null });
     },
     SyncedTheme: ($, { preference }) => $.evolve({ theme: preference }),
     ToggledAgentPanel: ($) => $.evolve({ agentPanelOpen: (open) => !open }),
-    ToggledMobileMenu: ($) => $.evolve({ mobileMenuOpen: (open) => !open }),
+    ToggledSidebar: ($) => $.evolve({ sidebarCollapsed: (collapsed) => !collapsed }),
+    TriggeredKeymapBinding: ($, { id }) => {
+      if (id === "palette") {
+        return $.evolve({
+          commandOpen: (open) => !open,
+          commandQuery: "",
+          commandSubpage: null,
+          shortcutsOpen: false,
+        });
+      }
+
+      if (id === "shortcuts") {
+        return $.evolve({
+          commandOpen: false,
+          commandSubpage: null,
+          shortcutsOpen: (open) => !open,
+        });
+      }
+
+      if (id === "agent") {
+        return $.evolve({ agentPanelOpen: (open) => !open });
+      }
+
+      if (id === "sidebar") {
+        return $.evolve({ sidebarCollapsed: (collapsed) => !collapsed });
+      }
+
+      if (id === "new-post") {
+        const cmd = pushRouteForPath(`/${$.props.workspaceId}/posts/new`, $.props.locale);
+
+        return cmd === null ? $.model : $.run(cmd).viewTransition(["nav"]);
+      }
+
+      if (id.startsWith("nav:")) {
+        const cmd = pushRouteForPath(id.slice(4), $.props.locale);
+
+        return cmd === null ? $.model : $.run(cmd).viewTransition(["nav"]);
+      }
+
+      return $.model;
+    },
     TwoStepRequired: ($) => $.evolve({ twoStepRequired: true }),
   },
   view: (h, model) => {
@@ -367,10 +420,19 @@ const WorkspaceArea = Html.component({
       onSome: (memberRole) => permissionsFor(memberRole, user.impersonatedBy !== null),
     });
 
-    const workspaceName = Option.match(AsyncResult.value(h.queries.workspaces), {
-      onNone: () => wsId,
-      onSome: (list) => list.workspaces.find((w) => w.workspaceId === wsId)?.name ?? wsId,
+    const permissionSet = new Set(permissions);
+    const canCreate = permissionSet.has("post:schedule") || permissionSet.has("post:write");
+    const canAskAgent = permissionSet.has("assistant:use");
+
+    const workspacesList = Option.match(AsyncResult.value(h.queries.workspaces), {
+      onNone: () => [{ name: wsId, workspaceId: wsId }],
+      onSome: (list) =>
+        list.workspaces.length > 0
+          ? list.workspaces.map((w) => ({ name: w.name, workspaceId: w.workspaceId }))
+          : [{ name: wsId, workspaceId: wsId }],
     });
+
+    const workspaceName = workspacesList.find((w) => w.workspaceId === wsId)?.name ?? wsId;
 
     const unreadNotifications = Option.match(AsyncResult.value(h.queries.unread), {
       onNone: () => 0,
@@ -400,154 +462,134 @@ const WorkspaceArea = Html.component({
         )
       : null;
 
-    const commandItems = [
-      {
-        group: "Navigation",
-        id: `nav:/${wsId}`,
-        label: tr.t("WorkspaceShell.pages.home"),
-        shortcut: ["G", "H"],
-      },
-      {
-        group: "Navigation",
-        id: `nav:/${wsId}/posts/new`,
-        label: tr.t("WorkspaceShell.pages.newPost"),
-      },
-      {
-        group: "Navigation",
-        id: `nav:/${wsId}/posts`,
-        label: tr.t("WorkspaceShell.pages.posts"),
-        shortcut: ["G", "P"],
-      },
-      {
-        group: "Navigation",
-        id: `nav:/${wsId}/channels`,
-        label: tr.t("WorkspaceShell.pages.channels"),
-        shortcut: ["G", "C"],
-      },
-      {
-        group: "Navigation",
-        id: `nav:/${wsId}/inbox`,
-        label: tr.t("WorkspaceShell.pages.inbox"),
-        shortcut: ["G", "I"],
-      },
-      {
-        group: "Navigation",
-        id: `nav:/${wsId}/analytics`,
-        label: tr.t("WorkspaceShell.pages.analytics"),
-        shortcut: ["G", "A"],
-      },
-      {
-        group: "Navigation",
-        id: `nav:/${wsId}/media`,
-        label: tr.t("WorkspaceShell.pages.media"),
-        shortcut: ["G", "M"],
-      },
-      {
-        group: "Navigation",
-        id: `nav:/${wsId}/settings`,
-        label: tr.t("WorkspaceShell.sections.settings"),
-        shortcut: ["G", "S"],
-      },
-      {
-        group: "Appearance",
-        id: "theme:system",
-        keywords: "theme auto os",
-        label: "Theme: System",
-      },
-      {
-        group: "Appearance",
-        id: "theme:light",
-        keywords: "theme day",
-        label: "Theme: Light",
-      },
-      {
-        group: "Appearance",
-        id: "theme:dark",
-        keywords: "theme night",
-        label: "Theme: Dark",
-      },
-      {
-        group: "Help",
-        id: "action:shortcuts",
-        keywords: "keys hotkeys",
-        label: "Keyboard shortcuts",
-        shortcut: ["?"],
-      },
-    ];
+    const keymapBindings = workspaceKeymapBindings({
+      canAskAgent,
+      canCreate,
+      permissions,
+      workspaceId: wsId,
+    });
 
-    const shortcutRows: readonly { readonly keys: readonly string[]; readonly label: string }[] = [
-      { keys: ["⌘", "K"], label: tr.t("CommandMenu.trigger") },
-      { keys: ["G", "H"], label: tr.t("WorkspaceShell.pages.home") },
-      { keys: ["G", "P"], label: tr.t("WorkspaceShell.pages.posts") },
-      { keys: ["G", "C"], label: tr.t("WorkspaceShell.pages.channels") },
-      { keys: ["G", "I"], label: tr.t("WorkspaceShell.pages.inbox") },
-      { keys: ["G", "A"], label: tr.t("WorkspaceShell.pages.analytics") },
-      { keys: ["G", "M"], label: tr.t("WorkspaceShell.pages.media") },
-      { keys: ["G", "S"], label: tr.t("WorkspaceShell.sections.settings") },
-      { keys: ["?"], label: "Keyboard shortcuts" },
-    ];
+    const commandItems = workspaceCommandItems({
+      canCreate,
+      permissions,
+      subpage: model.commandSubpage,
+      tr,
+      workspaceId: wsId,
+      workspaces: workspacesList,
+    });
+
+    const commandSubpageMeta =
+      model.commandSubpage === null
+        ? null
+        : {
+            id: model.commandSubpage,
+            title:
+              model.commandSubpage === "theme"
+                ? tr.t("CommandMenu.groups.appearance")
+                : model.commandSubpage === "workspaces"
+                  ? tr.t("CommandMenu.groups.workspaces")
+                  : tr.t("WorkspaceShell.pages.posts"),
+          };
+
+    const shortcutGroups = workspaceShortcutGroups({
+      canAskAgent,
+      canCreate,
+      permissions,
+      tr,
+      workspaceId: wsId,
+    });
 
     const wrap = <R>(
       inner: View.Content<typeof WorkspaceMsg.Type, R>,
       actions?: View.Content<typeof WorkspaceMsg.Type, R>,
     ) =>
-      h.div.class("contents").children(
-        workspaceFrame(
-          h,
-          {
-            ...(actions !== undefined ? { actions } : {}),
-            agentPanelOpen: model.agentPanelOpen,
-            locale,
-            mobileMenuOpen: model.mobileMenuOpen,
-            onChangeTheme: (preference) => WorkspaceMsg.ChangedTheme({ preference }),
-            onCloseAgentPanel: WorkspaceMsg.ClosedAgentPanel(),
-            onOpenCommandMenu: WorkspaceMsg.OpenedCommandMenu(),
-            onOpenShortcuts: WorkspaceMsg.OpenedShortcuts(),
-            onSignOut: WorkspaceMsg.ClickedSignOut(),
-            onToggleAgentPanel: WorkspaceMsg.ToggledAgentPanel(),
-            onToggleMobileMenu: WorkspaceMsg.ToggledMobileMenu(),
-            pathname,
-            permissions,
-            theme: model.theme,
-            tr,
-            unreadNotifications,
-            user,
-            workspaceId: wsId,
-            workspaceName,
-          },
-          h.div.class("flex h-full flex-col").children(twoStepBanner, inner),
-        ),
-        uiCommand(h, {
-          items: commandItems,
-          key: `workspace-command-${wsId}`,
-          onClose: () => WorkspaceMsg.ClosedCommandMenu(),
-          onQueryChange: (query) => WorkspaceMsg.ChangedCommandQuery({ query }),
-          onSelect: (value) => WorkspaceMsg.RanCommandItem({ value }),
-          open: model.commandOpen,
-          placeholder: tr.t("CommandMenu.trigger"),
-          query: model.commandQuery,
-        }),
-        uiDialog(h, {
-          content: h.ul
-            .class("divide-y divide-border")
-            .children(
-              ...shortcutRows.map((row) =>
-                h.li
-                  .key(row.label)
-                  .class("flex items-center justify-between gap-4 py-2 text-sm")
-                  .children(
-                    h.span.class("text-foreground").children(row.label),
-                    uiKbdSequence(h, row.keys),
-                  ),
-              ),
+      KeymapProvider(h, {
+        key: `keymap-${wsId}`,
+        onEmit: (event) =>
+          event._tag === "Triggered"
+            ? WorkspaceMsg.TriggeredKeymapBinding({ id: event.id })
+            : undefined,
+        props: {
+          bindings: keymapBindings,
+          timeoutMs: 750,
+        },
+        view: (keymap) =>
+          keymap.root(h.div.class("contents")).children(
+            workspaceFrame(
+              h,
+              {
+                accountMenuOpen: model.accountMenuOpen,
+                ...(actions !== undefined ? { actions } : {}),
+                agentPanelOpen: model.agentPanelOpen,
+                locale,
+                mobileMenuOpen: model.mobileMenuOpen,
+                onChangeTheme: (preference) => WorkspaceMsg.ChangedTheme({ preference }),
+                onCloseAccountMenu: () => WorkspaceMsg.ClosedAccountMenu(),
+                onCloseAgentPanel: WorkspaceMsg.ClosedAgentPanel(),
+                onCloseMobileMenu: WorkspaceMsg.ClosedMobileMenu(),
+                onCloseSwitcher: () => WorkspaceMsg.ClosedSwitcher(),
+                onCreateWorkspace: WorkspaceMsg.NavigatedToPath({ path: "/create" }),
+                ...(canCreate
+                  ? { onNewPost: WorkspaceMsg.NavigatedToPath({ path: `/${wsId}/posts/new` }) }
+                  : {}),
+                onOpenAccountMenu: () => WorkspaceMsg.OpenedAccountMenu(),
+                onOpenCommandMenu: WorkspaceMsg.OpenedCommandMenu(),
+                onOpenMobileMenu: WorkspaceMsg.OpenedMobileMenu(),
+                onOpenShortcuts: WorkspaceMsg.OpenedShortcuts(),
+                onOpenSwitcher: () => WorkspaceMsg.OpenedSwitcher(),
+                onSelectAccountAction: (action) => WorkspaceMsg.RanAccountAction({ action }),
+                onSelectWorkspace: (nextId) => WorkspaceMsg.NavigatedToPath({ path: `/${nextId}` }),
+                onSignOut: WorkspaceMsg.ClickedSignOut(),
+                ...(canAskAgent ? { onToggleAgentPanel: WorkspaceMsg.ToggledAgentPanel() } : {}),
+                onToggleSidebar: WorkspaceMsg.ToggledSidebar(),
+                overlays: [
+                  uiCommand(h, {
+                    emptyText:
+                      model.commandQuery.trim() === ""
+                        ? tr.t("CommandMenu.placeholder")
+                        : tr.t("CommandMenu.empty", { query: model.commandQuery.trim() }),
+                    items: commandItems,
+                    key: `workspace-command-${wsId}`,
+                    onClose: () => WorkspaceMsg.ClosedCommandMenu(),
+                    onPopSubpage: () => WorkspaceMsg.PoppedCommandSubpage(),
+                    onQueryChange: (query) => WorkspaceMsg.ChangedCommandQuery({ query }),
+                    onSelect: (value) => WorkspaceMsg.RanCommandItem({ value }),
+                    open: model.commandOpen,
+                    placeholder: tr.t("CommandMenu.placeholder"),
+                    query: model.commandQuery,
+                    subpage: commandSubpageMeta,
+                    title: tr.t("CommandMenu.title"),
+                  }),
+                  uiShortcutSheet(h, {
+                    closeLabel: tr.t("Shortcuts.close"),
+                    description: tr.t("Shortcuts.description"),
+                    groups: shortcutGroups,
+                    key: `workspace-shortcuts-${wsId}`,
+                    onClose: () => WorkspaceMsg.ClosedShortcuts(),
+                    open: model.shortcutsOpen,
+                    title: tr.t("Shortcuts.title"),
+                  }),
+                ],
+                pathname,
+                permissions,
+                sidebarCollapsed: model.sidebarCollapsed,
+                switcherOpen: model.switcherOpen,
+                theme: model.theme,
+                tr,
+                unreadNotifications,
+                user,
+                workspaceId: wsId,
+                workspaceName,
+                workspaces: workspacesList.map((w) => ({
+                  active: w.workspaceId === wsId,
+                  id: w.workspaceId,
+                  name: w.name,
+                })),
+              },
+              h.div.class("flex h-full flex-col").children(twoStepBanner, inner),
             ),
-          description: "Press any chord while not typing in a field.",
-          key: `workspace-shortcuts-${wsId}`,
-          onClose: () => WorkspaceMsg.ClosedShortcuts(),
-          open: model.shortcutsOpen,
-          title: "Keyboard shortcuts",
-        }),
-      );
+          ),
+      });
 
     switch (route._tag) {
       case "Home":
@@ -1206,7 +1248,7 @@ export const App = Html.component({
     ClickedRetrySession: ($) => $.run(retrySessionCmd.make().pipe(Command.asNoop)),
     ClickedSignOut: ($) =>
       $.run(SignOutCommand.make({ redirectTo: "/login" }).pipe(Command.asNoop)),
-    Navigated: ($, { route }) => $.evolve({ route }),
+    Navigated: ($, { route }) => $.evolve({ route }).viewTransition(["nav"]),
   },
   view: (h, model) => {
     const { locale: urlLocale, route } = unwrapLocaleRoute(model.route);
@@ -1634,6 +1676,6 @@ export const App = Html.component({
       }
     };
 
-    return withToasts(h, h.div.class("contents").children(renderRoute()));
+    return withTooltips(h, withToasts(h, h.div.class("contents").children(renderRoute())));
   },
 });

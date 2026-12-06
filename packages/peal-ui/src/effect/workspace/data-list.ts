@@ -8,13 +8,13 @@ import type { StatusTone } from "../primitives/display";
  * Dense `36px` grouped list header (`--surface-2`, `rounded-lg`, `13px / 500`,
  * `tabular-nums` count).
  */
-export const uiDataGroupHeader = <Msg, RightC extends View.Input<Msg, any> = undefined>(
+export const uiDataGroupHeader = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly title: string;
     readonly count?: number | string;
     readonly tone?: StatusTone;
-    readonly right?: RightC;
+    readonly right?: View.Input<Msg, R>;
     readonly className?: string;
   },
 ) =>
@@ -47,11 +47,7 @@ export const uiDataGroupHeader = <Msg, RightC extends View.Input<Msg, any> = und
  * (`--brand-tint`), mono identifier & timestamp (`tabular-nums`), and
  * right-aligned metadata slot.
  */
-export const uiDataRow = <
-  Msg,
-  LeadingC extends View.Input<Msg, any> = undefined,
-  TrailingC extends View.Input<Msg, any> = undefined,
->(
+export const uiDataRow = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly rowKey: string;
@@ -66,8 +62,8 @@ export const uiDataRow = <
     readonly onOpen?: Msg;
     readonly onToggleSelect?: Msg;
     readonly onPointerHover?: Msg;
-    readonly leading?: LeadingC;
-    readonly trailing?: TrailingC;
+    readonly leading?: View.Input<Msg, R>;
+    readonly trailing?: View.Input<Msg, R>;
     readonly className?: string;
   },
 ) => {
@@ -146,13 +142,13 @@ export const uiDataRow = <
 };
 
 /** Container for dense grouped or flat keyboard-navigable workspace lists. */
-export const uiDataList = <Msg, C extends View.Input<Msg, any> = undefined>(
+export const uiDataList = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly ariaLabel: string;
     readonly multiselectable?: boolean;
     readonly className?: string;
-    readonly children?: C;
+    readonly children?: View.Input<Msg, R>;
   },
 ) =>
   h.div

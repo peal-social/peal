@@ -9,15 +9,11 @@ import { uiButton } from "../primitives";
  * Two-column workspace split pane (`320px` left list / flexible right detail)
  * separated by a `1px` `--hairline-tertiary` divider (zero drop shadow).
  */
-export const uiSplitPane = <
-  Msg,
-  ListC extends View.Input<Msg, any> = undefined,
-  DetailC extends View.Input<Msg, any> = undefined,
->(
+export const uiSplitPane = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
-    readonly list: ListC;
-    readonly detail: DetailC;
+    readonly list: View.Input<Msg, R>;
+    readonly detail: View.Input<Msg, R>;
     readonly listAriaLabel?: string;
     readonly detailAriaLabel?: string;
     readonly className?: string;
@@ -51,19 +47,15 @@ export const uiSplitPane = <
  * Collapsible right-hand inspector pane (`380px` desktop width) with sticky
  * `44px` header and close control.
  */
-export const uiInspectorPane = <
-  Msg,
-  HeaderActionsC extends View.Input<Msg, any> = undefined,
-  BodyC extends View.Input<Msg, any> = undefined,
->(
+export const uiInspectorPane = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly title: string;
     readonly subtitle?: string;
     readonly onClose?: Msg;
     readonly closeLabel?: string;
-    readonly actions?: HeaderActionsC;
-    readonly body: BodyC;
+    readonly actions?: View.Input<Msg, R>;
+    readonly body: View.Input<Msg, R>;
     readonly className?: string;
   },
 ) =>

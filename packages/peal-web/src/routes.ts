@@ -189,6 +189,8 @@ export const AppRoute = Route.union({
     params: { workspaceId: Schema.String },
     search: {
       layout: optionalString,
+      outcome: optionalString,
+      q: optionalString,
       status: optionalString,
       tab: optionalString,
     },

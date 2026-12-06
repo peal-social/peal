@@ -656,13 +656,6 @@ export default defineConfig({
       },
     },
     {
-      // Ratchet: removed when Phase 2 replaces App.ts location.assign with Router.push.
-      files: ["packages/peal-web/src/App.ts"],
-      rules: {
-        "peal-design/no-location-assign": "off",
-      },
-    },
-    {
       // Ratchet: removed when Phases 3 & 4 replace AsyncResult.match with Option.match(AsyncResult.value(...)).
       files: [
         "packages/peal-web/src/pages/inbox.ts",

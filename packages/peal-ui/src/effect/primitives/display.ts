@@ -85,12 +85,12 @@ export const uiMetricTile = <Msg>(
     );
 
 /** Two-column inspector property row (`label` + inline editable/read-only `value`). */
-export const uiKeyValueRow = <Msg, C extends View.Input<Msg, any> = undefined>(
+export const uiKeyValueRow = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly label: string;
     readonly className?: string;
-    readonly children?: C;
+    readonly children?: View.Input<Msg, R>;
   },
 ) =>
   h.div

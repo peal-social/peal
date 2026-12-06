@@ -20,13 +20,7 @@ export interface ShellBreadcrumb {
  * - Inset `rounded-xl` `--surface-1` workspace frame (`border-border` + `surface-highlight`, zero shadow)
  * - Sticky `44px` location header (`h-11`) with breadcrumb trail + right actions
  */
-export const uiWorkspaceShell = <
-  Msg,
-  ActionsC extends View.Input<Msg, any> = undefined,
-  MainC extends View.Input<Msg, any> = undefined,
-  OverlayC extends View.Input<Msg, any> = undefined,
-  BannerC extends View.Input<Msg, any> = undefined,
->(
+export const uiWorkspaceShell = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly drawerKey: string;
@@ -41,11 +35,11 @@ export const uiWorkspaceShell = <
     readonly onCloseMobile: Msg;
     readonly mobileNavLabel?: string;
     readonly mobileMenuLabel?: string;
-    readonly banner?: BannerC;
+    readonly banner?: View.Input<Msg, R>;
     readonly sidebar: View.Input<Msg>;
-    readonly actions?: ActionsC;
-    readonly main: MainC;
-    readonly overlays?: OverlayC;
+    readonly actions?: View.Input<Msg, R>;
+    readonly main: View.Input<Msg, R>;
+    readonly overlays?: View.Input<Msg, R>;
     readonly className?: string;
   },
 ) => {

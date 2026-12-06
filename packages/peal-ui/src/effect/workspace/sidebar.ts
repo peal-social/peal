@@ -96,13 +96,13 @@ export const uiSidebarItem = <Msg>(
 };
 
 /** Compact `24px` sidebar section heading + grouped items. */
-export const uiSidebarSection = <Msg, C extends View.Input<Msg, any> = undefined>(
+export const uiSidebarSection = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly title: string;
     readonly collapsed?: boolean;
     readonly className?: string;
-    readonly children?: C;
+    readonly children?: View.Input<Msg, R>;
   },
 ) =>
   h.div
