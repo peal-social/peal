@@ -7,6 +7,7 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { Freed } from "./Freed.ts";
 import { InvalidTransition } from "./InvalidTransition.rejection.ts";
+import { PostChanged } from "./PostChanged.rejection.ts";
 import { PostNotFound } from "./PostNotFound.rejection.ts";
 import { Standing } from "./Standing.ts";
 
@@ -25,9 +26,14 @@ export class UnschedulePost extends Domain.Command(
   "UnschedulePost",
   {
     middleware: [Session, Audited],
-    input: { postId: PostId },
+    input: {
+      postId: PostId,
+      // Optional optimistic concurrency guard: commit only when the post still stands at this revision/digest.
+      expectedRevision: Schema.optionalKey(Schema.Int),
+      expectedDigest: Schema.optionalKey(Schema.String),
+    },
     events: [PostUnscheduled],
-    rejects: [MissingPermission, PostNotFound, InvalidTransition],
+    rejects: [MissingPermission, PostNotFound, PostChanged, InvalidTransition],
     reply: Standing,
   },
   {

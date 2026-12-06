@@ -20,6 +20,7 @@ import { Month, Schedule, When } from "../Schedule/Schedule.ts";
 import { Freed } from "./Freed.ts";
 import { InvalidTransition } from "./InvalidTransition.rejection.ts";
 import { Origin } from "./Origin.ts";
+import { PostChanged } from "./PostChanged.rejection.ts";
 import { PostNotFound } from "./PostNotFound.rejection.ts";
 import { Standing } from "./Standing.ts";
 
@@ -127,11 +128,15 @@ export class SchedulePost extends Domain.Command(
       when: When,
       // The queue whose slot at that time the post takes; null for none.
       queueId: Schema.NullOr(QueueId),
+      // Optional optimistic concurrency guard: commit only when the post still stands at this revision/digest.
+      expectedRevision: Schema.optionalKey(Schema.Int),
+      expectedDigest: Schema.optionalKey(Schema.String),
     },
     events: [PostScheduled, ApprovalRequested, SlotHeld],
     rejects: [
       MissingPermission,
       PostNotFound,
+      PostChanged,
       InvalidTransition,
       NoSocialAccounts,
       ScheduleInPast,

@@ -25,14 +25,13 @@ export class ChangeRefused extends Domain.Rejection("ChangeRefused", { reason: S
  *   acts on (a post's revision, which making the change raises). What
  *   cannot be shown whole is `Unshowable`.
  * - `apply` sends the change's command to its model as `actor`, the person
- *   who approved it, with their permissions then, under `commandId`, so a
- *   change applied twice is made once; and only if what it acts on still
- *   shows as `digest` at `version`, the one confirmed before
- *   (`SubjectChanged` otherwise). Once what it acts on is past `version`
- *   and reads as the change leaves it, the change was made under
- *   `commandId` by an earlier run (or the same change by someone else):
- *   the command is sent again under that id, which answers the first
- *   receipt, and `apply` succeeds. A refusal of the model is
+ *   who approved it, with their permissions then, under `commandId` and with
+ *   the commit-time optimistic concurrency guard (`version` and `digest`).
+ *   If an earlier run already committed under `commandId`, the model replays
+ *   its stored receipt first and `apply` succeeds even if the post moved
+ *   afterward; otherwise the model atomically rejects with `PostChanged` (or
+ *   `PostNotFound`) when what it acts on no longer matches `digest` at
+ *   `version`, which maps to `SubjectChanged`. A refusal of the model is
  *   `ChangeRefused`, with its tag.
  */
 export class Changes extends Domain.ExternalSystem(

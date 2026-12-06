@@ -67,9 +67,18 @@ import {
   staysOn,
 } from "./Journal.ts";
 import { LeaveOutRest } from "./LeaveOutRest.command.ts";
+import { PostChanged } from "./PostChanged.rejection.ts";
 import { PostFinished } from "./PostFinished.event.ts";
 import { PostNotFound } from "./PostNotFound.rejection.ts";
-import { applyAll, assetsOf, fold, liveFold, PostState, type Written } from "./PostState.ts";
+import {
+  applyAll,
+  assetsOf,
+  fold,
+  liveFold,
+  PostState,
+  stateDigestOf,
+  type Written,
+} from "./PostState.ts";
 import { RetryPost } from "./RetryPost.command.ts";
 import { RetryTarget, TargetNotFound, TargetRetried } from "./RetryTarget.command.ts";
 import { ApprovalRequested, PlanLimitReached, PostScheduled } from "./SchedulePost.command.ts";
@@ -257,6 +266,18 @@ export class Post extends Domain.Aggregate(
       UnschedulePost: Effect.fn(function* (s, cmd) {
         const post = found(s, cmd.postId);
         if (post._tag !== "Created") return yield* post;
+        if (cmd.expectedRevision !== undefined || cmd.expectedDigest !== undefined) {
+          const actor = yield* CurrentActor;
+          if (actor._tag !== "Member" || actor.workspaceId !== post.workspaceId) {
+            return yield* MissingPermission.make({ permission: schedulePosts });
+          }
+          if (
+            (cmd.expectedRevision !== undefined && post.revision !== cmd.expectedRevision) ||
+            (cmd.expectedDigest !== undefined && stateDigestOf(post) !== cmd.expectedDigest)
+          ) {
+            return yield* PostChanged.make();
+          }
+        }
         if (post.status._tag === "Draft") {
           yield* memberOf(post, updatePosts);
           return [];

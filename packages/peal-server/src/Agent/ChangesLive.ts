@@ -12,16 +12,18 @@ import {
   SubjectChanged,
   Unshowable,
 } from "peal-domain-agent/Approval/Changes.external";
+import { InternalApi as PublishingInternalApi } from "peal-domain-publishing/InternalApi.api";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
-import type { PostState } from "peal-domain-publishing/Post/PostState";
-import { sha256 } from "peal-domain-publishing/Post/Sha256";
+import { readPosts } from "peal-domain-publishing/Permissions";
+import { stateDigestOf, type PostState } from "peal-domain-publishing/Post/PostState";
 import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
 import type { Actor } from "peal-domain-shared/Actor";
+import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
+import { memberWith } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
 import type { UserId } from "peal-domain-shared/User.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { memberNow, trusting } from "./Acting.ts";
-import { madeOn } from "./MadeOn.ts";
 
 /** The most of a part's text the person is shown in a change, so the page stays readable; the digest covers all of it. */
 const shownText = 2000;
@@ -47,37 +49,31 @@ const summaryOf = (
   return [what, accounts, ...parts].join("\n");
 };
 
-/** The digest of what the person is shown and of the post it reads, as it stands. */
-const digestOf = (
-  summary: string,
-  post: Extract<PostState, { readonly _tag: "Created" }>,
-): string =>
-  sha256(
-    `${summary}\n${JSON.stringify({ content: post.content, targets: post.targets, status: post.status, revision: post.revision })}`,
-  );
-
 /**
- * The agent model's `Changes`, over publishing's member Api, in process:
+ * The agent model's `Changes`, over publishing's in-process Apis:
  *
- * - `show` reads the post as the person may read it now (`Details`, with
- *   what their role holds) and answers what the change does, with all of
- *   the post's parts, and the SHA-256 of that text and of the post's
- *   content, targets, status and revision. A post that does not read, or
- *   not for them, is `Unshowable` with publishing's reason. Its version is
- *   the post's revision, which giving it a time or taking it back raises.
- * - `apply` reads the person again (gone: `ChangeRefused`) and shows the
- *   change again as them. At the confirmed revision it compares digests
- *   (`SubjectChanged` when the post moved since); past it, the post must
- *   read as the change leaves it (`madeOn`): an earlier run made it, and
- *   stopped before the agent model recorded so. Then it sends
- *   `SchedulePost` (an instant, in UTC) or `UnschedulePost` as them, with
- *   their permissions now, under the approval's command id, so a change
- *   applied twice is made once: sent again, it answers the first receipt.
- *   Publishing's refusal is `ChangeRefused` with its tag.
- *
- * Between the second read and the command a member could still edit the
- * post: publishing's commands take no expected revision yet (see the
- * report); the old server held the post's lock across both.
+ * - `show` reads the post's live aggregate state (`PostSnapshot`, never the
+ *   lagging `Details` view) after checking that the person may read it
+ *   (`post:read` in the post's workspace), and answers what the change does,
+ *   with all of the post's parts, and the canonical SHA-256 `stateDigestOf`
+ *   the post's content, targets, status, revision, and link-shortening flag.
+ *   A post that does not read, or not for them, is `Unshowable` with
+ *   publishing's reason. Its version is the post's revision, which giving it a
+ *   time or taking it back raises.
+ * - `apply` reads the person again (gone: `ChangeRefused`) and sends
+ *   `SchedulePost` (an instant, in UTC) or `UnschedulePost` directly as them,
+ *   with their permissions now, under the approval's `commandId` and with the
+ *   atomic commit-time guards `expectedRevision: version` and
+ *   `expectedDigest: digest`.
+ *   - If an earlier run already committed under `commandId` and stopped before
+ *     the agent model settled the approval, publishing replays the stored
+ *     success receipt first — even if a member subsequently edited or
+ *     unscheduled the post — so `apply` succeeds and settles as `Applied`.
+ *   - If no earlier run committed and the post moved concurrently (or was
+ *     deleted), publishing atomically rejects with `PostChanged` (or
+ *     `PostNotFound`) before mutating the post, which `apply` maps to
+ *     `SubjectChanged`, never scheduling or unscheduling unapproved content.
+ *   - Any other publishing refusal is `ChangeRefused` with its tag.
  */
 export const ChangesLive = Changes.toLayer(
   Effect.gen(function* () {
@@ -93,6 +89,13 @@ export const ChangesLive = Changes.toLayer(
         Effect.provideContext(host as Context.Context<any>),
       );
 
+    const publishingInternal = PublishingInternalApi.pipe(
+      Domain.protocolInProcess,
+      Layer.build,
+      Effect.flatMap((protocol) => Effect.provide(PublishingInternalApi.client, protocol)),
+      Effect.provideContext(host as Context.Context<any>),
+    );
+
     const personNow = (workspaceId: WorkspaceId, userId: UserId) =>
       memberNow({ _tag: "Member", workspaceId, userId, permissions: [] }).pipe(
         Effect.provide(accessContext),
@@ -101,19 +104,19 @@ export const ChangesLive = Changes.toLayer(
     const read = (actor: Actor, change: Change) =>
       Effect.scoped(
         Effect.gen(function* () {
-          const publishing = yield* publishingAs(actor);
-          const post = yield* publishing.Details.get(change.postId).pipe(
+          const internal = yield* publishingInternal;
+          const post = yield* internal.PostSnapshot({ postId: change.postId }).pipe(Effect.orDie);
+          if (post._tag !== "Created") return yield* Unshowable.make({ reason: "PostNotFound" });
+          yield* memberWith(readPosts, post.workspaceId).pipe(
+            Effect.provideService(CurrentActor, actor),
             Effect.mapError((rejection) => Unshowable.make({ reason: rejection._tag })),
           );
-          if (post === null || post._tag !== "Created")
-            return yield* Unshowable.make({ reason: "PostNotFound" });
           const summary = summaryOf(change, post);
           return {
             summary,
-            digest: digestOf(summary, post),
+            digest: stateDigestOf(post),
             version: post.revision,
             workspaceId: post.workspaceId,
-            post,
           };
         }),
       );
@@ -134,15 +137,6 @@ export const ChangesLive = Changes.toLayer(
           if (Option.isNone(now) || now.value._tag !== "Member")
             return yield* ChangeRefused.make({ reason: "WorkspaceNotFound" });
           const member = now.value;
-          const shown = yield* read(member, change).pipe(
-            Effect.mapError(() => SubjectChanged.make()),
-          );
-          // At the confirmed revision the change was not made (making it raises the revision): it must read as shown.
-          // Past it, it was made by an earlier run under `commandId` when the post reads as the change leaves it,
-          // and the command sent again answers that run's receipt; otherwise the post moved on, and nothing is done.
-          const unmoved = shown.version === version;
-          if (unmoved ? shown.digest !== digest : !madeOn(change, shown.post))
-            return yield* SubjectChanged.make();
           yield* Effect.scoped(
             Effect.gen(function* () {
               const publishing = yield* publishingAs(member);
@@ -153,12 +147,18 @@ export const ChangesLive = Changes.toLayer(
                     workspaceId: member.workspaceId,
                     when: { _tag: "Instant", at: change.at, timeZone: TimeZone.make("UTC") },
                     queueId: null,
+                    expectedRevision: version,
+                    expectedDigest: digest,
                   },
                   { commandId, consistency: "strong" },
                 );
               } else {
                 yield* publishing.UnschedulePost(
-                  { postId: change.postId },
+                  {
+                    postId: change.postId,
+                    expectedRevision: version,
+                    expectedDigest: digest,
+                  },
                   { commandId, consistency: "strong" },
                 );
               }
@@ -166,7 +166,11 @@ export const ChangesLive = Changes.toLayer(
           ).pipe(
             // The id was the approval's, sent by an earlier run with this very change: it was made.
             Effect.catchTag("CommandIdReused", () => Effect.void),
-            Effect.mapError((rejection) => ChangeRefused.make({ reason: rejection._tag })),
+            Effect.mapError((rejection) =>
+              rejection._tag === "PostChanged" || rejection._tag === "PostNotFound"
+                ? SubjectChanged.make()
+                : ChangeRefused.make({ reason: rejection._tag }),
+            ),
           );
           return {};
         }),

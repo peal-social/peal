@@ -1,11 +1,16 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Settings } from "../Approval/Settings.aggregate.ts";
+import { schedulePosts } from "../Permissions.ts";
 import { Queue } from "../Queue/Queue.aggregate.ts";
 import { InvalidTransition } from "./InvalidTransition.rejection.ts";
 import { place, queueAsked, standingOf } from "./Placement.ts";
 import { Post } from "./Post.aggregate.ts";
+import { PostChanged } from "./PostChanged.rejection.ts";
 import { PostNotFound } from "./PostNotFound.rejection.ts";
+import { stateDigestOf } from "./PostState.ts";
 import { SchedulePost } from "./SchedulePost.command.ts";
 
 /**
@@ -23,6 +28,18 @@ export class Scheduling extends Domain.Decision(SchedulePost, {
     const s = post.state;
     if (s._tag !== "Created" || s.workspaceId !== cmd.workspaceId)
       return yield* PostNotFound.make({ postId: cmd.postId });
+    if (cmd.expectedRevision !== undefined || cmd.expectedDigest !== undefined) {
+      const actor = yield* CurrentActor;
+      if (actor._tag !== "Member" || actor.workspaceId !== s.workspaceId) {
+        return yield* MissingPermission.make({ permission: schedulePosts });
+      }
+      if (
+        (cmd.expectedRevision !== undefined && s.revision !== cmd.expectedRevision) ||
+        (cmd.expectedDigest !== undefined && stateDigestOf(s) !== cmd.expectedDigest)
+      ) {
+        return yield* PostChanged.make();
+      }
+    }
     if (
       s.status._tag !== "Draft" &&
       s.status._tag !== "Scheduled" &&

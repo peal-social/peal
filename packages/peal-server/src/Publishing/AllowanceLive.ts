@@ -162,8 +162,21 @@ export const PostClaimsLive = Layer.effect(
           Effect.gen(function* () {
             const answer = yield* claimLocked(args);
             const exit = yield* Effect.exit(run(answer));
-            if (Exit.isFailure(exit) && answer._tag === "Granted" && answer.fresh) {
-              yield* releaseLocked({ ...args, expectedRound: answer.round });
+            if (answer._tag === "Granted" && answer.fresh) {
+              if (Exit.isFailure(exit)) {
+                yield* releaseLocked({ ...args, expectedRound: answer.round });
+              } else {
+                // If `run` succeeded via cached receipt replay after the post
+                // was unscheduled, cancelled, deleted, or moved to another
+                // month, release the fresh claim immediately so no unit leaks.
+                const postId = postIdFromClaimId(args.claimId, args.month);
+                if (postId !== undefined) {
+                  const post = yield* reader.current(postId);
+                  if (post._tag !== "Absent" && heldMonthOf(post) !== args.month) {
+                    yield* releaseLocked({ ...args, expectedRound: answer.round });
+                  }
+                }
+              }
             }
             return yield* exit;
           }),

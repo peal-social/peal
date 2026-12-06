@@ -40,6 +40,7 @@ import { Origin } from "./Origin.ts";
 import type { PostFinished } from "./PostFinished.event.ts";
 import type { TargetRetried } from "./RetryTarget.command.ts";
 import type { ApprovalRequested, PostScheduled } from "./SchedulePost.command.ts";
+import { sha256 } from "./Sha256.ts";
 import type { PostMissed, PublishingStarted } from "./StartPublishing.command.ts";
 import {
   type Destination,
@@ -687,3 +688,33 @@ export const applyAll = (
 /** The post's targets, if it exists. */
 export const targetsOf = (s: PostState): ReadonlyArray<Target> =>
   s._tag === "Created" ? s.targets : [];
+
+const canonicalJson = (value: unknown): string =>
+  JSON.stringify(value, (_, inner: unknown) => {
+    if (DateTime.isDateTime(inner)) return DateTime.formatIso(inner);
+    if (inner !== null && typeof inner === "object" && !Array.isArray(inner)) {
+      return Object.fromEntries(
+        Object.entries(inner)
+          .filter(([, v]) => v !== undefined)
+          .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+      );
+    }
+    return inner;
+  });
+
+/**
+ * Canonical SHA-256 digest of a post's content, targets, status, revision, and
+ * link-shortening setting. Changes whenever anything shown to an approver or
+ * acted on by scheduling/unscheduling changes, so `SchedulePost` and
+ * `UnschedulePost` can enforce optimistic concurrency atomically at commit time.
+ */
+export const stateDigestOf = (post: Written): string =>
+  sha256(
+    canonicalJson({
+      content: post.content,
+      targets: post.targets,
+      status: post.status,
+      revision: post.revision,
+      ...(post.shortenLinks === undefined ? {} : { shortenLinks: post.shortenLinks }),
+    }),
+  );
