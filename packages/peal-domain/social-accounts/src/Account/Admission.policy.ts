@@ -8,12 +8,14 @@ import { RefuseAccount } from "./RefuseAccount.command.ts";
 
 /**
  * Whenever a sign-in adds an account, ask billing for its place in the
- * plan, then let it in or turn it away. The reservation is named after the
- * account, so a redelivered event asks for the same place and gets the
- * same answer, and the commands it sends take ids from the event. An
- * account removed while billing answered (a data deletion, an erasure) is
- * no longer waiting: its place, held too late for `Departure` to release,
- * is released here.
+ * plan, then let it in or turn it away. Before reserving, check that the
+ * account is still `Pending`: a redelivery after the account was admitted
+ * and later disconnected (`Gone`) must never reserve a fresh place, while a
+ * redelivery after a crash between `reserve` and `AdmitAccount` on a `Gone`
+ * account still releases the late reservation when `AdmitAccount` never
+ * committed (`events.length === 0`). An account removed while billing
+ * answered (a data deletion, an erasure) is no longer waiting: its place,
+ * held too late for `Departure` to release, is released here.
  */
 export class Admission extends Domain.Policy(
   "Admission",
@@ -31,20 +33,42 @@ export const AdmissionLive = Admission.toLayer(
     return Effect.fn(function* ({ source, event }) {
       const accountId = source.id;
       const reservation = reservationOf(accountId);
+      const admit = accounts
+        .send(AdmitAccount.make({ accountId }), { commandId: `admit:${accountId}` })
+        .pipe(Effect.orDie);
+      const releaseIfNotAdmitted = (admitted: { readonly events: ReadonlyArray<unknown> }) =>
+        admitted.events.length === 0
+          ? allowance.release({ reservation, workspaceId: event.workspaceId })
+          : Effect.void;
+      const account = yield* accounts.get(source);
+      if (account._tag === "Connected") return;
+      if (account._tag === "Absent") {
+        yield* allowance.release({ reservation, workspaceId: event.workspaceId });
+        return;
+      }
+      if (account._tag === "Gone") {
+        const admitted = yield* admit;
+        yield* releaseIfNotAdmitted(admitted);
+        return;
+      }
       yield* allowance
         .reserve({ reservation, workspaceId: event.workspaceId, platform: event.platform })
         .pipe(
-          Effect.andThen(accounts.send(AdmitAccount.make({ accountId }))),
-          Effect.flatMap((admitted) =>
-            admitted.events.length === 0
-              ? allowance.release({ reservation, workspaceId: event.workspaceId })
-              : Effect.void,
-          ),
+          Effect.andThen(admit),
+          Effect.flatMap(releaseIfNotAdmitted),
           Effect.catchTags({
             LimitReached: () =>
-              accounts.send(RefuseAccount.make({ accountId, reason: "planLimit" })),
+              accounts
+                .send(RefuseAccount.make({ accountId, reason: "planLimit" }), {
+                  commandId: `refuse:${accountId}`,
+                })
+                .pipe(Effect.orDie),
             PaymentRequired: () =>
-              accounts.send(RefuseAccount.make({ accountId, reason: "paymentRequired" })),
+              accounts
+                .send(RefuseAccount.make({ accountId, reason: "paymentRequired" }), {
+                  commandId: `refuse:${accountId}`,
+                })
+                .pipe(Effect.orDie),
           }),
         );
     });

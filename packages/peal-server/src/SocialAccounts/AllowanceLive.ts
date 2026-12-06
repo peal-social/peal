@@ -25,14 +25,17 @@ export const SocialAccountsAllowanceLive = Allowance.toLayer(
         Effect.gen(function* () {
           const customerId = yield* payerOf(workspaceId);
           return yield* billing
-            .ReservePlace({ customerId, reservation, billedPerUse: platform === "x" })
+            .ReservePlace(
+              { customerId, reservation, billedPerUse: platform === "x" },
+              { commandId: `reserve:${reservation}` },
+            )
             .pipe(
               Effect.as({}),
               Effect.catchTags({
                 NoPlace: ({ limit }) => Effect.fail(LimitReached.make({ limit })),
                 PaymentRequired: () => Effect.fail(PaymentRequired.make()),
               }),
-              // Sent without a command id, so never reused.
+              // One reservation per account id with identical input, so never reused.
               Effect.catchTag(
                 ["RpcClientError", "ConsistencyTimeout", "CommandIdReused"],
                 Effect.die,
