@@ -1,8 +1,33 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Option } from "effect";
-import { heardOtherTab, keepsItsPlace, restoredPage, tabAnswer } from "#auth/other-tabs.ts";
-import type { TabSide } from "#auth/other-tabs.ts";
+import { Effect, Layer, Option } from "effect";
+import { Component, Query, Router } from "effect/ui";
+import { HtmlPlay } from "effect/ui/html/testing";
+import { Toaster } from "effect/ui/kit";
+import { TestHost } from "effect/ui/testing";
+import { ServerDomainLayer } from "#api/domain-ui.ts";
+import { StaffHttpQueriesLayer } from "#api/staff-queries.ts";
+import {
+  CurrentCalendarDayQuery,
+  CurrentSessionQuery,
+  fetchSignedInUserId,
+  ShowToastCommand,
+  SignOutCommand,
+} from "#app-context.ts";
+import { App } from "#App.ts";
+import {
+  browserTabSide,
+  heardOtherTab,
+  keepsItsPlace,
+  mountOtherTabsSync,
+  reconcileTabSession,
+  restoredPage,
+  tabAnswer,
+} from "#auth/other-tabs.ts";
+import type { BrowserLocationLike, OtherTabsEventTarget, TabSide } from "#auth/other-tabs.ts";
+import { forgetPersonKeys, personKeyOf } from "#auth/person-storage.ts";
 import { sessionNewsKey, tellOtherTabs } from "#auth/session-news.ts";
+import { isLeaving, resetTabPerson, showPerson, tabPerson } from "#auth/tab-person.ts";
+import { AppRoute } from "#routes.ts";
 
 const ada = "user_synthetic_ada";
 const bob = "user_synthetic_bob";
@@ -261,5 +286,291 @@ describe("a page the back-forward cache restores", () => {
       }),
     ).resolves.toBe("stay");
     expect(tab.did).toStrictEqual([]);
+  });
+});
+
+interface FakeWindowListeners {
+  readonly pageshow: Set<(event: Pick<PageTransitionEvent, "persisted">) => void>;
+  readonly storage: Set<(event: Pick<StorageEvent, "key" | "newValue">) => void>;
+}
+
+const fakeTarget = () => {
+  const listeners: FakeWindowListeners = {
+    pageshow: new Set(),
+    storage: new Set(),
+  };
+
+  type StorageListener = (event: Pick<StorageEvent, "key" | "newValue">) => void;
+  type PageShowListener = (event: Pick<PageTransitionEvent, "persisted">) => void;
+
+  function addEventListener(type: "storage", listener: StorageListener): void;
+  function addEventListener(type: "pageshow", listener: PageShowListener): void;
+  function addEventListener(
+    type: "pageshow" | "storage",
+    listener: StorageListener | PageShowListener,
+  ): void {
+    if (type === "storage") {
+      listeners.storage.add(listener as StorageListener);
+    } else {
+      listeners.pageshow.add(listener as PageShowListener);
+    }
+  }
+
+  function removeEventListener(type: "storage", listener: StorageListener): void;
+  function removeEventListener(type: "pageshow", listener: PageShowListener): void;
+  function removeEventListener(
+    type: "pageshow" | "storage",
+    listener: StorageListener | PageShowListener,
+  ): void {
+    if (type === "storage") {
+      listeners.storage.delete(listener as StorageListener);
+    } else {
+      listeners.pageshow.delete(listener as PageShowListener);
+    }
+  }
+
+  const target: OtherTabsEventTarget = {
+    addEventListener,
+    removeEventListener,
+  };
+
+  const dispatchStorage = (key: string | null, newValue: string | null) => {
+    for (const listener of [...listeners.storage]) {
+      listener({ key, newValue });
+    }
+  };
+
+  const dispatchPageShow = (persisted: boolean) => {
+    for (const listener of [...listeners.pageshow]) {
+      listener({ persisted });
+    }
+  };
+
+  return { dispatchPageShow, dispatchStorage, listeners, target };
+};
+
+describe("mounting multi-tab storage and pageshow listeners", () => {
+  it("syncs on storage events, bfcache pageshow, and removes listeners on cleanup", async () => {
+    const { dispatchPageShow, dispatchStorage, listeners, target } = fakeTarget();
+    const tab = tabAt("/ws_1/posts", Option.some(ada));
+    let currentSession: Option.Option<string> = Option.some(bob);
+
+    const stop = mountOtherTabsSync({
+      signedIn: async () => {
+        await Promise.resolve();
+
+        return currentSession;
+      },
+      tab: tab.side,
+      target,
+    });
+
+    expect(listeners.storage.size).toBe(1);
+    expect(listeners.pageshow.size).toBe(1);
+
+    // Non-persisted pageshow is ignored.
+    dispatchPageShow(false);
+    await Promise.resolve();
+    expect(tab.did).toStrictEqual([]);
+
+    // Persisted bfcache restore checks current session and opens home for Bob.
+    dispatchPageShow(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(tab.did).toStrictEqual(["markLeaving", "openHome"]);
+
+    // Storage event for other-tab sign-out triggers reloadHere.
+    dispatchStorage(sessionNewsKey, JSON.stringify({ kind: "signedOut" }));
+    expect(tab.did).toStrictEqual(["markLeaving", "openHome", "markLeaving", "reloadHere"]);
+
+    // Cleanup removes both listeners so later events have no effect.
+    stop();
+    expect(listeners.storage.size).toBe(0);
+    expect(listeners.pageshow.size).toBe(0);
+
+    currentSession = Option.none();
+    dispatchStorage(sessionNewsKey, JSON.stringify({ kind: "signedOut" }));
+    dispatchPageShow(true);
+    await Promise.resolve();
+    expect(tab.did).toStrictEqual(["markLeaving", "openHome", "markLeaving", "reloadHere"]);
+  });
+
+  it("browserTabSide uses tabPerson, strips locale prefix, and reconciles session drift", () => {
+    resetTabPerson();
+    const actions: string[] = [];
+    const location: BrowserLocationLike = {
+      assign: (url) => {
+        actions.push(`assign:${url}`);
+      },
+      pathname: "/fr/ws_1/posts",
+      reload: () => {
+        actions.push("reload");
+      },
+    };
+
+    showPerson(ada);
+    const side = browserTabSide(location);
+
+    expect(side.shown()).toStrictEqual(Option.some(ada));
+    expect(side.pathname()).toBe("/ws_1/posts");
+
+    expect(reconcileTabSession(side, Option.some(bob))).toBe("openHome");
+    expect(isLeaving()).toBeTruthy();
+    expect(actions).toStrictEqual(["assign:/fr"]);
+
+    resetTabPerson();
+    showPerson(ada);
+    const oauthLocation: BrowserLocationLike = {
+      ...location,
+      pathname: "/fr/oauth/consent",
+    };
+
+    expect(reconcileTabSession(browserTabSide(oauthLocation), Option.some(bob))).toBe("reloadHere");
+    expect(actions).toStrictEqual(["assign:/fr", "reload"]);
+
+    resetTabPerson();
+  });
+
+  it("fetchSignedInUserId returns Some on signed-in 200, None on null user, and throws on 5xx", async () => {
+    const okFetch = async () =>
+      await Promise.resolve(Response.json({ session: null, user: { id: ada } }, { status: 200 }));
+
+    await expect(fetchSignedInUserId(okFetch)).resolves.toStrictEqual(Option.some(ada));
+
+    const signedOutFetch = async () => await Promise.resolve(Response.json(null, { status: 200 }));
+
+    await expect(fetchSignedInUserId(signedOutFetch)).resolves.toStrictEqual(Option.none());
+
+    const outageFetch = async () => await Promise.resolve(new Response("down", { status: 503 }));
+
+    await expect(fetchSignedInUserId(outageFetch)).rejects.toThrow("503");
+  });
+
+  it("App wires multi-tab listeners and tabPerson in the browser and cleans up on unmount", async () => {
+    resetTabPerson();
+
+    const { dispatchStorage, listeners, target } = fakeTarget();
+    const storageMap = new Map<string, string>();
+    const storageWrites: string[] = [];
+    const reloads: string[] = [];
+
+    const fakeLocalStorage = {
+      getItem: (key: string) => storageMap.get(key) ?? null,
+      key: (index: number) => [...storageMap.keys()][index] ?? null,
+      get length() {
+        return storageMap.size;
+      },
+      removeItem: (key: string) => {
+        storageMap.delete(key);
+      },
+      setItem: (key: string, value: string) => {
+        storageWrites.push(`${key}=${value}`);
+        storageMap.set(key, value);
+      },
+    };
+
+    const previousWindow = globalThis.window;
+    const previousStorage = globalThis.localStorage;
+
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: fakeLocalStorage,
+    });
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: {
+        addEventListener: target.addEventListener,
+        localStorage: fakeLocalStorage,
+        location: {
+          assign: (url: string) => {
+            reloads.push(`assign:${url}`);
+          },
+          origin: "http://127.0.0.1:3001",
+          pathname: "/login",
+          reload: () => {
+            reloads.push("reload");
+          },
+        },
+        removeEventListener: target.removeEventListener,
+      },
+    });
+
+    const signedInSession = CurrentSessionQuery.toLayer(
+      Effect.succeed(() =>
+        Effect.succeed({
+          hasPassword: true,
+          origin: "http://127.0.0.1:3001",
+          user: {
+            activeWorkspaceId: null,
+            email: "ada@example.test",
+            emailVerified: true,
+            id: ada,
+            impersonatedBy: null,
+            language: "en",
+            name: "Ada",
+            role: null,
+            twoFactorEnabled: false,
+          },
+        }),
+      ),
+    );
+
+    const Root = Component.provide(App, Layer.provideMerge(ShowToastCommand.layer, Toaster.layer));
+    const appLayer = Layer.mergeAll(
+      Router.static({ routes: AppRoute, url: "/login" }),
+      ServerDomainLayer,
+      CurrentCalendarDayQuery.layer,
+      StaffHttpQueriesLayer,
+      signedInSession,
+      SignOutCommand.toLayer(Effect.succeed(() => Effect.void)),
+    ).pipe(Layer.provideMerge(Query.layer()));
+
+    try {
+      await Effect.gen(function* () {
+        yield* HtmlPlay.make(Component.provide(Root, appLayer), {
+          route: AppRoute.Login({ search: {} }),
+        });
+
+        expect(listeners.storage.size).toBe(1);
+        expect(listeners.pageshow.size).toBe(1);
+        expect(tabPerson()).toStrictEqual(Option.some(ada));
+        expect(
+          storageWrites.some(
+            (entry) =>
+              entry === `${sessionNewsKey}=${JSON.stringify({ kind: "signedIn", userId: ada })}`,
+          ),
+        ).toBeTruthy();
+
+        // Seed per-person storage and confirm forgetPersonKeys clears only Ada's keys.
+        const adaKey = personKeyOf("studio-draft", { userId: ada, workspaceId: "ws_1" });
+        const bobKey = personKeyOf("studio-draft", { userId: bob, workspaceId: "ws_1" });
+
+        fakeLocalStorage.setItem(adaKey, "ada-draft");
+        fakeLocalStorage.setItem(bobKey, "bob-draft");
+        forgetPersonKeys(Option.some(fakeLocalStorage), ada);
+        expect(storageMap.has(adaKey)).toBeFalsy();
+        expect(storageMap.has(bobKey)).toBeTruthy();
+
+        // Another tab signs out -> this tab marks itself leaving and reloads.
+        dispatchStorage(sessionNewsKey, JSON.stringify({ kind: "signedOut" }));
+        expect(isLeaving()).toBeTruthy();
+        expect(reloads).toStrictEqual(["reload"]);
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
+
+      // After App scope closes, both listeners and tabPerson are cleaned up.
+      expect(listeners.storage.size).toBe(0);
+      expect(listeners.pageshow.size).toBe(0);
+      expect(tabPerson()).toStrictEqual(Option.none());
+    } finally {
+      resetTabPerson();
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: previousWindow,
+      });
+      Object.defineProperty(globalThis, "localStorage", {
+        configurable: true,
+        value: previousStorage,
+      });
+    }
   });
 });

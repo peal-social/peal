@@ -54,7 +54,32 @@ const CommentItemMsg = UiSchema.TaggedEnum({
   ReplySubmitted: {},
 });
 
-const CommentItem = Html.component({
+const isKnownState = <S extends { readonly _tag: string }>(
+  state: S,
+): state is Extract<S, { readonly _tag: "Known" }> => state._tag === "Known";
+
+const handlingStateOf = <S extends { readonly _tag: string }, E>(
+  result: AsyncResult.AsyncResult<{ readonly state: Option.Option<S> }, E>,
+): Extract<S, { readonly _tag: "Known" }> | null =>
+  Option.match(AsyncResult.value(result), {
+    onNone: () => null,
+    onSome: ({ state }) =>
+      Option.match(state, {
+        onNone: () => null,
+        onSome: (s) => (isKnownState(s) ? s : null),
+      }),
+  });
+
+const outboxMessagesOf = <M, S extends { readonly _tag: string }, E>(
+  result: AsyncResult.AsyncResult<{ readonly state: Option.Option<S> }, E>,
+  messagesOf: (known: Extract<S, { readonly _tag: "Known" }>) => readonly M[],
+): readonly M[] => {
+  const known = handlingStateOf(result);
+
+  return known === null ? [] : messagesOf(known);
+};
+
+export const CommentItem = Html.component({
   message: CommentItemMsg,
   model: Schema.Struct({
     error: Schema.NullOr(Schema.String),
@@ -159,8 +184,13 @@ const CommentItem = Html.component({
     CommandFailed: ($, { message }) => $.evolve({ error: message, submitting: false }),
     ReplySubmitted: ($) => {
       const trimmed = $.model.replyText.trim();
+      const handlingState = handlingStateOf($.queries.handling);
+      const hasPendingReply =
+        handlingState?.replies.some(
+          (r) => r.status._tag === "Pending" || r.status._tag === "Unconfirmed",
+        ) ?? false;
 
-      if ($.model.submitting || trimmed === "") {
+      if ($.model.submitting || hasPendingReply || trimmed === "") {
         return $.model;
       }
 
@@ -182,15 +212,7 @@ const CommentItem = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
-    const handlingState = AsyncResult.match(h.queries.handling, {
-      onFailure: () => null,
-      onInitial: () => null,
-      onSuccess: ({ value }) =>
-        Option.match(value.state, {
-          onNone: () => null,
-          onSome: (s) => (s._tag === "Known" ? s : null),
-        }),
-    });
+    const handlingState = handlingStateOf(h.queries.handling);
 
     const replies = handlingState?.replies ?? [];
     const moderation = handlingState?.moderation;
@@ -371,7 +393,7 @@ const CommentItem = Html.component({
             h.div.class("flex items-center justify-between gap-2").children(
               h.span.class("text-xs text-muted-foreground").children(tr.t("Inbox.box.public")),
               uiButton(h, {
-                disabled: model.submitting || model.replyText.trim() === "",
+                disabled: model.submitting || hasPendingReply || model.replyText.trim() === "",
                 size: "sm",
                 type: "submit",
               }).children(
@@ -423,11 +445,7 @@ const InboxThreadDetail = Html.component({
   view: (h) => {
     const tr = createTranslator(h.props.locale);
 
-    const abilities = AsyncResult.match(h.queries.abilities, {
-      onFailure: () => null,
-      onInitial: () => null,
-      onSuccess: ({ value }) => value,
-    });
+    const abilities = Option.getOrNull(AsyncResult.value(h.queries.abilities));
 
     const canReply = abilities === null ? true : abilities.reply === "available";
     const canHide = abilities === null ? true : abilities.hide === "available";
@@ -506,7 +524,7 @@ const ConversationDetailMsg = UiSchema.TaggedEnum({
   Submitted: {},
 });
 
-const InboxConversationDetail = Html.component({
+export const InboxConversationDetail = Html.component({
   message: ConversationDetailMsg,
   model: Schema.Struct({
     error: Schema.NullOr(Schema.String),
@@ -582,8 +600,12 @@ const InboxConversationDetail = Html.component({
     Sent: ($) => $.evolve({ error: null, sending: false, text: "" }),
     Submitted: ($) => {
       const trimmed = $.model.text.trim();
+      const outboxMessages = outboxMessagesOf($.queries.outbox, (s) => s.messages);
+      const hasPending = outboxMessages.some(
+        (m) => m.status._tag === "Pending" || m.status._tag === "Unconfirmed",
+      );
 
-      if ($.model.sending || trimmed === "") {
+      if ($.model.sending || hasPending || trimmed === "") {
         return $.model;
       }
 
@@ -605,15 +627,7 @@ const InboxConversationDetail = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
-    const outboxMessages = AsyncResult.match(h.queries.outbox, {
-      onFailure: () => [],
-      onInitial: () => [],
-      onSuccess: ({ value }) =>
-        Option.match(value.state, {
-          onNone: () => [],
-          onSome: (s) => (s._tag === "Known" ? s.messages : []),
-        }),
-    });
+    const outboxMessages = outboxMessagesOf(h.queries.outbox, (s) => s.messages);
 
     const hasPending = outboxMessages.some(
       (m) => m.status._tag === "Pending" || m.status._tag === "Unconfirmed",
@@ -832,8 +846,8 @@ export const InboxPage = Html.component({
     const tr = createTranslator(h.props.locale);
     const ws = h.props.workspaceId;
 
-    const accountsById = AsyncResult.match(h.queries.roster, {
-      onFailure: () =>
+    const accountsById = Option.match(AsyncResult.value(h.queries.roster), {
+      onNone: () =>
         new Map<
           string,
           {
@@ -843,18 +857,8 @@ export const InboxPage = Html.component({
             readonly platform: string;
           }
         >(),
-      onInitial: () =>
-        new Map<
-          string,
-          {
-            readonly displayName: string | null;
-            readonly handle: string;
-            readonly label: string | null;
-            readonly platform: string;
-          }
-        >(),
-      onSuccess: ({ value }) =>
-        Option.match(value.state, {
+      onSome: ({ state }) =>
+        Option.match(state, {
           onNone: () =>
             new Map<
               string,
@@ -880,16 +884,14 @@ export const InboxPage = Html.component({
       return platformName;
     };
 
-    const threadsList = AsyncResult.match(h.queries.threads, {
-      onFailure: () => [],
-      onInitial: () => [],
-      onSuccess: ({ value }) => value.items,
+    const threadsList = Option.match(AsyncResult.value(h.queries.threads), {
+      onNone: () => [],
+      onSome: ({ items }) => items,
     });
 
-    const conversationsList = AsyncResult.match(h.queries.conversations, {
-      onFailure: () => [],
-      onInitial: () => [],
-      onSuccess: ({ value }) => value.items,
+    const conversationsList = Option.match(AsyncResult.value(h.queries.conversations), {
+      onNone: () => [],
+      onSome: ({ items }) => items,
     });
 
     const activeThread =

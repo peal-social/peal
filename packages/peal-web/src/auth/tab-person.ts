@@ -33,3 +33,9 @@ export const markLeaving = (): void => {
 
 /** Whether the tab is loading the app anew, after another tab's news. */
 export const isLeaving = (): boolean => thisTab.leaving;
+
+/** Resets this tab's recorded person and leaving flag (on root unmount / tests). */
+export const resetTabPerson = (): void => {
+  thisTab.leaving = false;
+  thisTab.person = Option.none();
+};

@@ -1,0 +1,111 @@
+import { assert, describe, it } from "@effect/vitest";
+import { Effect, Layer, Ref } from "effect";
+import { Component, Query, Router } from "effect/ui";
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { Locator, TestHost } from "effect/ui/testing";
+import { AccessUI, CheckExistingWorkspaceCommand } from "#api/domain-ui.ts";
+import { NewEntitySuffix } from "#api/entity-ids.ts";
+import { createTranslator } from "#i18n/translator.ts";
+import { CreateWorkspaceComponent, MAX_SLUG_RETRIES } from "#pages/public.ts";
+import { AppRoute } from "#routes.ts";
+
+const tr = createTranslator("en");
+
+const makeWorkspaceLayer = (options: {
+  readonly onCreate: (slug: string) => Effect.Effect<never | void, unknown>;
+}) => {
+  let seq = 0;
+
+  return Layer.mergeAll(
+    AccessUI.CreateWorkspace.toLayer(
+      Effect.succeed(({ input }) => options.onCreate(input.slug) as never),
+    ),
+    CheckExistingWorkspaceCommand.toLayer(Effect.succeed(() => Effect.succeed(null))),
+    Layer.succeed(
+      NewEntitySuffix,
+      Effect.sync(() => {
+        seq += 1;
+
+        return `spare000${String(seq)}`;
+      }),
+    ),
+    Router.static({
+      routes: AppRoute,
+      url: "/create",
+    }),
+  ).pipe(Layer.provideMerge(Query.layer()));
+};
+
+describe("CreateWorkspaceComponent bounded SlugTaken retries", () => {
+  it("stops retrying after MAX_SLUG_RETRIES and surfaces the SlugTaken error", async () => {
+    await Effect.gen(function* () {
+      const triedSlugs = yield* Ref.make<readonly string[]>([]);
+
+      const layer = makeWorkspaceLayer({
+        onCreate: (slug) =>
+          Ref.update(triedSlugs, (prev) => [...prev, slug]).pipe(
+            Effect.andThen(
+              Effect.fail({
+                _tag: "Rejected" as const,
+                commandId: "cmd_slug_taken",
+                rejection: { _tag: "SlugTaken" as const },
+              }),
+            ),
+          ),
+      });
+
+      const play = yield* HtmlPlay.make(Component.provide(CreateWorkspaceComponent, layer), {
+        autoOpen: false,
+        defaultName: "Maple Studio",
+        locale: "en",
+      });
+
+      yield* play.click(HtmlLocator.role("button", { name: tr.t("AppPage.create") }));
+
+      const slugs = yield* Ref.get(triedSlugs);
+
+      // 1 initial attempt + MAX_SLUG_RETRIES spare-slug retries, then stops.
+      assert.strictEqual(slugs.length, 1 + MAX_SLUG_RETRIES);
+      assert.strictEqual(new Set(slugs).size, 1 + MAX_SLUG_RETRIES);
+
+      // Submit button is no longer stuck submitting, and SlugTaken error is visible.
+      yield* play
+        .expect(HtmlLocator.role("button", { name: tr.t("AppPage.create") }))
+        .toBeDisabled(false);
+      yield* play.expect(Locator.text(tr.t("Refusals.SlugTaken"))).toExist();
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
+  });
+
+  it("does not auto-retry when the user typed a custom slug", async () => {
+    await Effect.gen(function* () {
+      const triedSlugs = yield* Ref.make<readonly string[]>([]);
+
+      const layer = makeWorkspaceLayer({
+        onCreate: (slug) =>
+          Ref.update(triedSlugs, (prev) => [...prev, slug]).pipe(
+            Effect.andThen(
+              Effect.fail({
+                _tag: "Rejected" as const,
+                commandId: "cmd_custom_taken",
+                rejection: { _tag: "SlugTaken" as const },
+              }),
+            ),
+          ),
+      });
+
+      const play = yield* HtmlPlay.make(Component.provide(CreateWorkspaceComponent, layer), {
+        autoOpen: false,
+        defaultName: "Maple Studio",
+        locale: "en",
+      });
+
+      yield* play.type(HtmlLocator.label(tr.t("AppPage.address.label")), "my-custom-slug");
+      yield* play.click(HtmlLocator.role("button", { name: tr.t("AppPage.create") }));
+
+      const slugs = yield* Ref.get(triedSlugs);
+
+      assert.deepStrictEqual(slugs, ["my-custom-slug"]);
+      yield* play.expect(Locator.text(tr.t("Refusals.SlugTaken"))).toExist();
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
+  });
+});

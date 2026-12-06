@@ -447,12 +447,16 @@ const issueComposerCommand = (
   );
 };
 
+const isAmbiguousComposerFailure = (failure: typeof ComposerFailure.Type | null): boolean =>
+  failure !== null && (failure._tag === "Unknown" || failure._tag === "TimedOut");
+
 export const PostComposerPage = Html.component({
   message: ComposerMsg,
   model: Schema.Struct({
     attachments: Schema.Array(ComposerAttachmentSchema),
     failure: Schema.NullOr(ComposerFailure),
     pendingAction: Schema.NullOr(ComposerActionKind),
+    pendingCommandId: Schema.NullOr(Schema.String),
     pendingPostId: Schema.NullOr(Schema.String),
     pendingTargets: Schema.Array(PendingTarget),
     scheduledAt: Schema.String,
@@ -477,6 +481,7 @@ export const PostComposerPage = Html.component({
     attachments: [],
     failure: null,
     pendingAction: null,
+    pendingCommandId: null,
     pendingPostId: null,
     pendingTargets: [],
     scheduledAt: "",
@@ -489,6 +494,7 @@ export const PostComposerPage = Html.component({
     Allocated: ($, { action, postId, targets }) =>
       $.evolve({
         pendingAction: action,
+        pendingCommandId: null,
         pendingPostId: postId,
         pendingTargets: targets,
       }).run(
@@ -507,9 +513,21 @@ export const PostComposerPage = Html.component({
           att.localId === localId ? { ...att, altText: value } : att,
         ),
       }),
-    ChangedScheduledAt: ($, { value }) => $.evolve({ failure: null, scheduledAt: value }),
-    ChangedText: ($, { value }) => $.evolve({ failure: null, text: value }),
-    ChangedTitle: ($, { value }) => $.evolve({ failure: null, title: value }),
+    ChangedScheduledAt: ($, { value }) =>
+      $.evolve({
+        failure: isAmbiguousComposerFailure($.model.failure) ? $.model.failure : null,
+        scheduledAt: value,
+      }),
+    ChangedText: ($, { value }) =>
+      $.evolve({
+        failure: isAmbiguousComposerFailure($.model.failure) ? $.model.failure : null,
+        text: value,
+      }),
+    ChangedTitle: ($, { value }) =>
+      $.evolve({
+        failure: isAmbiguousComposerFailure($.model.failure) ? $.model.failure : null,
+        title: value,
+      }),
     ChoseMediaFiles: ($, { files }) => {
       if (files.length === 0) {
         return $.model;
@@ -530,7 +548,7 @@ export const PostComposerPage = Html.component({
 
       return $.evolve({
         attachments: [...$.model.attachments, ...entries.map((e) => e.item)],
-        failure: null,
+        failure: isAmbiguousComposerFailure($.model.failure) ? $.model.failure : null,
       }).run(
         ...entries.map((e) =>
           uploadAttachmentCmd.make({
@@ -541,15 +559,36 @@ export const PostComposerPage = Html.component({
         ),
       );
     },
-    ClickedPublishNow: ($) =>
-      $.model.submitting || $.model.attachments.some((att) => att.status === "uploading")
-        ? $.model
-        : $.evolve({ failure: null, submitting: true }).run(
-            allocatePostIdsCmd.make({
-              action: "publishNow",
-              channels: $.model.selectedChannels,
-            }),
-          ),
+    ClickedPublishNow: ($) => {
+      if ($.model.submitting || $.model.attachments.some((att) => att.status === "uploading")) {
+        return $.model;
+      }
+
+      if (
+        $.model.pendingAction !== null &&
+        $.model.pendingCommandId !== null &&
+        $.model.pendingPostId !== null
+      ) {
+        return $.evolve({ failure: null, submitting: true }).run(
+          issueComposerCommand($.model.pendingAction, {
+            attachments: $.model.attachments,
+            commandId: $.model.pendingCommandId,
+            postId: $.model.pendingPostId,
+            scheduledAt: $.model.scheduledAt,
+            targets: $.model.pendingTargets,
+            text: $.model.text,
+            workspaceId: $.props.workspaceId,
+          }),
+        );
+      }
+
+      return $.evolve({ failure: null, submitting: true }).run(
+        allocatePostIdsCmd.make({
+          action: "publishNow",
+          channels: $.model.selectedChannels,
+        }),
+      );
+    },
     ClickedRemoveAttachment: ($, { localId }) =>
       $.evolve({
         attachments: $.model.attachments.filter((att) => att.localId !== localId),
@@ -559,7 +598,7 @@ export const PostComposerPage = Html.component({
         return $.model;
       }
 
-      return $.evolve({ failure: null, submitting: true }).run(
+      return $.evolve({ failure: null, pendingCommandId: commandId, submitting: true }).run(
         issueComposerCommand($.model.pendingAction, {
           attachments: $.model.attachments,
           commandId,
@@ -571,27 +610,85 @@ export const PostComposerPage = Html.component({
         }),
       );
     },
-    ClickedSaveDraft: ($) =>
-      $.model.submitting || $.model.attachments.some((att) => att.status === "uploading")
-        ? $.model
-        : $.evolve({ failure: null, submitting: true }).run(
-            allocatePostIdsCmd.make({
-              action: "draft",
-              channels: $.model.selectedChannels,
-            }),
-          ),
-    ClickedSchedule: ($) =>
-      $.model.submitting ||
-      $.model.attachments.some((att) => att.status === "uploading") ||
-      Option.isNone(parseWallClock($.model.scheduledAt))
-        ? $.model
-        : $.evolve({ failure: null, submitting: true }).run(
-            allocatePostIdsCmd.make({
-              action: "schedule",
-              channels: $.model.selectedChannels,
-            }),
-          ),
-    Failed: ($, { failure }) => $.evolve({ failure, submitting: false }),
+    ClickedSaveDraft: ($) => {
+      if ($.model.submitting || $.model.attachments.some((att) => att.status === "uploading")) {
+        return $.model;
+      }
+
+      if (
+        $.model.pendingAction !== null &&
+        $.model.pendingCommandId !== null &&
+        $.model.pendingPostId !== null
+      ) {
+        return $.evolve({ failure: null, submitting: true }).run(
+          issueComposerCommand($.model.pendingAction, {
+            attachments: $.model.attachments,
+            commandId: $.model.pendingCommandId,
+            postId: $.model.pendingPostId,
+            scheduledAt: $.model.scheduledAt,
+            targets: $.model.pendingTargets,
+            text: $.model.text,
+            workspaceId: $.props.workspaceId,
+          }),
+        );
+      }
+
+      return $.evolve({ failure: null, submitting: true }).run(
+        allocatePostIdsCmd.make({
+          action: "draft",
+          channels: $.model.selectedChannels,
+        }),
+      );
+    },
+    ClickedSchedule: ($) => {
+      if (
+        $.model.submitting ||
+        $.model.attachments.some((att) => att.status === "uploading") ||
+        Option.isNone(parseWallClock($.model.scheduledAt))
+      ) {
+        return $.model;
+      }
+
+      if (
+        $.model.pendingAction !== null &&
+        $.model.pendingCommandId !== null &&
+        $.model.pendingPostId !== null
+      ) {
+        return $.evolve({ failure: null, submitting: true }).run(
+          issueComposerCommand($.model.pendingAction, {
+            attachments: $.model.attachments,
+            commandId: $.model.pendingCommandId,
+            postId: $.model.pendingPostId,
+            scheduledAt: $.model.scheduledAt,
+            targets: $.model.pendingTargets,
+            text: $.model.text,
+            workspaceId: $.props.workspaceId,
+          }),
+        );
+      }
+
+      return $.evolve({ failure: null, submitting: true }).run(
+        allocatePostIdsCmd.make({
+          action: "schedule",
+          channels: $.model.selectedChannels,
+        }),
+      );
+    },
+    Failed: ($, { failure }) =>
+      isAmbiguousComposerFailure(failure)
+        ? $.evolve({
+            failure,
+            pendingCommandId: failure.commandId,
+            submitting: false,
+          })
+        : $.evolve({
+            failure,
+            pendingAction: null,
+            pendingCommandId: null,
+            pendingPostId: null,
+            pendingTargets: [],
+            submitting: false,
+          }),
     MediaUploaded: ($, { assetId, localId }) =>
       $.evolve({
         attachments: $.model.attachments.map((att) =>
@@ -612,6 +709,7 @@ export const PostComposerPage = Html.component({
       return $.evolve({
         failure: null,
         pendingAction: null,
+        pendingCommandId: null,
         pendingPostId: null,
         pendingTargets: [],
         submitting: false,

@@ -135,6 +135,13 @@ const verifyTwoFactorCmd = Command.make(
           };
         }
 
+        const data = Option.getOrUndefined(decodeSignInData(res.data));
+        const userId = data?.user?.id;
+
+        if (userId !== undefined) {
+          tellOtherTabs({ kind: "signedIn", userId });
+        }
+
         const safeNext = Option.getOrElse(nextPathOf(next ?? undefined), () => "/");
 
         loadAnew(localizePath(safeNext, locale));

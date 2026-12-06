@@ -17,9 +17,12 @@
 //     the commit that deploys. Changes nothing.
 //   bun scripts/app-release.ts publish [--dry-run]
 //     after the deploy: the release, then the posts. A commit released
-//     before keeps its tag, and a release GitHub has already is left alone
-//     and posts nothing; a commit the newest release holds (a roll-back)
-//     takes no release. --dry-run says what it would publish and post.
+//     before keeps its tag, and a release GitHub has already is not
+//     re-created while its posts are ensured under their idempotency keys
+//     (so re-running after a partial failure delivers remaining unsent
+//     posts without duplicating already-sent ones); a commit the newest
+//     release holds (a roll-back) takes no release. --dry-run says what it
+//     would publish and post. Exits non-zero if any release post fails.
 //   bun scripts/app-release.ts post <tag>
 //     sends the posts of a release GitHub has again, under the same
 //     idempotency keys: Peal makes each post once whatever the number of
@@ -515,6 +518,15 @@ const sendPosts = async (
   return await sendFrom(0);
 };
 
+/** Whether a post outcome represents a failure that needs attention or retry. */
+export const isFailedOutcome = (outcome: Outcome): boolean =>
+  outcome.kind === "refused" || outcome.kind === "unconfirmed";
+
+/** Failed post outcomes (`refused` or `unconfirmed`). */
+export const failedOutcomesOf = (
+  outcomes: readonly Outcome[]
+): readonly Outcome[] => outcomes.filter(isFailedOutcome);
+
 /** What a run did, for its tests. */
 export type Done =
   | { readonly kind: "behind"; readonly newest: string }
@@ -523,7 +535,11 @@ export type Done =
       readonly tag: string;
       readonly outcomes: readonly Outcome[];
     }
-  | { readonly kind: "held"; readonly tag: string }
+  | {
+      readonly kind: "held";
+      readonly tag: string;
+      readonly outcomes: readonly Outcome[];
+    }
   | { readonly kind: "planned"; readonly tag: string; readonly posts: number };
 
 /** After the deploy: the release, once, then its posts. */
@@ -549,18 +565,36 @@ export const publish = async (
     return { kind: "behind", newest: answer.newest };
   }
 
-  if (await githubHas(context, answer.tag)) {
-    context.log(
-      `GitHub has ${answer.tag} already: nothing published, nothing posted (\`post ${answer.tag}\` sends its posts again, once each).`
-    );
-
-    return { kind: "held", tag: answer.tag };
-  }
-
   const posts = postsOf(
     answer.highlights,
     postingSettings(context).targets
   ).length;
+
+  if (await githubHas(context, answer.tag)) {
+    if (options.dryRun) {
+      const missing = missingSetting(context.env);
+
+      context.log(
+        `GitHub has ${answer.tag} already: a deploy would skip creating the release and ${
+          missing === undefined
+            ? `ensure ${posts} posts under their Idempotency-Keys`
+            : `post nothing: ${missing}`
+        }.`
+      );
+
+      return { kind: "planned", posts, tag: answer.tag };
+    }
+
+    context.log(
+      `GitHub has ${answer.tag} already: skipping release creation and ensuring its posts under their Idempotency-Keys.`
+    );
+
+    return {
+      kind: "held",
+      outcomes: await sendPosts(context, answer.tag, answer.highlights),
+      tag: answer.tag,
+    };
+  }
 
   if (options.dryRun) {
     const missing = missingSetting(context.env);
@@ -635,37 +669,44 @@ export const postAgain = async (
   return await sendPosts(context, tag, answer.highlights);
 };
 
-const main = async (): Promise<void> => {
+/**
+ * Runs the CLI command and returns the process exit code (non-zero when any
+ * release post was refused or left unconfirmed).
+ */
+export const runCli = async (
+  argv: readonly string[],
+  context: Context
+): Promise<number> => {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
+    args: [...argv],
     options: { "dry-run": { default: false, type: "boolean" } },
   });
-
-  const context: Context = {
-    env: process.env,
-    log: (line) => {
-      process.stdout.write(`${line}\n`);
-    },
-    remote: repositoryUrl,
-    repo: root,
-    run: runCommand,
-    fetch: globalThis.fetch,
-    sleep: async (milliseconds) => {
-      await Bun.sleep(milliseconds);
-    },
-  };
 
   const [command = "", tag] = positionals;
 
   switch (command) {
     case "check": {
       await check(context);
-      break;
+
+      return 0;
     }
 
     case "publish": {
-      await publish(context, { dryRun: values["dry-run"] });
-      break;
+      const done = await publish(context, { dryRun: values["dry-run"] });
+
+      if (
+        (done.kind === "published" || done.kind === "held") &&
+        failedOutcomesOf(done.outcomes).length > 0
+      ) {
+        const failed = failedOutcomesOf(done.outcomes).length;
+
+        throw new Error(
+          `${done.tag}: ${String(failed)} release post(s) failed; re-run \`publish\` or \`post ${done.tag}\` to retry.`
+        );
+      }
+
+      return 0;
     }
 
     case "post": {
@@ -673,8 +714,17 @@ const main = async (): Promise<void> => {
         throw new Error("post needs the release's tag: post v2026.12.01");
       }
 
-      await postAgain(context, tag);
-      break;
+      const outcomes = await postAgain(context, tag);
+
+      if (failedOutcomesOf(outcomes).length > 0) {
+        const failed = failedOutcomesOf(outcomes).length;
+
+        throw new Error(
+          `${tag}: ${String(failed)} release post(s) failed; re-run \`post ${tag}\` to retry.`
+        );
+      }
+
+      return 0;
     }
 
     default: {
@@ -682,6 +732,28 @@ const main = async (): Promise<void> => {
         "name a command: check, publish [--dry-run] or post <tag>"
       );
     }
+  }
+};
+
+const main = async (): Promise<void> => {
+  const context: Context = {
+    env: process.env,
+    fetch: globalThis.fetch,
+    log: (line) => {
+      process.stdout.write(`${line}\n`);
+    },
+    remote: repositoryUrl,
+    repo: root,
+    run: runCommand,
+    sleep: async (milliseconds) => {
+      await Bun.sleep(milliseconds);
+    },
+  };
+
+  const exitCode = await runCli(process.argv.slice(2), context);
+
+  if (exitCode !== 0) {
+    process.exitCode = exitCode;
   }
 };
 

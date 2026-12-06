@@ -39,10 +39,17 @@ import { isWorkspaceSlug } from "#workspaces/workspace-slug.ts";
 // Create Workspace Form (used on `/` when no workspace & `/create`)
 // ---------------------------------------------------------------------------
 
+/** Maximum automatic spare-slug retries on `SlugTaken` before surfacing the error. */
+export const MAX_SLUG_RETRIES = 3;
+
 const decodeSlug = Schema.decodeUnknownOption(Slug);
 
 const CreateWsMsg = UiSchema.TaggedEnum({
-  AllocatedRetry: { spare: Schema.String, workspaceId: Schema.String },
+  AllocatedRetry: {
+    failure: AccessUI.CreateWorkspace.error,
+    spare: Schema.String,
+    workspaceId: Schema.String,
+  },
   AllocatedWorkspaceId: { workspaceId: Schema.String },
   ChangedName: { value: Schema.String },
   ChangedSlug: { value: Schema.String },
@@ -71,6 +78,7 @@ export const CreateWorkspaceComponent = Html.component({
     pendingSlug: Schema.NullOr(Schema.String),
     pendingWorkspaceId: Schema.NullOr(Schema.String),
     slug: Schema.String,
+    slugRetries: Schema.Number,
     submitting: Schema.Boolean,
     validationError: Schema.NullOr(Schema.String),
   }),
@@ -91,6 +99,7 @@ export const CreateWorkspaceComponent = Html.component({
       pendingSlug: null,
       pendingWorkspaceId: null,
       slug: suggestedSlugOf($.props.defaultName, "ws"),
+      slugRetries: 0,
       submitting: false,
       validationError: null,
     });
@@ -105,7 +114,7 @@ export const CreateWorkspaceComponent = Html.component({
       : base.run(markCreateWsHydratedCmd.make({}));
   },
   update: {
-    AllocatedRetry: ($, { spare, workspaceId }) => {
+    AllocatedRetry: ($, { failure, spare, workspaceId }) => {
       const tried = $.model.pendingSlug ?? $.model.slug.trim();
       const refusal = createRefusalOf({
         code: "SlugTaken",
@@ -116,7 +125,7 @@ export const CreateWorkspaceComponent = Html.component({
       });
 
       if (refusal.kind !== "retry") {
-        return $.evolve({ submitting: false });
+        return $.evolve({ failure, submitting: false });
       }
 
       const parsedSlug = decodeSlug(refusal.slug);
@@ -178,10 +187,17 @@ export const CreateWorkspaceComponent = Html.component({
         failure: null,
         name: value,
         slug: $.model.customSlug ? $.model.slug : suggestedSlugOf(value, "ws"),
+        slugRetries: 0,
         validationError: null,
       }),
     ChangedSlug: ($, { value }) =>
-      $.evolve({ customSlug: true, failure: null, slug: value, validationError: null }),
+      $.evolve({
+        customSlug: true,
+        failure: null,
+        slug: value,
+        slugRetries: 0,
+        validationError: null,
+      }),
     ClickedRetryCommand: ($, { commandId }) => {
       if (
         $.model.submitting ||
@@ -221,6 +237,7 @@ export const CreateWorkspaceComponent = Html.component({
         failure: null,
         pendingSlug: null,
         pendingWorkspaceId: null,
+        slugRetries: 0,
         submitting: false,
       }).run(
         Router.push(AppRoute, AppRoute.SetupChannels({ params: { workspaceId } })).pipe(
@@ -231,12 +248,16 @@ export const CreateWorkspaceComponent = Html.component({
       if (
         failure._tag === "Rejected" &&
         failure.rejection._tag === "SlugTaken" &&
-        !$.model.customSlug
+        !$.model.customSlug &&
+        $.model.slugRetries < MAX_SLUG_RETRIES
       ) {
-        return $.evolve({ pendingSlug: slug }).run(
+        return $.evolve({
+          pendingSlug: slug,
+          slugRetries: $.model.slugRetries + 1,
+        }).run(
           AllocateIdCommand.make({ prefix: "ws" }).pipe(
             Command.map((workspaceId) =>
-              CreateWsMsg.AllocatedRetry({ spare: workspaceId, workspaceId }),
+              CreateWsMsg.AllocatedRetry({ failure, spare: workspaceId, workspaceId }),
             ),
           ),
         );
@@ -265,7 +286,12 @@ export const CreateWorkspaceComponent = Html.component({
         return $.evolve({ validationError: "INVALID_SLUG" });
       }
 
-      return $.evolve({ failure: null, submitting: true, validationError: null }).run(
+      return $.evolve({
+        failure: null,
+        slugRetries: 0,
+        submitting: true,
+        validationError: null,
+      }).run(
         AllocateIdCommand.make({ prefix: "ws" }).pipe(
           Command.map((workspaceId) => CreateWsMsg.AllocatedWorkspaceId({ workspaceId })),
         ),

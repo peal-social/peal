@@ -7,9 +7,10 @@ import { serverUrl } from "#api/server-url.ts";
 import { SessionLoadError } from "#api/session-load-error.ts";
 import { StaffHttpQueriesLayer } from "#api/staff-queries.ts";
 import { authClient } from "#auth/client.ts";
+import { browserStorage, forgetPersonKeys } from "#auth/person-storage.ts";
 import { tellOtherTabs } from "#auth/session-news.ts";
 import { keepSignedOutNotice, SignedOutNoticeSchema, tabStorage } from "#auth/signed-out-notice.ts";
-import { markLeaving } from "#auth/tab-person.ts";
+import { markLeaving, tabPerson } from "#auth/tab-person.ts";
 import type { Locale } from "#routes.ts";
 
 export { SessionLoadError } from "#api/session-load-error.ts";
@@ -197,8 +198,35 @@ export class CurrentSessionQuery extends Query.Service<CurrentSessionQuery>()(
 }
 
 /**
+ * Reads who is signed in right now from Better Auth (bypassing cookie cache),
+ * used when the browser restores a page from the back-forward cache (`pageshow`).
+ * Throws on network failure or 5xx so `restoredPage` leaves the page intact.
+ */
+export const fetchSignedInUserId = async (
+  fetchImpl: (input: string, init?: RequestInit) => Promise<Response> = globalThis.fetch,
+): Promise<Option.Option<string>> => {
+  const res = await fetchImpl("/api/auth/get-session?disableCookieCache=true", {
+    credentials: "include",
+  });
+
+  if (res.status >= 500) {
+    throw new Error(`Session endpoint returned ${String(res.status)}.`);
+  }
+
+  if (!res.ok) {
+    return Option.none();
+  }
+
+  const raw: unknown = await res.json().catch(() => null);
+  const user = parseSessionUser(raw);
+
+  return user === null ? Option.none() : Option.some(user.id);
+};
+
+/**
  * Single sanctioned sign-out command (AGENTS.md): signs out with Better Auth,
- * tells other tabs, optionally stores a signed-out notice, and loads anew.
+ * clears per-person browser storage, tells other tabs, optionally stores a
+ * signed-out notice, and loads anew.
  */
 export class SignOutCommand extends Command.Service<SignOutCommand>()("peal/SignOut", {
   args: Schema.Struct({
@@ -210,9 +238,15 @@ export class SignOutCommand extends Command.Service<SignOutCommand>()("peal/Sign
   static readonly layer = this.toLayer(
     Effect.succeed(({ notice, redirectTo }) =>
       Effect.promise(async () => {
+        const person = tabPerson();
+
         markLeaving();
 
         await authClient.signOut().catch(() => {});
+
+        if (Option.isSome(person)) {
+          forgetPersonKeys(browserStorage(), person.value);
+        }
 
         tellOtherTabs({ kind: "signedOut" });
 

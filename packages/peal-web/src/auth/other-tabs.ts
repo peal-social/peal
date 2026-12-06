@@ -1,5 +1,7 @@
 import { Option } from "effect";
 import { personOfNews, sessionNewsOf } from "#auth/session-news.ts";
+import { markLeaving, tabPerson } from "#auth/tab-person.ts";
+import { localeFromPathname, localizePath, stripLocalePrefix } from "#routes.ts";
 
 // How a tab answers the browser's other tabs (`#auth/session-news.ts`),
 // and a page the back-forward cache restores: by who is signed in now
@@ -120,4 +122,73 @@ export const restoredPage = async (
     // The server could not tell: the page stays as it is.
     return "stay";
   }
+};
+
+/** Reconciles the tab when its own session query observes a different person or sign-out. */
+export const reconcileTabSession = (tab: TabSide, now: Option.Option<string>): TabAnswer =>
+  answer(tab, now);
+
+/** Minimal browser `location` surface used by `browserTabSide`. */
+export interface BrowserLocationLike {
+  readonly assign: (url: string) => void;
+  readonly pathname: string;
+  readonly reload: () => void;
+}
+
+/** Builds a `TabSide` backed by the browser window and `#auth/tab-person.ts`. */
+export const browserTabSide = (location: BrowserLocationLike): TabSide => ({
+  markLeaving,
+  openHome: () => {
+    location.assign(localizePath("/", localeFromPathname(location.pathname)));
+  },
+  pathname: () => stripLocalePrefix(location.pathname),
+  reloadHere: () => {
+    location.reload();
+  },
+  shown: tabPerson,
+});
+
+/** Structural subset of `Window` needed to listen for `storage` and `pageshow`. */
+export interface OtherTabsEventTarget {
+  readonly addEventListener: {
+    (type: "storage", listener: (event: Pick<StorageEvent, "key" | "newValue">) => void): void;
+    (type: "pageshow", listener: (event: Pick<PageTransitionEvent, "persisted">) => void): void;
+  };
+  readonly removeEventListener: {
+    (type: "storage", listener: (event: Pick<StorageEvent, "key" | "newValue">) => void): void;
+    (type: "pageshow", listener: (event: Pick<PageTransitionEvent, "persisted">) => void): void;
+  };
+}
+
+/**
+ * Mounts `storage` and `pageshow` (bfcache restore) listeners on `target`
+ * so this tab stays in sync when another tab signs out or switches account.
+ * Returns a cleanup callback that removes both listeners.
+ */
+export const mountOtherTabsSync = ({
+  signedIn,
+  tab,
+  target,
+}: {
+  readonly signedIn: () => Promise<Option.Option<string>>;
+  readonly tab: TabSide;
+  readonly target: OtherTabsEventTarget;
+}): (() => void) => {
+  const onStorage = (event: Pick<StorageEvent, "key" | "newValue">): void => {
+    heardOtherTab(tab, { key: event.key, newValue: event.newValue });
+  };
+
+  const onPageShow = (event: Pick<PageTransitionEvent, "persisted">): void => {
+    if (event.persisted) {
+      void restoredPage(tab, signedIn);
+    }
+  };
+
+  target.addEventListener("storage", onStorage);
+  target.addEventListener("pageshow", onPageShow);
+
+  return () => {
+    target.removeEventListener("storage", onStorage);
+    target.removeEventListener("pageshow", onPageShow);
+  };
 };

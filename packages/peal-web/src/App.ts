@@ -14,9 +14,13 @@ import { AccessUI, NotificationsUI, workspaceDomainLayer } from "#api/domain-ui.
 import {
   CurrentSessionQuery,
   effectiveLocale,
+  fetchSignedInUserId,
   SessionUserSchema,
   SignOutCommand,
 } from "#app-context.ts";
+import { browserTabSide, mountOtherTabsSync, reconcileTabSession } from "#auth/other-tabs.ts";
+import { tellOtherTabs } from "#auth/session-news.ts";
+import { isLeaving, resetTabPerson, showPerson, tabPerson } from "#auth/tab-person.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { AdsPage } from "#pages/ads.ts";
 import { AgentPage } from "#pages/agent.ts";
@@ -1064,6 +1068,58 @@ const retrySessionCmd = Command.make("App/RetrySession", {}, () =>
   CurrentSessionQuery.invalidate({}),
 );
 
+const otherTabsSessionStream = Stream.callback<typeof AppMsg.Type>(() =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      if (typeof globalThis.window === "undefined") {
+        return () => {};
+      }
+
+      const stop = mountOtherTabsSync({
+        signedIn: fetchSignedInUserId,
+        tab: browserTabSide(globalThis.window.location),
+        target: globalThis.window,
+      });
+
+      return () => {
+        stop();
+        resetTabPerson();
+      };
+    }),
+    (stop) => Effect.sync(stop),
+  ),
+);
+
+const syncTabPersonStream = (userId: string | null, sessionKnown: boolean) =>
+  Stream.callback<typeof AppMsg.Type>(() =>
+    Effect.sync(() => {
+      if (typeof globalThis.window === "undefined" || !sessionKnown) {
+        return;
+      }
+
+      const shown = tabPerson();
+
+      if (userId !== null) {
+        if (Option.isSome(shown) && shown.value !== userId) {
+          reconcileTabSession(browserTabSide(globalThis.window.location), Option.some(userId));
+
+          return;
+        }
+
+        if (Option.isNone(shown)) {
+          showPerson(userId);
+          tellOtherTabs({ kind: "signedIn", userId });
+        }
+
+        return;
+      }
+
+      if (Option.isSome(shown) && !isLeaving()) {
+        reconcileTabSession(browserTabSide(globalThis.window.location), Option.none());
+      }
+    }),
+  );
+
 export const workspaceIdOf = (route: typeof AppRoute.Type): string | null =>
   "params" in route &&
   typeof route.params === "object" &&
@@ -1110,7 +1166,9 @@ export const App = Html.component({
   },
   init: ($) => ({ route: $.props.route }),
   subscriptions: ({ model, queries }) => {
-    const user = Option.match(AsyncResult.value(queries.session), {
+    const sessionOption = AsyncResult.value(queries.session);
+    const sessionKnown = Option.isSome(sessionOption);
+    const user = Option.match(sessionOption, {
       onNone: () => null,
       onSome: (s) => s.user,
     });
@@ -1130,6 +1188,12 @@ export const App = Html.component({
 
     return [
       Router.subscription(AppRoute, model.route, (next) => AppMsg.Navigated({ route: next })),
+      Subscription.make("other-tabs-session", "global", () => otherTabsSessionStream),
+      Subscription.make(
+        "tab-person-sync",
+        sessionKnown ? (user?.id ?? "signed-out") : "loading",
+        () => syncTabPersonStream(user?.id ?? null, sessionKnown),
+      ),
       canonicalTarget !== null &&
         Subscription.make("app-canonical-route", AppRoute.print(canonicalTarget), () =>
           Stream.succeed(AppMsg.CanonicalizedRoute({ route: canonicalTarget })),

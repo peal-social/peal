@@ -12,12 +12,14 @@ import { createPeal } from "@peal-social/sdk";
 import {
   check,
   discussionCategory,
+  failedOutcomesOf,
   idempotencyKey,
   postAgain,
   postsOf,
   publish,
   repository,
   retryDelays,
+  runCli,
   runCommand,
   sendPost,
   targetsOf,
@@ -481,19 +483,100 @@ describe("the release after a deploy", () => {
     });
     expect(lines.join("\n")).not.toContain("peal_synthetic_key");
 
-    // A second deploy of the same commit: GitHub has its release.
+    // A second deploy of the same commit: GitHub has its release, so release creation
+    // is skipped while posts are ensured idempotently under the same Idempotency-Keys.
     const again = await publish(context, { dryRun: false });
 
-    expect(again).toEqual({ kind: "held", tag: "v2026.12.01" });
+    expect(again.kind).toBe("held");
     expect(github.calls.filter((args) => args[1] === "create")).toHaveLength(1);
-    expect(api.received).toHaveLength(4);
+    expect(api.received.slice(4).map(({ key }) => key)).toEqual(
+      api.received.slice(0, 4).map(({ key }) => key)
+    );
 
     // Sent again by hand: the same keys, so Peal makes nothing new.
     await postAgain(context, "v2026.12.01");
 
-    expect(api.received.slice(4).map(({ key }) => key)).toEqual(
+    expect(api.received.slice(8).map(({ key }) => key)).toEqual(
       api.received.slice(0, 4).map(({ key }) => key)
     );
+  }, 60_000);
+
+  it("resumes unsent posts idempotently when re-running publish after a partial failure and exits non-zero on failed posts", async () => {
+    const folder = synthetic();
+    const github = gitHub();
+
+    const reused = json(409, {
+      _tag: "IdempotencyKeyReused",
+      code: "idempotency_key_reused",
+      message: "Synthetic",
+      requestId: "r",
+    });
+
+    // Run 1: post 1 succeeds, post 2 fails all retries (503 -> unconfirmed),
+    // post 3 is refused (422), post 4 succeeds.
+    const run1Api = peal([
+      created(),
+      json(503, { _tag: "Unavailable" }),
+      json(503, { _tag: "Unavailable" }),
+      json(503, { _tag: "Unavailable" }),
+      json(422, { _tag: "ContentRejected" }),
+      created(),
+    ]);
+
+    const run1 = contextOf(folder, github, run1Api.fetch);
+
+    // CLI publish must fail (non-zero exit) when any release post failed.
+    expect(await failure(runCli(["publish"], run1.context))).toContain(
+      "2 release post(s) failed"
+    );
+    expect(github.releases.has("v2026.12.01")).toBe(true);
+    expect(github.calls.filter((args) => args[1] === "create")).toHaveLength(1);
+
+    // Run 2 (dry-run when GitHub release already exists): does NOT send any posts.
+    const dryApi = peal([created()]);
+    const dryRun = contextOf(folder, github, dryApi.fetch);
+    const planned = await publish(dryRun.context, { dryRun: true });
+
+    expect(planned).toEqual({ kind: "planned", posts: 4, tag: "v2026.12.01" });
+    expect(dryApi.received).toHaveLength(0);
+
+    // Run 3 (recovery re-run of `publish`): GitHub release already exists, so
+    // `gh release create` is skipped, posts 1 & 4 return madeBefore (409 IdempotencyKeyReused),
+    // and previously failed posts 2 & 3 succeed under their original Idempotency-Keys!
+    const run2Api = peal([reused, created(), created(), reused]);
+    const run2 = contextOf(folder, github, run2Api.fetch);
+
+    expect(await runCli(["publish"], run2.context)).toBe(0);
+    expect(github.calls.filter((args) => args[1] === "create")).toHaveLength(1);
+    expect(run2Api.received.map(({ key }) => key)).toEqual([
+      "changelog-queues-account-synthetic-1",
+      "changelog-queues-account-synthetic-2",
+      "changelog-inbox-account-synthetic-1",
+      "changelog-inbox-account-synthetic-2",
+    ]);
+
+    // `post <tag>` also fails (non-zero exit) when any post fails.
+    const failPostApi = peal([
+      reused,
+      json(422, { _tag: "ContentRejected" }),
+      reused,
+      reused,
+    ]);
+
+    const failPost = contextOf(folder, github, failPostApi.fetch);
+
+    expect(
+      await failure(runCli(["post", "v2026.12.01"], failPost.context))
+    ).toContain("1 release post(s) failed");
+    expect(
+      failedOutcomesOf([
+        { kind: "posted", postId: "p1" },
+        { kind: "madeBefore" },
+        { kind: "waiting", postId: "p2" },
+        { code: "ContentRejected", kind: "refused", status: 422 },
+        { kind: "unconfirmed", status: 503 },
+      ])
+    ).toHaveLength(2);
   }, 60_000);
 
   it("ships only what is new since the last release, and nothing for a roll-back", async () => {
