@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import { assert, describe, it } from "@effect/vitest";
-import { Deferred, Effect, Exit, Fiber, Layer } from "effect";
+import { Deferred, Duration, Effect, Exit, Fiber, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { RpcClient } from "effect/rpc";
 import type { RpcMessage } from "effect/rpc";
@@ -326,7 +326,10 @@ const makeFakeSocket = (url: string): FakeSocket => {
     closedCodes,
     emitClose: (code, reason) => {
       readyState = 3;
-      emit("close", { code, reason, type: "close" });
+      emit(
+        "close",
+        reason === undefined ? { code, type: "close" } : { code, reason, type: "close" },
+      );
     },
     emitMessage: (data) => {
       emit("message", { data, type: "message" });
@@ -426,7 +429,7 @@ describe(boundedReauthWebSocket, () => {
             if (failure <= 8) {
               const expectedBackoffMs = Math.min(5_000, 100 * 2 ** failure);
               const countBefore = opened.length;
-              yield* TestClock.adjust(`${String(expectedBackoffMs - 1)} millis`);
+              yield* TestClock.adjust(Duration.millis(expectedBackoffMs - 1));
               assert.strictEqual(opened.length, countBefore);
               yield* TestClock.adjust("1 millis");
               assert.strictEqual(opened.length, countBefore + 1);
