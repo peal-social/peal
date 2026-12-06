@@ -11,7 +11,6 @@ import {
   DatePicker,
   Dialog,
   Drawer,
-  Input,
   Menu,
   Popover,
   Select,
@@ -19,17 +18,11 @@ import {
   Tooltip,
   TooltipProvider,
 } from "effect/ui/kit";
-import {
-  Calendar as CalendarIcon,
-  Check,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Search,
-  X,
-} from "lucide";
+import { Calendar as CalendarIcon, Check, ChevronDown, ChevronLeft, ChevronRight, X } from "lucide";
 import { cx } from "./cx";
 import { icon } from "./icon";
+import { uiCommand } from "./overlays/command";
+import type { CommandItem, CommandSubpage } from "./overlays/command";
 import { buttonClasses, inputClasses, uiKbd } from "./primitives";
 
 // ---------------------------------------------------------------------------
@@ -1093,156 +1086,6 @@ const uiAccordion = <Msg>(
   });
 
 // ---------------------------------------------------------------------------
-// Command Palette (⌘K)
-// ---------------------------------------------------------------------------
-
-interface CommandItem {
-  readonly id: string;
-  readonly group: string;
-  readonly label: string;
-  readonly keywords?: string;
-  readonly shortcut?: readonly string[];
-  readonly disabled?: boolean;
-}
-
-const uiCommand = <Msg>(
-  h: Html.H<Msg>,
-  options: {
-    readonly key: string;
-    readonly open: boolean;
-    readonly query: string;
-    readonly placeholder?: string;
-    readonly emptyText?: string;
-    readonly title?: string;
-    readonly items: readonly CommandItem[];
-    readonly onQueryChange: (query: string) => Msg;
-    readonly onSelect: (id: string) => Msg;
-    readonly onClose: () => Msg;
-  },
-) => {
-  const normalized = options.query.trim().toLowerCase();
-
-  const filtered =
-    normalized === ""
-      ? options.items
-      : options.items.filter((item) =>
-          `${item.label} ${item.group} ${item.keywords ?? ""}`.toLowerCase().includes(normalized),
-        );
-
-  const grouped = new Map<string, CommandItem[]>();
-
-  for (const item of filtered) {
-    const bucket = grouped.get(item.group) ?? [];
-
-    bucket.push(item);
-    grouped.set(item.group, bucket);
-  }
-
-  return Dialog(h, {
-    key: options.key,
-    onEmit: (event) => (event._tag === "RequestedClose" ? options.onClose() : undefined),
-    props: { open: options.open },
-    view: (d) =>
-      d.portal(h.div)?.children(
-        d.backdrop(
-          h.div
-            .attr("data-slot", "command-backdrop")
-            .class("fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] transition-opacity"),
-        ),
-        d
-          .viewport(
-            h.div
-              .attr("data-slot", "command-viewport")
-              .class("fixed inset-0 z-50 flex items-start justify-center px-4 pt-[14vh]"),
-          )
-          .children(
-            d
-              .popup(
-                h.div
-                  .attr("data-slot", "command")
-                  .class(
-                    "border-hairline-strong bg-popover text-popover-foreground shadow-dialog flex w-full max-w-lg flex-col overflow-hidden rounded-xl border outline-none",
-                  ),
-              )
-              .children(
-                d.title(h.h2.class("sr-only")).children(options.title ?? "Command menu"),
-                h.div.class("border-border flex items-center gap-2 border-b px-3.5").children(
-                  icon(h, Search, "size-4 text-muted-foreground"),
-                  d.initialFocus(
-                    Input(h, {
-                      onUpdate: ({ value }) => options.onQueryChange(value),
-                      props: { value: options.query },
-                    })
-                      .attrs({
-                        "aria-label": options.title ?? "Command menu",
-                        placeholder: options.placeholder ?? "Type a command or search…",
-                      })
-                      .class(
-                        "h-11 w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none",
-                      ),
-                  ),
-                  uiKbd(h, "Esc"),
-                ),
-                h.div
-                  .attrs({
-                    "aria-label": options.title ?? "Commands",
-                    "data-slot": "command-list",
-                    role: "listbox",
-                  })
-                  .class("max-h-80 overflow-y-auto p-1.5")
-                  .children(
-                    filtered.length === 0
-                      ? h.p
-                          .class("px-3 py-8 text-center text-sm text-muted-foreground")
-                          .children(options.emptyText ?? "No results found.")
-                      : h.div.class("flex flex-col gap-2").children(
-                          ...[...grouped.entries()].map(([group, list]) =>
-                            h.div
-                              .key(group)
-                              .attr("data-slot", "command-group")
-                              .class("flex flex-col gap-0.5")
-                              .children(
-                                h.p
-                                  .class(
-                                    "px-2.5 pt-1.5 pb-1 font-mono text-[11px] tracking-[0.04em] uppercase text-ink-tertiary",
-                                  )
-                                  .children(group),
-                                ...list.map((item) =>
-                                  h.button
-                                    .key(item.id)
-                                    .attrs({
-                                      "data-slot": "command-item",
-                                      disabled: item.disabled === true ? "" : undefined,
-                                      role: "option",
-                                      type: "button",
-                                    })
-                                    .class(
-                                      "hover:bg-accent focus-visible:bg-accent flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground transition-colors outline-none disabled:pointer-events-none disabled:opacity-50",
-                                    )
-                                    .on("click", () => options.onSelect(item.id))
-                                    .children(
-                                      h.span.class("truncate").children(item.label),
-                                      item.shortcut !== undefined &&
-                                        h.span
-                                          .class("ml-auto inline-flex items-center gap-1")
-                                          .children(
-                                            ...item.shortcut.map((k, idx) =>
-                                              uiKbd(h, k, idx > 0 ? "" : ""),
-                                            ),
-                                          ),
-                                    ),
-                                ),
-                              ),
-                          ),
-                        ),
-                  ),
-              ),
-          ),
-      ) ?? h.div.class("hidden"),
-  });
-};
-
-// ---------------------------------------------------------------------------
 // Calendar & DatePicker (replaces react-day-picker)
 // ---------------------------------------------------------------------------
 
@@ -1525,4 +1368,4 @@ export {
   withTooltips,
 };
 
-export type { CommandItem, DrawerSide, MenuEntry, SelectOption };
+export type { CommandItem, CommandSubpage, DrawerSide, MenuEntry, SelectOption };

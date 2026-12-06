@@ -1610,3 +1610,17 @@ export {
 };
 
 export type { AlertVariant, BadgeVariant, ButtonCorners, ButtonSize, ButtonVariant, TagColour };
+
+export { uiCollapsible } from "./primitives/collapsible";
+export {
+  uiCopyButton,
+  uiFilterChip,
+  uiKeyValueRow,
+  uiMetricTile,
+  uiStatusDot,
+} from "./primitives/display";
+export type { StatusTone } from "./primitives/display";
+export { uiToggle, uiToggleGroup } from "./primitives/toggle";
+export type { ToggleGroupItemOption } from "./primitives/toggle";
+export { uiToolbar } from "./primitives/toolbar";
+export type { ToolbarControl } from "./primitives/toolbar";

@@ -13,7 +13,12 @@ const collectCssFiles = (dir: string): readonly string[] => {
   const files: string[] = [];
 
   for (const entry of entries) {
-    if (entry.name === "node_modules" || entry.name === "dist" || entry.name === ".astro") {
+    if (
+      entry.name === "node_modules" ||
+      entry.name === "dist" ||
+      entry.name === ".astro" ||
+      entry.name === ".blume"
+    ) {
       continue;
     }
 
