@@ -50,7 +50,7 @@ export default function websocketLive() {
   const wsBase = targets.apiBase.replace(/^http/u, "ws");
   const liveRequest = {
     id: `${exec.vu.idInTest}-${Date.now()}`,
-    payload: { id: workspace.workspaceId },
+    payload: { key: workspace.workspaceId },
     tag,
   };
   const url = `${wsBase}/api/rpc/${domain}/w/${encodeURIComponent(workspace.workspaceId)}?read=${encodeURIComponent(JSON.stringify(liveRequest))}`;

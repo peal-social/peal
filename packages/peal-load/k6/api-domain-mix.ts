@@ -22,8 +22,10 @@ import {
   buildStages,
   loadTargets,
   mcpRpcBody,
-  ndjsonRpcBody,
   recordOutcome,
+  recordRpcOutcome,
+  rpcQuery,
+  rpcViewGet,
 } from "./lib/common.ts";
 
 const targets = loadTargets();
@@ -50,6 +52,7 @@ export const options: Options = {
   thresholds: {
     "checks{kind:no5xx}": ["rate>0.9995"],
     http_req_duration: ["p(95)<2000"],
+    peal_rpc_failures: ["count==0"],
     peal_server_errors: ["count==0"],
   },
 };
@@ -69,7 +72,7 @@ const trends = {
   restWebhooks: new Trend("t_rest_webhooks", true),
   restWorkspace: new Trend("t_rest_workspace", true),
   rpcAccessMembers: new Trend("t_rpc_access_members", true),
-  rpcMediaList: new Trend("t_rpc_media_list", true),
+  rpcMediaUsage: new Trend("t_rpc_media_usage", true),
   rpcPublishingList: new Trend("t_rpc_publishing_list", true),
 };
 
@@ -151,23 +154,23 @@ export default function apiDomainMix(data: SetupData) {
     } else if (roll < 0.80) {
       const response = http.post(
         `${targets.apiBase}/api/rpc/access`,
-        ndjsonRpcBody("Members.get", { id: ws.workspaceId }),
+        rpcViewGet("Members", ws.workspaceId),
         {
           headers: { ...authHeaders, "content-type": "application/ndjson" },
           tags: { name: "RPC access Members.get" },
         },
       );
-      recordOutcome(response, "rpc_access_members", trends.rpcAccessMembers, okStatuses([200]));
+      recordRpcOutcome(response, "rpc_access_members", trends.rpcAccessMembers, okStatuses([200]));
     } else if (roll < 0.92) {
       const response = http.post(
         `${targets.apiBase}/api/rpc/media`,
-        ndjsonRpcBody("Usage.get", { id: ws.workspaceId }),
+        rpcViewGet("Usage", ws.workspaceId),
         {
           headers: { ...authHeaders, "content-type": "application/ndjson" },
           tags: { name: "RPC media Usage.get" },
         },
       );
-      recordOutcome(response, "rpc_media_list", trends.rpcMediaList, okStatuses([200]));
+      recordRpcOutcome(response, "rpc_media_usage", trends.rpcMediaUsage, okStatuses([200]));
     } else {
       const response = http.post(
         `${targets.apiBase}/api/mcp`,
@@ -248,13 +251,13 @@ export default function apiDomainMix(data: SetupData) {
   } else if (roll < 0.78) {
     const response = http.post(
       `${targets.apiBase}/api/rpc/publishing`,
-      ndjsonRpcBody("List", { limit: 20, workspaceId: ws.workspaceId }),
+      rpcQuery("List", {}, { take: 20 }),
       {
         headers: { ...authHeaders, "content-type": "application/ndjson" },
         tags: { name: "RPC publishing List" },
       },
     );
-    recordOutcome(response, "rpc_publishing_list", trends.rpcPublishingList, okStatuses([200]));
+    recordRpcOutcome(response, "rpc_publishing_list", trends.rpcPublishingList, okStatuses([200]));
   } else if (roll < 0.84) {
     const response = http.get(`${targets.apiBase}/api/v1/audit-logs?limit=20`, {
       headers: authHeaders,

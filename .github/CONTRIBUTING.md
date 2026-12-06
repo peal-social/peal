@@ -193,7 +193,7 @@ from which the SDK is generated, is shaped over them.
 | [`peal-site`](../packages/peal-site)         | The marketing site (Astro), with the legal pages                             |
 | [`peal-docker`](../packages/peal-docker)     | Every image's Dockerfile, which the stacks build through Alchemy             |
 | [`peal-e2e`](../packages/peal-e2e)           | End-to-end browser tests against the server and the web app's build          |
-| [`peal-load`](../packages/peal-load)         | Load tests with k6, run by hand: the API's rate and a burst of posts         |
+| [`peal-load`](../packages/peal-load)         | Load tests with k6, run by hand: the edge, the APIs and live reads           |
 | [`peal-stacks`](../packages/peal-stacks)     | Peal's stacks on Alchemy, the development stack among them                   |
 
 The data lives in Postgres, one schema per bounded context, with Drizzle;

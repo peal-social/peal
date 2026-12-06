@@ -116,9 +116,7 @@ for (let i = 0; i < count; i += 1) {
     id: `${Date.now()}${i}`,
     payload: {
       consistency: "strong",
-      name: `Load Workspace ${runId} #${i}`,
-      slug,
-      workspaceId,
+      input: { name: `Load Workspace ${runId} #${i}`, slug, workspaceId },
     },
     tag: "CreateWorkspace",
   })}\n`;
@@ -133,7 +131,7 @@ for (let i = 0; i < count; i += 1) {
     method: "POST",
   });
   const rpcText = await rpcResp.text();
-  if (!rpcResp.ok || rpcText.includes('"Failure"')) {
+  if (!rpcResp.ok || rpcText.includes('"Failure"') || rpcText.includes('"Defect"')) {
     throw new Error(`CreateWorkspace ${i} failed: HTTP ${rpcResp.status} ${rpcText}`);
   }
 

@@ -106,12 +106,32 @@ export const clientErrors = new Counter("peal_client_errors");
 export const rateLimited = new Counter("peal_rate_limited");
 export const timeouts = new Counter("peal_timeouts");
 export const okRate = new Rate("peal_ok_rate");
+const rpcFailures = new Counter("peal_rpc_failures");
 
-export const recordOutcome = (
-  response: RefinedResponse<ResponseType | undefined>,
+type Response = RefinedResponse<ResponseType | undefined>;
+
+/**
+ * How an Effect RPC NDJSON response body failed, if it did. The server answers
+ * a payload it cannot decode, a defect, or a rejection with HTTP 200 and a
+ * `Defect` line or an `Exit` whose `exit._tag` is `Failure`.
+ */
+const rpcFailureOf = (body: Response["body"]): "defect" | "failure" | undefined => {
+  if (typeof body !== "string") return "defect";
+  for (const line of body.split("\n")) {
+    if (line.trim() === "") continue;
+    const message = JSON.parse(line) as { _tag?: unknown; exit?: { _tag?: unknown } };
+    if (message._tag === "Defect") return "defect";
+    if (message._tag === "Exit" && message.exit?._tag === "Failure") return "failure";
+  }
+  return undefined;
+};
+
+const record = (
+  response: Response,
   route: string,
   trend: Trend,
-  allowedStatuses: readonly number[] = [200, 201, 204, 302],
+  allowedStatuses: readonly number[],
+  rpcFailure: "defect" | "failure" | undefined,
 ): boolean => {
   trend.add(response.timings.duration);
 
@@ -126,38 +146,65 @@ export const recordOutcome = (
     clientErrors.add(1, { route, status: String(response.status) });
   }
 
+  if (rpcFailure !== undefined) {
+    rpcFailures.add(1, { kind: rpcFailure, route });
+  }
+
   const no5xx = response.status > 0 && response.status < 500;
-  const expected = allowedStatuses.includes(response.status);
+  const expected = allowedStatuses.includes(response.status) && rpcFailure === undefined;
   okRate.add(expected ? 1 : 0);
 
-  check(
-    response,
-    {
-      "no 5xx": () => no5xx,
-      "expected status": () => expected,
-    },
-    { kind: "no5xx", route },
-  );
+  check(response, { "no 5xx": () => no5xx }, { kind: "no5xx", route });
+  check(response, { "expected outcome": () => expected }, { kind: "expected", route });
 
   return expected;
 };
 
+export const recordOutcome = (
+  response: Response,
+  route: string,
+  trend: Trend,
+  allowedStatuses: readonly number[] = [200, 201, 204, 302],
+): boolean => record(response, route, trend, allowedStatuses, undefined);
+
+/** `recordOutcome` for Effect RPC NDJSON, which also fails on a `Defect` or failed `Exit` line. */
+export const recordRpcOutcome = (
+  response: Response,
+  route: string,
+  trend: Trend,
+  allowedStatuses: readonly number[] = [200],
+): boolean =>
+  record(
+    response,
+    route,
+    trend,
+    allowedStatuses,
+    response.status === 200 ? rpcFailureOf(response.body) : undefined,
+  );
+
 /**
- * Effect RPC NDJSON request payload (`@alchemy.run/domain` `protocolHttp`).
- * Server expects one JSON object per line with `_tag: "Request"`.
+ * Effect RPC NDJSON request (`@alchemy.run/domain` `protocolHttp`): one JSON
+ * object per line with `_tag: "Request"`.
  */
-export const ndjsonRpcBody = (
-  tag: string,
-  payload: unknown,
-  headers: readonly (readonly [string, string])[] = [],
-): string =>
+const ndjsonRpcBody = (tag: string, payload: object): string =>
   `${JSON.stringify({
     _tag: "Request",
-    headers,
+    headers: [],
     id: `${Date.now()}${Math.floor(Math.random() * 100_000)}`,
     payload,
     tag,
   })}\n`;
+
+/** A view read: `<View>.get` takes the view's key. */
+export const rpcViewGet = (view: string, key: string): string =>
+  ndjsonRpcBody(`${view}.get`, { key });
+
+/** A query: its input, and the page to read. */
+export const rpcQuery = (
+  tag: string,
+  input: object,
+  options: { readonly after?: string; readonly take?: number } = {},
+): string => ndjsonRpcBody(tag, { ...options, input });
 
 /** MCP JSON-RPC 2.0 request payload (`/api/mcp`). Never send Origin header. */
 export const mcpRpcBody = (method: string, params: Record<string, unknown> = {}): string =>
