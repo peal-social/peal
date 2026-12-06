@@ -2,7 +2,19 @@ import { DateTime, Effect, Option, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Calendar, ExternalLink, ImagePlus, List, PenSquare, Plus, Send, Trash2, X } from "lucide";
+import {
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  ImagePlus,
+  List,
+  PenSquare,
+  Plus,
+  Send,
+  Trash2,
+  X,
+} from "lucide";
 import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
 import { LocalDate, LocalTime } from "peal-domain-publishing/Schedule/WallClock";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
@@ -12,7 +24,15 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { icon } from "peal-ui/effect/icon";
-import { uiTabs } from "peal-ui/effect/overlays";
+import {
+  clearSelection,
+  extendSelection,
+  initialListSelection,
+  ListSelectionState,
+  moveCursor,
+  selectAll,
+  toggleSelected,
+} from "peal-ui/effect/keyboard/list-selection";
 import {
   labelClasses,
   uiAlert,
@@ -21,12 +41,20 @@ import {
   uiCheckbox,
   uiEmptyState,
   uiFileInput,
+  uiFilterChip,
   uiInput,
+  uiKeyValueRow,
   uiLinkButton,
   uiListFrame,
+  uiSelectionBar,
   uiSkeleton,
   uiTextarea,
+  uiToggleGroup,
 } from "peal-ui/effect/primitives";
+import type { StatusTone } from "peal-ui/effect/primitives";
+import { uiDataGroupHeader, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
+import { uiInspectorPane } from "peal-ui/effect/workspace/split-pane";
+import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
 import { BrowserClientsLayer, PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
 import { MediaApi } from "#api/domain.ts";
 import { NewEntitySuffix } from "#api/entity-ids.ts";
@@ -47,20 +75,94 @@ const isSafeExternalUrl = (url: string | null | undefined): url is string =>
 // ---------------------------------------------------------------------------
 
 const PostsListMsg = UiSchema.TaggedEnum({
+  ChangedCalendarMonth: { delta: Schema.Int },
   ChangedLayout: { layout: Schema.Literals(["calendar", "list"]) },
+  ChangedSearch: { value: Schema.String },
   ChangedTab: { tab: Schema.String },
+  ClearedFilters: {},
+  ClearedSelection: {},
   ClickedMore: {},
   ClickedRetryLoad: {},
+  ClosedInspector: {},
+  ExtendedSelection: {
+    direction: Schema.Literals(["next", "previous"]),
+    keys: Schema.Array(Schema.String),
+  },
+  InspectedPost: { postId: Schema.String },
+  MovedCursor: {
+    direction: Schema.Literals(["next", "previous"]),
+    keys: Schema.Array(Schema.String),
+  },
+  SelectedAllPosts: { keys: Schema.Array(Schema.String) },
+  ToggledPostSelected: { keys: Schema.Array(Schema.String), postId: Schema.String },
 });
 
 const retryPostsListCmd = Command.make("PostsPage/RetryList", {}, () =>
   PublishingUI.List.invalidate(),
 );
 
+const postStatusTone = (status: string, result: string | null): StatusTone => {
+  if (result === "failed") {
+    return "destructive";
+  }
+
+  if (result === "unconfirmed") {
+    return "unconfirmed";
+  }
+
+  if (result === "partiallyPublished") {
+    return "warning";
+  }
+
+  if (status === "scheduled" || status === "publishing") {
+    return "brand";
+  }
+
+  if (status === "pendingApproval" || status === "awaitingApproval") {
+    return "warning";
+  }
+
+  if (status === "finished" || status === "published") {
+    return "success";
+  }
+
+  return "neutral";
+};
+
+const formatPostTime = (at: DateTime.Utc, locale: "en" | "fr"): string =>
+  new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-US", {
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    month: "short",
+  }).format(DateTime.toDateUtc(at));
+
+const isoDayOf = (date: Date): string =>
+  `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+
+const calendarDaysForMonth = (year: number, month: number): readonly Date[] => {
+  const first = new Date(Date.UTC(year, month, 1));
+  // Monday-first grid (0 = Monday .. 6 = Sunday)
+  const leading = (first.getUTCDay() + 6) % 7;
+  const start = new Date(Date.UTC(year, month, 1 - leading));
+
+  return Array.from({ length: 42 }, (_, idx) => {
+    const d = new Date(start.getTime());
+    d.setUTCDate(start.getUTCDate() + idx);
+
+    return d;
+  });
+};
+
 export const PostsPage = Html.component({
   message: PostsListMsg,
   model: Schema.Struct({
+    calendarMonth: Schema.Int,
+    calendarYear: Schema.Int,
+    inspectedPostId: Schema.NullOr(Schema.String),
     layout: Schema.Literals(["calendar", "list"]),
+    search: Schema.String,
+    selection: ListSelectionState,
     tab: Schema.String,
   }),
   name: "PostsPage",
@@ -75,134 +177,545 @@ export const PostsPage = Html.component({
       args: () => ({ input: {} }),
       query: PublishingUI.List,
     },
+    roster: {
+      args: ({ props }) => ({ key: WorkspaceId.make(props.workspaceId) }),
+      query: SocialAccountsUI.Roster,
+    },
   },
 }).make({
-  init: ($) => ({
-    layout: $.props.initialLayout,
-    tab: $.props.initialTab,
-  }),
+  init: ($) => {
+    const now = new Date();
+
+    return {
+      calendarMonth: now.getUTCMonth(),
+      calendarYear: now.getUTCFullYear(),
+      inspectedPostId: null,
+      layout: $.props.initialLayout,
+      search: "",
+      selection: initialListSelection,
+      tab: $.props.initialTab,
+    };
+  },
   update: {
+    ChangedCalendarMonth: ($, { delta }) => {
+      const next = new Date(Date.UTC($.model.calendarYear, $.model.calendarMonth + delta, 1));
+
+      return $.evolve({
+        calendarMonth: next.getUTCMonth(),
+        calendarYear: next.getUTCFullYear(),
+      });
+    },
     ChangedLayout: ($, { layout }) => $.evolve({ layout }),
-    ChangedTab: ($, { tab }) => $.evolve({ tab }),
+    ChangedSearch: ($, { value }) => $.evolve({ search: value }),
+    ChangedTab: ($, { tab }) =>
+      $.evolve({ inspectedPostId: null, selection: clearSelection($.model.selection), tab }),
+    ClearedFilters: ($) => $.evolve({ search: "", tab: "all" }),
+    ClearedSelection: ($) => $.evolve({ selection: clearSelection($.model.selection) }),
     ClickedMore: ($) => $.loadMore("posts"),
     ClickedRetryLoad: ($) => $.run(retryPostsListCmd.make().pipe(Command.asNoop)),
+    ClosedInspector: ($) => $.evolve({ inspectedPostId: null }),
+    ExtendedSelection: ($, { direction, keys }) =>
+      $.evolve({ selection: (sel) => extendSelection(sel, keys, direction) }),
+    InspectedPost: ($, { postId }) =>
+      $.evolve({
+        inspectedPostId: $.model.inspectedPostId === postId ? null : postId,
+        selection: (sel) => ({ ...sel, activeKey: postId }),
+      }),
+    MovedCursor: ($, { direction, keys }) =>
+      $.evolve({ selection: (sel) => moveCursor(sel, keys, direction) }),
+    SelectedAllPosts: ($, { keys }) => $.evolve({ selection: (sel) => selectAll(sel, keys) }),
+    ToggledPostSelected: ($, { keys, postId }) =>
+      $.evolve({ selection: (sel) => toggleSelected(sel, keys, postId) }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
     const ws = h.props.workspaceId;
     const newPostHref = localizePath(`/${ws}/posts/new`, h.props.locale);
 
-    return h.div.class("mx-auto flex max-w-4xl flex-col gap-4 p-6").children(
-      h.div.class("flex flex-wrap items-center justify-between gap-2").children(
-        h.div.class("flex items-center gap-1").children(
-          uiButton(h, {
-            onPress: PostsListMsg.ChangedLayout({ layout: "list" }),
-            size: "sm",
-            variant: model.layout === "list" ? "secondary" : "ghost",
-          }).children(icon(h, List, "size-3.5"), tr.t("Posts.List.layoutList")),
-          uiButton(h, {
-            onPress: PostsListMsg.ChangedLayout({ layout: "calendar" }),
-            size: "sm",
-            variant: model.layout === "calendar" ? "secondary" : "ghost",
-          }).children(icon(h, Calendar, "size-3.5"), tr.t("Posts.List.layoutCalendar")),
-        ),
-        uiLinkButton(h, { href: newPostHref, size: "sm" }).children(
-          icon(h, Plus, "size-3.5"),
-          tr.t("Posts.List.newPost"),
-        ),
-      ),
-      AsyncResult.isFailure(h.queries.posts) &&
-        readFailureAlert(h, readFailureOf(h.queries.posts), {
-          fallbackKey: "Posts.List.loadFailed",
-          locale: h.props.locale,
-          onRetry: PostsListMsg.ClickedRetryLoad(),
-          tr,
-          workspaceId: ws,
+    const accountsById = Option.match(AsyncResult.value(h.queries.roster), {
+      onNone: () =>
+        new Map<
+          string,
+          {
+            readonly displayName: string | null;
+            readonly handle: string;
+            readonly label: string | null;
+            readonly platform: string;
+          }
+        >(),
+      onSome: ({ state }) =>
+        Option.match(state, {
+          onNone: () =>
+            new Map<
+              string,
+              {
+                readonly displayName: string | null;
+                readonly handle: string;
+                readonly label: string | null;
+                readonly platform: string;
+              }
+            >(),
+          onSome: (s) => new Map(Object.entries(s.accounts)),
         }),
+    });
+
+    const postDisplayTitle = (post: {
+      readonly postId: string;
+      readonly socialAccountIds: readonly string[];
+      readonly status: string;
+    }): string => {
+      const names = post.socialAccountIds
+        .map((id) => {
+          const acc = accountsById.get(id);
+
+          return acc !== undefined ? channelTitle(acc) : null;
+        })
+        .filter((name): name is string => name !== null);
+
+      if (names.length > 0) {
+        return names.join(" · ");
+      }
+
+      return `${tr.t("WorkspaceShell.pages.post")} ${post.postId.slice(-6)}`;
+    };
+
+    const selectedCount = model.selection.selectedKeys.length;
+    const hasSearch = model.search.trim() !== "";
+    const normalizedSearch = model.search.trim().toLowerCase();
+
+    return h.div.class("flex min-h-0 flex-1 flex-col").children(
+      uiViewBar(h, {
+        left: [
+          uiToggleGroup(h, {
+            ariaLabel: tr.t("Posts.List.views"),
+            items: [
+              { label: tr.t("Posts.List.title"), value: "all" },
+              { label: tr.t("Posts.List.view", { view: "drafts" }), value: "drafts" },
+              { label: tr.t("Posts.List.view", { view: "scheduled" }), value: "scheduled" },
+              { label: tr.t("Posts.List.view", { view: "approval" }), value: "approvals" },
+            ],
+            key: "posts-view-tabs",
+            onChange: (values) => PostsListMsg.ChangedTab({ tab: values[0] ?? "all" }),
+            value: [model.tab],
+            variant: "pill",
+          }),
+          uiInput(h, {
+            ariaLabel: tr.t("Lists.filter"),
+            className: "w-44",
+            onUpdate: (value) => PostsListMsg.ChangedSearch({ value }),
+            placeholder: tr.t("Lists.filterPlaceholder"),
+            size: "search",
+            type: "search",
+            value: model.search,
+          }),
+          hasSearch &&
+            uiFilterChip(h, {
+              label: tr.t("Lists.filter"),
+              onRemove: PostsListMsg.ChangedSearch({ value: "" }),
+              removeAriaLabel: tr.t("Lists.clear"),
+              tone: "brand",
+              value: model.search.trim(),
+            }),
+        ],
+        right: [
+          uiToggleGroup(h, {
+            ariaLabel: tr.t("Lists.layout"),
+            items: [
+              { icon: List, label: tr.t("Posts.List.layoutList"), value: "list" },
+              { icon: Calendar, label: tr.t("Posts.List.layoutCalendar"), value: "calendar" },
+            ],
+            key: "posts-layout-toggle",
+            onChange: (values) =>
+              PostsListMsg.ChangedLayout({
+                layout: values[0] === "calendar" ? "calendar" : "list",
+              }),
+            value: [model.layout],
+            variant: "pill",
+          }),
+          uiLinkButton(h, { href: newPostHref, size: "xs" }).children(
+            icon(h, Plus, "size-3.5"),
+            tr.t("Posts.List.newPost"),
+          ),
+        ],
+      }),
+      AsyncResult.isFailure(h.queries.posts) &&
+        h.div.class("p-4").children(
+          readFailureAlert(h, readFailureOf(h.queries.posts), {
+            fallbackKey: "Posts.List.loadFailed",
+            locale: h.props.locale,
+            onRetry: PostsListMsg.ClickedRetryLoad(),
+            tr,
+            workspaceId: ws,
+          }),
+        ),
       Option.match(AsyncResult.value(h.queries.posts), {
         onNone: () =>
           AsyncResult.isFailure(h.queries.posts)
             ? null
             : h.div
-                .class("flex flex-col gap-2")
-                .children(uiSkeleton(h, "h-16 w-full"), uiSkeleton(h, "h-16 w-full")),
+                .class("flex flex-col gap-2 p-4")
+                .children(
+                  uiSkeleton(h, "h-10 w-full"),
+                  uiSkeleton(h, "h-10 w-full"),
+                  uiSkeleton(h, "h-10 w-full"),
+                ),
         onSome: (value) => {
           const all = value.items;
-          const drafts = all.filter((p) => p.status === "draft");
-          const approvals = all.filter((p) => p.status === "pendingApproval");
+          const byTab =
+            model.tab === "drafts"
+              ? all.filter((p) => p.status === "draft")
+              : model.tab === "scheduled"
+                ? all.filter((p) => p.status === "scheduled" || p.status === "publishing")
+                : model.tab === "approvals"
+                  ? all.filter((p) => p.status === "pendingApproval")
+                  : all;
 
-          const filterFor = (tab: string) =>
-            tab === "drafts" ? drafts : tab === "approvals" ? approvals : all;
+          const items =
+            normalizedSearch === ""
+              ? byTab
+              : byTab.filter((post) => {
+                  const label = postDisplayTitle(post).toLowerCase();
 
-          return h.div.class("flex flex-col gap-3").children(
-            uiTabs(h, {
-              key: "posts-tabs",
-              onChange: (tab) => PostsListMsg.ChangedTab({ tab }),
-              panel: (active) => {
-                const items = filterFor(active);
+                  return (
+                    label.includes(normalizedSearch) ||
+                    post.postId.toLowerCase().includes(normalizedSearch) ||
+                    post.status.toLowerCase().includes(normalizedSearch)
+                  );
+                });
 
-                if (items.length === 0) {
-                  return uiEmptyState(h, {
+          const visibleKeys = items.map((p) => p.postId);
+
+          if (model.layout === "calendar") {
+            const monthDate = new Date(Date.UTC(model.calendarYear, model.calendarMonth, 1));
+            const monthTitle = new Intl.DateTimeFormat(
+              h.props.locale === "fr" ? "fr-FR" : "en-US",
+              {
+                month: "long",
+                timeZone: "UTC",
+                year: "numeric",
+              },
+            ).format(monthDate);
+
+            const days = calendarDaysForMonth(model.calendarYear, model.calendarMonth);
+            const weekdayLabels = days.slice(0, 7).map((d) =>
+              new Intl.DateTimeFormat(h.props.locale === "fr" ? "fr-FR" : "en-US", {
+                timeZone: "UTC",
+                weekday: "short",
+              }).format(d),
+            );
+
+            const postsByDay = new Map<string, (typeof items)[number][]>();
+
+            for (const post of items) {
+              const targetAt = post.scheduledAt ?? post.createdAt;
+              const dayKey = targetAt.pipe(DateTime.toDateUtc, isoDayOf);
+              const existing = postsByDay.get(dayKey);
+
+              if (existing !== undefined) {
+                existing.push(post);
+              } else {
+                postsByDay.set(dayKey, [post]);
+              }
+            }
+
+            const todayKey = isoDayOf(new Date());
+
+            return h.div
+              .attr("data-slot", "posts-calendar")
+              .class("flex flex-1 flex-col p-3 gap-3")
+              .children(
+                h.div.class("flex items-center justify-between gap-2").children(
+                  h.h2
+                    .class("text-sm font-semibold capitalize text-foreground")
+                    .children(monthTitle),
+                  h.div.class("flex items-center gap-1").children(
+                    uiButton(h, {
+                      ariaLabel: "Previous month",
+                      onPress: PostsListMsg.ChangedCalendarMonth({ delta: -1 }),
+                      size: "icon-xs",
+                      variant: "outline",
+                    }).children(icon(h, ChevronLeft, "size-3.5")),
+                    uiButton(h, {
+                      ariaLabel: "Next month",
+                      onPress: PostsListMsg.ChangedCalendarMonth({ delta: 1 }),
+                      size: "icon-xs",
+                      variant: "outline",
+                    }).children(icon(h, ChevronRight, "size-3.5")),
+                  ),
+                ),
+                h.div
+                  .class(
+                    "grid grid-cols-7 gap-px overflow-hidden rounded-lg border border-border bg-border",
+                  )
+                  .children(
+                    ...weekdayLabels.map((label) =>
+                      h.div
+                        .key(`wd-${label}`)
+                        .class("bg-surface-2 px-2 py-1.5 text-xs font-medium text-ink-tertiary")
+                        .children(label),
+                    ),
+                    ...days.map((day) => {
+                      const key = isoDayOf(day);
+                      const inMonth = day.getUTCMonth() === model.calendarMonth;
+                      const dayPosts = postsByDay.get(key) ?? [];
+                      const isToday = key === todayKey;
+
+                      return h.div
+                        .key(key)
+                        .class(
+                          inMonth
+                            ? "flex min-h-24 flex-col gap-1 bg-surface-1 p-1.5"
+                            : "flex min-h-24 flex-col gap-1 bg-canvas p-1.5 opacity-60",
+                        )
+                        .children(
+                          h.div.class("flex items-center justify-between gap-1").children(
+                            h.span
+                              .class(
+                                isToday
+                                  ? "inline-flex size-5 items-center justify-center rounded-full bg-brand font-mono text-xs font-semibold tabular-nums text-white"
+                                  : "font-mono text-xs tabular-nums text-ink-tertiary",
+                              )
+                              .children(String(day.getUTCDate())),
+                            h.a
+                              .attr(
+                                "href",
+                                localizePath(`/${ws}/posts/new?date=${key}`, h.props.locale),
+                              )
+                              .attr("aria-label", `${tr.t("Posts.List.newPost")} (${key})`)
+                              .class(
+                                "inline-grid size-5 place-items-center rounded-md text-ink-tertiary hover:bg-surface-3 hover:text-foreground",
+                              )
+                              .children(icon(h, Plus, "size-3")),
+                          ),
+                          ...dayPosts.slice(0, 3).map((post) =>
+                            h.a
+                              .key(post.postId)
+                              .attr(
+                                "href",
+                                localizePath(`/${ws}/posts/${post.postId}`, h.props.locale),
+                              )
+                              .class(
+                                "flex items-center gap-1.5 truncate rounded-md border border-hairline bg-surface-2 px-1.5 py-0.5 text-xs text-foreground hover:bg-surface-3",
+                              )
+                              .children(h.span.class("truncate").children(postDisplayTitle(post))),
+                          ),
+                          dayPosts.length > 3 &&
+                            h.span
+                              .class("px-1 font-mono text-xs tabular-nums text-ink-tertiary")
+                              .children(`+${dayPosts.length - 3}`),
+                        );
+                    }),
+                  ),
+              );
+          }
+
+          if (items.length === 0) {
+            return h.div.class("p-6").children(
+              hasSearch || model.tab !== "all"
+                ? uiEmptyState(h, {
+                    action: uiButton(h, {
+                      onPress: PostsListMsg.ClearedFilters(),
+                      size: "sm",
+                      variant: "outline",
+                    }).children(tr.t("Posts.List.clearFilters")),
+                    description: tr.t("Posts.List.filteredEmpty"),
+                    title: tr.t("Posts.List.filteredEmptyTitle"),
+                  })
+                : uiEmptyState(h, {
                     action: uiLinkButton(h, {
                       href: newPostHref,
                       size: "sm",
                     }).children(icon(h, PenSquare, "size-3.5"), tr.t("Posts.List.newPost")),
                     description: tr.t("Posts.List.empty"),
                     title: tr.t("Posts.List.emptyTitle"),
-                  });
-                }
+                  }),
+            );
+          }
 
-                return uiListFrame(
-                  h,
-                  ...items.map((post) =>
-                    h.a
-                      .key(post.postId)
-                      .attr("href", localizePath(`/${ws}/posts/${post.postId}`, h.props.locale))
-                      .class(
-                        "flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-muted/40",
-                      )
-                      .children(
-                        h.div
-                          .class("min-w-0 flex-1")
-                          .children(
-                            h.p.class("truncate font-medium text-foreground").children(post.postId),
-                            post.scheduledAt !== null &&
-                              h.p
-                                .class("mt-0.5 text-xs text-muted-foreground")
-                                .children(String(post.scheduledAt)),
-                          ),
-                        uiBadge(h, post.status, "secondary"),
-                      ),
-                  ),
-                );
-              },
-              tabs: [
-                {
-                  count: all.length,
-                  label: tr.t("Posts.List.title"),
-                  value: "all",
-                },
-                {
-                  count: drafts.length,
-                  label: tr.t("Posts.List.view", { view: "drafts" }),
-                  value: "drafts",
-                },
-                {
-                  count: approvals.length,
-                  label: tr.t("Posts.List.view", { view: "approval" }),
-                  value: "approvals",
-                },
-              ],
-              value: model.tab,
-            }),
-            value.more._tag === "Available" &&
-              h.div.class("flex justify-center").children(
-                uiButton(h, {
-                  onPress: PostsListMsg.ClickedMore(),
-                  size: "sm",
-                  variant: "outline",
-                }).children(tr.t("Posts.List.loadMore")),
+          const inspected =
+            model.inspectedPostId !== null
+              ? (items.find((p) => p.postId === model.inspectedPostId) ?? null)
+              : null;
+
+          const rawGroups: readonly {
+            readonly key: string;
+            readonly title: string;
+            readonly tone: StatusTone;
+            readonly rows: typeof items;
+          }[] = [
+            {
+              key: "pendingApproval",
+              rows: items.filter((p) => p.status === "pendingApproval"),
+              title: tr.t("Posts.List.view", { view: "approval" }),
+              tone: "warning",
+            },
+            {
+              key: "scheduled",
+              rows: items.filter((p) => p.status === "scheduled" || p.status === "publishing"),
+              title: tr.t("Posts.List.view", { view: "scheduled" }),
+              tone: "brand",
+            },
+            {
+              key: "draft",
+              rows: items.filter((p) => p.status === "draft"),
+              title: tr.t("Posts.List.view", { view: "drafts" }),
+              tone: "neutral",
+            },
+            {
+              key: "other",
+              rows: items.filter(
+                (p) =>
+                  p.status !== "pendingApproval" &&
+                  p.status !== "scheduled" &&
+                  p.status !== "publishing" &&
+                  p.status !== "draft",
               ),
+              title: tr.t("Posts.List.title"),
+              tone: "success",
+            },
+          ];
+
+          const groups = rawGroups.filter((g) => g.rows.length > 0);
+
+          return h.div.class("flex min-h-0 flex-1").children(
+            h.div.class("flex min-w-0 flex-1 flex-col overflow-y-auto").children(
+              uiDataList(h, {
+                ariaLabel: tr.t("Posts.List.title"),
+                children: groups.flatMap((group) => [
+                  uiDataGroupHeader(h, {
+                    count: group.rows.length,
+                    title: group.title,
+                    tone: group.tone,
+                  }),
+                  ...group.rows.map((post) => {
+                    const platforms = [
+                      ...new Set(
+                        post.socialAccountIds
+                          .map((id) => accountsById.get(id)?.platform)
+                          .filter((p): p is string => p !== undefined),
+                      ),
+                    ];
+                    const timeLabel = formatPostTime(
+                      post.scheduledAt ?? post.createdAt,
+                      h.props.locale,
+                    );
+
+                    return uiDataRow(h, {
+                      active: model.selection.activeKey === post.postId,
+                      identifier: post.postId.slice(0, 10),
+                      leading:
+                        platforms.length > 0
+                          ? h.span
+                              .class("inline-flex shrink-0 items-center gap-1")
+                              .children(
+                                ...platforms
+                                  .slice(0, 3)
+                                  .map((platform) =>
+                                    platformMark(h, platform, "size-3.5 shrink-0"),
+                                  ),
+                              )
+                          : undefined,
+                      onOpen: PostsListMsg.InspectedPost({ postId: post.postId }),
+                      onToggleSelect: PostsListMsg.ToggledPostSelected({
+                        keys: visibleKeys,
+                        postId: post.postId,
+                      }),
+                      rowKey: post.postId,
+                      selectable: true,
+                      selected: model.selection.selectedKeys.includes(post.postId),
+                      timestamp: timeLabel,
+                      title: postDisplayTitle(post),
+                      tone: postStatusTone(post.status, post.result),
+                      trailing: [
+                        post.tagIds.length > 0 && uiBadge(h, String(post.tagIds.length), "outline"),
+                        uiBadge(h, post.result ?? post.status, "secondary"),
+                        h.a
+                          .attr("href", localizePath(`/${ws}/posts/${post.postId}`, h.props.locale))
+                          .attr("aria-label", tr.t("WorkspaceShell.pages.post"))
+                          .class(
+                            "inline-grid size-6 place-items-center rounded-md text-ink-tertiary hover:bg-surface-3 hover:text-foreground",
+                          )
+                          .children(icon(h, ExternalLink, "size-3")),
+                      ],
+                    });
+                  }),
+                ]),
+                multiselectable: true,
+              }),
+              value.more._tag === "Available" &&
+                h.div.class("flex justify-center p-3").children(
+                  uiButton(h, {
+                    onPress: PostsListMsg.ClickedMore(),
+                    size: "sm",
+                    variant: "outline",
+                  }).children(tr.t("Posts.List.loadMore")),
+                ),
+              selectedCount > 0 &&
+                uiSelectionBar(h, {
+                  actions: uiButton(h, {
+                    onPress: PostsListMsg.SelectedAllPosts({ keys: visibleKeys }),
+                    size: "xs",
+                    variant: "outline",
+                  }).children(tr.t("Posts.List.title")),
+                  clearLabel: tr.t("Lists.clear"),
+                  count: selectedCount,
+                  countLabel: `${selectedCount}`,
+                  onClear: PostsListMsg.ClearedSelection(),
+                }),
+            ),
+            inspected !== null &&
+              uiInspectorPane(h, {
+                actions: uiLinkButton(h, {
+                  href: localizePath(`/${ws}/posts/${inspected.postId}`, h.props.locale),
+                  size: "xs",
+                  variant: "outline",
+                }).children(tr.t("Posts.Import.openPost")),
+                body: [
+                  uiKeyValueRow(h, {
+                    children: h.span.class("font-mono text-xs").children(inspected.postId),
+                    label: "ID",
+                  }),
+                  uiKeyValueRow(h, {
+                    children: uiBadge(h, inspected.status, "secondary"),
+                    label: tr.t("Posts.List.status"),
+                  }),
+                  inspected.result !== null &&
+                    uiKeyValueRow(h, {
+                      children: uiBadge(h, inspected.result, "outline"),
+                      label: tr.t("Posts.List.outcome"),
+                    }),
+                  uiKeyValueRow(h, {
+                    children: h.span
+                      .class("font-mono text-xs tabular-nums")
+                      .children(
+                        inspected.scheduledAt !== null
+                          ? formatPostTime(inspected.scheduledAt, h.props.locale)
+                          : tr.t("Posts.List.noTime"),
+                      ),
+                    label: tr.t("Posts.List.orderScheduled"),
+                  }),
+                  uiKeyValueRow(h, {
+                    children: h.span
+                      .class("font-mono text-xs tabular-nums")
+                      .children(formatPostTime(inspected.createdAt, h.props.locale)),
+                    label: tr.t("Posts.List.orderCreated"),
+                  }),
+                  uiKeyValueRow(h, {
+                    children: h.span
+                      .class("truncate text-xs")
+                      .children(
+                        inspected.socialAccountIds.length > 0
+                          ? postDisplayTitle(inspected)
+                          : tr.t("Posts.List.noChannel"),
+                      ),
+                    label: tr.t("Posts.List.channels"),
+                  }),
+                ],
+                closeLabel: tr.t("Shortcuts.close"),
+                onClose: PostsListMsg.ClosedInspector(),
+                subtitle: inspected.postId.slice(0, 10),
+                title: postDisplayTitle(inspected),
+              }),
           );
         },
       }),
