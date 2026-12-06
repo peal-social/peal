@@ -89,7 +89,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26.13.1
+          node-version: 26.14.0
           package-manager-cache: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
@@ -134,7 +134,7 @@ jobs:
       # this package, as the trusted publisher on npmjs.com allows.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26.13.1
+          node-version: 26.14.0
           package-manager-cache: false
       - run: |
           if [ "$(npm view "@peal-social/sdk@${VERSION}" version 2>/dev/null)" = "$VERSION" ]; then
@@ -187,7 +187,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26.13.1
+          node-version: 26.14.0
           package-manager-cache: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
@@ -234,7 +234,7 @@ jobs:
           path: n8n
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26.13.1
+          node-version: 26.14.0
           package-manager-cache: false
       - run: |
           if [ "$(npm view "@peal-social/n8n-nodes-peal@${VERSION}" version 2>/dev/null)" = "$VERSION" ]; then
@@ -556,7 +556,7 @@ jobs:
           path: npm
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26.13.1
+          node-version: 26.14.0
           package-manager-cache: false
       - run: |
           if [ "$(npm view "@peal-social/cli@${VERSION}" version 2>/dev/null)" = "$VERSION" ]; then
