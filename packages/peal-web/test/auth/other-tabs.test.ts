@@ -335,13 +335,13 @@ const fakeTarget = () => {
   };
 
   const dispatchStorage = (key: string | null, newValue: string | null) => {
-    for (const listener of [...listeners.storage]) {
+    for (const listener of listeners.storage) {
       listener({ key, newValue });
     }
   };
 
   const dispatchPageShow = (persisted: boolean) => {
-    for (const listener of [...listeners.pageshow]) {
+    for (const listener of listeners.pageshow) {
       listener({ persisted });
     }
   };

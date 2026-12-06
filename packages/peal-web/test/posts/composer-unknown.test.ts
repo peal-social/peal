@@ -29,10 +29,8 @@ const Composer = Component.provide(
 const makeComposerLayer = (options: {
   readonly onCreatePost: (
     call: RecordedCall,
-  ) => Effect.Effect<never | { readonly postId: string }, unknown>;
-  readonly onSendPost?: (
-    call: RecordedCall,
-  ) => Effect.Effect<never | { readonly postId: string }, unknown>;
+  ) => Effect.Effect<{ readonly postId: string }, unknown>;
+  readonly onSendPost?: (call: RecordedCall) => Effect.Effect<{ readonly postId: string }, unknown>;
 }) => {
   let seq = 0;
 

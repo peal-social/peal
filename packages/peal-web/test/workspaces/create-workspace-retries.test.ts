@@ -12,7 +12,7 @@ import { AppRoute } from "#routes.ts";
 const tr = createTranslator("en");
 
 const makeWorkspaceLayer = (options: {
-  readonly onCreate: (slug: string) => Effect.Effect<never | void, unknown>;
+  readonly onCreate: (slug: string) => Effect.Effect<void, unknown>;
 }) => {
   let seq = 0;
 

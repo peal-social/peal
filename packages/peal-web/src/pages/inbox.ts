@@ -445,7 +445,7 @@ const InboxThreadDetail = Html.component({
   view: (h) => {
     const tr = createTranslator(h.props.locale);
 
-    const abilities = Option.getOrNull(AsyncResult.value(h.queries.abilities));
+    const abilities = h.queries.abilities.pipe(AsyncResult.value, Option.getOrNull);
 
     const canReply = abilities === null ? true : abilities.reply === "available";
     const canHide = abilities === null ? true : abilities.hide === "available";
