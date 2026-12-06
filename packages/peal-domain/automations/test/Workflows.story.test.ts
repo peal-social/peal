@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import { assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { member } from "peal-domain-shared/Actor";
@@ -30,6 +31,7 @@ import { MemoryWorkflowStore, WorkflowStore } from "../src/Workflow/WorkflowStor
 import {
   dispatchWorkflowTrigger,
   executeWorkflowDirectly,
+  resumeWaitingWorkflowsForReply,
   runDueWorkflowExecutions,
 } from "../src/WorkflowEngine.ts";
 
@@ -469,6 +471,228 @@ describe("Chat Workflows lifecycle & execution engine", () => {
         assert.strictEqual(testExec.status, "completed");
         assert.strictEqual(sentMessages.length, beforeCount);
       }).pipe(Effect.provide(makeLayer({ sentMessages, announced, commentPriority: true })));
+    },
+  );
+
+  it.effect(
+    "advances non-test delay nodes to downstream nodes when runDueWorkflowExecutions fires at resumeAt",
+    () => {
+      const sentMessages: Array<AutomatedMessageRequest> = [];
+      const announced: Array<AutomationFact> = [];
+      const wfId = WorkflowId.make("wf-delay-advance");
+
+      const delaySpec: WorkflowSpec = {
+        name: "Delayed follow-up",
+        graph: {
+          trigger: { type: "inbound_message", keywords: ["demo"] },
+          nodes: [
+            { id: "t1", type: "trigger" },
+            { id: "msg1", type: "send_message", config: { text: "Before delay" } },
+            { id: "delay1", type: "delay", config: { duration: "10m" } },
+            { id: "msg2", type: "send_message", config: { text: "After first delay" } },
+            { id: "delay2", type: "delay", config: { duration: "5m" } },
+            { id: "msg3", type: "send_message", config: { text: "After second delay" } },
+            { id: "end1", type: "end" },
+          ],
+          edges: [
+            { id: "e1", source: "t1", target: "msg1" },
+            { id: "e2", source: "msg1", target: "delay1" },
+            { id: "e3", source: "delay1", target: "msg2" },
+            { id: "e4", source: "msg2", target: "delay2" },
+            { id: "e5", source: "delay2", target: "msg3" },
+            { id: "e6", source: "msg3", target: "end1" },
+          ],
+        },
+      };
+
+      return Effect.gen(function* () {
+        const wfStore = yield* WorkflowStore;
+        yield* wfStore.putWorkflow({
+          workflowId: wfId,
+          workspaceId: ws,
+          name: delaySpec.name,
+          description: null,
+          triggerType: "inbound_message",
+          status: "active",
+          version: 1,
+          spec: delaySpec,
+          createdAt: now,
+          updatedAt: now,
+        });
+
+        const started = yield* dispatchWorkflowTrigger({
+          eventId: "ev-delay-1",
+          workspaceId: ws,
+          triggerType: "inbound_message",
+          occurredAt: now,
+          contactId: "c-delay",
+          text: "send demo",
+          isFirstMessage: true,
+        });
+        assert.strictEqual(started.length, 1);
+        assert.strictEqual(started[0]?.status, "waiting");
+        assert.strictEqual(started[0]?.waitingKind, "delay");
+        assert.strictEqual(started[0]?.currentNodeId, "delay1");
+        assert.deepStrictEqual(
+          sentMessages.map((m) => m.text),
+          ["Before delay"],
+        );
+
+        // Before resumeAt (5m < 10m): nothing due yet
+        const early = yield* runDueWorkflowExecutions(DateTime.add(now, { minutes: 5 }));
+        assert.strictEqual(early.length, 0);
+
+        // At resumeAt (10m): must advance past delay1 -> send msg2 -> pause at delay2
+        const firstDue = yield* runDueWorkflowExecutions(DateTime.add(now, { minutes: 10 }));
+        assert.strictEqual(firstDue.length, 1);
+        assert.strictEqual(firstDue[0]?.status, "waiting");
+        assert.strictEqual(firstDue[0]?.waitingKind, "delay");
+        assert.strictEqual(firstDue[0]?.currentNodeId, "delay2");
+        assert.deepStrictEqual(
+          sentMessages.map((m) => m.text),
+          ["Before delay", "After first delay"],
+        );
+
+        // At second resumeAt (15m): concurrent due polls race on delay2; exactly one claims, sends msg3, and completes
+        const delayGate = yield* Deferred.make<void>();
+        let delayArrived = 0;
+        const racedDelayStore = WorkflowStore.of({
+          ...wfStore,
+          getWorkflow: (id) =>
+            Effect.gen(function* () {
+              delayArrived += 1;
+              if (delayArrived >= 2) {
+                yield* Deferred.succeed(delayGate, undefined);
+              } else {
+                yield* Deferred.await(delayGate);
+              }
+              return yield* wfStore.getWorkflow(id);
+            }),
+        });
+        const atSecondDue = DateTime.add(now, { minutes: 15 });
+        const [secondDueA, secondDueB] = yield* Effect.all(
+          [runDueWorkflowExecutions(atSecondDue), runDueWorkflowExecutions(atSecondDue)],
+          { concurrency: "unbounded" },
+        ).pipe(Effect.provideService(WorkflowStore, racedDelayStore));
+        const secondDue = [...secondDueA, ...secondDueB];
+        assert.strictEqual(secondDue.length, 1);
+        assert.strictEqual(secondDue[0]?.status, "completed");
+        assert.isNull(secondDue[0]?.currentNodeId);
+        assert.deepStrictEqual(
+          sentMessages.map((m) => m.text),
+          ["Before delay", "After first delay", "After second delay"],
+        );
+
+        // Subsequent due polls must be a no-op
+        const afterComplete = yield* runDueWorkflowExecutions(DateTime.add(now, { minutes: 30 }));
+        assert.strictEqual(afterComplete.length, 0);
+      }).pipe(Effect.provide(makeLayer({ sentMessages, announced })));
+    },
+  );
+
+  it.effect(
+    "executes at most one branch when inbound reply and timeout poll race on wait_for_reply",
+    () => {
+      const sentMessages: Array<AutomatedMessageRequest> = [];
+      const announced: Array<AutomationFact> = [];
+      const wfId = WorkflowId.make("wf-wfr-race");
+
+      const raceSpec: WorkflowSpec = {
+        name: "Wait-for-reply race guard",
+        graph: {
+          trigger: { type: "inbound_message", keywords: ["quote"] },
+          nodes: [
+            { id: "t1", type: "trigger" },
+            { id: "msg1", type: "send_message", config: { text: "Want a quote?" } },
+            {
+              id: "wait1",
+              type: "wait_for_reply",
+              config: { saveAs: "answer", timeout: "1h" },
+            },
+            { id: "msgReply", type: "send_message", config: { text: "Reply: {{answer}}" } },
+            { id: "msgTimeout", type: "send_message", config: { text: "Timed out" } },
+            { id: "end1", type: "end" },
+          ],
+          edges: [
+            { id: "e1", source: "t1", target: "msg1" },
+            { id: "e2", source: "msg1", target: "wait1" },
+            { id: "e3", source: "wait1", target: "msgReply", branch: "reply" },
+            { id: "e4", source: "msgReply", target: "end1" },
+            { id: "e5", source: "wait1", target: "msgTimeout", branch: "timeout" },
+            { id: "e6", source: "msgTimeout", target: "end1" },
+          ],
+        },
+      };
+
+      return Effect.gen(function* () {
+        const wfStore = yield* WorkflowStore;
+        yield* wfStore.putWorkflow({
+          workflowId: wfId,
+          workspaceId: ws,
+          name: raceSpec.name,
+          description: null,
+          triggerType: "inbound_message",
+          status: "active",
+          version: 1,
+          spec: raceSpec,
+          createdAt: now,
+          updatedAt: now,
+        });
+
+        const started = yield* dispatchWorkflowTrigger({
+          eventId: "ev-race-1",
+          workspaceId: ws,
+          triggerType: "inbound_message",
+          occurredAt: now,
+          contactId: "c-race",
+          text: "need a quote",
+          isFirstMessage: true,
+        });
+        assert.strictEqual(started.length, 1);
+        assert.strictEqual(started[0]?.status, "waiting");
+
+        // Synchronize both workers after listWaitingForReply / listDueExecutions so both observe status="waiting"
+        const gate = yield* Deferred.make<void>();
+        let arrived = 0;
+        const racedStore = WorkflowStore.of({
+          ...wfStore,
+          getWorkflow: (id) =>
+            Effect.gen(function* () {
+              arrived += 1;
+              if (arrived >= 2) {
+                yield* Deferred.succeed(gate, undefined);
+              } else {
+                yield* Deferred.await(gate);
+              }
+              return yield* wfStore.getWorkflow(id);
+            }),
+        });
+
+        const atTimeout = DateTime.add(now, { hours: 1 });
+        const [replyResumed, timeoutResumed] = yield* Effect.all(
+          [
+            resumeWaitingWorkflowsForReply({
+              workspaceId: ws,
+              contactId: "c-race",
+              text: "Yes please",
+              now: atTimeout,
+            }),
+            runDueWorkflowExecutions(atTimeout),
+          ],
+          { concurrency: "unbounded" },
+        ).pipe(Effect.provideService(WorkflowStore, racedStore));
+
+        // Exactly one branch must win and execute
+        assert.strictEqual(replyResumed.length + timeoutResumed.length, 1);
+        const texts = sentMessages.map((m) => m.text);
+        assert.strictEqual(texts.length, 2);
+        const ranReply = texts.includes("Reply: Yes please");
+        const ranTimeout = texts.includes("Timed out");
+        assert.strictEqual(ranReply !== ranTimeout, true);
+
+        const stored = yield* wfStore.getExecution(started[0]!.executionId);
+        assert.strictEqual(stored?.status, "completed");
+      }).pipe(Effect.provide(makeLayer({ sentMessages, announced })));
     },
   );
 });

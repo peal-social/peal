@@ -1116,6 +1116,37 @@ export const DrizzleWorkflowStore = <E, R>(url: Url<E, R>) =>
             (rows) =>
               rows[0] === undefined ? Effect.succeed(null) : toWorkflowExecutionRow(rows[0]),
           ),
+        claimWaitingExecution: (executionId, expectedWaitingKind, expected) =>
+          Effect.flatMap(
+            run(
+              db
+                .update(workflowExecutions)
+                .set({
+                  status: "running",
+                  waitingKind: null,
+                  waitingSaveAs: null,
+                  resumeAt: null,
+                })
+                .where(
+                  and(
+                    eq(workflowExecutions.executionId, executionId),
+                    eq(workflowExecutions.status, "waiting"),
+                    ...(expectedWaitingKind === undefined
+                      ? []
+                      : [eq(workflowExecutions.waitingKind, expectedWaitingKind)]),
+                    ...(expected?.currentNodeId === undefined
+                      ? []
+                      : [eq(workflowExecutions.currentNodeId, expected.currentNodeId)]),
+                    ...(expected?.stepsExecuted === undefined
+                      ? []
+                      : [eq(workflowExecutions.stepsExecuted, expected.stepsExecuted)]),
+                  ),
+                )
+                .returning(),
+            ),
+            (rows) =>
+              rows[0] === undefined ? Effect.succeed(null) : toWorkflowExecutionRow(rows[0]),
+          ),
         pageExecutions: ({ workspaceId, workflowId, after, take }) =>
           Effect.gen(function* () {
             const filters = [

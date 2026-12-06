@@ -98,6 +98,19 @@ export class WorkflowStore extends Context.Service<
 
     readonly putExecution: (row: WorkflowExecutionRow) => Effect.Effect<void>;
     readonly getExecution: (executionId: ExecutionId) => Effect.Effect<WorkflowExecutionRow | null>;
+    /**
+     * Atomically transitions a `waiting` execution to `running` (clearing `waitingKind`,
+     * `waitingSaveAs`, and `resumeAt`) and returns the claimed row, or `null` if another
+     * worker already claimed it or the expected wait state no longer matches.
+     */
+    readonly claimWaitingExecution: (
+      executionId: ExecutionId,
+      expectedWaitingKind?: "delay" | "wait_for_reply",
+      expected?: {
+        readonly currentNodeId?: string;
+        readonly stepsExecuted?: number;
+      },
+    ) => Effect.Effect<WorkflowExecutionRow | null>;
     readonly pageExecutions: (args: {
       readonly workspaceId: WorkspaceId;
       readonly workflowId: WorkflowId;
@@ -214,6 +227,35 @@ export const MemoryWorkflowStore = Layer.sync(WorkflowStore, () => {
       ),
     putExecution: (row) => Effect.sync(() => void executions.set(row.executionId, row)),
     getExecution: (executionId) => Effect.sync(() => executions.get(executionId) ?? null),
+    claimWaitingExecution: (executionId, expectedWaitingKind, expected) =>
+      Effect.sync(() => {
+        const current = executions.get(executionId);
+        if (current === undefined || current.status !== "waiting") return null;
+        if (expectedWaitingKind !== undefined && current.waitingKind !== expectedWaitingKind) {
+          return null;
+        }
+        if (
+          expected?.currentNodeId !== undefined &&
+          current.currentNodeId !== expected.currentNodeId
+        ) {
+          return null;
+        }
+        if (
+          expected?.stepsExecuted !== undefined &&
+          current.stepsExecuted !== expected.stepsExecuted
+        ) {
+          return null;
+        }
+        const claimed: WorkflowExecutionRow = {
+          ...current,
+          status: "running",
+          waitingKind: null,
+          waitingSaveAs: null,
+          resumeAt: null,
+        };
+        executions.set(executionId, claimed);
+        return claimed;
+      }),
     pageExecutions: ({ workspaceId, workflowId, after, take }) =>
       Effect.sync(() =>
         slicePage(

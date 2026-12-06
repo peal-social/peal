@@ -419,6 +419,40 @@ for (const [name, stores, available] of implementations) {
               const due = yield* store.listDueExecutions(at("2026-12-05T15:05:00Z"), 50);
               assert.isTrue(due.some((row) => row.executionId === execId));
 
+              // Atomic claim rejects mismatched waitingKind / node / steps, and allows at most one concurrent winner
+              assert.isNull(yield* store.claimWaitingExecution(execId, "delay"));
+              assert.isNull(
+                yield* store.claimWaitingExecution(execId, "wait_for_reply", {
+                  currentNodeId: "other-node",
+                }),
+              );
+              assert.isNull(
+                yield* store.claimWaitingExecution(execId, "wait_for_reply", {
+                  stepsExecuted: 99,
+                }),
+              );
+
+              const claims = yield* Effect.all(
+                [
+                  store.claimWaitingExecution(execId, "wait_for_reply", {
+                    currentNodeId: "n1",
+                    stepsExecuted: 1,
+                  }),
+                  store.claimWaitingExecution(execId, "wait_for_reply", {
+                    currentNodeId: "n1",
+                    stepsExecuted: 1,
+                  }),
+                ],
+                { concurrency: "unbounded" },
+              );
+              const winners = claims.filter((row) => row !== null);
+              assert.strictEqual(winners.length, 1);
+              assert.strictEqual(winners[0]?.status, "running");
+              assert.isNull(winners[0]?.waitingKind);
+              assert.isNull(winners[0]?.waitingSaveAs);
+              assert.isNull(winners[0]?.resumeAt);
+              assert.isNull(yield* store.claimWaitingExecution(execId, "wait_for_reply"));
+
               yield* store.appendExecutionEvent({
                 eventId: `ev-${n}`,
                 executionId: execId,

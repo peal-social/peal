@@ -139,6 +139,7 @@ const runFromNode = (args: {
   readonly execution: WorkflowExecutionRow;
   readonly startNodeId: string;
   readonly startBranch?: string;
+  readonly advanceFromStartNode?: boolean;
   readonly now: DateTime.Utc;
 }) =>
   Effect.gen(function* () {
@@ -182,8 +183,8 @@ const runFromNode = (args: {
       });
     };
 
-    // If resuming from a paused node via a named branch (`reply` / `timeout` / post-delay), step straight across its outgoing edge
-    if (forcedBranch !== undefined) {
+    // If resuming from a paused node (`wait_for_reply` via `reply`/`timeout`, or `delay` via default edge), step straight across its outgoing edge
+    if (args.advanceFromStartNode === true || forcedBranch !== undefined) {
       const edge = nextEdgeOf(edges, args.startNodeId, forcedBranch);
       currentId = edge?.target ?? null;
       forcedBranch = undefined;
@@ -938,6 +939,15 @@ export const resumeWaitingWorkflowsForReply = (args: {
 }) =>
   Effect.gen(function* () {
     const wfStore = yield* WorkflowStore;
+    const internal = yield* InternalApi.Client;
+    const controls =
+      (yield* internal.InternalControls.get(args.workspaceId, { atLeast: [] }).pipe(
+        Effect.orDie,
+      )) ?? initialControls;
+    if (controls.paused || controls.allowancePaused) {
+      return [] as ReadonlyArray<WorkflowExecutionRow>;
+    }
+
     const waiting = yield* wfStore.listWaitingForReply(args.workspaceId, args.contactId);
     const resumed: Array<WorkflowExecutionRow> = [];
 
@@ -945,24 +955,26 @@ export const resumeWaitingWorkflowsForReply = (args: {
       if (exec.currentNodeId === null) continue;
       const wf = yield* wfStore.getWorkflow(exec.workflowId);
       if (wf === null) continue;
+      const claimed = yield* wfStore.claimWaitingExecution(exec.executionId, "wait_for_reply", {
+        currentNodeId: exec.currentNodeId,
+        stepsExecuted: exec.stepsExecuted,
+      });
+      if (claimed === null) continue;
       const saveAs = exec.waitingSaveAs ?? "lastMessage";
       const updatedVars = {
-        ...exec.variables,
+        ...claimed.variables,
         lastMessage: args.text,
         [saveAs]: args.text,
       };
       const result = yield* runFromNode({
         spec: wf.spec,
         execution: {
-          ...exec,
-          status: "running",
-          waitingKind: null,
-          waitingSaveAs: null,
-          resumeAt: null,
+          ...claimed,
           variables: updatedVars,
         },
         startNodeId: exec.currentNodeId,
         startBranch: "reply",
+        advanceFromStartNode: true,
         now: args.now,
       });
       resumed.push(result);
@@ -1103,24 +1115,32 @@ export const dispatchWorkflowTrigger = (event: WorkflowTriggerEvent) =>
 export const runDueWorkflowExecutions = (now: DateTime.Utc, limit = 100) =>
   Effect.gen(function* () {
     const wfStore = yield* WorkflowStore;
+    const internal = yield* InternalApi.Client;
     const due = yield* wfStore.listDueExecutions(now, limit);
     const resumed: Array<WorkflowExecutionRow> = [];
 
     for (const exec of due) {
-      if (exec.currentNodeId === null) continue;
+      if (exec.currentNodeId === null || exec.waitingKind === null) continue;
+      if (!exec.testMode) {
+        const controls =
+          (yield* internal.InternalControls.get(exec.workspaceId, { atLeast: [] }).pipe(
+            Effect.orDie,
+          )) ?? initialControls;
+        if (controls.paused || controls.allowancePaused) continue;
+      }
       const wf = yield* wfStore.getWorkflow(exec.workflowId);
       if (wf === null) continue;
+      const claimed = yield* wfStore.claimWaitingExecution(exec.executionId, exec.waitingKind, {
+        currentNodeId: exec.currentNodeId,
+        stepsExecuted: exec.stepsExecuted,
+      });
+      if (claimed === null) continue;
       const branch = exec.waitingKind === "wait_for_reply" ? "timeout" : undefined;
       const result = yield* runFromNode({
         spec: wf.spec,
-        execution: {
-          ...exec,
-          status: "running",
-          waitingKind: null,
-          waitingSaveAs: null,
-          resumeAt: null,
-        },
+        execution: claimed,
         startNodeId: exec.currentNodeId,
+        advanceFromStartNode: true,
         ...(branch === undefined ? {} : { startBranch: branch }),
         now,
       });
