@@ -23,6 +23,9 @@ export const DrizzleRateWindows = <E, R>(url: Effect.Effect<Redacted.Redacted<st
       const scope = yield* Effect.scope;
       const run = <A, E2, R2>(query: Effect.Effect<A, E2, R2>) =>
         query.pipe(Scope.provide(scope), Effect.orDie);
+      // Run the expired-window sweep at most once per minute per process so N callers
+      // crossing a minute boundary together do not trigger N concurrent DELETE scans.
+      let lastSweptWindowMs = -1;
       return RateWindows.of({
         take: (subject, window) =>
           Effect.gen(function* () {
@@ -37,11 +40,13 @@ export const DrizzleRateWindows = <E, R>(url: Effect.Effect<Redacted.Redacted<st
                 .returning({ count: rateWindows.count }),
             );
             const count = rows[0]?.count ?? 1;
-            if (count === 1) {
+            const windowMs = window.getTime();
+            if (count === 1 && windowMs > lastSweptWindowMs) {
+              lastSweptWindowMs = windowMs;
               yield* run(
                 db
                   .delete(rateWindows)
-                  .where(lt(rateWindows.window, dateAt(window.getTime() - 10 * 60_000))),
+                  .where(lt(rateWindows.window, dateAt(windowMs - 10 * 60_000))),
               );
             }
             return count;
