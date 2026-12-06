@@ -15,6 +15,7 @@ import {
   ReviewReplySent,
   ReviewReplyUnconfirmed,
 } from "../src/Review/EndReviewReply.command.ts";
+import { ReplyWithdrawn, WithdrawalFailed } from "../src/Review/EndWithdrawal.command.ts";
 import { OpenReview, ReviewOpened } from "../src/Review/OpenReview.command.ts";
 import {
   ReplyToReview,
@@ -30,6 +31,10 @@ import { ReviewDelivery } from "../src/Review/ReviewDelivery.saga.ts";
 import { type ReviewFactsValue, ReviewFacts } from "../src/Review/ReviewFacts.context.ts";
 import { Reviews } from "../src/Review/Reviews.query.ts";
 import { SettleReviewReply } from "../src/Review/SettleReviewReply.command.ts";
+import {
+  WithdrawalRequested,
+  WithdrawReviewReply,
+} from "../src/Review/WithdrawReviewReply.command.ts";
 import {
   SocialAccountGone,
   ForgetSocialAccount,
@@ -116,6 +121,143 @@ describe("a member answers a review in person", () => {
       Story.then(review),
       Story.state(review, { _tag: "Absent" }),
     ),
+  );
+
+  it.effect(
+    "replying again after 29-day DropReview allocates a fresh monotonic reply id and delivers cleanly",
+    () => {
+      const rrAfterDrop = replyIdOf(reviewId, 5);
+      const day29 = "2026-12-29T12:00:00Z";
+      return story(
+        ...reply,
+        Story.call(Gate.replyToReview, args()),
+        Story.succeed(Gate.replyToReview, { _tag: "Sent" }),
+        Story.then(review, ReviewReplySent.make({ replyId: rr1 })),
+        Story.saga(ReviewDelivery, rr1, { _tag: "Completed", result: undefined }),
+        Story.advance("29 days"),
+        Story.then(review),
+        Story.state(review, { _tag: "Absent" }),
+        Story.when(ReplyToReview.make({ reviewId, text: "Thanks again!" })),
+        Story.replied({ replyId: rrAfterDrop }),
+        Story.call(Gate.replyToReview, {
+          socialAccountId: location,
+          reviewId,
+          replyId: rrAfterDrop,
+          startedAt: at(day29),
+        }),
+        Story.succeed(Gate.replyToReview, { _tag: "Sent" }),
+        Story.saga(ReviewDelivery, rrAfterDrop, { _tag: "Completed", result: undefined }),
+        Story.state(
+          review,
+          (s) =>
+            s._tag === "Known" &&
+            s.replies.length === 1 &&
+            s.replies[0]?.replyId === rrAfterDrop &&
+            s.replies[0]?.status._tag === "Sent",
+        ),
+        // Expires and drops cleanly a second time 29 days later too.
+        Story.advance("29 days"),
+        Story.state(review, { _tag: "Absent" }),
+      );
+    },
+  );
+
+  it.effect(
+    "archiving a review after 29-day DropReview before replying still allocates a fresh reply id",
+    () => {
+      const rrAfterDropAndArchive = replyIdOf(reviewId, 5);
+      const day29 = "2026-12-29T12:00:00Z";
+      return story(
+        ...reply,
+        Story.call(Gate.replyToReview, args()),
+        Story.succeed(Gate.replyToReview, { _tag: "Sent" }),
+        Story.then(review, ReviewReplySent.make({ replyId: rr1 })),
+        Story.advance("29 days"),
+        Story.then(review),
+        Story.state(review, { _tag: "Absent" }),
+        Story.when(ArchiveReview.make({ reviewId })),
+        Story.state(review, (s) => s._tag === "Known" && s.archived === true),
+        Story.when(ReplyToReview.make({ reviewId, text: "Reply after archive" })),
+        Story.replied({ replyId: rrAfterDropAndArchive }),
+        Story.call(Gate.replyToReview, {
+          socialAccountId: location,
+          reviewId,
+          replyId: rrAfterDropAndArchive,
+          startedAt: at(day29),
+        }),
+        Story.succeed(Gate.replyToReview, { _tag: "Sent" }),
+        Story.then(review, ReviewReplySent.make({ replyId: rrAfterDropAndArchive })),
+        Story.saga(ReviewDelivery, rrAfterDropAndArchive, { _tag: "Completed", result: undefined }),
+        Story.state(
+          review,
+          (s) =>
+            s._tag === "Known" &&
+            s.replies.length === 1 &&
+            s.replies[0]?.replyId === rrAfterDropAndArchive &&
+            s.replies[0]?.status._tag === "Sent",
+        ),
+      );
+    },
+  );
+
+  it.effect(
+    "ExpireReview does not drop a review while a withdrawal is Pending, and expires once withdrawal finishes",
+    () =>
+      story(
+        ...reply,
+        Story.call(Gate.replyToReview, args()),
+        Story.succeed(Gate.replyToReview, { _tag: "Sent" }),
+        Story.then(review, ReviewReplySent.make({ replyId: rr1 })),
+        Story.advance("28 days"),
+        Story.when(WithdrawReviewReply.make({ reviewId })),
+        Story.then(
+          review,
+          WithdrawalRequested.make({ workspaceId: ws, socialAccountId: location }),
+        ),
+        // Leave the withdrawal gate call in flight while day 29 expiry fires.
+        Story.call("withdraw", Gate.withdrawReviewReply, { socialAccountId: location, reviewId }),
+        Story.advance("1 day"),
+        Story.then(review),
+        Story.state(review, (s) => s._tag === "Known" && s.withdrawal?._tag === "Pending"),
+        // Once the withdrawal completes, retention re-arms expiry for 29 days.
+        Story.succeed("withdraw", Gate.withdrawReviewReply, {}),
+        Story.then(review, ReplyWithdrawn.make()),
+        Story.advance("28 days"),
+        Story.state(review, (s) => s._tag === "Known" && s.withdrawal?._tag === "Done"),
+        Story.advance("1 day"),
+        Story.then(review),
+        Story.state(review, { _tag: "Absent" }),
+      ),
+  );
+
+  it.effect(
+    "ExpireReview re-arms after a failed withdrawal so the review still expires 29 days later",
+    () =>
+      story(
+        ...reply,
+        Story.call(Gate.replyToReview, args()),
+        Story.succeed(Gate.replyToReview, { _tag: "Sent" }),
+        Story.then(review, ReviewReplySent.make({ replyId: rr1 })),
+        Story.advance("28 days"),
+        Story.when(WithdrawReviewReply.make({ reviewId })),
+        Story.then(
+          review,
+          WithdrawalRequested.make({ workspaceId: ws, socialAccountId: location }),
+        ),
+        Story.call("withdraw", Gate.withdrawReviewReply, { socialAccountId: location, reviewId }),
+        Story.advance("1 day"),
+        Story.then(review),
+        Story.state(review, (s) => s._tag === "Known" && s.withdrawal?._tag === "Pending"),
+        Story.fail(
+          "withdraw",
+          Gate.withdrawReviewReply,
+          ReplyRefused.make({ reason: "rateLimited" }),
+        ),
+        Story.then(review, WithdrawalFailed.make({ reason: "rateLimited" })),
+        Story.advance("29 days"),
+        Story.then(review),
+        Story.state(review, { _tag: "Absent" }),
+      ),
   );
 });
 

@@ -48,7 +48,10 @@ import { MessageAttempted, StartMessage } from "./StartMessage.command.ts";
  * says, and who is in it, are in the conversations' store.
  */
 export const ConversationState = Schema.Union([
-  Schema.TaggedStruct("Absent", {}),
+  Schema.TaggedStruct("Absent", {
+    /** Next unused message sequence number, kept across deletions so saga/claim ids never collide. */
+    nextMessage: Schema.optionalKey(Schema.Int),
+  }),
   Schema.TaggedStruct("Known", {
     workspaceId: WorkspaceId,
     socialAccountId: SocialAccountId,
@@ -56,9 +59,53 @@ export const ConversationState = Schema.Union([
     readAt: Schema.NullOr(Schema.DateTimeUtc),
     /** When anything last happened here: what its 30 days of retention count from. */
     lastActivityAt: Schema.DateTimeUtc,
+    /** Next unused message sequence number, strictly monotonic across the conversation's history. */
+    nextMessage: Schema.optionalKey(Schema.Int),
   }),
 ]);
 export type ConversationState = typeof ConversationState.Type;
+
+const sequenceOf = (id: string): number => {
+  const hash = id.lastIndexOf("#");
+  if (hash === -1) return 0;
+  const n = Number(id.slice(hash + 1));
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
+};
+
+const lastMessageNumber = (s: ConversationState): number => {
+  const fromCounter = s.nextMessage !== undefined ? s.nextMessage - 1 : 0;
+  if (s._tag !== "Known") return fromCounter;
+  let max = Math.max(fromCounter, s.messages.length);
+  for (const message of s.messages) {
+    max = Math.max(max, sequenceOf(message.messageId));
+  }
+  return max;
+};
+
+/**
+ * Next unused message sequence number for a conversation at stream `version`.
+ * Preserves the high-water mark across `DeleteConversation`, `RemoveConversation`,
+ * and `DropConversation` delete rewrites (which reset state to `initial` while
+ * preserving `version`).
+ */
+export const nextMessageNumber = (s: ConversationState, version: number): number => {
+  if (s._tag === "Known") return lastMessageNumber(s) + 1;
+  if (s.nextMessage !== undefined) return s.nextMessage;
+  return version + 1;
+};
+
+const absentWithCounter = (s: ConversationState): ConversationState => {
+  const next = lastMessageNumber(s) + 1;
+  return next > 1 ? { _tag: "Absent", nextMessage: next } : { _tag: "Absent" };
+};
+
+const carriedNextMessage = (
+  s: Extract<ConversationState, { readonly _tag: "Absent" }>,
+  seq?: number,
+): { readonly nextMessage?: number } => {
+  if (s.nextMessage !== undefined) return { nextMessage: s.nextMessage };
+  return seq !== undefined && seq > 1 ? { nextMessage: seq } : {};
+};
 
 /** The message with this id. */
 export const messageOf = (s: ConversationState, messageId: MessageId): Message | undefined =>
@@ -104,8 +151,9 @@ export const fold = {
       ...(e.cards === undefined ? {} : { cards: e.cards }),
       ...(e.template === undefined ? {} : { template: e.template }),
     };
+    const nextMessage = Math.max(lastMessageNumber(s) + 1, sequenceOf(e.messageId) + 1);
     return s._tag === "Known"
-      ? { ...s, messages: [...s.messages, message], lastActivityAt: at }
+      ? { ...s, messages: [...s.messages, message], lastActivityAt: at, nextMessage }
       : {
           _tag: "Known",
           workspaceId: e.workspaceId,
@@ -113,6 +161,7 @@ export const fold = {
           messages: [message],
           readAt: null,
           lastActivityAt: at,
+          nextMessage,
         };
   },
   MessageAttempted: (
@@ -152,6 +201,7 @@ export const fold = {
     s: ConversationState,
     e: ConversationMarkedRead,
     at: DateTime.Utc,
+    seq?: number,
   ): ConversationState =>
     s._tag === "Known"
       ? { ...s, readAt: at, lastActivityAt: at }
@@ -162,11 +212,13 @@ export const fold = {
           messages: [],
           readAt: at,
           lastActivityAt: at,
+          ...carriedNextMessage(s, seq),
         },
   ConversationStatusChanged: (
     s: ConversationState,
     e: ConversationStatusChanged,
     at: DateTime.Utc,
+    seq?: number,
   ): ConversationState =>
     s._tag === "Known"
       ? { ...s, lastActivityAt: at }
@@ -177,11 +229,13 @@ export const fold = {
           messages: [],
           readAt: null,
           lastActivityAt: at,
+          ...carriedNextMessage(s, seq),
         },
   ConversationAccepted: (
     s: ConversationState,
     e: ConversationAccepted,
     at: DateTime.Utc,
+    seq?: number,
   ): ConversationState =>
     s._tag === "Known"
       ? { ...s, lastActivityAt: at }
@@ -192,7 +246,10 @@ export const fold = {
           messages: [],
           readAt: null,
           lastActivityAt: at,
+          ...carriedNextMessage(s, seq),
         },
+  ConversationDeleted: (s: ConversationState): ConversationState => absentWithCounter(s),
+  ConversationRemoved: (s: ConversationState): ConversationState => absentWithCounter(s),
 };
 
 /**
@@ -219,7 +276,7 @@ export class Conversation extends Domain.Aggregate(
     ],
     keyOf: (command) => command.conversationId,
     decide: {
-      SendMessage: Effect.fn(function* (s, cmd, { now }) {
+      SendMessage: Effect.fn(function* (s, cmd, { now, version }) {
         const facts = yield* ConversationFacts;
         yield* memberActing(sendMessages);
         if (facts._tag !== "Known")
@@ -276,10 +333,7 @@ export class Conversation extends Domain.Aggregate(
           return yield* MessagePending.make({ messageId: waiting.messageId });
         return [
           MessageWritten.make({
-            messageId: messageIdOf(
-              cmd.conversationId,
-              s._tag === "Known" ? s.messages.length + 1 : 1,
-            ),
+            messageId: messageIdOf(cmd.conversationId, nextMessageNumber(s, version)),
             workspaceId: facts.workspaceId,
             socialAccountId: facts.socialAccountId,
             text: cmd.text,
@@ -429,11 +483,12 @@ export class Conversation extends Domain.Aggregate(
       MessageFailed: (s, e, { at }) => fold.MessageFailed(s, e, at),
       MessageUnconfirmed: (s, e, { at }) => fold.MessageUnconfirmed(s, e, at),
       MessageConfirmed: (s, e, { at }) => fold.MessageConfirmed(s, e, at),
-      ConversationMarkedRead: (s, e, { at }) => fold.ConversationMarkedRead(s, e, at),
-      ConversationStatusChanged: (s, e, { at }) => fold.ConversationStatusChanged(s, e, at),
-      ConversationAccepted: (s, e, { at }) => fold.ConversationAccepted(s, e, at),
-      ConversationDeleted: () => ({ _tag: "Absent" as const }),
-      ConversationRemoved: () => ({ _tag: "Absent" as const }),
+      ConversationMarkedRead: (s, e, { at, seq }) => fold.ConversationMarkedRead(s, e, at, seq),
+      ConversationStatusChanged: (s, e, { at, seq }) =>
+        fold.ConversationStatusChanged(s, e, at, seq),
+      ConversationAccepted: (s, e, { at, seq }) => fold.ConversationAccepted(s, e, at, seq),
+      ConversationDeleted: (s) => fold.ConversationDeleted(s),
+      ConversationRemoved: (s) => fold.ConversationRemoved(s),
     },
     reply: {
       SendMessage: (s) => ({

@@ -51,16 +51,57 @@ export type Withdrawal = typeof Withdrawal.Type;
  * the location's reply.
  */
 export const ReviewState = Schema.Union([
-  Schema.TaggedStruct("Absent", {}),
+  Schema.TaggedStruct("Absent", {
+    /** Next unused reply sequence number, kept across resets so saga ids never collide. */
+    nextReply: Schema.optionalKey(Schema.Int),
+  }),
   Schema.TaggedStruct("Known", {
     workspaceId: WorkspaceId,
     socialAccountId: SocialAccountId,
     replies: Schema.Array(Reply),
     archived: Schema.optionalKey(Schema.Boolean),
     withdrawal: Schema.optionalKey(Withdrawal),
+    /** Next unused reply sequence number, strictly monotonic across the review's history. */
+    nextReply: Schema.optionalKey(Schema.Int),
   }),
 ]);
 export type ReviewState = typeof ReviewState.Type;
+
+const sequenceOf = (id: string): number => {
+  const hash = id.lastIndexOf("#");
+  if (hash === -1) return 0;
+  const n = Number(id.slice(hash + 1));
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
+};
+
+const lastReplyNumber = (s: ReviewState): number => {
+  const fromCounter = s.nextReply !== undefined ? s.nextReply - 1 : 0;
+  if (s._tag !== "Known") return fromCounter;
+  let max = Math.max(fromCounter, s.replies.length);
+  for (const reply of s.replies) {
+    max = Math.max(max, sequenceOf(reply.replyId));
+  }
+  return max;
+};
+
+/**
+ * Next unused reply sequence number for a review at stream `version`.
+ * Continues monotonically across `DropReview` delete rewrites (which reset
+ * state to `initial` while preserving `version`).
+ */
+export const nextReplyNumber = (s: ReviewState, version: number): number => {
+  if (s._tag === "Known") return lastReplyNumber(s) + 1;
+  if (s.nextReply !== undefined) return s.nextReply;
+  return version + 1;
+};
+
+const carriedNextReply = (
+  s: Extract<ReviewState, { readonly _tag: "Absent" }>,
+  seq?: number,
+): { readonly nextReply?: number } => {
+  if (s.nextReply !== undefined) return { nextReply: s.nextReply };
+  return seq !== undefined && seq > 1 ? { nextReply: seq } : {};
+};
 
 export const reviewReplyOf = (s: ReviewState, replyId: ReplyId): Reply | undefined =>
   s._tag === "Known" ? s.replies.find((reply) => reply.replyId === replyId) : undefined;
@@ -79,25 +120,28 @@ const withStatus = (s: ReviewState, replyId: ReplyId, status: ReplyStatus): Revi
 const known = (
   workspaceId: WorkspaceId,
   socialAccountId: SocialAccountId,
+  s: Extract<ReviewState, { readonly _tag: "Absent" }>,
+  seq?: number,
 ): Extract<ReviewState, { readonly _tag: "Known" }> => ({
   _tag: "Known",
   workspaceId,
   socialAccountId,
   replies: [],
+  ...carriedNextReply(s, seq),
 });
 
 /** How the review's own marks change it, shared by the aggregate and the `Reviews` query's reading of it. */
 export const markFold = {
-  ReviewArchived: (s: ReviewState, e: ReviewArchived): ReviewState =>
+  ReviewArchived: (s: ReviewState, e: ReviewArchived, seq?: number): ReviewState =>
     s._tag === "Known"
       ? { ...s, archived: true }
-      : { ...known(e.workspaceId, e.socialAccountId), archived: true },
+      : { ...known(e.workspaceId, e.socialAccountId, s, seq), archived: true },
   ReviewOpened: (s: ReviewState): ReviewState =>
     s._tag === "Known" ? { ...s, archived: false } : s,
-  WithdrawalRequested: (s: ReviewState, e: WithdrawalRequested): ReviewState =>
+  WithdrawalRequested: (s: ReviewState, e: WithdrawalRequested, seq?: number): ReviewState =>
     s._tag === "Known"
       ? { ...s, withdrawal: { _tag: "Pending" } }
-      : { ...known(e.workspaceId, e.socialAccountId), withdrawal: { _tag: "Pending" } },
+      : { ...known(e.workspaceId, e.socialAccountId, s, seq), withdrawal: { _tag: "Pending" } },
   ReplyWithdrawn: (s: ReviewState, at: DateTime.Utc): ReviewState =>
     s._tag === "Known" ? { ...s, withdrawal: { _tag: "Done", at } } : s,
   WithdrawalFailed: (s: ReviewState, e: WithdrawalFailed, at: DateTime.Utc): ReviewState =>
@@ -142,7 +186,7 @@ export class Review extends Domain.Aggregate(
     ],
     keyOf: (command) => command.reviewId,
     decide: {
-      ReplyToReview: Effect.fn(function* (s, cmd) {
+      ReplyToReview: Effect.fn(function* (s, cmd, { version }) {
         const facts = yield* ReviewFacts;
         const actor = yield* memberActing(replyInInbox);
         if (
@@ -169,7 +213,7 @@ export class Review extends Domain.Aggregate(
         }
         return [
           ReviewReplyWritten.make({
-            replyId: replyIdOf(cmd.reviewId, s._tag === "Known" ? s.replies.length + 1 : 1),
+            replyId: replyIdOf(cmd.reviewId, nextReplyNumber(s, version)),
             workspaceId: facts.workspaceId,
             socialAccountId: facts.socialAccountId,
             text: cmd.text,
@@ -235,7 +279,9 @@ export class Review extends Domain.Aggregate(
         }
       },
       ExpireReview: (s) =>
-        s._tag === "Known" && !s.replies.some(blocks) ? [ReviewExpired.make()] : [],
+        s._tag === "Known" && !s.replies.some(blocks) && s.withdrawal?._tag !== "Pending"
+          ? [ReviewExpired.make()]
+          : [],
       SettleReviewReply: (s, cmd) => {
         const status = reviewReplyOf(s, cmd.replyId)?.status;
         if (status?._tag !== "Unconfirmed") return [];
@@ -256,13 +302,15 @@ export class Review extends Domain.Aggregate(
           writtenAt: at,
           status: { _tag: "Pending", attemptedAt: null },
         };
+        const nextReply = Math.max(lastReplyNumber(s) + 1, sequenceOf(e.replyId) + 1);
         return s._tag === "Known"
-          ? { ...s, replies: [...s.replies, reply] }
+          ? { ...s, replies: [...s.replies, reply], nextReply }
           : {
               _tag: "Known" as const,
               workspaceId: e.workspaceId,
               socialAccountId: e.socialAccountId,
               replies: [reply],
+              nextReply,
             };
       },
       ReviewReplyAttempted: (s, e, { at }) =>
@@ -274,9 +322,9 @@ export class Review extends Domain.Aggregate(
       ReviewReplyUnconfirmed: (s, e, { at }) =>
         withStatus(s, e.replyId, { _tag: "Unconfirmed", at, reason: e.reason }),
       ReviewExpired: (s) => s,
-      ReviewArchived: (s, e) => markFold.ReviewArchived(s, e),
+      ReviewArchived: (s, e, { seq }) => markFold.ReviewArchived(s, e, seq),
       ReviewOpened: (s) => markFold.ReviewOpened(s),
-      WithdrawalRequested: (s, e) => markFold.WithdrawalRequested(s, e),
+      WithdrawalRequested: (s, e, { seq }) => markFold.WithdrawalRequested(s, e, seq),
       ReplyWithdrawn: (s, _e, { at }) => markFold.ReplyWithdrawn(s, at),
       WithdrawalFailed: (s, e, { at }) => markFold.WithdrawalFailed(s, e, at),
     },

@@ -33,8 +33,8 @@ export class Outbox extends Domain.View(
       ConversationMarkedRead: (s, e, { at }) => fold.ConversationMarkedRead(s, e, at),
       ConversationStatusChanged: (s, e, { at }) => fold.ConversationStatusChanged(s, e, at),
       ConversationAccepted: (s, e, { at }) => fold.ConversationAccepted(s, e, at),
-      ConversationDeleted: () => ({ _tag: "Absent" as const }),
-      ConversationRemoved: () => ({ _tag: "Absent" as const }),
+      ConversationDeleted: (s) => fold.ConversationDeleted(s),
+      ConversationRemoved: (s) => fold.ConversationRemoved(s),
     },
   },
   {

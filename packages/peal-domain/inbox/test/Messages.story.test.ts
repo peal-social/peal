@@ -1317,6 +1317,90 @@ describe("conversation lifecycle controls and search", () => {
     );
   });
 
+  it.effect(
+    "sending after DeleteConversation allocates a fresh monotonic message id and delivers cleanly",
+    () =>
+      makeStory().story(
+        ...send,
+        ...claimed,
+        Story.then(conversation, MessageAttempted.make({ messageId: m1 })),
+        Story.call(Gate.sendMessage, callOf(m1)),
+        Story.succeed(Gate.sendMessage, sentOut),
+        Story.then(
+          conversation,
+          MessageSent.make({ messageId: m1, platformMessageId: "status-9" }),
+        ),
+        Story.saga(MessageDelivery, m1, { _tag: "Completed", result: undefined }),
+        Story.when(DeleteConversation.make({ conversationId })),
+        Story.then(
+          conversation,
+          ConversationDeleted.make({ workspaceId: ws, socialAccountId: mastodon }),
+        ),
+        Story.when(SendMessage.make({ conversationId, text: "Follow-up after delete" })),
+        Story.replied({ messageId: m2 }),
+        Story.then(conversation, written(m2, "Follow-up after delete")),
+        Story.call(Allowance.claim, claimOf(m2)),
+        Story.succeed(Allowance.claim, {}),
+        Story.then(conversation, MessageAttempted.make({ messageId: m2 })),
+        Story.call(Gate.sendMessage, callOf(m2)),
+        Story.succeed(Gate.sendMessage, { ...sentOut, platformReplyId: "status-10" }),
+        Story.then(
+          conversation,
+          MessageSent.make({ messageId: m2, platformMessageId: "status-10" }),
+        ),
+        Story.saga(MessageDelivery, m2, { _tag: "Completed", result: undefined }),
+      ),
+  );
+
+  it.effect(
+    "sending after 30-day RemoveConversation and DropConversation allocates a fresh message id and delivers cleanly",
+    () => {
+      const mAfterDrop = messageIdOf(conversationId, 5);
+      const day30 = "2026-12-30T12:00:00Z";
+      return makeStory().story(
+        ...send,
+        ...claimed,
+        Story.then(conversation, MessageAttempted.make({ messageId: m1 })),
+        Story.call(Gate.sendMessage, callOf(m1)),
+        Story.succeed(Gate.sendMessage, sentOut),
+        Story.then(
+          conversation,
+          MessageSent.make({ messageId: m1, platformMessageId: "status-9" }),
+        ),
+        Story.saga(MessageDelivery, m1, { _tag: "Completed", result: undefined }),
+        Story.advance("30 days"),
+        Story.then(socialAccount, ConversationReleased.make({ conversationId })),
+        Story.state(conversation, (s) => s._tag === "Absent"),
+        conversationFacts(knownConversation({ lastFromOthersAt: at(day30) })),
+        Story.when(SendMessage.make({ conversationId, text: "Follow-up after retention drop" })),
+        Story.replied({ messageId: mAfterDrop }),
+        Story.then(socialAccount, ConversationListed.make({ conversationId })),
+        Story.call(Allowance.claim, {
+          claimId: `message:${mAfterDrop}`,
+          workspaceId: ws,
+          at: at(day30),
+        }),
+        Story.succeed(Allowance.claim, {}),
+        Story.call(Gate.sendMessage, {
+          socialAccountId: mastodon,
+          conversationId,
+          messageId: mAfterDrop,
+          startedAt: at(day30),
+        }),
+        Story.succeed(Gate.sendMessage, { ...sentOut, platformReplyId: "status-11" }),
+        Story.saga(MessageDelivery, mAfterDrop, { _tag: "Completed", result: undefined }),
+        Story.state(
+          conversation,
+          (s) =>
+            s._tag === "Known" &&
+            s.messages.length === 1 &&
+            s.messages[0]?.messageId === mAfterDrop &&
+            s.messages[0]?.status._tag === "Sent",
+        ),
+      );
+    },
+  );
+
   it.effect("announces message.failed with IDs and reason only when delivery fails", () => {
     const { story, told } = makeStory();
     return story(

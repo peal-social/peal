@@ -14,9 +14,10 @@ export class ReviewExpired extends Domain.Event("ReviewExpired", {}) {}
 
 /**
  * A review's keeping is due. Scheduled by `ReviewDispatch` 29 days after
- * each reply written (command id `expire:<reviewId>`, so a later reply
- * moves it). Never refused; a review with a reply on its way or in doubt
- * records nothing.
+ * each reply written (and re-armed by `ReviewRetention` when a withdrawal
+ * finishes, under command id `expire:<reviewId>`, so a later event moves
+ * it). Never refused; a review with a reply on its way or in doubt, or a
+ * withdrawal on its way, records nothing.
  */
 export class ExpireReview extends Domain.Command(
   "ExpireReview",

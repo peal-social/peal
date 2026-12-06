@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
-import { Conversation } from "../Conversation/Conversation.aggregate.ts";
+import { Conversation, nextMessageNumber } from "../Conversation/Conversation.aggregate.ts";
 import { messageIdOf } from "../Conversation/Message.id.ts";
 import { MessageWritten } from "../Conversation/SendMessage.command.ts";
 import { automationAllowed, privateRepliesAllowed, windowOf, windowOpen } from "../Platform.ts";
@@ -112,7 +112,7 @@ export class AnsweringDm extends Domain.Decision(AnswerDirectMessage, {
 
     const messageId = messageIdOf(
       cmd.conversationId,
-      conversation.state._tag === "Known" ? conversation.state.messages.length + 1 : 1,
+      nextMessageNumber(conversation.state, conversation.version),
     );
     const dmPayload = dmRichPayloadOf(dm);
 
