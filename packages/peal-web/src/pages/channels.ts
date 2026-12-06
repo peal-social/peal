@@ -150,15 +150,38 @@ export const ChannelsPage = Html.component({
     const snapshot = AsyncResult.value(h.queries.roster);
     const readFailure = readFailureOf(h.queries.roster);
 
+    const connectedCount = Option.match(snapshot, {
+      onNone: () => null,
+      onSome: ({ state }) =>
+        Option.match(state, {
+          onNone: () => 0,
+          onSome: (s) => Object.keys(s.accounts).length,
+        }),
+    });
+
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       uiViewBar(h, {
         left: h.queries.roster.waiting
           ? uiBadge(h, tr.t("ChannelsPage.reconnecting"), "outline")
-          : uiStatusDot(h, "success"),
-        right: uiLinkButton(h, { href: newHref, size: "xs" }).children(
-          icon(h, Plus, "size-3.5"),
-          tr.t("ChannelsPage.list.newChannel"),
-        ),
+          : h.span
+              .class(
+                "inline-flex items-center gap-2 text-xs font-medium tabular-nums text-ink-muted",
+              )
+              .children(
+                uiStatusDot(
+                  h,
+                  connectedCount !== null && connectedCount > 0 ? "success" : "neutral",
+                ),
+                connectedCount !== null
+                  ? tr.t("ChannelsPage.catalogue.connected", { count: connectedCount })
+                  : tr.t("WorkspaceShell.pages.channels"),
+              ),
+        right: uiLinkButton(h, {
+          className: "h-7 rounded-full px-3 text-xs",
+          href: newHref,
+          size: "xs",
+          variant: "brand",
+        }).children(icon(h, Plus, "size-3.5"), tr.t("ChannelsPage.list.newChannel")),
       }),
       h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-4 p-6").children(
         model.failure !== null &&

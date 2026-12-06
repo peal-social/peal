@@ -226,7 +226,7 @@ export const PlatformsPage = Html.component({
     const tr = createTranslator(h.props.locale);
     const failure = readFailureOf(h.queries.roster);
 
-    return h.div.class("mx-auto flex max-w-4xl flex-col gap-6 p-6").children(
+    return h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-6 p-6").children(
       Option.match(AsyncResult.value(h.queries.roster), {
         onNone: () =>
           AsyncResult.isFailure(h.queries.roster)
@@ -271,11 +271,11 @@ export const PlatformsPage = Html.component({
                       .class("flex items-center justify-between px-4 py-3 text-sm")
                       .children(
                         h.span
-                          .class("inline-flex items-center gap-2 font-medium capitalize")
+                          .class("inline-flex items-center gap-2 font-medium")
                           .children(
                             uiStatusDot(h, "success"),
                             platformMark(h, platform, "size-4 shrink-0"),
-                            platform,
+                            tr.t("ChannelsPage.platform", { platform }),
                           ),
                         uiBadge(h, String(count), "secondary"),
                       ),

@@ -14,7 +14,6 @@ import {
   uiEmptyState,
   uiFileInput,
   uiFilterChip,
-  uiInput,
   uiKeyValueRow,
   uiSkeleton,
   uiStatusDot,
@@ -294,15 +293,18 @@ export const MediaPage = Html.component({
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       uiViewBar(h, {
         left: [
-          uiInput(h, {
-            ariaLabel: tr.t("Media.library.search"),
-            className: "w-56",
-            onUpdate: (value) => MediaMsg.ChangedSearch({ value }),
-            placeholder: tr.t("Media.library.searchPlaceholder"),
-            size: "search",
-            type: "search",
-            value: model.search,
-          }),
+          h.input
+            .attrs({
+              "aria-label": tr.t("Media.library.search"),
+              "data-slot": "view-bar-search",
+              placeholder: tr.t("Media.library.searchPlaceholder"),
+              type: "search",
+              value: model.search,
+            })
+            .class(
+              "h-7 w-48 shrink-0 rounded-full border border-border bg-surface-2/70 px-3 text-xs text-foreground placeholder:text-ink-tertiary outline-none transition-colors focus:border-ring focus:bg-surface-1 focus:ring-2 focus:ring-ring/40",
+            )
+            .on("input", (event) => MediaMsg.ChangedSearch({ value: event.value })),
           uiToggleGroup(h, {
             ariaLabel: tr.t("Media.library.kindFilter"),
             items: [
@@ -351,7 +353,7 @@ export const MediaPage = Html.component({
           }),
           h.label
             .class(
-              "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md bg-brand px-2.5 text-xs font-medium text-white hover:bg-brand-hover surface-highlight",
+              "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-brand px-3 text-xs font-medium text-white hover:bg-brand-hover surface-highlight",
             )
             .children(
               icon(h, Upload, "size-3.5"),

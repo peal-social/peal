@@ -433,8 +433,8 @@ export const AdsPage = Html.component({
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       uiViewBar(h, {
         left: h.span
-          .class("truncate text-xs text-ink-tertiary")
-          .children(tr.t("Ads.page.description")),
+          .class("text-xs font-medium text-ink-muted")
+          .children(tr.t("Ads.accounts.title")),
         right:
           enabledNetworks.length > 0
             ? enabledNetworks.map((offer) => {
@@ -445,13 +445,15 @@ export const AdsPage = Html.component({
                 });
 
                 return uiButton(h, {
+                  className: "h-7 px-3 text-xs",
+                  corners: "round",
                   disabled: model.connectingNetwork !== null,
                   onPress:
                     offer.network === "google"
                       ? AdsMsg.ClickedOpenGoogleDisclosure()
                       : AdsMsg.ClickedConnectNetwork({ network: offer.network }),
                   size: "xs",
-                  variant: offer.network === "meta" ? "default" : "outline",
+                  variant: offer.network === "meta" ? "brand" : "outline",
                 }).children(
                   icon(h, Plus, "size-3.5"),
                   model.connectingNetwork === offer.network
@@ -462,6 +464,9 @@ export const AdsPage = Html.component({
             : undefined,
       }),
       h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-5 p-6").children(
+        h.p
+          .class("text-xs leading-relaxed text-ink-tertiary")
+          .children(tr.t("Ads.page.description")),
         enabledNetworks.length > 0 &&
           !anySpend &&
           h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.page.readOnlyServer")),

@@ -60,7 +60,7 @@ export const uiMetricTile = <Msg>(
     .attr("data-slot", "metric-tile")
     .class(
       cx(
-        "flex flex-col gap-1 rounded-xl border border-border bg-surface-1 px-4 py-3 surface-highlight",
+        "flex flex-col gap-1 rounded-xl border border-border bg-surface-2/60 px-4 py-3 shadow-card",
         options.className,
       ),
     )

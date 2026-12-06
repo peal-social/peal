@@ -757,7 +757,7 @@ export const StudioEditorPage = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
-    return h.div.class("mx-auto flex max-w-5xl flex-col gap-4 p-6").children(
+    return h.div.class("mx-auto flex w-full max-w-5xl flex-col gap-4 p-6").children(
       model.failure !== null &&
         commandFailureAlert(h, model.failure, {
           locale: h.props.locale,
@@ -806,6 +806,7 @@ export const StudioEditorPage = Html.component({
                 disabled: model.rendering || model.clips.length === 0,
                 onPress: StudioMsg.ClickedRender(),
                 size: "sm",
+                variant: "brand",
               }).children("Render video"),
             ),
           ),
