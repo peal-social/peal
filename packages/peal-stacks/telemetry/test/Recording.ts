@@ -18,6 +18,7 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as PostHog from "peal-stacks-providers/PostHog/Providers";
 
 /**
  * A resource the program declared, as the engine persisted it once
@@ -54,6 +55,11 @@ const attributesOf = (options: RecordingOptions, type: string, id: string, props
       updatedBy: undefined,
       dashboard: props["dashboard"],
     };
+  if (type === "PostHog.ProjectSettings") return { ...props, name: `Peal ${id}`, initial: {} };
+  if (type === "PostHog.Cohort" || type === "PostHog.Dashboard")
+    return { ...props, id: id.length * 100 + 1 };
+  if (type === "PostHog.Insight")
+    return { ...props, id: id.length * 100 + 2, shortId: `${id}-short` };
   return { ...props, id: `${id}-id` };
 };
 
@@ -87,11 +93,14 @@ const toRecorded = (row: ResourceState): Recorded => ({
  * Axiom providers and a state in memory. Nothing leaves the process.
  */
 export const recordStack = <A, E>(
-  program: Effect.Effect<A, E, Axiom.Providers | Stage>,
+  program: Effect.Effect<A, E, Axiom.Providers | PostHog.Providers | Stage>,
   options: { readonly stack: string; readonly stage: string; readonly edgeUrl: string },
 ) => {
   const rows: Record<string, Record<string, Record<string, ResourceState>>> = {};
-  const providers = Layer.succeed(Axiom.Providers, recordingCollection(options));
+  const providers = Layer.mergeAll(
+    Layer.succeed(Axiom.Providers, recordingCollection(options)),
+    Layer.succeed(PostHog.Providers, recordingCollection(options)),
+  );
 
   return Effect.gen(function* () {
     const compiled = yield* makeStack({

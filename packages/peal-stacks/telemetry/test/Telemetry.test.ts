@@ -4,6 +4,11 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import { retentionPeriods } from "peal-contract/data-processing";
+import {
+  pealDashboardSpecs,
+  pealInternalCohortSpec,
+  pealProjectPrivacySettings,
+} from "peal-stacks-providers/PostHog/PealAnalytics";
 import { dashboardsOf, mplQueryPackOf } from "../src/Dashboards.ts";
 import { dailyCrons, monitorsOf, publishingConsumers } from "../src/Monitors.ts";
 import { type TelemetryStage, telemetrySettings, telemetryStages } from "../src/Settings.ts";
@@ -71,6 +76,15 @@ const productionMonitors = monitorsOf(telemetrySettings.production);
 const monitorIds = productionMonitors.map((m) => pascal(m.id));
 const investigated = productionMonitors.filter((m) => m.wakesRoutine).map((m) => pascal(m.id));
 const dashboardIds = dashboardsOf(telemetrySettings.production).map((d) => d.id);
+const postHogProductionSpecs = pealDashboardSpecs("production");
+const postHogProductionIds = [
+  "PostHog.ProjectSettings ProjectSettings-production",
+  `PostHog.Cohort ${pealInternalCohortSpec.id}-production`,
+  ...postHogProductionSpecs.map((d) => `PostHog.Dashboard ${d.id}-production`),
+  ...postHogProductionSpecs.flatMap((d) =>
+    d.insights.map((insight) => `PostHog.Insight ${d.id}-${insight.id}-production`),
+  ),
+];
 
 describe("the Telemetry stack", () => {
   it.effect(
@@ -78,7 +92,7 @@ describe("the Telemetry stack", () => {
     () =>
       Effect.gen(function* () {
         assert.deepStrictEqual(telemetryStages, ["sandbox", "production"]);
-        assert.strictEqual(dashboardIds.length, 8);
+        assert.strictEqual(dashboardIds.length, 9);
         const production = yield* record("production", withRoutine);
         assert.deepStrictEqual(
           production.recorded.map(({ type, id }) => `${type} ${id}`).toSorted(),
@@ -92,6 +106,7 @@ describe("the Telemetry stack", () => {
             "Axiom.Notifier ClaudeRoutine",
             "Axiom.Notifier Slack",
             "Axiom.Notifier Telegram",
+            ...postHogProductionIds,
           ].toSorted(),
         );
         const sandbox = yield* record("sandbox", withRoutine);
@@ -329,7 +344,7 @@ describe("the Telemetry stack", () => {
     }
   });
 
-  it.effect("declares all 8 Axiom dashboards with valid v2 schema and stage-scoped queries", () =>
+  it.effect("declares all 9 Axiom dashboards with valid v2 schema and stage-scoped queries", () =>
     Effect.gen(function* () {
       for (const stage of telemetryStages) {
         const { recorded } = yield* record(stage);
@@ -416,6 +431,27 @@ describe("the Telemetry stack", () => {
         threshold: 111,
       });
 
+      assert.deepInclude(props(recorded, "ProductAnalyticsInvalid"), {
+        operator: "Above",
+        threshold: 0,
+      });
+      assert.deepInclude(props(recorded, "ProductAnalyticsCorrelationMissing"), {
+        operator: "Above",
+        threshold: 10,
+      });
+      assert.deepInclude(props(recorded, "PosthogRelay5xx"), {
+        operator: "Above",
+        threshold: 5,
+      });
+      assert.deepInclude(props(recorded, "BillingWebhooksFailing"), {
+        operator: "Above",
+        threshold: 3,
+      });
+      assert.deepInclude(props(recorded, "BillingMeteringFailing"), {
+        operator: "Above",
+        threshold: 0,
+      });
+
       assert.strictEqual(props(recorded, "BackupsUnreported")["alertOnNoData"], true);
       assert.deepInclude(props(recorded, "DiskAlmostFull"), { operator: "Below", threshold: 0.1 });
       assert.deepInclude(props(recorded, "MemoryLow"), {
@@ -441,5 +477,22 @@ describe("the Telemetry stack", () => {
         }
       }
     }),
+  );
+
+  it.effect(
+    "manages PostHog EU privacy settings, cohort, dashboards, and insights on production",
+    () =>
+      Effect.gen(function* () {
+        const { recorded } = yield* record("production", withRoutine);
+        assert.deepStrictEqual(props(recorded, "ProjectSettings-production"), {
+          organizationId: "01a1eec5-f8d2-0000-6967-d35718ce6887",
+          projectId: 356475,
+          settings: pealProjectPrivacySettings("production"),
+        });
+        const postHogDashboards = recorded.filter((r) => r.type === "PostHog.Dashboard");
+        const postHogInsights = recorded.filter((r) => r.type === "PostHog.Insight");
+        assert.strictEqual(postHogDashboards.length, 4);
+        assert.strictEqual(postHogInsights.length, 8);
+      }),
   );
 });
