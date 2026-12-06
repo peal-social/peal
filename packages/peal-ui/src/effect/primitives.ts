@@ -731,14 +731,16 @@ const uiKbd = <Msg>(h: Html.H<Msg>, text: string, className?: string) =>
     )
     .children(text);
 
+const modifierKeySymbols = new Set(["⌘", "⇧", "⌥", "⌃", "Ctrl", "Alt", "Shift", "Cmd", "Meta"]);
+
 const uiKbdSequence = <Msg>(h: Html.H<Msg>, keys: readonly string[], className?: string) =>
   h.span
     .attr("data-slot", "kbd-group")
-    .class(cx("inline-flex items-center gap-1", className))
+    .class(cx("inline-flex shrink-0 items-center gap-1", className))
     .children(
       ...keys.flatMap((key, index) => [
-        index > 0
-          ? h.span.class("text-muted-foreground font-sans text-xs").children("then")
+        index > 0 && !modifierKeySymbols.has(keys[index - 1] ?? "")
+          ? h.span.class("text-ink-tertiary font-sans text-[11px]").children("then")
           : undefined,
         uiKbd(h, key),
       ]),
@@ -1270,7 +1272,7 @@ const uiThemeToggle = <Msg>(
           .class(
             cx(
               "inline-flex cursor-pointer items-center justify-center gap-1 rounded-md text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              options.compact === true ? "size-7" : "h-7 px-2",
+              options.compact === true ? "size-6" : "h-7 px-2",
               active
                 ? "bg-card text-foreground shadow-xs"
                 : "text-muted-foreground hover:text-foreground",

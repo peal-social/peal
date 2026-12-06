@@ -327,6 +327,15 @@ describe(navigationOf, () => {
         workspace,
       }).current,
     ).toBe("import");
+
+    const calendar = navigationOf({
+      pathname: `${base}/posts?layout=calendar`,
+      permissions: owner,
+      workspace,
+    });
+
+    expect(calendar.current).toBe("posts");
+    expect(calendar.breadcrumb).toStrictEqual({ page: "posts", trail: [] });
   });
 
   it("opens the Settings section, marks Settings, and lists its pages by permission", () => {

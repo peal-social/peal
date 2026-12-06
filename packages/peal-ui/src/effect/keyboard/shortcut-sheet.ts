@@ -31,10 +31,11 @@ export const uiShortcutSheet = <Msg>(
   },
 ) =>
   uiDialog(h, {
+    className: "max-w-xl",
     ...(options.closeLabel !== undefined ? { closeLabel: options.closeLabel } : {}),
     content: h.div
       .attr("data-slot", "shortcut-sheet")
-      .class("grid max-h-96 grid-cols-1 gap-4 overflow-y-auto pr-1 sm:grid-cols-2")
+      .class("grid max-h-96 grid-cols-1 gap-5 overflow-y-auto pr-1 sm:grid-cols-2")
       .children(
         ...options.groups
           .filter((group) => group.rows.length > 0)
@@ -43,9 +44,7 @@ export const uiShortcutSheet = <Msg>(
               .attr("data-slot", "shortcut-group")
               .class("flex flex-col gap-1.5")
               .children(
-                h.h3
-                  .class("text-xs font-medium tracking-wide text-ink-tertiary uppercase")
-                  .children(group.title),
+                h.h3.class("px-1.5 text-xs font-medium text-ink-tertiary").children(group.title),
                 h.ul
                   .class("flex flex-col gap-0.5")
                   .children(
@@ -53,7 +52,7 @@ export const uiShortcutSheet = <Msg>(
                       h.li
                         .attr("data-slot", "shortcut-row")
                         .class(
-                          "flex h-7 items-center justify-between gap-3 rounded-md px-1.5 text-xs hover:bg-surface-2",
+                          "flex h-7 items-center justify-between gap-3 rounded-md px-1.5 text-[13px] hover:bg-surface-2",
                         )
                         .children(
                           h.span.class("truncate text-ink-muted").children(row.label),

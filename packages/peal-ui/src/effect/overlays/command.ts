@@ -185,16 +185,19 @@ export const uiCommand = <Msg>(
                               "aria-label": options.title ?? "Commands",
                               "data-slot": "command-list",
                             })
-                            .class("max-h-80 overflow-y-auto p-1.5"),
+                            .class("max-h-96 overflow-y-auto p-1.5"),
                         )
                         .children(
-                          combobox
-                            .empty(
-                              h.div
-                                .attr("data-slot", "command-empty")
-                                .class("px-3 py-8 text-center text-sm text-ink-tertiary"),
-                            )
-                            .children(options.emptyText ?? "No results found."),
+                          filtered.length === 0 &&
+                            combobox
+                              .empty(
+                                h.div
+                                  .attr("data-slot", "command-empty")
+                                  .class(
+                                    "px-3 py-8 text-center text-[13px] text-ink-tertiary empty:hidden",
+                                  ),
+                              )
+                              .children(options.emptyText ?? "No results found."),
                           ...combobox.groups.map((group) => {
                             const groupName = group.key ?? "";
 
@@ -223,7 +226,7 @@ export const uiCommand = <Msg>(
                                       element: h.div
                                         .attr("data-slot", "command-item")
                                         .class(
-                                          "flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 text-left text-[13px] text-ink-muted outline-none select-none data-[highlighted]:bg-surface-3 data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+                                          "flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 text-left text-[13px] text-ink-muted outline-none select-none data-[highlighted]:bg-foreground/8 data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
                                         ),
                                       value: entry.value,
                                     })

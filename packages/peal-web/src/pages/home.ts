@@ -85,67 +85,92 @@ export const WorkspaceHomePage = Html.component({
 
     const mcpUrl = `${(h.props.origin ?? "https://app.peal.social").replace(/\/+$/u, "")}/api/mcp`;
 
-    return h.div.class("mx-auto flex max-w-4xl flex-col gap-6 p-6").children(
+    return h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-6 px-6 py-8").children(
       // Quickstart cards
-      h.div.class("grid gap-4 sm:grid-cols-3").children(
-        uiCard(h).children(
-          h.h2
-            .class("flex items-center gap-2 font-medium text-foreground")
-            .children(
-              icon(h, Radio, "size-4 text-brand"),
-              Option.isSome(accounts) && accounts.value.length === 0
-                ? tr.t("WorkspaceHome.channels.title")
-                : tr.t("WorkspaceShell.pages.channels"),
+      h.div.class("grid gap-3.5 sm:grid-cols-3").children(
+        uiCard(
+          h,
+          "justify-between gap-3 border-border bg-surface-2/60 p-4 shadow-card transition-colors hover:border-hairline-strong",
+        ).children(
+          h.div.class("flex flex-col gap-1.5").children(
+            h.h2
+              .class("flex items-center gap-2 text-[13px] font-medium text-foreground")
+              .children(
+                icon(h, Radio, "size-3.5 text-brand"),
+                Option.isSome(accounts) && accounts.value.length === 0
+                  ? tr.t("WorkspaceHome.channels.title")
+                  : tr.t("WorkspaceShell.pages.channels"),
+              ),
+            h.p.class("text-xs tabular-nums text-muted-foreground").children(
+              Option.match(accounts, {
+                onNone: () => tr.t("WorkspaceHome.channels.title"),
+                onSome: (list) =>
+                  tr.t("ChannelsPage.catalogue.connected", {
+                    count: list.length,
+                  }),
+              }),
             ),
-          h.p.class("text-xs text-muted-foreground").children(
-            Option.match(accounts, {
-              onNone: () => tr.t("WorkspaceHome.channels.title"),
-              onSome: (list) =>
-                tr.t("ChannelsPage.catalogue.connected", {
-                  count: list.length,
-                }),
-            }),
           ),
-          uiLinkButton(h, {
-            href: href("/channels/new"),
-            size: "sm",
-            variant: "outline",
-          }).children(tr.t("WorkspaceHome.channels.connect")),
+          h.div.class("pt-1").children(
+            uiLinkButton(h, {
+              href: href("/channels/new"),
+              size: "sm",
+              variant: "outline",
+            }).children(tr.t("WorkspaceHome.channels.connect")),
+          ),
         ),
-        uiCard(h).children(
+        uiCard(
+          h,
+          "justify-between gap-3 border-border bg-surface-2/60 p-4 shadow-card transition-colors hover:border-hairline-strong",
+        ).children(
           h.div
-            .class("flex items-center gap-2 font-medium text-foreground")
+            .class("flex flex-col gap-1.5")
             .children(
-              icon(h, PenSquare, "size-4 text-brand"),
-              tr.t("WorkspaceShell.pages.newPost"),
+              h.div
+                .class("flex items-center gap-2 text-[13px] font-medium text-foreground")
+                .children(
+                  icon(h, PenSquare, "size-3.5 text-brand"),
+                  tr.t("WorkspaceShell.pages.newPost"),
+                ),
+              h.p.class("text-xs text-muted-foreground").children(tr.t("WorkspaceHome.subtitle")),
             ),
-          h.p.class("text-xs text-muted-foreground").children(tr.t("WorkspaceHome.subtitle")),
-          uiLinkButton(h, {
-            href: href("/posts/new"),
-            size: "sm",
-            variant: "default",
-          }).children(tr.t("WorkspaceShell.pages.newPost")),
+          h.div.class("pt-1").children(
+            uiLinkButton(h, {
+              href: href("/posts/new"),
+              size: "sm",
+              variant: "brand",
+            }).children(tr.t("WorkspaceShell.pages.newPost")),
+          ),
         ),
-        uiCard(h).children(
+        uiCard(
+          h,
+          "justify-between gap-3 border-border bg-surface-2/60 p-4 shadow-card transition-colors hover:border-hairline-strong",
+        ).children(
           h.div
-            .class("flex items-center gap-2 font-medium text-foreground")
-            .children(icon(h, Bot, "size-4 text-brand"), tr.t("WorkspaceShell.pages.agent")),
-          h.p.class("text-xs text-muted-foreground").children(tr.t("Agent.welcomeLine")),
-          uiLinkButton(h, {
-            href: href("/agent"),
-            size: "sm",
-            variant: "outline",
-          }).children(tr.t("Agent.newChat")),
+            .class("flex flex-col gap-1.5")
+            .children(
+              h.div
+                .class("flex items-center gap-2 text-[13px] font-medium text-foreground")
+                .children(icon(h, Bot, "size-3.5 text-brand"), tr.t("WorkspaceShell.pages.agent")),
+              h.p.class("text-xs text-muted-foreground").children(tr.t("Agent.welcomeLine")),
+            ),
+          h.div.class("pt-1").children(
+            uiLinkButton(h, {
+              href: href("/agent"),
+              size: "sm",
+              variant: "outline",
+            }).children(tr.t("Agent.newChat")),
+          ),
         ),
       ),
       // MCP endpoint setup card
-      uiCard(h).children(
+      uiCard(h, "gap-3 border-border bg-surface-2/60 p-4 shadow-card").children(
         h.div
           .class("flex items-center justify-between gap-2")
           .children(
             h.div
-              .class("flex items-center gap-2 font-medium text-foreground")
-              .children(icon(h, Sparkles, "size-4 text-brand"), "MCP"),
+              .class("flex items-center gap-2 text-[13px] font-medium text-foreground")
+              .children(icon(h, Sparkles, "size-3.5 text-brand"), "MCP"),
             uiBadge(h, "OAuth", "secondary"),
           ),
         h.p
@@ -154,7 +179,7 @@ export const WorkspaceHomePage = Html.component({
         h.div.class("flex items-center justify-between gap-2").children(
           h.pre
             .class(
-              "min-w-0 flex-1 overflow-x-auto rounded-lg bg-code-background px-3 py-2 font-mono text-xs text-code-foreground",
+              "min-w-0 flex-1 overflow-x-auto rounded-lg border border-hairline-tertiary bg-surface-1 px-3 py-1.5 font-mono text-xs text-code-foreground",
             )
             .children(mcpUrl),
           uiCopyButton(h, {
