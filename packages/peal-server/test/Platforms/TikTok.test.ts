@@ -946,7 +946,7 @@ describe("TikTok", () => {
                 renewalsRecorded += 1;
               }),
             RejectToken: () => Effect.void,
-          } as unknown as SocialAccountsInternalApi.Client["Service"]);
+          } as unknown as typeof SocialAccountsInternalApi.Client.Service);
           const base = Layer.mergeAll(
             withInt64s(http.layer),
             Files,
