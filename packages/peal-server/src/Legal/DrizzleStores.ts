@@ -1,5 +1,4 @@
 import * as Domain from "@alchemy.run/domain";
-import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { type Column, and, asc, desc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -7,13 +6,13 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import { cursorOf, type PageEnd } from "peal-domain-legal/Cursor";
 import { HoldIndex, HoldRow, normalizedEmail } from "peal-domain-legal/Hold/HoldIndex";
 import { Connection } from "peal-domain-legal/Journal/Connection";
 import { Journal } from "peal-domain-legal/Journal/Journal";
 import { RequestIndex, RequestRow } from "peal-domain-legal/Request/RequestIndex";
 import { oldestConnectionAt } from "peal-domain-legal/Retention";
+import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { connections, holds, keys, requests } from "./schema.ts";
 
 const toDate = (at: DateTime.Utc) => new Date(DateTime.toEpochMillis(at));
@@ -26,12 +25,6 @@ const decodeConnection = Schema.decodeUnknownEffect(Connection);
 const decodeHold = Schema.decodeUnknownEffect(HoldRow);
 const decodeRequest = Schema.decodeUnknownEffect(RequestRow);
 
-/** Runs each query in the Layer's scope, which owns the pool; a failed query is a defect, as the ports have no error. */
-const runner = Effect.gen(function* () {
-  const scope = yield* Effect.scope;
-  return <A, E, R>(query: Effect.Effect<A, E, R>) => query.pipe(Scope.provide(scope), Effect.orDie);
-});
-
 /** Rows after a page's end, newest first: `(at, id) < (end.at, end.id)`. */
 const before = (at: Column, id: Column, end: PageEnd) =>
   sql`(${at}, ${id}) < (${new Date(end.at).toISOString()}::timestamptz, ${end.id})`;
@@ -41,8 +34,7 @@ export const DrizzleJournal = <E, R>(url: Effect.Effect<Redacted.Redacted<string
   Layer.effect(
     Journal,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       const decode = (row: typeof connections.$inferSelect) =>
         decodeConnection({ ...row, at: toDateTime(row.at) }).pipe(Effect.orDie);
       return {
@@ -123,8 +115,7 @@ export const DrizzleHoldIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
   Layer.effect(
     HoldIndex,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       return {
         put: (row) => {
           const values = {
@@ -170,8 +161,7 @@ export const DrizzleRequestIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
   Layer.effect(
     RequestIndex,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       return {
         put: (row) =>
           run(
@@ -239,8 +229,7 @@ export const DrizzleLegalKeyStore = <E, R>(url: Effect.Effect<Redacted.Redacted<
   Layer.effect(
     Domain.KeyStore,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       const get = (subject: string) =>
         run(db.select({ key: keys.key }).from(keys).where(eq(keys.subject, subject))).pipe(
           Effect.map((rows) => Option.fromNullishOr(rows[0]?.key)),

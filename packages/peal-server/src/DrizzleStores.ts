@@ -18,6 +18,7 @@ import { DrizzleIdempotencyKeys } from "./Public/DrizzleIdempotencyKeys.ts";
 import { DrizzleRateWindows } from "./Public/DrizzleRateWindows.ts";
 import { DrizzleWorkspaceLimits } from "./Public/DrizzleWorkspaceLimits.ts";
 import { DrizzleClaimLedger, DrizzlePostIndex } from "./Publishing/DrizzleStores.ts";
+import { SharedDrizzleLive } from "./SharedDrizzle.ts";
 import { DrizzleLinkIndex } from "./ShortLinks/DrizzleLinkIndex.ts";
 import {
   DrizzleDataDeletions,
@@ -37,6 +38,14 @@ import { WebhooksDrizzleStores } from "./Webhooks/Stores.ts";
 export const indexDatabaseUrl = Config.Redacted("INDEX_DATABASE_URL").pipe(
   Config.orElse(() => Config.Redacted("CLUSTER_DATABASE_URL")),
 );
+
+/**
+ * One bounded Drizzle/Postgres pool shared by every store, readiness probe,
+ * cluster health query, and auth secondary storage in a server process.
+ * Exporting a single Layer constant lets Effect's Layer MemoMap open at most
+ * one pool per process even when provided across sibling Layers.
+ */
+export const IndexDrizzle = SharedDrizzleLive(indexDatabaseUrl).pipe(Layer.orDie);
 
 /**
  * Every model's stores on Postgres, with Drizzle, once the pending
@@ -69,4 +78,7 @@ export const DrizzleStores = Layer.mergeAll(
   DrizzleRateWindows(indexDatabaseUrl),
   DrizzleIdempotencyKeys(indexDatabaseUrl),
   DrizzleWorkspaceLimits(indexDatabaseUrl),
-).pipe(Layer.provideMerge(indexDatabaseUrl.pipe(migrate, Effect.orDie, Layer.effectDiscard)));
+).pipe(
+  Layer.provide(IndexDrizzle),
+  Layer.provideMerge(indexDatabaseUrl.pipe(migrate, Effect.orDie, Layer.effectDiscard)),
+);

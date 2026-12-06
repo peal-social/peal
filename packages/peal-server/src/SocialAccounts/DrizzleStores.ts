@@ -1,4 +1,3 @@
-import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import * as SQL from "@alchemy.run/sql/Postgres";
 import { and, desc, eq, inArray, lte, ne, sql } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
@@ -22,16 +21,11 @@ import {
 } from "../Platforms/Connect/OAuthAppsStore.ts";
 import { SignInStore } from "../Platforms/Connect/SignInStore.ts";
 import { MastodonApps } from "../Platforms/Mastodon/MastodonApps.ts";
+import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { DataDeletions, MetaApp } from "./DataDeletions.ts";
 import { accounts, dataDeletions, mastodonApps, oauthApps, signIns, tokens } from "./schema.ts";
 import { TokenCipher } from "./TokenCipher.ts";
 import { TokenRows, type TokenSource } from "./TokenRows.ts";
-
-/** Runs each query in the Layer's scope, which owns the pool; a failed query is a defect. */
-const runner = Effect.gen(function* () {
-  const scope = yield* Effect.scope;
-  return <A, E, R>(query: Effect.Effect<A, E, R>) => query.pipe(Scope.provide(scope), Effect.orDie);
-});
 
 /** The SocialAccountIndex on Postgres (`social_accounts.accounts`). */
 export const DrizzleSocialAccountIndex = <E, R>(
@@ -40,8 +34,7 @@ export const DrizzleSocialAccountIndex = <E, R>(
   Layer.effect(
     SocialAccountIndex,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       return {
         put: (row) =>
           run(
@@ -104,8 +97,7 @@ export const DrizzleSignInStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
   Layer.effect(
     SignInStore,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       return SignInStore.of({
         put: (kept) =>
           run(
@@ -151,8 +143,7 @@ export const DrizzleDataDeletions = <E, R>(url: Effect.Effect<Redacted.Redacted<
   Layer.effect(
     DataDeletions,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       return DataDeletions.of({
         record: (deletion) =>
           run(
@@ -194,8 +185,7 @@ export const DrizzleMastodonApps = <E, R>(url: Effect.Effect<Redacted.Redacted<s
   Layer.effect(
     MastodonApps,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       const cipher = yield* TokenCipher;
       const contextOf = (instance: string, redirectUri: string) =>
         `mastodon-app:${instance}\n${redirectUri}`;
@@ -261,8 +251,7 @@ export const DrizzleTokenRows = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
   Layer.effect(
     TokenRows,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       const scope = yield* Effect.scope;
       // A small pool of its own for the renewals' locks, each held by a transaction for one renewal.
       const locks = yield* SQL.Postgres({ url, maxConnections: 4 });
@@ -360,8 +349,7 @@ export const DrizzleOAuthAppsRows = <E, R>(url: Effect.Effect<Redacted.Redacted<
   Layer.effect(
     OAuthAppsRows,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       const decodeRow = (row: typeof oauthApps.$inferSelect): Effect.Effect<OAuthAppRow> =>
         Effect.map(decodePlatform(row.platform), (platform) => ({
           id: row.id,

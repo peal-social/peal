@@ -1,4 +1,3 @@
-import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -9,6 +8,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { AssetIndex, AssetRow, cursorOf } from "peal-domain-media/Asset/AssetIndex";
 import { formats } from "peal-domain-media/Asset/Format";
+import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { assets } from "./schema.ts";
 
 const decodeRow = Schema.decodeUnknownEffect(AssetRow);
@@ -25,8 +25,7 @@ export const DrizzleAssetIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
   Layer.effect(
     AssetIndex,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const scope = yield* Effect.scope;
+      const { db, scope } = yield* sharedDrizzle(url);
       const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) =>
         query.pipe(Scope.provide(scope), Effect.orDie);
       return {

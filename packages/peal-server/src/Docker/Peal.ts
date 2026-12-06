@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { AuthLive, inMemorySecret } from "../Auth/Auth.ts";
 import { MemoryAuthDatabase, PostgresAuthDatabase } from "../Auth/AuthDatabase.ts";
-import { DrizzleStores, indexDatabaseUrl } from "../DrizzleStores.ts";
+import { DrizzleStores, IndexDrizzle, indexDatabaseUrl } from "../DrizzleStores.ts";
 import { cronJobOf, cronRun, initCronMetrics, type Job } from "../Jobs.ts";
 import { AuthMailLive } from "../Mail/AuthMailLive.ts";
 import { MailerLive } from "../Mail/MailerLive.ts";
@@ -95,7 +95,10 @@ export const ApiHost = hostPeal(
   Platform,
   Stores,
   globalThis.__ALCHEMY_RUNTIME__
-    ? AuthLive(PostgresAuthDatabase(indexDatabaseUrl).pipe(Layer.orDie), { mail: Mail })
+    ? AuthLive(
+        PostgresAuthDatabase(indexDatabaseUrl).pipe(Layer.provide(IndexDrizzle), Layer.orDie),
+        { mail: Mail },
+      )
     : AuthLive(MemoryAuthDatabase, { mail: Mail }),
 );
 

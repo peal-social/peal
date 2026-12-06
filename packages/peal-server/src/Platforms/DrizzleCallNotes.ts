@@ -1,4 +1,3 @@
-import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { and, eq, gt } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -6,6 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Scope from "effect/Scope";
+import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { CallNotes, noteLifetime, notesDown } from "./CallNotes.ts";
 import { callNotes } from "./schema.ts";
 
@@ -18,8 +18,7 @@ export const DrizzleCallNotes = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
   Layer.effect(
     CallNotes,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const scope = yield* Effect.scope;
+      const { db, scope } = yield* sharedDrizzle(url);
       const run = <A, E2, R2>(query: Effect.Effect<A, E2, R2>) =>
         query.pipe(
           Scope.provide(scope),

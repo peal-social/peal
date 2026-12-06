@@ -1,4 +1,3 @@
-import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { and, desc, eq, sql } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -13,6 +12,7 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { cursorOf, LinkIndex, type ListedLink } from "peal-domain-short-links/Clicks/LinkIndex";
 import { ShortCode } from "peal-domain-short-links/Link/Link.id";
+import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { clicks, higherClicks, links } from "./schema.ts";
 
 /**
@@ -26,8 +26,7 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
   Layer.effect(
     LinkIndex,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const scope = yield* Effect.scope;
+      const { db, scope } = yield* sharedDrizzle(url);
       const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) =>
         query.pipe(Scope.provide(scope), Effect.orDie);
 

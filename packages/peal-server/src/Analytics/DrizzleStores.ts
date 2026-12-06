@@ -1,4 +1,3 @@
-import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { and, asc, count, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -6,7 +5,6 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import {
   type PostMetrics,
   PostSource,
@@ -35,6 +33,7 @@ import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { dateAt } from "../Dates.ts";
+import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { ReadClaims } from "./ReadClaims.ts";
 import { days, erasedWorkspaces, posts, reads, snapshots, socialAccounts } from "./schema.ts";
 
@@ -62,12 +61,6 @@ const int = (value: number | null) => sql`${value}::integer`;
 
 /** How many rows a purge deletes in one statement: a day's posts take several. */
 const purgeBatch = 5000;
-
-/** Runs each query in the Layer's scope, which owns the pool; a failed query is a defect, as the ports have no error. */
-const runner = Effect.gen(function* () {
-  const scope = yield* Effect.scope;
-  return <A, E, R>(query: Effect.Effect<A, E, R>) => query.pipe(Scope.provide(scope), Effect.orDie);
-});
 
 interface Counted {
   readonly likes: number | null;
@@ -198,8 +191,7 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
   Layer.effect(
     Snapshots,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       const execute = <T extends Record<string, unknown>>(query: SQL) =>
         run(db.execute<T>(query, "objects"));
       const notErased = (workspaceId: string) =>
@@ -850,8 +842,7 @@ export const DrizzleReadClaims = <E, R>(url: Effect.Effect<Redacted.Redacted<str
   Layer.effect(
     ReadClaims,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       return ReadClaims.of({
         get: (claim) =>
           run(db.select().from(reads).where(eq(reads.claim, claim))).pipe(

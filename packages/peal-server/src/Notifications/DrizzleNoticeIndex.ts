@@ -1,4 +1,3 @@
-import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { and, count, desc, eq, inArray, lte, sql } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -12,6 +11,7 @@ import { NoticeId } from "peal-domain-notifications/Notice/Notice.id";
 import type { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { dateAt } from "../Dates.ts";
+import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { inboxes, notices, readers, readMarks } from "./schema.ts";
 
 // A kind as JSON holds, instants as ISO strings, and back.
@@ -32,8 +32,7 @@ export const DrizzleNoticeIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
   Layer.effect(
     NoticeIndex,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const scope = yield* Effect.scope;
+      const { db, scope } = yield* sharedDrizzle(url);
       const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) =>
         query.pipe(Scope.provide(scope), Effect.orDie);
       const lockUsers = (tx: Pick<typeof db, "execute">, sortedUserIds: ReadonlyArray<UserId>) =>

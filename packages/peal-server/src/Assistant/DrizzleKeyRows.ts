@@ -1,4 +1,3 @@
-import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { and, desc, eq, lte, ne } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -8,6 +7,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { ProviderId } from "peal-domain-assistant/Provider/Catalogue";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { KeyRows } from "./ProviderKeys.ts";
 import { keys } from "./schema.ts";
 
@@ -19,8 +19,7 @@ export const DrizzleKeyRows = <E, R>(url: Effect.Effect<Redacted.Redacted<string
   Layer.effect(
     KeyRows,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const scope = yield* Effect.scope;
+      const { db, scope } = yield* sharedDrizzle(url);
       const run = <A, E2, R2>(query: Effect.Effect<A, E2, R2>) =>
         query.pipe(Scope.provide(scope), Effect.orDie);
       const rowOf = (row: typeof keys.$inferSelect) =>
