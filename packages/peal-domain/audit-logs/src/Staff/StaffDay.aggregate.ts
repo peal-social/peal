@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { liftedKeptUntil } from "../Retention.ts";
+import { BanMark, isCoveredByLift } from "./BanMark.ts";
 import { ExpireStaffDay, StaffDayExpired } from "./ExpireStaffDay.command.ts";
 import { RecordStaffEntry, StaffEntryRecorded } from "./RecordStaffEntry.command.ts";
 import { HeldBanReleased, ReleaseHeldBan } from "./ReleaseHeldBan.command.ts";
@@ -27,6 +28,7 @@ export class StaffDay extends Domain.Aggregate(
       entries: Schema.Int,
       expired: Schema.Boolean,
       held: Schema.Array(Schema.String),
+      heldAt: Schema.optionalKey(Schema.Record(Schema.String, BanMark)),
       lastLifted: Schema.optionalKey(CalendarDay),
     }),
     initial: { entries: 0, expired: false, held: [] },
@@ -56,32 +58,51 @@ export class StaffDay extends Domain.Aggregate(
           ? []
           : [StaffDayExpired.make()],
       ReleaseHeldBan: (s, cmd) =>
-        s.held.includes(cmd.userId)
+        s.held.includes(cmd.userId) &&
+        isCoveredByLift(cmd.book, s.heldAt?.[cmd.userId], {
+          liftedOn: cmd.liftedOn,
+          ...(cmd.liftedAt === undefined ? {} : { at: cmd.liftedAt }),
+          ...(cmd.liftedSeq === undefined ? {} : { seq: cmd.liftedSeq }),
+        })
           ? [HeldBanReleased.make({ userId: cmd.userId, liftedOn: cmd.liftedOn })]
           : [],
     },
     evolve: {
-      StaffEntryRecorded: (s, e) => ({
-        ...s,
-        entries: e.entriesAfter,
-        held:
-          e.action === "accountsStaff.ban" && e.result === "success" && e.untilLifted === true
-            ? [
-                ...s.held,
-                ...e.targets.flatMap((target) =>
-                  target.type === "user" && !s.held.includes(target.id) ? [target.id] : [],
-                ),
-              ]
-            : s.held,
-      }),
+      StaffEntryRecorded: (s, e, envelope) => {
+        if (e.action !== "accountsStaff.ban" || e.result !== "success" || e.untilLifted !== true) {
+          return { ...s, entries: e.entriesAfter };
+        }
+        const users = e.targets.flatMap((target) => (target.type === "user" ? [target.id] : []));
+        if (users.length === 0) return { ...s, entries: e.entriesAfter };
+        const mark: BanMark = { at: envelope.at, seq: envelope.seq };
+        const heldAt: Record<string, BanMark> = { ...s.heldAt };
+        const held = [...s.held];
+        for (const userId of users) {
+          if (!held.includes(userId)) held.push(userId);
+          heldAt[userId] = mark;
+        }
+        return { ...s, entries: e.entriesAfter, held, heldAt };
+      },
       StaffDayExpired: (s) => ({ ...s, expired: true }),
-      HeldBanReleased: (s, e) => ({
-        ...s,
-        held: s.held.filter((userId) => userId !== e.userId),
-        ...(e.liftedOn === undefined || (s.lastLifted !== undefined && s.lastLifted >= e.liftedOn)
-          ? {}
-          : { lastLifted: e.liftedOn }),
-      }),
+      HeldBanReleased: (s, e) => {
+        const held = s.held.filter((userId) => userId !== e.userId);
+        let heldAt: Record<string, BanMark> | undefined;
+        if (s.heldAt !== undefined) {
+          const { [e.userId]: _, ...rest } = s.heldAt;
+          if (Object.keys(rest).length > 0) heldAt = rest;
+        }
+        const lastLifted =
+          e.liftedOn === undefined || (s.lastLifted !== undefined && s.lastLifted >= e.liftedOn)
+            ? s.lastLifted
+            : e.liftedOn;
+        return {
+          entries: s.entries,
+          expired: s.expired,
+          held,
+          ...(heldAt === undefined ? {} : { heldAt }),
+          ...(lastLifted === undefined ? {} : { lastLifted }),
+        };
+      },
     },
     invariants: {
       NeverNegative: (s) => s.entries >= 0,

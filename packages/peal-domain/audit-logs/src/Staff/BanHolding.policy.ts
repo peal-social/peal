@@ -25,15 +25,20 @@ export class BanHolding extends Domain.Policy(
 export const BanHoldingLive = BanHolding.toLayer(
   Effect.gen(function* () {
     const holds = yield* BanHold;
-    return Effect.fn(function* ({ source, event }) {
+    return Effect.fn(function* ({ source, event, envelope }) {
       if (event.result !== "success") return;
       const book = StaffBook.make(source.id);
       if (event.action === "accountsStaff.ban" && event.untilLifted === true) {
-        for (const userId of usersOf(event)) yield* holds.send(HoldBan.make({ userId, book }));
+        for (const userId of usersOf(event)) {
+          yield* holds.send(HoldBan.make({ userId, book, at: envelope.at, seq: envelope.seq }));
+        }
       }
       if (event.action === "accountsStaff.unban") {
-        for (const userId of usersOf(event))
-          yield* holds.send(LiftBan.make({ userId, liftedOn: dayOfBook(book) }));
+        for (const userId of usersOf(event)) {
+          yield* holds.send(
+            LiftBan.make({ userId, liftedOn: dayOfBook(book), at: envelope.at, seq: envelope.seq }),
+          );
+        }
       }
     });
   }),

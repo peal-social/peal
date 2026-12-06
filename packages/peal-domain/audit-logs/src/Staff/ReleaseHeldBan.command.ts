@@ -13,11 +13,17 @@ export class HeldBanReleased extends Domain.Event("HeldBanReleased", {
   liftedOn: Schema.optionalKey(CalendarDay),
 }) {}
 
-/** Release a ban lifted on `liftedOn` from a book that kept it. Sent by `BanRelease`; records nothing for a ban the book does not hold. */
+/** Release a ban lifted on `liftedOn` from a book that kept it. Sent by `BanRelease`; records nothing for a ban the book does not hold, or when a newer ban until lifted holds the same user. */
 export class ReleaseHeldBan extends Domain.Command(
   "ReleaseHeldBan",
   {
-    input: { book: StaffBook, userId: Schema.NonEmptyString, liftedOn: CalendarDay },
+    input: {
+      book: StaffBook,
+      userId: Schema.NonEmptyString,
+      liftedOn: CalendarDay,
+      liftedAt: Schema.optionalKey(Schema.DateTimeUtc),
+      liftedSeq: Schema.optionalKey(Schema.Int),
+    },
     events: [HeldBanReleased],
   },
   {

@@ -1,5 +1,6 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { assert, describe, it } from "@effect/vitest";
+import * as DateTime from "effect/DateTime";
 import * as Layer from "effect/Layer";
 import { member, staff } from "peal-domain-shared/Actor";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
@@ -163,6 +164,15 @@ describe("the staff's audit log", () => {
             entriesAfter: 2,
           }),
         ),
+        Story.then(
+          hold,
+          BanLifted.make({
+            books: [],
+            liftedOn: day,
+            liftedAt: DateTime.makeUnsafe("2026-11-20T09:00:00Z"),
+            liftedSeq: 2,
+          }),
+        ),
         Story.provide(CurrentActor, staff("staff-7")),
         Story.query(StaffEntries, {}, (page) => assert.strictEqual(page.entries.length, 3)),
         Story.clock("2027-11-21T00:00:00Z"),
@@ -201,7 +211,14 @@ describe("the staff's audit log", () => {
           untilLifted: true,
         }),
       ),
-      Story.then(hold, BanHeld.make({ book: StaffBook.make(`${day}.bans`) })),
+      Story.then(
+        hold,
+        BanHeld.make({
+          book: StaffBook.make(`${day}.bans`),
+          at: DateTime.makeUnsafe("2026-11-20T09:00:00Z"),
+          seq: 1,
+        }),
+      ),
       // Five years on, the ban still holds: its book stays.
       Story.clock("2031-11-22T00:00:00Z"),
       Story.state(bans, (s) => assert.deepStrictEqual([s.expired, s.held], [false, ["user-1"]])),
@@ -230,6 +247,8 @@ describe("the staff's audit log", () => {
         BanLifted.make({
           books: [StaffBook.make(`${day}.bans`)],
           liftedOn: CalendarDay.make("2032-03-01"),
+          liftedAt: DateTime.makeUnsafe("2032-03-01T09:00:00Z"),
+          liftedSeq: 1,
         }),
       ),
       Story.then(
@@ -266,7 +285,14 @@ describe("the staff's audit log", () => {
             untilLifted: true,
           }),
         ),
-        Story.then(hold, BanHeld.make({ book: StaffBook.make(`${day}.bans`) })),
+        Story.then(
+          hold,
+          BanHeld.make({
+            book: StaffBook.make(`${day}.bans`),
+            at: DateTime.makeUnsafe("2026-11-20T09:00:00Z"),
+            seq: 1,
+          }),
+        ),
         Story.when(
           RecordStaffEntry.make({
             day,
@@ -285,7 +311,14 @@ describe("the staff's audit log", () => {
             untilLifted: true,
           }),
         ),
-        Story.then(BanHold.ref("user-2"), BanHeld.make({ book: StaffBook.make(`${day}.bans`) })),
+        Story.then(
+          BanHold.ref("user-2"),
+          BanHeld.make({
+            book: StaffBook.make(`${day}.bans`),
+            at: DateTime.makeUnsafe("2026-11-20T09:00:00Z"),
+            seq: 2,
+          }),
+        ),
         // The first ban lifted in 2027, the second in 2028.
         Story.clock("2027-03-01T09:00:00Z"),
         Story.when(
@@ -302,6 +335,8 @@ describe("the staff's audit log", () => {
           BanLifted.make({
             books: [StaffBook.make(`${day}.bans`)],
             liftedOn: CalendarDay.make("2027-03-01"),
+            liftedAt: DateTime.makeUnsafe("2027-03-01T09:00:00Z"),
+            liftedSeq: 1,
           }),
         ),
         Story.then(
@@ -323,6 +358,8 @@ describe("the staff's audit log", () => {
           BanLifted.make({
             books: [StaffBook.make(`${day}.bans`)],
             liftedOn: CalendarDay.make("2028-03-01"),
+            liftedAt: DateTime.makeUnsafe("2028-03-01T09:00:00Z"),
+            liftedSeq: 1,
           }),
         ),
         Story.then(

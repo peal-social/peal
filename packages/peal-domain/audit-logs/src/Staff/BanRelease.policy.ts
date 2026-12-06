@@ -28,7 +28,13 @@ export const BanReleaseLive = BanRelease.toLayer(
     return Effect.fn(function* ({ source, event }) {
       for (const book of event.books) {
         yield* days.send(
-          ReleaseHeldBan.make({ book, userId: source.id, liftedOn: event.liftedOn }),
+          ReleaseHeldBan.make({
+            book,
+            userId: source.id,
+            liftedOn: event.liftedOn,
+            ...(event.liftedAt === undefined ? {} : { liftedAt: event.liftedAt }),
+            ...(event.liftedSeq === undefined ? {} : { liftedSeq: event.liftedSeq }),
+          }),
         );
         yield* days.schedule(ExpireStaffDay.make({ book }), {
           at: liftedExpiryOf(event.liftedOn),
