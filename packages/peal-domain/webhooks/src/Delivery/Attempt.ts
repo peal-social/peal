@@ -20,14 +20,16 @@ export type Attempt = typeof Attempt.Type;
 /**
  * Why a delivery failed for good: every attempt of its run failed
  * (`exhausted`), the receiver answered 410 Gone (`gone`), its endpoint was
- * disabled or deleted before it got through (`endpointDisabled`), or its
- * secret or a header value no longer opens (`notConfigured`).
+ * disabled or deleted before it got through (`endpointDisabled`), its
+ * secret or a header value no longer opens (`notConfigured`), or its event
+ * expired before it got through (`eventExpired`).
  */
 export const FailureReason = Schema.Literals([
   "exhausted",
   "gone",
   "endpointDisabled",
   "notConfigured",
+  "eventExpired",
 ]);
 export type FailureReason = typeof FailureReason.Type;
 

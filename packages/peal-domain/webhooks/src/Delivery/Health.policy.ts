@@ -13,7 +13,8 @@ const verdictOf = (outcome: Outcome): Verdict =>
  * Whenever an attempt is recorded, or a delivery abandoned for a secret
  * that no longer opens, report it to the endpoint. The command id names
  * the attempt, so a policy that runs twice reports it once. A delivery
- * abandoned because its endpoint is disabled tells it nothing.
+ * abandoned because its endpoint is disabled or its event expired tells
+ * it nothing.
  */
 export class Health extends Domain.Policy(
   "Health",
@@ -29,7 +30,11 @@ export const HealthLive = Health.toLayer(
     const deliveries = yield* Delivery;
     const reporting = yield* Reporting;
     return Effect.fn(function* ({ source, event, envelope }) {
-      if (event._tag === "DeliveryAbandoned" && event.reason === "endpointDisabled") return;
+      if (
+        event._tag === "DeliveryAbandoned" &&
+        (event.reason === "endpointDisabled" || event.reason === "eventExpired")
+      )
+        return;
       const delivery = yield* deliveries.get(source);
       if (delivery._tag !== "Open") return;
       const report =

@@ -10,14 +10,19 @@ export class AttemptRecorded extends Domain.Event("AttemptRecorded", {
   status: Status,
 }) {}
 
+/** Why a delivery was abandoned without sending a request. */
+export const AbandonReason = Schema.Literals(["endpointDisabled", "notConfigured", "eventExpired"]);
+export type AbandonReason = typeof AbandonReason.Type;
+
 /**
  * The delivery failed for good without a request: its endpoint is
- * disabled or deleted (`endpointDisabled`), or its secret or a header
- * value no longer opens (`notConfigured`).
+ * disabled or deleted (`endpointDisabled`), its secret or a header
+ * value no longer opens (`notConfigured`), or its event has already
+ * expired (`eventExpired`).
  */
 export class DeliveryAbandoned extends Domain.Event("DeliveryAbandoned", {
   run: Schema.Int,
-  reason: Schema.Literals(["endpointDisabled", "notConfigured"]),
+  reason: AbandonReason,
   at: Schema.DateTimeUtc,
 }) {}
 
@@ -25,7 +30,7 @@ export class DeliveryAbandoned extends Domain.Event("DeliveryAbandoned", {
 export const Made = Schema.Union([
   Schema.TaggedStruct("Sent", { at: Schema.DateTimeUtc, durationMs: Schema.Int, outcome: Outcome }),
   Schema.TaggedStruct("NotSent", {
-    reason: Schema.Literals(["endpointDisabled", "notConfigured"]),
+    reason: AbandonReason,
   }),
 ]);
 export type Made = typeof Made.Type;

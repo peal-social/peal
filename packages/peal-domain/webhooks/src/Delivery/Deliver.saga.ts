@@ -3,13 +3,21 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Activity, DurableClock } from "effect/workflow";
-import { Endpoint } from "../Endpoint/Endpoint.aggregate.ts";
+import { Endpoint, type Registered } from "../Endpoint/Endpoint.aggregate.ts";
 import { bodyOf } from "../Event/Body.ts";
 import { Event } from "../Event/Event.aggregate.ts";
 import { Receivers } from "../Receivers.external.ts";
 import { Delivery } from "./Delivery.aggregate.ts";
 import { DeliveryId, RunId } from "./Delivery.id.ts";
 import { Made, Next, RecordAttempt } from "./RecordAttempt.command.ts";
+
+/** How many times one attempt refreshes a stale endpoint config after `NotConfigured` before yielding to retry. */
+const maxConfigRefreshes = 8;
+
+const sameDeliveryConfig = (a: Registered, b: Registered): boolean =>
+  a.listing.url === b.listing.url &&
+  a.secret.current === b.secret.current &&
+  (a.headers?.setId ?? null) === (b.headers?.setId ?? null);
 
 /** How an attempt step ended: something to record, or nothing left to do. */
 const Attempted = Schema.Union([
@@ -27,10 +35,16 @@ type Attempted = typeof Attempted.Type;
  * 2. `attempt/<n>` reads the delivery, its endpoint and its event as they
  *    are now. A run that is over or replaced does nothing. An endpoint
  *    disabled or deleted since is never sent to: the delivery is
- *    abandoned without a request. Otherwise it sends the body through
- *    `Receivers`, with the endpoint's secrets (the adapter signs with those
- *    that sign at the attempt's time, `signingAt`). An attempt made and
- *    not recorded (the run stopped in between) is made again: receivers
+ *    abandoned without a request. An event that expired before the
+ *    attempt settles the delivery as `eventExpired` so it never stays
+ *    pending. Otherwise it sends the body through `Receivers`, with the
+ *    endpoint's secrets (the adapter signs with those that sign at the
+ *    attempt's time, `signingAt`). If `Receivers` answers `NotConfigured`
+ *    because a concurrent header update or secret rotation replaced what
+ *    was read, it re-reads the endpoint and retries with the current
+ *    config, abandoning only when the endpoint is disabled/deleted or its
+ *    current config genuinely cannot be opened. An attempt made and not
+ *    recorded (the run stopped in between) is made again: receivers
  *    deduplicate on the event's id.
  * 3. `record/<n>` records how it ended (`RecordAttempt`), which decides
  *    what follows: wait `retry/<n>` and make attempt n + 1, or stop.
@@ -62,7 +76,7 @@ export const DeliverLive = Deliver.toLayer(
         const delivery = yield* deliveries.get(deliveryId);
         if (delivery._tag !== "Open" || delivery.run !== run || delivery.status._tag !== "Pending")
           return over;
-        const endpoint = yield* endpoints.get(delivery.endpointId);
+        let endpoint = yield* endpoints.get(delivery.endpointId);
         if (endpoint._tag !== "Registered" || endpoint.listing.status._tag !== "Enabled") {
           return {
             _tag: "Made",
@@ -70,7 +84,12 @@ export const DeliverLive = Deliver.toLayer(
           } as Attempted;
         }
         const event = yield* events.get(delivery.eventId);
-        if (event._tag !== "Published") return over;
+        if (event._tag !== "Published" || event.expired) {
+          return {
+            _tag: "Made",
+            made: { _tag: "NotSent", reason: "eventExpired" },
+          } as Attempted;
+        }
         const body = yield* bodyOf({
           eventId: delivery.eventId,
           workspaceId: event.workspaceId,
@@ -78,24 +97,48 @@ export const DeliverLive = Deliver.toLayer(
           payload: event.payload,
           sample: event.sample,
         });
-        return yield* receivers
-          .send({
-            endpointId: delivery.endpointId,
-            url: endpoint.listing.url,
-            eventId: delivery.eventId,
-            body,
-            secret: endpoint.secret,
-            headerSetId: endpoint.headers?.setId ?? null,
-          })
-          .pipe(
-            Effect.map((sent): Attempted => ({ _tag: "Made", made: { _tag: "Sent", ...sent } })),
-            Effect.catchTag("NotConfigured", () =>
-              Effect.succeed<Attempted>({
+        for (let refreshes = 0; ; refreshes++) {
+          const sent = yield* receivers
+            .send({
+              endpointId: delivery.endpointId,
+              url: endpoint.listing.url,
+              eventId: delivery.eventId,
+              body,
+              secret: endpoint.secret,
+              headerSetId: endpoint.headers?.setId ?? null,
+            })
+            .pipe(
+              Effect.map((result): Attempted | null => ({
                 _tag: "Made",
-                made: { _tag: "NotSent", reason: "notConfigured" },
-              }),
-            ),
-          );
+                made: { _tag: "Sent", ...result },
+              })),
+              Effect.catchTag("NotConfigured", () => Effect.succeed<Attempted | null>(null)),
+            );
+          if (sent !== null) return sent;
+          // Re-read the endpoint: a concurrent header update, secret rotation, or disable/delete
+          // may have replaced or removed what we just read from the vault.
+          const latest = yield* endpoints.get(delivery.endpointId);
+          if (latest._tag !== "Registered" || latest.listing.status._tag !== "Enabled") {
+            return {
+              _tag: "Made",
+              made: { _tag: "NotSent", reason: "endpointDisabled" },
+            } as Attempted;
+          }
+          if (sameDeliveryConfig(endpoint, latest)) {
+            return {
+              _tag: "Made",
+              made: { _tag: "NotSent", reason: "notConfigured" },
+            } as Attempted;
+          }
+          if (refreshes >= maxConfigRefreshes) {
+            return yield* Effect.die(
+              new Error(
+                "Webhook endpoint configuration changed repeatedly during delivery attempt",
+              ),
+            );
+          }
+          endpoint = latest;
+        }
       });
 
     return Effect.fn(function* ({ deliveryId, run, delayMillis }) {

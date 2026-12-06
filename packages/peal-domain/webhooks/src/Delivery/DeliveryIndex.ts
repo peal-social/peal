@@ -12,6 +12,7 @@ import { EventType } from "../Event/Catalogue.ts";
 import { EventId } from "../Event/Event.id.ts";
 import { Attempt, FailureReason, type Status } from "./Attempt.ts";
 import { DeliveryId } from "./Delivery.id.ts";
+import type { AbandonReason } from "./RecordAttempt.command.ts";
 
 /** Where a delivery stands, as the log shows it. */
 export const LogStatus = Schema.Literals(["pending", "succeeded", "failed"]);
@@ -44,7 +45,7 @@ export type Change =
   | {
       readonly _tag: "Abandoned";
       readonly at: DateTime.Utc;
-      readonly reason: "endpointDisabled" | "notConfigured";
+      readonly reason: AbandonReason;
     }
   | { readonly _tag: "Resent"; readonly run: number };
 

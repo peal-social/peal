@@ -17,6 +17,7 @@ import { bodyOf as writeBody, type Published } from "../src/Event/Body.ts";
 import { Event } from "../src/Event/Event.aggregate.ts";
 import { EventId } from "../src/Event/Event.id.ts";
 import { EventPublished } from "../src/Event/PublishEvent.command.ts";
+import { EventRetained } from "../src/Event/RetainEvent.command.ts";
 import { type Outcome, Receivers } from "../src/Receivers.external.ts";
 import {
   as,
@@ -26,6 +27,7 @@ import {
   endpoint1,
   ep1,
   ep2,
+  event1,
   evt1,
   listing,
   manager,
@@ -101,6 +103,7 @@ describe("resending a delivery", () => {
         delivery1,
         DeliveryResent.make({ deliveryId: deliveryId1, run: 2, delayMillis: 0 }),
       ),
+      Story.then(event1, EventRetained.make({ until: at("2026-12-31T09:00:00.000Z") })),
       Story.call(Receivers.send, {
         url: url1,
         eventId: evt1,
@@ -236,6 +239,8 @@ describe("resending many deliveries", () => {
         DeliveryResent.make({ deliveryId: deliveryId2, run: 2, delayMillis: 250 }),
       ),
       Story.replied({ resent: [deliveryId1, deliveryId2] }),
+      Story.then(event1, EventRetained.make({ until: at("2026-12-31T09:00:00.000Z") })),
+      Story.then(Event.ref(evt2), EventRetained.make({ until: at("2026-12-31T09:00:00.000Z") })),
       Story.call("first", Receivers.send, { eventId: evt1 }),
       Story.succeed("first", Receivers.send, { at: at(later), durationMs: 40, outcome: ok }),
       Story.then(

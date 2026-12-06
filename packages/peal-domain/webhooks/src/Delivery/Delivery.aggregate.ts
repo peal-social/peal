@@ -1,9 +1,11 @@
 import * as Domain from "@alchemy.run/domain";
+import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { EndpointId } from "../Endpoint/Endpoint.id.ts";
 import { EventType } from "../Event/Catalogue.ts";
 import { EventId } from "../Event/Event.id.ts";
+import { retention } from "../Limits.ts";
 import { Attempt, Status, statusAfter } from "./Attempt.ts";
 import { CreateDelivery, DeliveryCreated } from "./CreateDelivery.command.ts";
 import { DeliveryId } from "./Delivery.id.ts";
@@ -18,6 +20,7 @@ export const Open = Schema.TaggedStruct("Open", {
   type: EventType,
   resourceId: Schema.String,
   createdAt: Schema.DateTimeUtc,
+  lastRunAt: Schema.optionalKey(Schema.DateTimeUtc),
   run: Schema.Int,
   attempts: Schema.Array(Attempt),
   status: Status,
@@ -81,10 +84,11 @@ export class Delivery extends Domain.Aggregate(
           }),
         ];
       },
-      ExpireDelivery: (s) =>
-        s._tag === "Open" && !s.expired && s.status._tag !== "Pending"
-          ? [DeliveryExpired.make()]
-          : [],
+      ExpireDelivery: (s, _, { now }) => {
+        if (s._tag !== "Open" || s.expired || s.status._tag === "Pending") return [];
+        const retainUntil = DateTime.addDuration(s.lastRunAt ?? s.createdAt, retention);
+        return DateTime.isLessThan(now, retainUntil) ? [] : [DeliveryExpired.make()];
+      },
     },
     evolve: {
       DeliveryCreated: (_, e, { at }) => ({
@@ -95,6 +99,7 @@ export class Delivery extends Domain.Aggregate(
         type: e.type,
         resourceId: e.resourceId,
         createdAt: at,
+        lastRunAt: at,
         run: 1,
         attempts: [],
         status: waiting,
@@ -111,7 +116,8 @@ export class Delivery extends Domain.Aggregate(
           ...open,
           status: { _tag: "Failed" as const, at: e.at, reason: e.reason },
         })),
-      DeliveryResent: (s, e) => whileOpen(s, (open) => ({ ...open, run: e.run, status: waiting })),
+      DeliveryResent: (s, e, { at }) =>
+        whileOpen(s, (open) => ({ ...open, run: e.run, lastRunAt: at, status: waiting })),
       DeliveryExpired: (s) => whileOpen(s, (open) => ({ ...open, expired: true })),
     },
     reply: {

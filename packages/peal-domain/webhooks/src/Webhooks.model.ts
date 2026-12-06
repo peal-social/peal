@@ -30,6 +30,7 @@ import { Warning, WarningLive } from "./Endpoint/Warning.policy.ts";
 import { DropEvent } from "./Event/DropEvent.rewrite.ts";
 import { Event } from "./Event/Event.aggregate.ts";
 import { EventRemoval, EventRemovalLive } from "./Event/EventRemoval.policy.ts";
+import { EventRetention, EventRetentionLive } from "./Event/EventRetention.policy.ts";
 import { Fanout, FanoutLive } from "./Event/Fanout.policy.ts";
 import { Publication } from "./Event/Publication.decision.ts";
 import { Trial } from "./Event/Trial.decision.ts";
@@ -60,6 +61,7 @@ export class Webhooks extends Domain.Model(
       Health,
       Retention,
       DeliveryRemoval,
+      EventRetention,
       EventRemoval,
       Disposal,
       Erasure,
@@ -91,6 +93,7 @@ export const WebhooksHandlers = Layer.mergeAll(
   HealthLive,
   RetentionLive,
   DeliveryRemovalLive,
+  EventRetentionLive,
   EventRemovalLive,
   DisposalLive,
   ErasureLive,

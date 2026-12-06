@@ -12,6 +12,7 @@ import {
 } from "../src/Delivery/RecordAttempt.command.ts";
 import { EndpointDeleted } from "../src/Endpoint/DeleteEndpoint.command.ts";
 import { EndpointListed } from "../src/Endpoint/EndpointListed.event.ts";
+import { HeaderSetId } from "../src/Endpoint/Headers.ts";
 import {
   DeliveriesFailing,
   EndpointDisabled,
@@ -23,7 +24,7 @@ import { EndpointUpdated } from "../src/Endpoint/UpdateEndpoint.command.ts";
 import { bodyOf as writeBody, type Published } from "../src/Event/Body.ts";
 import { EventPublished } from "../src/Event/PublishEvent.command.ts";
 import { NotConfigured, type Outcome, Receivers } from "../src/Receivers.external.ts";
-import { told as warned } from "./fixtures.ts";
+import { headers1, told as warned } from "./fixtures.ts";
 import {
   at,
   bluesky,
@@ -417,4 +418,165 @@ describe("retrying a delivery", () => {
       Story.replied({ next: { _tag: "Retry" as const, delayMillis: 5000 } }),
     );
   });
+
+  it.effect(
+    "updating headers while a delivery is in flight refreshes the endpoint config instead of abandoning",
+    () => {
+      const headers2 = HeaderSetId.make("headers-2");
+      return story(
+        ...registered(listing({ headerNames: ["X-Token"] }), {
+          setId: headers1,
+          names: ["X-Token"],
+          origin: "https://receiver.example",
+        }),
+        Story.clock(t0),
+        Story.when(publish()),
+        ...told,
+        Story.call("stale", Receivers.send, { endpointId: ep1, headerSetId: headers1 }),
+        Story.given(
+          endpoint1,
+          EndpointUpdated.make({
+            listing: listing({ headerNames: ["X-Token"] }),
+            headers: {
+              setId: headers2,
+              names: ["X-Token"],
+              origin: "https://receiver.example",
+            },
+            failingSince: null,
+          }),
+        ),
+        Story.fail("stale", Receivers.send, NotConfigured.make()),
+        Story.call("fresh", Receivers.send, { endpointId: ep1, headerSetId: headers2 }),
+        Story.succeed("fresh", Receivers.send, {
+          at: at(t0),
+          durationMs: 80,
+          outcome: answered(200),
+        }),
+        Story.then(
+          delivery1,
+          AttemptRecorded.make({
+            attempt: { run: 1, number: 1, at: at(t0), durationMs: 80, outcome: answered(200) },
+            status: { _tag: "Succeeded", at: at(t0) },
+          }),
+        ),
+        Story.then(endpoint1),
+      );
+    },
+  );
+
+  it.effect(
+    "rotating the secret while a delivery is in flight refreshes the endpoint config instead of abandoning",
+    () => {
+      const rotated = {
+        current: secret2,
+        previous: { secretId: secret1, until: at("2026-12-01T09:00:00.000Z") },
+      };
+      return story(
+        ...registered(),
+        Story.clock(t0),
+        Story.when(publish()),
+        ...told,
+        Story.call("stale", Receivers.send, {
+          endpointId: ep1,
+          secret: { current: secret1, previous: null },
+        }),
+        Story.given(endpoint1, SecretRotated.make({ secret: rotated })),
+        Story.fail("stale", Receivers.send, NotConfigured.make()),
+        Story.call("fresh", Receivers.send, { endpointId: ep1, secret: rotated }),
+        Story.succeed("fresh", Receivers.send, {
+          at: at(t0),
+          durationMs: 80,
+          outcome: answered(200),
+        }),
+        Story.then(
+          delivery1,
+          AttemptRecorded.make({
+            attempt: { run: 1, number: 1, at: at(t0), durationMs: 80, outcome: answered(200) },
+            status: { _tag: "Succeeded", at: at(t0) },
+          }),
+        ),
+        Story.then(endpoint1),
+      );
+    },
+  );
+
+  it.effect(
+    "an event expiring while a delivery is still pending settles the delivery and lets retention drop it",
+    () =>
+      story(
+        ...registered(),
+        Story.clock(t0),
+        Story.when(publish()),
+        ...told,
+        Story.call(Receivers.send, { endpointId: ep1 }),
+        Story.advance("30 days"),
+        Story.state(event1, { _tag: "Absent" }),
+        Story.state(delivery1, { _tag: "Open" }),
+        Story.succeed(Receivers.send, {
+          at: at("2026-12-30T09:00:00.000Z"),
+          durationMs: 120,
+          outcome: answered(500),
+        }),
+        Story.then(
+          delivery1,
+          AttemptRecorded.make({
+            attempt: {
+              run: 1,
+              number: 1,
+              at: at("2026-12-30T09:00:00.000Z"),
+              durationMs: 120,
+              outcome: answered(500),
+            },
+            status: statusAfter(1, at("2026-12-30T09:00:00.000Z"), answered(500)),
+          }),
+        ),
+        Story.then(endpoint1, EndpointFailing.make({ since: at("2026-12-30T09:00:00.000Z") })),
+        Story.advance("5 seconds"),
+        Story.state(delivery1, { _tag: "Absent" }),
+      ),
+  );
+
+  it.effect(
+    "an endpoint deleted while a delivery is in flight abandons as endpointDisabled on NotConfigured without warning",
+    () =>
+      story(
+        ...registered(listing({ headerNames: ["X-Token"] }), {
+          setId: headers1,
+          names: ["X-Token"],
+          origin: "https://receiver.example",
+        }),
+        Story.clock(t0),
+        Story.when(publish()),
+        ...told,
+        Story.call(Receivers.send, { endpointId: ep1, headerSetId: headers1 }),
+        Story.given(endpoint1, EndpointDeleted.make({ workspaceId: ws })),
+        Story.fail(Receivers.send, NotConfigured.make()),
+        Story.then(
+          delivery1,
+          DeliveryAbandoned.make({ run: 1, reason: "endpointDisabled", at: at(t0) }),
+        ),
+        Story.then(endpoint1),
+      ),
+  );
+
+  it.effect(
+    "a delivery that finishes after ExpireDelivery fired while Pending is re-armed and dropped",
+    () =>
+      story(
+        ...registered(),
+        Story.clock(t0),
+        Story.when(publish()),
+        ...told,
+        Story.call(Receivers.send, { endpointId: ep1 }),
+        Story.advance("30 days"),
+        Story.state(event1, { _tag: "Absent" }),
+        Story.state(delivery1, { _tag: "Open" }),
+        Story.succeed(Receivers.send, {
+          at: at("2026-12-30T09:00:00.000Z"),
+          durationMs: 80,
+          outcome: answered(200),
+        }),
+        Story.state(delivery1, { _tag: "Absent" }),
+      ),
+  );
 });
