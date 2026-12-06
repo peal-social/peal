@@ -1,3 +1,4 @@
+import * as SQL from "@alchemy.run/sql/Postgres";
 import { assert, describe, layer } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -170,7 +171,175 @@ for (const [name, store, available] of implementations) {
             assert.deepStrictEqual(yield* index.ofWorkspace(ws), [b.noticeId]);
           }),
         );
+
+        it.effect(
+          "marks notices issued up to readAll as read even when readAll flushes before address",
+          () =>
+            Effect.gen(function* () {
+              const index = yield* NoticeIndex;
+              const ws = WorkspaceId.make(`ws-${unique()}`);
+              const ana = UserId.make(`user-${unique()}`);
+              const before = noticeOf(ws, "2026-11-30T09:00:00Z");
+              const atMark = noticeOf(ws, "2026-11-30T10:00:00Z");
+              const after = noticeOf(ws, "2026-11-30T11:00:00Z");
+              // ReadLedger flushes AllRead before NoticeLedger flushes NoticeIssued / NoticeAddressed.
+              yield* index.readAll(ana, atMark.issuedAt);
+              // Replaying an older AllRead watermark does not regress readUpTo.
+              yield* index.readAll(ana, before.issuedAt);
+              yield* index.issue([before, atMark, after]);
+              yield* index.address(before.noticeId, [ana]);
+              yield* index.address(atMark.noticeId, [ana]);
+              yield* index.address(after.noticeId, [ana]);
+              assert.strictEqual(yield* index.unread(ana), 1);
+              const all = yield* index.page(ana, false, first(10));
+              assert.deepStrictEqual(
+                all.entries.map((row) => [row.noticeId, row.read]),
+                [
+                  [after.noticeId, false],
+                  [atMark.noticeId, true],
+                  [before.noticeId, true],
+                ],
+              );
+              // Replaying address does not revert read rows back to unread.
+              yield* index.address(atMark.noticeId, [ana]);
+              assert.strictEqual(yield* index.unread(ana), 1);
+            }),
+        );
+
+        it.effect(
+          "marks a notice read even when NoticeRead flushes before NoticeIssued and NoticeAddressed",
+          () =>
+            Effect.gen(function* () {
+              const index = yield* NoticeIndex;
+              const ws = WorkspaceId.make(`ws-${unique()}`);
+              const ana = UserId.make(`user-${unique()}`);
+              const firstNotice = noticeOf(ws, "2026-11-30T09:00:00Z");
+              const secondNotice = noticeOf(ws, "2026-11-30T10:00:00Z");
+              // Case 1: NoticeRead flushes before both NoticeIssued and NoticeAddressed.
+              yield* index.read(ana, firstNotice.noticeId);
+              yield* index.issue([firstNotice]);
+              yield* index.address(firstNotice.noticeId, [ana]);
+              // Case 2: NoticeIssued flushed, NoticeRead flushes before NoticeAddressed.
+              yield* index.issue([secondNotice]);
+              yield* index.read(ana, secondNotice.noticeId);
+              yield* index.address(secondNotice.noticeId, [ana]);
+              assert.strictEqual(yield* index.unread(ana), 0);
+              const all = yield* index.page(ana, false, first(10));
+              assert.deepStrictEqual(
+                all.entries.map((row) => [row.noticeId, row.read]),
+                [
+                  [secondNotice.noticeId, true],
+                  [firstNotice.noticeId, true],
+                ],
+              );
+              // Replaying address keeps both rows read.
+              yield* index.address(firstNotice.noticeId, [ana]);
+              yield* index.address(secondNotice.noticeId, [ana]);
+              assert.strictEqual(yield* index.unread(ana), 0);
+            }),
+        );
+
+        it.effect(
+          "leaves no reader rows for a forgotten person when PersonForgotten flushes before NoticeAddressed",
+          () =>
+            Effect.gen(function* () {
+              const index = yield* NoticeIndex;
+              const ws = WorkspaceId.make(`ws-${unique()}`);
+              const [ana, bo] = [UserId.make(`user-${unique()}`), UserId.make(`user-${unique()}`)];
+              const notice = noticeOf(ws, "2026-11-30T09:00:00Z");
+              // ReadLedger flushes NoticeRead then PersonForgotten before NoticeLedger flushes NoticeAddressed.
+              yield* index.read(ana, notice.noticeId);
+              yield* index.forget(ana);
+              yield* index.issue([notice]);
+              yield* index.address(notice.noticeId, [ana, bo]);
+              assert.strictEqual(yield* index.unread(ana), 0);
+              assert.deepStrictEqual((yield* index.page(ana, false, first(10))).entries, []);
+              assert.strictEqual(yield* index.unread(bo), 1);
+              assert.deepStrictEqual(
+                (yield* index.page(bo, false, first(10))).entries.map((row) => row.noticeId),
+                [notice.noticeId],
+              );
+            }),
+        );
       });
     },
   );
 }
+
+describe.skipIf(databaseUrl === "")(
+  `NoticeIndex: drizzle physical tables & concurrency${databaseUrl === "" ? ` (${databaseMissing})` : ""}`,
+  () => {
+    layer(DrizzleNoticeIndex(url).pipe(Layer.provide(Migrated)))((it) => {
+      it.effect(
+        "leaves zero physical rows in notifications.readers and notifications.read_marks after forget before address, and consumes read_marks on address",
+        () =>
+          Effect.gen(function* () {
+            const index = yield* NoticeIndex;
+            const sql = yield* SQL.Postgres({ url });
+            const ws = WorkspaceId.make(`ws-${unique()}`);
+            const forgotten = UserId.make(`user-${unique()}`);
+            const reader = UserId.make(`user-${unique()}`);
+            const notice = noticeOf(ws, "2026-11-30T09:00:00Z");
+
+            yield* index.read(forgotten, notice.noticeId);
+            yield* index.forget(forgotten);
+            yield* index.read(reader, notice.noticeId);
+            yield* index.issue([notice]);
+            yield* index.address(notice.noticeId, [forgotten, reader]);
+
+            const [forgottenReaders] = yield* sql<{ readonly count: number }>`
+              SELECT count(*)::int AS count FROM notifications.readers WHERE user_id = ${forgotten}
+            `;
+            const [forgottenMarks] = yield* sql<{ readonly count: number }>`
+              SELECT count(*)::int AS count FROM notifications.read_marks WHERE user_id = ${forgotten}
+            `;
+            const [readerMarks] = yield* sql<{ readonly count: number }>`
+              SELECT count(*)::int AS count FROM notifications.read_marks
+              WHERE user_id = ${reader} AND notice_id = ${notice.noticeId}
+            `;
+            assert.strictEqual(forgottenReaders?.count, 0);
+            assert.strictEqual(forgottenMarks?.count, 0);
+            assert.strictEqual(readerMarks?.count, 0);
+            assert.strictEqual(yield* index.unread(reader), 0);
+          }).pipe(Effect.scoped),
+      );
+
+      it.effect("reconciles concurrent address against read, readAll, and forget", () =>
+        Effect.gen(function* () {
+          const index = yield* NoticeIndex;
+          const ws = WorkspaceId.make(`ws-${unique()}`);
+          const [readUser, allReadUser, forgottenUser] = [
+            UserId.make(`user-${unique()}`),
+            UserId.make(`user-${unique()}`),
+            UserId.make(`user-${unique()}`),
+          ];
+          const notice = noticeOf(ws, "2026-11-30T09:00:00Z");
+          yield* index.issue([notice]);
+
+          yield* Effect.all(
+            [
+              index.address(notice.noticeId, [readUser, allReadUser, forgottenUser]),
+              index.read(readUser, notice.noticeId),
+              index.readAll(allReadUser, notice.issuedAt),
+              index.forget(forgottenUser),
+            ],
+            { concurrency: "unbounded" },
+          );
+
+          assert.strictEqual(yield* index.unread(readUser), 0);
+          assert.strictEqual(yield* index.unread(allReadUser), 0);
+          assert.strictEqual(yield* index.unread(forgottenUser), 0);
+          assert.deepStrictEqual((yield* index.page(forgottenUser, false, first(10))).entries, []);
+          assert.deepStrictEqual(
+            (yield* index.page(readUser, false, first(10))).entries.map((row) => row.read),
+            [true],
+          );
+          assert.deepStrictEqual(
+            (yield* index.page(allReadUser, false, first(10))).entries.map((row) => row.read),
+            [true],
+          );
+        }),
+      );
+    });
+  },
+);

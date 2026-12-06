@@ -87,7 +87,8 @@ export const MemoryNoticeIndex = Layer.suspend(() => memoryNoticeIndex());
 export const memoryNoticeIndex = () => {
   const notices = new Map<string, Stored>();
   const readers = new Map<string, { noticeId: NoticeId; userId: UserId; read: boolean }>();
-  const rowOf = (key: string) => readers.get(key);
+  const inboxes = new Map<string, { readUpTo: DateTime.Utc | null; forgotten: boolean }>();
+  const readMarks = new Map<string, Set<string>>();
   const rowsOf = (userId: UserId): ReadonlyArray<Row> =>
     [...readers.values()]
       .filter((reader) => reader.userId === userId)
@@ -119,9 +120,26 @@ export const memoryNoticeIndex = () => {
       }),
     address: (noticeId, userIds) =>
       Effect.sync(() => {
+        const notice = notices.get(noticeId);
+        if (notice === undefined) return;
         for (const userId of userIds) {
+          const inbox = inboxes.get(userId);
+          if (inbox?.forgotten) continue;
+          const marks = readMarks.get(userId);
+          const preRead = marks?.delete(noticeId) ?? false;
+          if (marks !== undefined && marks.size === 0) readMarks.delete(userId);
+          const coveredByReadAll =
+            inbox !== undefined &&
+            inbox.readUpTo !== null &&
+            DateTime.isLessThanOrEqualTo(notice.issuedAt, inbox.readUpTo);
+          const read = preRead || coveredByReadAll;
           const key = `${noticeId}/${userId}`;
-          if (!readers.has(key)) readers.set(key, { noticeId, userId, read: false });
+          const existing = readers.get(key);
+          if (existing === undefined) {
+            readers.set(key, { noticeId, userId, read });
+          } else if (read) {
+            existing.read = true;
+          }
         }
       }),
     resolve: (noticeId) =>
@@ -131,17 +149,36 @@ export const memoryNoticeIndex = () => {
       }),
     read: (userId, noticeId) =>
       Effect.sync(() => {
-        const row = rowOf(`${noticeId}/${userId}`);
-        if (row !== undefined) row.read = true;
+        if (inboxes.get(userId)?.forgotten) return;
+        const row = readers.get(`${noticeId}/${userId}`);
+        if (row !== undefined) {
+          row.read = true;
+          return;
+        }
+        let marks = readMarks.get(userId);
+        if (marks === undefined) {
+          marks = new Set();
+          readMarks.set(userId, marks);
+        }
+        marks.add(noticeId);
       }),
     readAll: (userId, upTo) =>
       Effect.sync(() => {
+        const inbox = inboxes.get(userId);
+        if (inbox?.forgotten) return;
+        const effective =
+          inbox !== undefined &&
+          inbox.readUpTo !== null &&
+          DateTime.isGreaterThan(inbox.readUpTo, upTo)
+            ? inbox.readUpTo
+            : upTo;
+        inboxes.set(userId, { readUpTo: effective, forgotten: false });
         for (const reader of readers.values()) {
           const notice = notices.get(reader.noticeId);
           if (
             reader.userId === userId &&
             notice !== undefined &&
-            DateTime.isLessThanOrEqualTo(notice.issuedAt, upTo)
+            DateTime.isLessThanOrEqualTo(notice.issuedAt, effective)
           ) {
             reader.read = true;
           }
@@ -149,12 +186,18 @@ export const memoryNoticeIndex = () => {
       }),
     forget: (userId) =>
       Effect.sync(() => {
+        inboxes.set(userId, { readUpTo: null, forgotten: true });
         for (const [key, reader] of readers) if (reader.userId === userId) readers.delete(key);
+        readMarks.delete(userId);
       }),
     remove: (noticeId) =>
       Effect.sync(() => {
         notices.delete(noticeId);
         for (const [key, reader] of readers) if (reader.noticeId === noticeId) readers.delete(key);
+        for (const [userId, marks] of readMarks) {
+          marks.delete(noticeId);
+          if (marks.size === 0) readMarks.delete(userId);
+        }
       }),
     page: (userId, unreadOnly, page) =>
       Effect.sync(() => {

@@ -1,5 +1,5 @@
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
-import { and, count, desc, eq, lte, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, lte, sql } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -9,9 +9,10 @@ import * as Scope from "effect/Scope";
 import { cursorOf, NoticeIndex, type Row } from "peal-domain-notifications/Inbox/NoticeIndex";
 import { Kind } from "peal-domain-notifications/Notice/Kind";
 import { NoticeId } from "peal-domain-notifications/Notice/Notice.id";
+import type { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { dateAt } from "../Dates.ts";
-import { notices, readers } from "./schema.ts";
+import { inboxes, notices, readers, readMarks } from "./schema.ts";
 
 // A kind as JSON holds, instants as ISO strings, and back.
 const KindJson = Schema.toCodecJson(Kind);
@@ -21,10 +22,11 @@ const decodeKind = Schema.decodeUnknownEffect(KindJson);
 const dateOf = (at: DateTime.Utc) => new Date(DateTime.toEpochMillis(at));
 
 /**
- * The NoticeIndex on Postgres (`notifications.notices` and
- * `notifications.readers`), with Drizzle. Every write is safe to make
- * twice. The pool belongs to this Layer's scope; a failed query is a
- * defect, as the port's signature has no error.
+ * The NoticeIndex on Postgres (`notifications.notices`, `notifications.readers`,
+ * `notifications.inboxes`, and `notifications.read_marks`), with Drizzle. Every
+ * write is safe to make twice and reconciles out-of-order flushes between
+ * `NoticeLedger` and `ReadLedger`. The pool belongs to this Layer's scope; a
+ * failed query is a defect, as the port's signature has no error.
  */
 export const DrizzleNoticeIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.effect(
@@ -34,6 +36,12 @@ export const DrizzleNoticeIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
       const scope = yield* Effect.scope;
       const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) =>
         query.pipe(Scope.provide(scope), Effect.orDie);
+      const lockUsers = (tx: Pick<typeof db, "execute">, sortedUserIds: ReadonlyArray<UserId>) =>
+        Effect.forEach(sortedUserIds, (userId) =>
+          tx.execute(
+            sql`SELECT pg_advisory_xact_lock(hashtextextended(${`notifications:inbox:${userId}`}, 0))`,
+          ),
+        );
       const isUnread = and(eq(readers.read, false), eq(notices.resolved, false));
       return NoticeIndex.of({
         issue: (issued) =>
@@ -60,22 +68,61 @@ export const DrizzleNoticeIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
                 Effect.asVoid,
               ),
         // The notice's time, copied from its row: a notice no longer kept gets no readers.
+        // Reconciles against per-user watermarks (forgotten / read_up_to) and pre-addressed read marks.
         address: (noticeId, userIds) =>
           Effect.gen(function* () {
-            if (userIds.length === 0) return;
-            const found = yield* run(
-              db
-                .select({ issuedAt: notices.issuedAt })
-                .from(notices)
-                .where(eq(notices.noticeId, noticeId)),
+            const uniqueUsers = [...new Set(userIds)].toSorted((a, b) =>
+              a < b ? -1 : a > b ? 1 : 0,
             );
-            const notice = found[0];
-            if (notice === undefined) return;
+            if (uniqueUsers.length === 0) return;
             yield* run(
-              db
-                .insert(readers)
-                .values(userIds.map((userId) => ({ noticeId, userId, issuedAt: notice.issuedAt })))
-                .onConflictDoNothing({ target: [readers.noticeId, readers.userId] }),
+              db.transaction((tx) =>
+                Effect.gen(function* () {
+                  const found = yield* tx
+                    .select({ issuedAt: notices.issuedAt })
+                    .from(notices)
+                    .where(eq(notices.noticeId, noticeId));
+                  const notice = found[0];
+                  if (notice === undefined) return;
+                  yield* lockUsers(tx, uniqueUsers);
+                  const states = yield* tx
+                    .select({
+                      userId: inboxes.userId,
+                      readUpTo: inboxes.readUpTo,
+                      forgotten: inboxes.forgotten,
+                    })
+                    .from(inboxes)
+                    .where(inArray(inboxes.userId, uniqueUsers));
+                  const stateByUser = new Map(states.map((row) => [row.userId, row]));
+                  const activeUsers = uniqueUsers.filter(
+                    (userId) => stateByUser.get(userId)?.forgotten !== true,
+                  );
+                  if (activeUsers.length === 0) return;
+                  const preReadRows = yield* tx
+                    .delete(readMarks)
+                    .where(
+                      and(eq(readMarks.noticeId, noticeId), inArray(readMarks.userId, activeUsers)),
+                    )
+                    .returning({ userId: readMarks.userId });
+                  const preRead = new Set(preReadRows.map((row) => row.userId));
+                  const issuedMs = notice.issuedAt.getTime();
+                  yield* tx
+                    .insert(readers)
+                    .values(
+                      activeUsers.map((userId) => {
+                        const readUpTo = stateByUser.get(userId)?.readUpTo ?? null;
+                        const read =
+                          preRead.has(userId) ||
+                          (readUpTo !== null && issuedMs <= readUpTo.getTime());
+                        return { noticeId, userId, issuedAt: notice.issuedAt, read };
+                      }),
+                    )
+                    .onConflictDoUpdate({
+                      target: [readers.noticeId, readers.userId],
+                      set: { read: sql`${readers.read} OR excluded.read` },
+                    });
+                }),
+              ),
             );
           }),
         resolve: (noticeId) =>
@@ -84,23 +131,79 @@ export const DrizzleNoticeIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
           ).pipe(Effect.asVoid),
         read: (userId, noticeId) =>
           run(
-            db
-              .update(readers)
-              .set({ read: true })
-              .where(and(eq(readers.userId, userId), eq(readers.noticeId, noticeId))),
+            db.transaction((tx) =>
+              Effect.gen(function* () {
+                yield* lockUsers(tx, [userId]);
+                const state = yield* tx
+                  .select({ forgotten: inboxes.forgotten })
+                  .from(inboxes)
+                  .where(eq(inboxes.userId, userId));
+                if (state[0]?.forgotten === true) return;
+                const updated = yield* tx
+                  .update(readers)
+                  .set({ read: true })
+                  .where(and(eq(readers.userId, userId), eq(readers.noticeId, noticeId)))
+                  .returning({ noticeId: readers.noticeId });
+                if (updated.length === 0) {
+                  yield* tx
+                    .insert(readMarks)
+                    .values({ userId, noticeId })
+                    .onConflictDoNothing({ target: [readMarks.userId, readMarks.noticeId] });
+                }
+              }),
+            ),
           ).pipe(Effect.asVoid),
         readAll: (userId, upTo) =>
           run(
-            db
-              .update(readers)
-              .set({ read: true })
-              .where(and(eq(readers.userId, userId), lte(readers.issuedAt, dateOf(upTo)))),
+            db.transaction((tx) =>
+              Effect.gen(function* () {
+                yield* lockUsers(tx, [userId]);
+                const state = yield* tx
+                  .select({ readUpTo: inboxes.readUpTo, forgotten: inboxes.forgotten })
+                  .from(inboxes)
+                  .where(eq(inboxes.userId, userId));
+                const existing = state[0];
+                if (existing?.forgotten === true) return;
+                const upToDate = dateOf(upTo);
+                const effective =
+                  existing?.readUpTo != null && existing.readUpTo.getTime() > upToDate.getTime()
+                    ? existing.readUpTo
+                    : upToDate;
+                yield* tx
+                  .insert(inboxes)
+                  .values({ userId, readUpTo: effective, forgotten: false })
+                  .onConflictDoUpdate({
+                    target: inboxes.userId,
+                    set: { readUpTo: effective },
+                  });
+                yield* tx
+                  .update(readers)
+                  .set({ read: true })
+                  .where(and(eq(readers.userId, userId), lte(readers.issuedAt, effective)));
+              }),
+            ),
           ).pipe(Effect.asVoid),
         forget: (userId) =>
-          run(db.delete(readers).where(eq(readers.userId, userId))).pipe(Effect.asVoid),
+          run(
+            db.transaction((tx) =>
+              Effect.gen(function* () {
+                yield* lockUsers(tx, [userId]);
+                yield* tx
+                  .insert(inboxes)
+                  .values({ userId, readUpTo: null, forgotten: true })
+                  .onConflictDoUpdate({
+                    target: inboxes.userId,
+                    set: { readUpTo: null, forgotten: true },
+                  });
+                yield* tx.delete(readers).where(eq(readers.userId, userId));
+                yield* tx.delete(readMarks).where(eq(readMarks.userId, userId));
+              }),
+            ),
+          ).pipe(Effect.asVoid),
         remove: (noticeId) =>
           Effect.all([
             run(db.delete(readers).where(eq(readers.noticeId, noticeId))),
+            run(db.delete(readMarks).where(eq(readMarks.noticeId, noticeId))),
             run(db.delete(notices).where(eq(notices.noticeId, noticeId))),
           ]).pipe(Effect.asVoid),
         page: (userId, unreadOnly, page) =>

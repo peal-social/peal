@@ -1,0 +1,220 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "bb0c8259-1c5a-4d14-b665-f1a6e07795d0",
+  "prevIds": [
+    "a8a09859-8b99-4dde-a4a6-6730db95b173"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "notifications",
+        "inboxes"
+      ],
+      "writes": [
+        "s|tbl|notifications.inboxes",
+        "n|tbl|notifications.inboxes",
+        "e|tbl|notifications.inboxes",
+        "n|rel|notifications.inboxes",
+        "n|type|notifications.inboxes",
+        "n|rel|notifications.inboxes_pkey"
+      ],
+      "reads": [
+        "n|sch|notifications"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "notifications",
+        "read_marks"
+      ],
+      "writes": [
+        "s|tbl|notifications.read_marks",
+        "n|tbl|notifications.read_marks",
+        "e|tbl|notifications.read_marks",
+        "n|rel|notifications.read_marks",
+        "n|type|notifications.read_marks",
+        "n|rel|notifications.read_marks_pkey"
+      ],
+      "reads": [
+        "n|sch|notifications"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "notifications",
+        "read_marks",
+        "read_marks_notice"
+      ],
+      "writes": [
+        "s|idx|notifications.read_marks_notice",
+        "n|idx|notifications.read_marks_notice",
+        "e|idx|notifications.read_marks_notice",
+        "n|rel|notifications.read_marks_notice"
+      ],
+      "reads": [
+        "n|tbl|notifications.read_marks",
+        "n|sch|notifications",
+        "n|col|notifications.read_marks.notice_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "notifications",
+        "name": "inboxes",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "notifications",
+        "name": "read_marks",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "notifications",
+        "table": "inboxes",
+        "name": "user_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "notifications",
+        "table": "inboxes",
+        "name": "read_up_to",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "notifications",
+        "table": "inboxes",
+        "name": "forgotten",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "notifications",
+        "table": "read_marks",
+        "name": "user_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "notifications",
+        "table": "read_marks",
+        "name": "notice_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "notifications",
+        "table": "read_marks",
+        "name": "read_marks_notice",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "notice_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "notifications",
+        "table": "read_marks",
+        "name": "read_marks_pkey",
+        "columns": [
+          "user_id",
+          "notice_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "notifications",
+        "table": "inboxes",
+        "name": "inboxes_pkey",
+        "columns": [
+          "user_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

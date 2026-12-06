@@ -41,3 +41,30 @@ export const readers = notificationsSchema.table(
     index("readers_user_newest").on(table.userId, table.issuedAt.desc(), table.noticeId.desc()),
   ],
 );
+
+/**
+ * Each person's read-all watermark and whether they were forgotten, kept so
+ * `NoticeLedger` and `ReadLedger` reach the same state whichever flushes first.
+ */
+export const inboxes = notificationsSchema.table("inboxes", {
+  userId: text("user_id").primaryKey(),
+  readUpTo: timestamp("read_up_to", { withTimezone: true, mode: "date" }),
+  forgotten: boolean("forgotten").default(false).notNull(),
+});
+
+/**
+ * Individual notices a person marked read before `NoticeLedger` inserted their
+ * row in `readers`; consumed when `address` writes the reader row, or cleared
+ * when the notice is removed or the person is forgotten.
+ */
+export const readMarks = notificationsSchema.table(
+  "read_marks",
+  {
+    userId: text("user_id").notNull(),
+    noticeId: text("notice_id").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.noticeId] }),
+    index("read_marks_notice").on(table.noticeId),
+  ],
+);
