@@ -9,29 +9,33 @@
       "command": "tsc --noEmit && tsc --noEmit -p k6/tsconfig.json",
       "options": { "cwd": "{projectRoot}" }
     },
-    "seed": {
-      "command": "bun scripts/seed.ts",
-      "options": { "cwd": "{projectRoot}" },
-      "cache": false
-    },
-    "serve": {
-      "command": "bun scripts/serve.ts",
-      "options": { "cwd": "{projectRoot}" },
-      "continuous": true,
-      "cache": false
-    },
-    "setup": {
-      "command": "bun scripts/setup.ts",
+    "edge": {
+      "command": "mkdir -p .local && k6 run --out csv=.local/edge.csv k6/edge-ssr.ts; status=$?; bun scripts/summary.ts .local/edge.csv; exit $status",
       "options": { "cwd": "{projectRoot}" },
       "cache": false
     },
     "api": {
-      "command": "k6 run --out csv=.local/api.csv k6/api-mix.ts; status=$?; bun scripts/summary.ts .local/api.csv; exit $status",
+      "command": "mkdir -p .local && k6 run --out csv=.local/api.csv k6/api-domain-mix.ts; status=$?; bun scripts/summary.ts .local/api.csv; exit $status",
       "options": { "cwd": "{projectRoot}" },
       "cache": false
     },
-    "burst": {
-      "command": "bun scripts/burst.ts",
+    "noisy": {
+      "command": "mkdir -p .local && k6 run --out csv=.local/noisy.csv k6/noisy-neighbor.ts; status=$?; bun scripts/summary.ts .local/noisy.csv; exit $status",
+      "options": { "cwd": "{projectRoot}" },
+      "cache": false
+    },
+    "obs-probe": {
+      "command": "mkdir -p .local && k6 run --out csv=.local/obs-probe.csv k6/observability-probe.ts; status=$?; bun scripts/summary.ts .local/obs-probe.csv; exit $status",
+      "options": { "cwd": "{projectRoot}" },
+      "cache": false
+    },
+    "ws": {
+      "command": "k6 run k6/websocket-live.ts",
+      "options": { "cwd": "{projectRoot}" },
+      "cache": false
+    },
+    "snapshot": {
+      "command": "bun scripts/host-snapshot.ts ssh.peal.social --full",
       "options": { "cwd": "{projectRoot}" },
       "cache": false
     }
