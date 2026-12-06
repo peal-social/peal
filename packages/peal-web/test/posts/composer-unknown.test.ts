@@ -22,6 +22,19 @@ interface RecordedCall {
   readonly text: string;
 }
 
+type MockCommandFailure =
+  | { readonly _tag: "Unknown"; readonly commandId: string }
+  | {
+      readonly _tag: "TimedOut";
+      readonly commandId: string;
+      readonly receipt: { readonly stream: string; readonly version: number };
+    }
+  | {
+      readonly _tag: "Rejected";
+      readonly commandId: string;
+      readonly rejection: { readonly _tag: "ContentRejected" };
+    };
+
 const Composer = Component.provide(
   PostComposerPage,
   Layer.provideMerge(ShowToastCommand.layer, Toaster.layer),
@@ -50,8 +63,10 @@ const makeStrictIdempotencyServer = (options: {
       text: call.text,
     });
 
-  const handle = (call: RecordedCall): Effect.Effect<{ readonly postId: string }, unknown> =>
-    Effect.suspend(() => {
+  const handle = (
+    call: RecordedCall,
+  ): Effect.Effect<{ readonly postId: string }, MockCommandFailure> =>
+    Effect.suspend((): Effect.Effect<{ readonly postId: string }, MockCommandFailure> => {
       calls.push(call);
       const effectiveCommandId = call.commandId ?? `cmd_generated_${String((commandSeq += 1))}`;
       const fingerprint = fingerprintOf(call);
@@ -108,8 +123,10 @@ const makeStrictIdempotencyServer = (options: {
 const makeComposerLayer = (options: {
   readonly onCreatePost: (
     call: RecordedCall,
-  ) => Effect.Effect<{ readonly postId: string }, unknown>;
-  readonly onSendPost?: (call: RecordedCall) => Effect.Effect<{ readonly postId: string }, unknown>;
+  ) => Effect.Effect<{ readonly postId: string }, MockCommandFailure>;
+  readonly onSendPost?: (
+    call: RecordedCall,
+  ) => Effect.Effect<{ readonly postId: string }, MockCommandFailure>;
 }) => {
   let seq = 0;
 
