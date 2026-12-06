@@ -22,6 +22,7 @@ import {
 } from "peal-ui/effect/primitives";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
+import { loadAnew } from "#app-context.ts";
 import { channelTitle } from "#channels/channel-name.ts";
 import { channelErrorOf } from "#channels/channel-refusal.ts";
 import {
@@ -411,7 +412,7 @@ const startOAuthConnectCmd = Command.make(
           });
         },
         onSuccess: (url) => {
-          globalThis.location.assign(url);
+          loadAnew(url);
 
           return NewChannelMsg.ConnectFailed({ message: "" });
         },

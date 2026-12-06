@@ -72,9 +72,24 @@
   --chart-4: #22339a;
   --chart-5: #716b66;
 
-  /* Geometry & floating overlay elevation */
+  /* Geometry, workspace layout, motion & floating overlay elevation */
   --radius: 0.5rem;
   --radius-frame: 1rem;
+  --workspace-gutter: 8px;
+  --workspace-rail-width: 232px;
+  --workspace-rail-collapsed-width: 52px;
+  --workspace-header-height: 44px;
+  --workspace-view-bar-height: 40px;
+  --workspace-nav-item-height: 28px;
+  --workspace-group-header-height: 36px;
+  --workspace-row-height: 40px;
+  --workspace-split-list-width: 320px;
+  --workspace-inspector-width: 380px;
+  --ease-out-quad: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --speed-highlight-in: 0ms;
+  --speed-highlight-out: 150ms;
+  --speed-quick: 100ms;
+  --speed-regular: 250ms;
   --shadow-overlay:
     0 4px 12px -2px rgb(12 10 9 / 8%), 0 2px 4px -2px rgb(12 10 9 / 6%);
   --shadow-dialog:
@@ -109,6 +124,7 @@
     #0f1650 100%
   );
   --field-foreground: #ffffff;
+  --field-ink: #0c0a09;
   --field-blue-colour: #415eee;
   --field-blue-width: 0.55;
   --field-blue-height: 0.32;

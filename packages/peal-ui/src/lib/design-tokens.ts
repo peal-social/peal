@@ -270,6 +270,33 @@ export const controlHeightsPx = {
   touchMin: 44,
 } as const;
 
+export const workspaceGeometryPx = {
+  canvasGutter: 8,
+  filterPillHeight: 28,
+  groupHeaderHeight: 36,
+  inspectorWidth: 380,
+  labelPillHeight: 24,
+  locationBarHeight: 44,
+  navItemHeight: 28,
+  navSectionHeight: 24,
+  railCollapsedWidth: 52,
+  railWidth: 232,
+  rowHeight: 40,
+  splitListWidth: 320,
+  viewBarHeight: 40,
+} as const;
+
+export const motionMs = {
+  highlightIn: 0,
+  highlightOut: 150,
+  quick: 100,
+  regular: 250,
+} as const;
+
+export const motionEasing = {
+  outQuad: "cubic-bezier(0.25, 0.46, 0.45, 0.94)",
+} as const;
+
 export const designTokens = {
   brand,
   charts,
@@ -287,9 +314,12 @@ export const designTokens = {
   fieldGlows,
   fieldGrainOpacity,
   fieldOverlays,
+  motionEasing,
+  motionMs,
   neutrals,
   radiiPx,
   radiusPx,
   semantic,
   stateDots,
+  workspaceGeometryPx,
 } as const;

@@ -1,3 +1,4 @@
+import { DevToolsVite } from "@effect/ui-devtools/node";
 import tailwindcss from "@tailwindcss/vite";
 import * as HtmlServerVite from "effect/ui/html/HtmlServerVite";
 import { defineConfig } from "vite";
@@ -12,6 +13,12 @@ export default defineConfig({
   },
   plugins: [
     tailwindcss(),
+    DevToolsVite.plugin({
+      dispatch: true,
+      workbench: {
+        cases: "/src/**/*.cases.ts",
+      },
+    }),
     HtmlServerVite.plugin({
       entry: "/src/entry.server.ts",
       serverOutDir: "dist/server",
@@ -39,6 +46,6 @@ export default defineConfig({
     },
   },
   ssr: {
-    noExternal: ["peal-contract", "peal-ui", /^peal-domain-/u],
+    noExternal: ["effect", "peal-contract", "peal-ui", /^peal-domain-/u],
   },
 });

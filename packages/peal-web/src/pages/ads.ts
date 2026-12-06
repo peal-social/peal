@@ -18,6 +18,7 @@ import {
 import { digitsOfCurrency, formatMoney } from "#ads/money.ts";
 import { rememberAdSignIn, signInErrorOf, startAdSignIn } from "#ads/sign-in.ts";
 import { AdsUI } from "#api/domain-ui.ts";
+import { loadAnew } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { svgBarChart } from "#ui/widgets.ts";
 
@@ -358,7 +359,7 @@ const startAdSignInCmd = Command.make(
           return AdsMsg.Failed({ message: msg });
         },
         onSuccess: (url) => {
-          globalThis.location.assign(url);
+          loadAnew(url);
 
           return AdsMsg.Done();
         },

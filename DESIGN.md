@@ -176,6 +176,18 @@ One unified typeface family: **Geist Sans** for UI and editorial copy, **Geist M
 - Search / Large: `38px` (`h-9.5`)
 - Coarse pointers (`@media (pointer: coarse)`): interactive controls expand hit area to `>= 44px` (`min-h-11`).
 
+### Workspace Geometry, Density & Motion
+
+The workspace shell uses dense, keyboard-first proportions backed by `workspaceGeometryPx`, `motionMs`, and `motionEasing` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts) and verified by [geometry.test.ts](packages/peal-ui/test/geometry.test.ts):
+
+- **Shell frame:** `8px` outer `--canvas` gutter (`--workspace-gutter`), `232px` expanded / `52px` collapsed (`⌘\`) left sidebar rail (`--workspace-rail-width` / `--workspace-rail-collapsed-width`), and an inset `rounded-xl` (`12px`) `--surface-1` workspace panel with `1px` `--hairline` border and `surface-highlight` top edge (zero drop shadow).
+- **Sidebar cadence:** `28px` workspace switcher + circular `28×28` quick search and create triggers, `28px` nav rows (`padding: 0 7px`, `gap: 8px`, `rounded-lg`, `13px` weight `500`, `14px` icon, instant `--surface-3` active fill with `0ms` transition), `24px` collapsible section headers (`12px` weight `500`), and a consolidated `uiAccountMenu` in the sidebar footer. Mobile navigation uses `uiDrawer`.
+- **Header & view bars:** Sticky `44px` location header (`padding: 8px 12px`, bottom hairline, breadcrumb + right `Toolbar`) and optional `40px` view/filter bar with `28px` pill filter tabs (`padding: 0 10px`, `12px` weight `500`, `rounded-full`).
+- **Grouped data lists & split panes:** `36px` `--surface-2` group headers (`rounded-lg`, `13px` weight `500`), `40px` virtualized rows (`VirtualList` + `ListNavigation` + `ContextMenu`, monospaced ID/date with `tabular-nums`, `24px` hairline label pills, `--surface-3` fill + `2px` `--brand` left edge on the active keyboard cursor), `320px` left list / flexible right detail split panes (`uiSplitPane`), and `380px` inspector drawers (`uiInspectorPane`) preserving state via `Component.child`.
+- **Motion:** Highlight fade-in `0ms`, highlight fade-out `150ms`, quick transitions `100ms`, regular transitions `250ms`, easing `cubic-bezier(0.25, 0.46, 0.45, 0.94)` (`--ease-out-quad`). Floating overlays animate via `[data-starting-style]` / `[data-ending-style]` (`overlay-motion`) and disable motion under `prefers-reduced-motion`.
+
+See [INTERACTIONS.md](INTERACTIONS.md) for the keyboard grammar, scope stack, focus zones, and modality arbitration contract.
+
 ### Elevation & Shadows
 
 - Cards, sidebars, toolbars, and tables rely on surface step + 1px hairline border (`--border`), with a subtle top inner edge (`--surface-highlight`) on dark elevated panels — zero drop shadow.

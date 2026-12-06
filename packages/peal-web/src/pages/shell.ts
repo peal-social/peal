@@ -563,7 +563,7 @@ export const workspaceFrame = <Msg, R = never>(
           role: "region",
         })
         .class(
-          "fixed right-4 bottom-14 z-40 flex h-[420px] w-full max-w-sm flex-col overflow-hidden rounded-xl border border-border bg-card shadow-lg",
+          "fixed right-4 bottom-14 z-40 flex h-104 w-full max-w-sm flex-col overflow-hidden rounded-xl border border-border bg-card shadow-dialog",
         )
         .children(
           h.div

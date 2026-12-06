@@ -174,8 +174,12 @@ export default defineConfig({
     typeCheck: false,
   },
   plugins: ["import", "effecttsgo", "typescript", "node", "unicorn", "oxc"],
+  jsPlugins: ["./scripts/oxlint-peal-design.ts"],
   ignorePatterns: ["**/node_modules/**", "**/dist/**", "**/drizzle/**"],
   rules: {
+    "peal-design/no-design-drift": "error",
+    "peal-design/no-location-assign": "error",
+    "peal-design/no-async-result-match": "error",
     "no-irregular-whitespace": "off",
     "no-unused-vars": [
       "error",
@@ -649,6 +653,23 @@ export default defineConfig({
             ],
           },
         ],
+      },
+    },
+    {
+      // Ratchet: removed when Phase 2 replaces App.ts location.assign with Router.push.
+      files: ["packages/peal-web/src/App.ts"],
+      rules: {
+        "peal-design/no-location-assign": "off",
+      },
+    },
+    {
+      // Ratchet: removed when Phases 3 & 4 replace AsyncResult.match with Option.match(AsyncResult.value(...)).
+      files: [
+        "packages/peal-web/src/pages/inbox.ts",
+        "packages/peal-web/src/pages/ads.ts",
+      ],
+      rules: {
+        "peal-design/no-async-result-match": "off",
       },
     },
   ],
