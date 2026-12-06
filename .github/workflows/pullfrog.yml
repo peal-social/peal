@@ -1,0 +1,42 @@
+# PULLFROG ACTION — DO NOT EDIT EXCEPT WHERE INDICATED
+name: Pullfrog
+run-name: ${{ inputs.name || github.workflow }}
+on:
+  workflow_dispatch:
+    inputs:
+      prompt:
+        type: string
+        description: Agent prompt
+      name:
+        type: string
+        description: Run name
+
+permissions:
+  contents: read
+
+jobs:
+  pullfrog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Set up workspace
+        uses: ./.github/actions/setup
+        with:
+          bun-canary: "true"
+      - name: Run agent
+        uses: pullfrog/pullfrog@4c869d474c6dbee54234b6d311124eedcec9729b # v0.1.167
+        with:
+          prompt: ${{ inputs.prompt }}
+        env:
+          # Provider credentials are also supplied from Pullfrog's org/repo
+          # secret store via OIDC (e.g. CLAUDE_CODE_OAUTH_TOKEN).
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
