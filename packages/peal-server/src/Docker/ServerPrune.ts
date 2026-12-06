@@ -55,6 +55,9 @@ export const pruneScript = [
   "set -euo pipefail",
   ...engineLock("TARGET").take,
   'engine() { docker --context "$TARGET" "$@"; }',
+  // Keep only the active task plus one previous task for rollback (default Swarm
+  // retention is 5, which pins 4 stale multi-GB images and their BuildKit cache).
+  "engine swarm update --task-history-limit 2 >/dev/null 2>&1 || true",
   // What the swarm's services name, and what each container was made from.
   "named=$(engine service ls --format '{{.Image}}' 2>/dev/null | sed 's/@sha256:.*//' | sort -u || true)",
   // One listing rather than `ps` then `container inspect`: a stopped task container

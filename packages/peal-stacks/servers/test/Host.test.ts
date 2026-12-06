@@ -20,6 +20,7 @@ import {
   sshdPenaltiesConfig,
   sshdPenaltiesPath,
 } from "../src/Host/Baseline.ts";
+import { containerHealthScript } from "../src/Host/ContainerHealth.ts";
 import { diskHealthScript } from "../src/Host/DiskHealth.ts";
 import { runOnHost } from "../src/Host/Remote.ts";
 import { hostScript, statusesOf } from "../src/Host/Script.ts";
@@ -365,4 +366,16 @@ describe.skipIf(!hasDocker)("the configuration, run on an Ubuntu 24.04 system", 
     ]);
     expect(docker("exec", container, "cat", sshdPenaltiesPath)).toBe(sshdPenaltiesConfig);
   }, 180_000);
+});
+
+describe("containerHealthScript", () => {
+  it("parses cleanly under /bin/sh and counts only recent kernel OOM kills, not ExitCode 137 deploy kills", () => {
+    const check = spawnSync("/bin/sh", ["-n"], {
+      input: containerHealthScript.content,
+      encoding: "utf8",
+    });
+    assert.strictEqual(check.status, 0, check.stderr);
+    assert.include(containerHealthScript.content, "{{.State.OOMKilled}} {{.State.FinishedAt}}");
+    assert.notInclude(containerHealthScript.content, " 137$");
+  });
 });

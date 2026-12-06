@@ -64,7 +64,22 @@ export const containerHealthScript: HostFile = {
     "  up=0",
     '  if [ "${desired:-0}" -gt 0 ] && [ "${running:-0}" -ge "${desired:-0}" ]; then up=1; fi',
     "  restarts=\"$(docker service ps \"$svc\" --filter desired-state=shutdown --format '{{.CurrentState}}' 2>/dev/null | grep -Ec 'Failed|Rejected' || true)\"",
-    "  ooms=\"$(docker ps -a --filter \"label=com.docker.swarm.service.name=$svc\" --format '{{.ID}}' 2>/dev/null | xargs -r docker inspect --format '{{.State.OOMKilled}} {{.State.ExitCode}}' 2>/dev/null | grep -Ec '^true | 137$' || true)\"",
+    // Only count genuine kernel OOM kills (`State.OOMKilled=true`) — never normal Swarm
+    // SIGKILL shutdowns (`ExitCode=137` after `stopGracePeriod` during rolling deploys) —
+    // and scope to recent kills (last 15 minutes) so a historical crash does not alert forever.
+    "  ooms=0",
+    "  for cid in $(docker ps -a --filter \"label=com.docker.swarm.service.name=$svc\" --format '{{.ID}}' 2>/dev/null); do",
+    '    info="$(docker inspect --format \'{{.State.OOMKilled}} {{.State.FinishedAt}}\' "$cid" 2>/dev/null || true)"',
+    '    case "$info" in',
+    "      true\\ *)",
+    '        finished="${info#true }"',
+    '        finished_sec="$(date -d "$finished" +%s 2>/dev/null || echo 0)"',
+    '        if [ "$finished_sec" -gt 0 ] && [ $((now_sec - finished_sec)) -le 900 ]; then',
+    "          ooms=$((ooms + 1))",
+    "        fi",
+    "        ;;",
+    "    esac",
+    "  done",
     '  add_point "$(gauge_service peal_service_running "1 when swarm service has all desired replicas running" "$up" "$role")"',
     '  add_point "$(gauge_service peal_container_restarts "Failed or rejected swarm tasks for a service" "${restarts:-0}" "$role")"',
     '  add_point "$(gauge_service peal_container_oom_killed "Containers OOM-killed for a service" "${ooms:-0}" "$role")"',

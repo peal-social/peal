@@ -77,8 +77,9 @@ const removed = (calls: ReadonlyArray<string>) =>
     .map((call) => call.replace("--context peal-sandbox image rm ", ""));
 
 describe("a server's prune after a deploy", () => {
-  it("removes the old tags first, then keeps the newest build cache up to its bound and drops the images nothing names", () => {
+  it("caps swarm task history, removes the old tags first, then keeps the newest build cache up to its bound and drops the images nothing names", () => {
     expect(run().filter((call) => !/ (service ls|ps --all|image ls)/u.test(call))).toEqual([
+      "--context peal-sandbox swarm update --task-history-limit 2",
       `--context peal-sandbox builder prune --force --max-used-space ${keptBuildCache}`,
       "--context peal-sandbox image prune --force",
     ]);
