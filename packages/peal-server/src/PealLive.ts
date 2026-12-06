@@ -729,6 +729,8 @@ export const hostPeal = <RP = never, RS = never>(
       ),
     ),
     automationsEvents.fill(automationsHost.bridge),
+    // The social accounts' adapters read files through media's client, handed it once media is up.
+    fillMediaFiles.pipe(Layer.provide(Layer.mergeAll(mediaClient, shared))),
   );
 
   const connectFlow = ConnectFlowLive.pipe(Layer.provide(Layer.mergeAll(shared, vault, oauthApps)));
@@ -826,8 +828,6 @@ export const hostPeal = <RP = never, RS = never>(
     onlyThe(PostIndex, shared),
     aiNeeds(agentHost.clients),
     OwnersLive,
-    // The social accounts' adapters read files through media's client, handed it once media is up.
-    fillMediaFiles.pipe(Layer.provide(Layer.mergeAll(mediaClient, shared))),
     session,
     vault,
     oauthApps,
