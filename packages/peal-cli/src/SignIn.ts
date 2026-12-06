@@ -81,8 +81,12 @@ const credentialsPath = Effect.gen(function* () {
 const readFile = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const { file } = yield* credentialsPath;
-  if (!(yield* fs.exists(file))) return empty;
-  return yield* fs.readFileString(file).pipe(Effect.flatMap(Schema.decodeEffect(CredentialsFile)));
+  const raw = yield* fs.readFileString(file).pipe(
+    Effect.asSome,
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeedNone),
+  );
+  if (Option.isNone(raw)) return empty;
+  return yield* Schema.decodeEffect(CredentialsFile)(raw.value);
 });
 
 /**
@@ -113,50 +117,101 @@ const writeFile = (contents: CredentialsFile) =>
 /** A lock left by a command that ended without giving it back is taken after this long. */
 const staleLock = Duration.seconds(10);
 
+/** Internal signal that another command raced into the same lock directory. */
+class LockContended extends Schema.TaggedError<LockContended>()("LockContended", {}) {}
+
 /**
  * Runs `effect` holding the file's lock, a folder beside it that only one
  * command can create: two `peal` commands, at once in two terminals or
  * scripts, change the file one after the other, and neither writes back a
  * copy it read before the other's change.
+ *
+ * Ownership is recorded in a per-attempt `owner-<uuid>` file inside the lock
+ * folder, and folder removals are non-recursive (`rmdir`) after unlinking only
+ * an owned or observed stale token file, so a delayed stale-break or delayed
+ * release never deletes an active owner's lock.
  */
-const withFileLock = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+export const withFileLock = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
     const { directory, file } = yield* credentialsPath;
     yield* fs.makeDirectory(directory, { recursive: true, mode: directoryMode });
     const lock = `${file}.lock`;
+    const isStale = (target: string, now: DateTime.Utc) =>
+      fs
+        .stat(target)
+        .pipe(
+          Effect.map(
+            (info) =>
+              Option.isSome(info.mtime) &&
+              Duration.isGreaterThan(
+                DateTime.distance(DateTime.fromDateUnsafe(info.mtime.value), now),
+                staleLock,
+              ),
+          ),
+        );
+    const release = (ownerFile: string) =>
+      fs
+        .remove(ownerFile)
+        .pipe(Effect.andThen(fs.remove(lock, { recursive: false })), Effect.ignore);
     const breakIfStale = Effect.gen(function* () {
-      const info = yield* fs.stat(lock);
+      const entries = yield* fs.readDirectory(lock);
       const now = yield* DateTime.now;
-      const age = Option.map(info.mtime, (mtime) =>
-        DateTime.distance(DateTime.fromDateUnsafe(mtime), now),
-      );
-      if (Option.isSome(age) && Duration.isGreaterThan(age.value, staleLock)) {
-        yield* fs.remove(lock, { recursive: true });
+      if (entries.length === 0) {
+        if (yield* isStale(lock, now)) {
+          yield* fs.remove(lock, { recursive: false });
+        }
+        return;
+      }
+      const staleEntries: Array<string> = [];
+      for (const entry of entries) {
+        const entryPath = path.join(lock, entry);
+        if (!(yield* isStale(entryPath, now))) return;
+        staleEntries.push(entryPath);
+      }
+      let removedAny = false;
+      for (const entryPath of staleEntries) {
+        const removed = yield* fs.remove(entryPath).pipe(
+          Effect.as(true),
+          Effect.orElseSucceed(() => false),
+        );
+        if (removed) removedAny = true;
+      }
+      if (removedAny) {
+        yield* fs.remove(lock, { recursive: false });
       }
     }).pipe(Effect.ignore);
+    const tryTake = Effect.gen(function* () {
+      yield* fs.makeDirectory(lock, { mode: directoryMode });
+      const ownerName = `owner-${yield* randomUuid}`;
+      const ownerFile = path.join(lock, ownerName);
+      yield* fs.writeFileString(ownerFile, "", { mode: fileMode });
+      const entries = yield* fs.readDirectory(lock).pipe(Effect.tapError(() => release(ownerFile)));
+      if (entries.length !== 1 || entries[0] !== ownerName) {
+        yield* release(ownerFile);
+        return yield* LockContended.make();
+      }
+      return ownerFile;
+    });
     // Every 20 ms for up to 10 s, past which a lock left behind is stale.
-    const take = fs.makeDirectory(lock, { mode: directoryMode }).pipe(
+    const take = tryTake.pipe(
       Effect.tapError(() => breakIfStale),
       Effect.retry({ schedule: Schedule.spaced("20 millis"), times: 600 }),
     );
-    return yield* Effect.acquireUseRelease(
-      take,
-      () => effect,
-      () => fs.remove(lock, { recursive: true }).pipe(Effect.ignore),
-    );
+    return yield* Effect.acquireUseRelease(take, () => effect, release);
   });
 
 /**
  * Changes the file under its lock, from what it holds now: `change` gives
  * the file to write, or undefined to leave it, and what to return.
  */
-const changeFile = <A>(
+export const changeFile = <A>(
   change: (file: CredentialsFile) => readonly [CredentialsFile | undefined, A],
 ) =>
   withFileLock(
     Effect.gen(function* () {
-      const [next, result] = change(yield* readFile.pipe(Effect.orElseSucceed(() => empty)));
+      const [next, result] = change(yield* readFile);
       if (next !== undefined) yield* writeFile(next);
       return result;
     }),

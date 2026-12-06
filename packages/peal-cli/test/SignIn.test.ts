@@ -1,14 +1,26 @@
-import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
+import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as PlatformError from "effect/PlatformError";
 import * as Redacted from "effect/Redacted";
-import { credential } from "../src/SignIn.ts";
+import { changeFile, credential, withFileLock } from "../src/SignIn.ts";
 
 /** Runs with these settings in place of the environment, and a fresh config folder. */
 const withSettings = (settings: Record<string, string>) =>
@@ -316,5 +328,360 @@ describe("renewing a sign-in while another command changes the file", () => {
         assert.strictEqual(saved.servers[server.url]?.refreshToken, "synthetic-third-refresh");
         assert.strictEqual(saved.servers[server.url]?.signIn, "synthetic-sign-in");
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+});
+
+describe("credentials file lock and read safety", () => {
+  it.live("concurrent stale-lock breaking preserves mutual exclusion (stale owner file)", () =>
+    Effect.gen(function* () {
+      const baseFs = yield* FileSystem.FileSystem;
+      const directory = yield* baseFs.makeTempDirectoryScoped();
+      const file = `${directory}/credentials.json`;
+      const lock = `${file}.lock`;
+      const staleOwner = `${lock}/owner-crashed`;
+      mkdirSync(lock);
+      writeFileSync(staleOwner, "", { mode: 0o600 });
+      const longAgo = new Date(Date.now() - 60_000);
+      utimesSync(staleOwner, longAgo, longAgo);
+      utimesSync(lock, longAgo, longAgo);
+
+      const bothSawStale = yield* Deferred.make<void>();
+      const firstEnteredCs = yield* Deferred.make<void>();
+      const secondTriedBreak = yield* Deferred.make<void>();
+      let staleStatCalls = 0;
+
+      // Force the classic TOCTOU interleaving: both contenders stat the stale
+      // owner file before the first breaks it and acquires the lock; only after
+      // the first is inside the critical section does the second run its
+      // stale-break removal and retry.
+      const wrappedFs: FileSystem.FileSystem = {
+        ...baseFs,
+        stat: (target) =>
+          Effect.gen(function* () {
+            const info = yield* baseFs.stat(target);
+            if (target === staleOwner) {
+              const call = ++staleStatCalls;
+              if (call === 1) {
+                yield* Deferred.await(bothSawStale);
+              } else if (call === 2) {
+                yield* Deferred.succeed(bothSawStale, undefined);
+                yield* Deferred.await(firstEnteredCs);
+              }
+            }
+            return info;
+          }),
+        remove: (target, options) =>
+          baseFs.remove(target, options).pipe(
+            Effect.ensuring(
+              Effect.gen(function* () {
+                if (target === staleOwner && (yield* Deferred.isDone(firstEnteredCs))) {
+                  yield* Deferred.succeed(secondTriedBreak, undefined);
+                }
+              }),
+            ),
+          ),
+      };
+
+      let active = 0;
+      let maxActive = 0;
+      let entries = 0;
+      const settings = withSettings({ PEAL_CONFIG_DIR: directory });
+
+      const work = withFileLock(
+        Effect.gen(function* () {
+          active += 1;
+          entries += 1;
+          maxActive = Math.max(maxActive, active);
+          const isFirst = entries === 1;
+          if (isFirst) {
+            yield* Deferred.succeed(firstEnteredCs, undefined);
+            yield* Deferred.await(secondTriedBreak);
+            // Give the second contender several retry ticks to attempt to break in.
+            yield* Effect.sleep("80 millis");
+            assert.isTrue(existsSync(lock));
+            assert.strictEqual(readdirSync(lock).length, 1);
+          }
+          active -= 1;
+        }),
+      ).pipe(settings, Effect.provideService(FileSystem.FileSystem, wrappedFs));
+
+      yield* Effect.all([work, work], { concurrency: 2 });
+
+      assert.strictEqual(maxActive, 1);
+      assert.strictEqual(entries, 2);
+      assert.isFalse(existsSync(lock));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("concurrent stale-lock breaking preserves mutual exclusion (stale empty lock)", () =>
+    Effect.gen(function* () {
+      const baseFs = yield* FileSystem.FileSystem;
+      const directory = yield* baseFs.makeTempDirectoryScoped();
+      const file = `${directory}/credentials.json`;
+      const lock = `${file}.lock`;
+      mkdirSync(lock);
+      const longAgo = new Date(Date.now() - 60_000);
+      utimesSync(lock, longAgo, longAgo);
+
+      const bothSawStale = yield* Deferred.make<void>();
+      const firstEnteredCs = yield* Deferred.make<void>();
+      const secondTriedRmdir = yield* Deferred.make<void>();
+      let staleStatCalls = 0;
+
+      const wrappedFs: FileSystem.FileSystem = {
+        ...baseFs,
+        stat: (target) =>
+          Effect.gen(function* () {
+            const info = yield* baseFs.stat(target);
+            if (target === lock) {
+              const call = ++staleStatCalls;
+              if (call === 1) {
+                yield* Deferred.await(bothSawStale);
+              } else if (call === 2) {
+                yield* Deferred.succeed(bothSawStale, undefined);
+                yield* Deferred.await(firstEnteredCs);
+              }
+            }
+            return info;
+          }),
+        remove: (target, options) =>
+          baseFs.remove(target, options).pipe(
+            Effect.ensuring(
+              Effect.gen(function* () {
+                if (target === lock && (yield* Deferred.isDone(firstEnteredCs))) {
+                  yield* Deferred.succeed(secondTriedRmdir, undefined);
+                }
+              }),
+            ),
+          ),
+      };
+
+      let active = 0;
+      let maxActive = 0;
+      let entries = 0;
+      const settings = withSettings({ PEAL_CONFIG_DIR: directory });
+
+      const work = withFileLock(
+        Effect.gen(function* () {
+          active += 1;
+          entries += 1;
+          maxActive = Math.max(maxActive, active);
+          const isFirst = entries === 1;
+          if (isFirst) {
+            yield* Deferred.succeed(firstEnteredCs, undefined);
+            yield* Deferred.await(secondTriedRmdir);
+            yield* Effect.sleep("80 millis");
+            assert.isTrue(existsSync(lock));
+            assert.strictEqual(readdirSync(lock).length, 1);
+          }
+          active -= 1;
+        }),
+      ).pipe(settings, Effect.provideService(FileSystem.FileSystem, wrappedFs));
+
+      yield* Effect.all([work, work], { concurrency: 2 });
+
+      assert.strictEqual(maxActive, 1);
+      assert.strictEqual(entries, 2);
+      assert.isFalse(existsSync(lock));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("releasing a lock you no longer own does not delete the new owner's lock", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const directory = yield* fs.makeTempDirectoryScoped();
+      const file = `${directory}/credentials.json`;
+      const lock = `${file}.lock`;
+      const settings = withSettings({ PEAL_CONFIG_DIR: directory });
+
+      const aAcquired = yield* Deferred.make<string>();
+      const allowARelease = yield* Deferred.make<void>();
+      const bAcquired = yield* Deferred.make<string>();
+      const allowBRelease = yield* Deferred.make<void>();
+
+      const fiberA = yield* withFileLock(
+        Effect.gen(function* () {
+          const [ownerA] = readdirSync(lock);
+          assert.isDefined(ownerA);
+          yield* Deferred.succeed(aAcquired, ownerA);
+          yield* Deferred.await(allowARelease);
+        }),
+      ).pipe(settings, Effect.forkChild);
+
+      const ownerA = yield* Deferred.await(aAcquired);
+      const longAgo = new Date(Date.now() - 60_000);
+      utimesSync(`${lock}/${ownerA}`, longAgo, longAgo);
+      utimesSync(lock, longAgo, longAgo);
+
+      const fiberB = yield* withFileLock(
+        Effect.gen(function* () {
+          const [ownerB] = readdirSync(lock);
+          assert.isDefined(ownerB);
+          assert.notStrictEqual(ownerB, ownerA);
+          yield* Deferred.succeed(bAcquired, ownerB);
+          yield* Deferred.await(allowBRelease);
+        }),
+      ).pipe(settings, Effect.forkChild);
+
+      const ownerB = yield* Deferred.await(bAcquired);
+
+      // A finishes and runs its release finalizer while B actively holds the lock.
+      yield* Deferred.succeed(allowARelease, undefined);
+      yield* Fiber.join(fiberA);
+
+      assert.isTrue(existsSync(lock));
+      assert.deepStrictEqual(readdirSync(lock), [ownerB]);
+
+      // A third contender C must still be blocked while B holds the lock.
+      let cEntered = false;
+      const fiberC = yield* withFileLock(
+        Effect.sync(() => {
+          cEntered = true;
+        }),
+      ).pipe(settings, Effect.forkChild);
+
+      yield* Effect.sleep("80 millis");
+      assert.isFalse(cEntered);
+
+      yield* Deferred.succeed(allowBRelease, undefined);
+      yield* Fiber.join(fiberB);
+      yield* Fiber.join(fiberC);
+
+      assert.isTrue(cEntered);
+      assert.isFalse(existsSync(lock));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("changeFile fails without wiping a corrupt credentials.json", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const directory = yield* fs.makeTempDirectoryScoped();
+      const file = `${directory}/credentials.json`;
+      const corrupt = '{"version":1,"servers":{broken';
+      yield* fs.writeFileString(file, corrupt, { mode: 0o600 });
+      const expiresAt = DateTime.add(yield* DateTime.now, { hours: 1 });
+      let changeCalled = false;
+
+      const exit = yield* changeFile((current) => {
+        changeCalled = true;
+        return [
+          {
+            ...current,
+            servers: {
+              ...current.servers,
+              "http://localhost:8787": {
+                accessToken: "synthetic-new-token",
+                expiresAt,
+                scope: "workspace:read",
+                resource: "http://localhost:8787/api",
+              },
+            },
+          },
+          undefined,
+        ];
+      }).pipe(withSettings({ PEAL_CONFIG_DIR: directory }), Effect.exit);
+
+      assert.isTrue(Exit.isFailure(exit));
+      assert.isFalse(changeCalled);
+      assert.strictEqual(readFileSync(file, "utf8"), corrupt);
+      assert.isFalse(existsSync(`${file}.lock`));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("changeFile fails without wiping an unreadable credentials.json", () =>
+    Effect.gen(function* () {
+      const baseFs = yield* FileSystem.FileSystem;
+      const directory = yield* baseFs.makeTempDirectoryScoped();
+      const file = `${directory}/credentials.json`;
+      const other = "http://other.localhost:8787";
+      const original = credentials({
+        [other]: {
+          accessToken: "synthetic-other-token",
+          expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+          scope: "workspace:read",
+          resource: `${other}/api`,
+        },
+      });
+      yield* baseFs.writeFileString(file, original, { mode: 0o600 });
+      const expiresAt = DateTime.add(yield* DateTime.now, { hours: 1 });
+      let changeCalled = false;
+
+      const unreadableFs: FileSystem.FileSystem = {
+        ...baseFs,
+        readFileString: (target, encoding) =>
+          target === file
+            ? Effect.fail(
+                PlatformError.systemError({
+                  _tag: "PermissionDenied",
+                  module: "FileSystem",
+                  method: "readFileString",
+                  pathOrDescriptor: target,
+                }),
+              )
+            : baseFs.readFileString(target, encoding),
+      };
+
+      const exit = yield* changeFile((current) => {
+        changeCalled = true;
+        return [
+          {
+            ...current,
+            servers: {
+              ...current.servers,
+              "http://localhost:8787": {
+                accessToken: "synthetic-new-token",
+                expiresAt,
+                scope: "workspace:read",
+                resource: "http://localhost:8787/api",
+              },
+            },
+          },
+          undefined,
+        ];
+      }).pipe(
+        withSettings({ PEAL_CONFIG_DIR: directory }),
+        Effect.provideService(FileSystem.FileSystem, unreadableFs),
+        Effect.exit,
+      );
+
+      assert.isTrue(Exit.isFailure(exit));
+      assert.isFalse(changeCalled);
+      assert.strictEqual(readFileSync(file, "utf8"), original);
+      assert.isFalse(existsSync(`${file}.lock`));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("changeFile initializes from empty when credentials.json is missing", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const directory = yield* fs.makeTempDirectoryScoped();
+      const file = `${directory}/credentials.json`;
+      const expiresAt = DateTime.add(yield* DateTime.now, { hours: 1 });
+
+      yield* changeFile((current) => [
+        {
+          ...current,
+          servers: {
+            ...current.servers,
+            "http://localhost:8787": {
+              accessToken: "synthetic-first-token",
+              expiresAt,
+              scope: "workspace:read",
+              resource: "http://localhost:8787/api",
+            },
+          },
+        },
+        undefined,
+      ]).pipe(withSettings({ PEAL_CONFIG_DIR: directory }));
+
+      const saved = JSON.parse(readFileSync(file, "utf8")) as {
+        servers: Record<string, { accessToken: string }>;
+      };
+      assert.strictEqual(
+        saved.servers["http://localhost:8787"]?.accessToken,
+        "synthetic-first-token",
+      );
+      assert.isFalse(existsSync(`${file}.lock`));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 });
