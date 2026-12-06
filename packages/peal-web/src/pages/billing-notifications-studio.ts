@@ -1,4 +1,4 @@
-import { Effect, Option, Schema } from "effect";
+import { DateTime, Effect, Option, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -6,6 +6,7 @@ import { CheckCheck, Film, Plus, Trash2 } from "lucide";
 import { freeAccountsOf, rateCard } from "peal-contract/rate-card";
 import { Aspect } from "peal-domain-assistant/Generation/Brief";
 import { GenerationId } from "peal-domain-assistant/Generation/Generation.id";
+import { NoticeId } from "peal-domain-notifications/Notice/Notice.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -18,15 +19,25 @@ import {
   uiCard,
   uiEmptyState,
   uiInput,
+  uiLinkButton,
   uiListFrame,
+  uiMetricTile,
   uiNativeSelect,
+  uiSettingsCard,
+  uiSettingsCardBody,
+  uiSettingsGroup,
+  uiSettingsPage,
   uiSkeleton,
+  uiToggleGroup,
 } from "peal-ui/effect/primitives";
+import { uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
+import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
 import { AssistantUI, BillingUI, MediaUI, NotificationsUI } from "#api/domain-ui.ts";
 import { AllocateIdCommand } from "#api/entity-ids.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { ShowToastCommand } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import { localizePath } from "#routes.ts";
 import { clearDraft, readDraft, writeDraft } from "#studio/draft.ts";
 import { emptyEdit, mediaRefOf, renderedOf, textClipOf } from "#studio/edit-document.ts";
 import { figureClipOf } from "#studio/figures.ts";
@@ -66,7 +77,8 @@ export const BillingPage = Html.component({
     const tr = createTranslator(h.props.locale);
     const failure = readFailureOf(h.queries.prices);
 
-    return h.div.class("mx-auto flex max-w-3xl flex-col gap-6 p-6").children(
+    return uiSettingsPage(
+      h,
       Option.match(AsyncResult.value(h.queries.prices), {
         onNone: () =>
           AsyncResult.isFailure(h.queries.prices)
@@ -79,7 +91,7 @@ export const BillingPage = Html.component({
               })
             : uiSkeleton(h, "h-32 w-full"),
         onSome: (value) =>
-          h.div.class("flex flex-col gap-4").children(
+          h.div.class("flex flex-col gap-6").children(
             AsyncResult.isFailure(h.queries.prices) &&
               readFailureAlert(h, failure, {
                 fallbackKey: "Billing.loadFailed",
@@ -88,21 +100,72 @@ export const BillingPage = Html.component({
                 tr,
                 workspaceId: h.props.workspaceId,
               }),
-            uiCard(h).children(
-              h.h2
-                .class("text-base font-semibold text-foreground")
-                .children(
-                  value._tag === "Metered" ? tr.t("Billing.title") : tr.t("Billing.off.title"),
+            value._tag === "Metered" &&
+              h.div.class("grid gap-3 sm:grid-cols-2").children(
+                uiMetricTile(h, {
+                  label: tr.t("Billing.plan", { plan: "free" }),
+                  tone: "success",
+                  value: String(freeAccountsOf()),
+                }),
+                uiMetricTile(h, {
+                  label: tr.t("Billing.plan", { plan: "payAsYouGo" }),
+                  tone: "brand",
+                  value: String(rateCard.unverifiedCeiling),
+                }),
+              ),
+            uiSettingsGroup(
+              h,
+              {
+                description:
+                  value._tag === "Metered"
+                    ? tr.t("Billing.payment.description", {
+                        ceiling: rateCard.unverifiedCeiling,
+                        free: freeAccountsOf(),
+                      })
+                    : tr.t("Billing.off.description"),
+                title:
+                  value._tag === "Metered"
+                    ? tr.t("Billing.current.title")
+                    : tr.t("Billing.off.title"),
+              },
+              uiSettingsCard(
+                h,
+                uiSettingsCardBody(
+                  h,
+                  value._tag === "Metered"
+                    ? h.p
+                        .class("text-xs text-muted-foreground")
+                        .children(tr.t("Billing.prices.perAccountNote"))
+                    : h.p
+                        .class("text-xs text-muted-foreground")
+                        .children(tr.t("Billing.off.description")),
                 ),
-              h.p.class("text-sm text-muted-foreground").children(
-                value._tag === "Metered"
-                  ? tr.t("Billing.payment.description", {
-                      ceiling: rateCard.unverifiedCeiling,
-                      free: freeAccountsOf(),
-                    })
-                  : tr.t("Billing.off.description"),
               ),
             ),
+            // Mandatory French Code de la consommation contract links (L215-1-1 / L221-21) — BillingPage ONLY
+            value._tag === "Metered" &&
+              uiSettingsGroup(
+                h,
+                { title: tr.t("Contract.linksLabel") },
+                uiSettingsCard(
+                  h,
+                  uiSettingsCardBody(
+                    h,
+                    h.div.class("flex flex-wrap items-center gap-2").children(
+                      uiLinkButton(h, {
+                        href: localizePath("/cancel", h.props.locale),
+                        size: "xs",
+                        variant: "outline",
+                      }).children(tr.t("Billing.cancel.open")),
+                      uiLinkButton(h, {
+                        href: localizePath("/withdraw", h.props.locale),
+                        size: "xs",
+                        variant: "outline",
+                      }).children(tr.t("Billing.withdraw.open")),
+                    ),
+                  ),
+                ),
+              ),
           ),
       }),
     );
@@ -114,8 +177,10 @@ export const BillingPage = Html.component({
 // ---------------------------------------------------------------------------
 
 const NotificationsMsg = UiSchema.TaggedEnum({
+  ChangedFilter: { filter: Schema.Literals(["all", "unread"]) },
   ClickedLoadMore: {},
   ClickedMarkAllRead: {},
+  ClickedMarkOneRead: { noticeId: Schema.String },
   ClickedRetryMarkAll: { commandId: Schema.String },
   ClickedRetryRead: {},
   Done: {},
@@ -132,6 +197,7 @@ export const NotificationsPage = Html.component({
   message: NotificationsMsg,
   model: Schema.Struct({
     failure: Schema.NullOr(NotificationsUI.MarkAllRead.error),
+    filter: Schema.Literals(["all", "unread"]),
     marking: Schema.Boolean,
   }),
   name: "NotificationsPage",
@@ -147,8 +213,9 @@ export const NotificationsPage = Html.component({
     },
   },
 }).make({
-  init: () => ({ failure: null, marking: false }),
+  init: () => ({ failure: null, filter: "all", marking: false }),
   update: {
+    ChangedFilter: ($, { filter }) => $.evolve({ filter }),
     ClickedLoadMore: ($) => $.loadMore("list"),
     ClickedMarkAllRead: ($) =>
       $.model.marking
@@ -163,6 +230,20 @@ export const NotificationsPage = Html.component({
               }),
             ),
           ),
+    ClickedMarkOneRead: ($, { noticeId }) =>
+      $.run(
+        NotificationsUI.MarkRead.make({
+          input: {
+            noticeId: NoticeId.make(noticeId),
+            userId: UserId.make($.props.userId),
+          },
+        }).pipe(
+          Command.match({
+            onFailure: () => NotificationsMsg.Done(),
+            onSuccess: () => NotificationsMsg.Done(),
+          }),
+        ),
+      ),
     ClickedRetryMarkAll: ($, { commandId }) =>
       $.model.marking
         ? $.model
@@ -185,65 +266,95 @@ export const NotificationsPage = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
     const readFailure = readFailureOf(h.queries.list);
+    const formatNoticeTime = (at: DateTime.Utc): string =>
+      new Intl.DateTimeFormat(h.props.locale === "fr" ? "fr-FR" : "en-US", {
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        month: "short",
+      }).format(DateTime.toDateUtc(at));
 
-    return h.div.class("mx-auto flex max-w-3xl flex-col gap-4 p-6").children(
-      model.failure !== null &&
-        commandFailureAlert(h, model.failure, {
-          locale: h.props.locale,
-          onRetry: (commandId) => NotificationsMsg.ClickedRetryMarkAll({ commandId }),
-          tr,
-          workspaceId: h.props.workspaceId,
+    return h.div.class("flex min-h-0 flex-1 flex-col").children(
+      uiViewBar(h, {
+        left: uiToggleGroup(h, {
+          ariaLabel: tr.t("WorkspaceShell.pages.notifications"),
+          items: [
+            { label: tr.t("WorkspaceShell.pages.notifications"), value: "all" },
+            { label: tr.t("Notices.page.unread"), value: "unread" },
+          ],
+          key: "notifications-filter",
+          onChange: (values) =>
+            NotificationsMsg.ChangedFilter({
+              filter: values[0] === "unread" ? "unread" : "all",
+            }),
+          value: [model.filter],
+          variant: "pill",
         }),
-      h.div.class("flex justify-end").children(
-        uiButton(h, {
+        right: uiButton(h, {
           disabled: model.marking,
           onPress: NotificationsMsg.ClickedMarkAllRead(),
-          size: "sm",
+          size: "xs",
           variant: "outline",
         }).children(icon(h, CheckCheck, "size-3.5"), tr.t("Notices.page.markAllRead")),
-      ),
+      }),
+      model.failure !== null &&
+        h.div.class("p-4 pb-0").children(
+          commandFailureAlert(h, model.failure, {
+            locale: h.props.locale,
+            onRetry: (commandId) => NotificationsMsg.ClickedRetryMarkAll({ commandId }),
+            tr,
+            workspaceId: h.props.workspaceId,
+          }),
+        ),
       Option.match(AsyncResult.value(h.queries.list), {
         onNone: () =>
           AsyncResult.isFailure(h.queries.list)
-            ? readFailureAlert(h, readFailure, {
-                fallbackKey: "Notices.page.loadFailed",
-                locale: h.props.locale,
-                onRetry: NotificationsMsg.ClickedRetryRead(),
-                tr,
-                workspaceId: h.props.workspaceId,
-              })
-            : uiSkeleton(h, "h-24 w-full"),
-        onSome: (page) =>
-          h.div.class("flex flex-col gap-4").children(
+            ? h.div.class("p-4").children(
+                readFailureAlert(h, readFailure, {
+                  fallbackKey: "Notices.page.loadFailed",
+                  locale: h.props.locale,
+                  onRetry: NotificationsMsg.ClickedRetryRead(),
+                  tr,
+                  workspaceId: h.props.workspaceId,
+                }),
+              )
+            : h.div.class("p-4").children(uiSkeleton(h, "h-24 w-full")),
+        onSome: (page) => {
+          const items = model.filter === "unread" ? page.items.filter((n) => !n.read) : page.items;
+
+          return h.div.class("flex flex-col gap-3").children(
             AsyncResult.isFailure(h.queries.list) &&
-              readFailureAlert(h, readFailure, {
-                fallbackKey: "Notices.page.loadFailed",
-                locale: h.props.locale,
-                onRetry: NotificationsMsg.ClickedRetryRead(),
-                tr,
-                workspaceId: h.props.workspaceId,
-              }),
-            page.items.length === 0
-              ? uiEmptyState(h, { title: tr.t("Notices.page.empty") })
-              : uiListFrame(
-                  h,
-                  ...page.items.map((n) =>
-                    h.div
-                      .key(n.noticeId)
-                      .class("flex items-center justify-between gap-3 px-4 py-3 text-sm")
-                      .children(
-                        h.div
-                          .class("min-w-0 flex-1")
-                          .children(
-                            h.p.class("font-medium text-foreground").children(n.kind._tag),
-                            h.p.class("text-xs text-muted-foreground").children(String(n.issuedAt)),
-                          ),
-                        !n.read && uiBadge(h, tr.t("Notices.page.unread"), "default"),
-                      ),
+              h.div.class("p-4 pb-0").children(
+                readFailureAlert(h, readFailure, {
+                  fallbackKey: "Notices.page.loadFailed",
+                  locale: h.props.locale,
+                  onRetry: NotificationsMsg.ClickedRetryRead(),
+                  tr,
+                  workspaceId: h.props.workspaceId,
+                }),
+              ),
+            items.length === 0
+              ? h.div.class("p-6").children(uiEmptyState(h, { title: tr.t("Notices.page.empty") }))
+              : uiDataList(h, {
+                  ariaLabel: tr.t("WorkspaceShell.pages.notifications"),
+                  children: items.map((n) =>
+                    uiDataRow(h, {
+                      active: !n.read,
+                      ...(!n.read
+                        ? { onOpen: NotificationsMsg.ClickedMarkOneRead({ noticeId: n.noticeId }) }
+                        : {}),
+                      rowKey: n.noticeId,
+                      timestamp: formatNoticeTime(n.issuedAt),
+                      title: n.kind._tag,
+                      tone: n.read ? "neutral" : "brand",
+                      trailing: !n.read
+                        ? uiBadge(h, tr.t("Notices.page.unread"), "default")
+                        : undefined,
+                    }),
                   ),
-                ),
+                }),
             page.more._tag === "Available" &&
-              h.div.class("flex justify-center").children(
+              h.div.class("flex justify-center pb-4").children(
                 uiButton(h, {
                   disabled: h.queries.list.waiting,
                   onPress: NotificationsMsg.ClickedLoadMore(),
@@ -251,7 +362,8 @@ export const NotificationsPage = Html.component({
                   variant: "outline",
                 }).children(tr.t("InboxList.showMore")),
               ),
-          ),
+          );
+        },
       }),
     );
   },
