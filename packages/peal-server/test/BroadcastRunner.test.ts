@@ -91,7 +91,7 @@ const seedContact = (contactId: ContactId, platformUserId: string, now: DateTime
       phone: null,
       notes: null,
       tags: [],
-      customFields: {},
+      isSubscribed: true,
       channels: [
         {
           platform: "whatsapp",
@@ -99,13 +99,11 @@ const seedContact = (contactId: ContactId, platformUserId: string, now: DateTime
           socialAccountId: account,
           handle: "",
           displayName: `Synthetic ${platformUserId}`,
+          linkedAt: now,
         },
       ],
-      isSubscribed: true,
-      subscribedAt: now,
-      unsubscribedAt: null,
-      lastInboundAt: null,
-      lastOutboundAt: null,
+      fields: {},
+      lastInteractionAt: null,
       createdAt: now,
       updatedAt: now,
     });
