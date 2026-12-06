@@ -16,6 +16,7 @@ import { messages } from "./i18n/messages.ts";
 import { landingPageData, landingSlugs } from "./landing-pages.ts";
 import { legalDocuments } from "./legal.ts";
 import { platformProfiles, platformSlugs } from "./platform-pages.ts";
+import { platformSpecsMarkdown } from "./platform-specs.ts";
 import { pricingFaq, pricingSummary } from "./pricing-schema.ts";
 import { pricingPage } from "./pricing.ts";
 
@@ -125,6 +126,7 @@ export const siteSitemapRoutes = (
   { lastmod: latestChangelogDate, path: "" },
   { lastmod: latestChangelogDate, path: "pricing" },
   { lastmod: latestChangelogDate, path: "platforms" },
+  { lastmod: latestChangelogDate, path: "platform-specs" },
   ...landingSlugs.map((slug) => ({
     lastmod: latestChangelogDate,
     path: slug,
@@ -512,6 +514,7 @@ export const llmsTxt = (
     "",
     `- [Home (Markdown)](${absoluteUrl(origin, "/index.md")}): Product overview, supported platforms, developer interfaces, and FAQ.`,
     `- [Pricing (Markdown)](${absoluteUrl(origin, "/pricing.md")}): Complete rate card, account bands, worked monthly bill examples, meters, X pass-through rates, and limits.`,
+    `- [2026 Platform Specs & API Limits (Markdown)](${absoluteUrl(origin, "/platform-specs.md")}): Verified text limits, 6 character counting engines, media caps, and thread rules across all publishing platforms.`,
     ...landingSlugs.map((slug) => {
       const data = landingPageData(slug, "en");
 
@@ -538,6 +541,8 @@ export const llmsTxt = (
     `- [Platforms Reference](${defaultDocsOrigin}/platforms): Per-platform OAuth, text limits, media rules, and capabilities.`,
     `- [Self-Hosting Guide](${defaultDocsOrigin}/self-hosting): Run Peal on your own infrastructure.`,
     `- [Blog](${absoluteUrl(origin, "/blog")}): Engineering write-ups, guides, and release posts.`,
+    `- [Blog llms.txt](${absoluteUrl(origin, "/blog/llms.txt")}): Markdown index of engineering guides and posts.`,
+    `- [Blog RSS](${absoluteUrl(origin, "/blog/rss.xml")}): RSS 2.0 feed of guides and announcements.`,
     `- [Live Status](${defaultStatusOrigin}): Real-time service health for app, API, docs, and site.`,
     "",
     "## Changelog & Releases",
@@ -562,6 +567,10 @@ export const llmsFullTxt = (
     "---",
     "",
     agentsMarkdown(origin).trimEnd(),
+    "",
+    "---",
+    "",
+    platformSpecsMarkdown(origin).trimEnd(),
     "",
   ].join("\n");
 

@@ -59,6 +59,18 @@ const [glowHtml, eyebrowHtml] = await Promise.all([
       <p class="text-muted-foreground max-w-[42rem] text-base sm:text-lg">
         {description}
       </p>
+      <p class="mt-2 text-sm">
+        <a
+          href={getRelativeLocaleUrl(locale, "platform-specs")}
+          class="text-brand-text font-medium underline underline-offset-4 hover:no-underline"
+        >
+          {
+            fr
+              ? "Voir la référence complète 2026 des spécifications et moteurs de comptage →"
+              : "Read the 2026 Social Media Platform Specs & Counting Engines Reference →"
+          }
+        </a>
+      </p>
     </section>
   </div>
 

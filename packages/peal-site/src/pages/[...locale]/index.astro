@@ -367,5 +367,61 @@ const [
 
   <EffectIsland rendered={faqIsland} />
 
+  <nav
+    aria-label={locale === "fr" ? "Ressources développeurs et API" : "Developer and API resources"}
+    class="border-border mx-auto max-w-6xl border-t px-6 py-10"
+  >
+    <p class="text-muted-foreground font-mono text-xs tracking-[0.08em] uppercase">
+      {locale === "fr" ? "Explorer par interface et plateforme" : "Explore by interface and platform"}
+    </p>
+    <ul class="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+      <li>
+        <a href={`${locale === "fr" ? "/fr" : ""}/social-media-api/`} class="underline-offset-4 hover:underline">
+          {locale === "fr" ? "API Réseaux Sociaux" : "Social Media API"}
+        </a>
+      </li>
+      <li>
+        <a href={`${locale === "fr" ? "/fr" : ""}/scheduling-api/`} class="underline-offset-4 hover:underline">
+          {locale === "fr" ? "API de planification" : "Scheduling API"}
+        </a>
+      </li>
+      <li>
+        <a href={`${locale === "fr" ? "/fr" : ""}/unified-inbox-api/`} class="underline-offset-4 hover:underline">
+          {locale === "fr" ? "API Boîte unifiée" : "Unified Inbox API"}
+        </a>
+      </li>
+      <li>
+        <a href={`${locale === "fr" ? "/fr" : ""}/agents/`} class="underline-offset-4 hover:underline">
+          {locale === "fr" ? "Agents IA" : "AI Agents"}
+        </a>
+      </li>
+      <li>
+        <a href={`${locale === "fr" ? "/fr" : ""}/mcp/`} class="underline-offset-4 hover:underline">
+          {locale === "fr" ? "Serveur MCP" : "MCP Server"}
+        </a>
+      </li>
+      <li>
+        <a href={`${locale === "fr" ? "/fr" : ""}/cli/`} class="underline-offset-4 hover:underline">
+          {locale === "fr" ? "CLI Peal" : "Peal CLI"}
+        </a>
+      </li>
+      <li>
+        <a href={`${locale === "fr" ? "/fr" : ""}/n8n/`} class="underline-offset-4 hover:underline">
+          {locale === "fr" ? "Nœuds n8n" : "n8n Nodes"}
+        </a>
+      </li>
+      <li>
+        <a href={`${locale === "fr" ? "/fr" : ""}/platforms/`} class="underline-offset-4 hover:underline">
+          {locale === "fr" ? "Toutes les plateformes" : "All Platforms"}
+        </a>
+      </li>
+      <li>
+        <a href={`${locale === "fr" ? "/fr" : ""}/platform-specs/`} class="text-brand-text font-medium underline-offset-4 hover:underline">
+          {locale === "fr" ? "Référence limites & specs 2026" : "2026 Platform Specs & Limits"}
+        </a>
+      </li>
+    </ul>
+  </nav>
+
   <Fragment set:html={ctaBandHtml} />
 </Base>

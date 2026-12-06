@@ -15,20 +15,39 @@ import { chromeProps } from "../chrome.ts";
 import type { Translations } from "../chrome.ts";
 import EffectIsland from "../components/effect-island.astro";
 import { serverSettings } from "../config.ts";
+import { blogLink } from "../links.ts";
+import { blogSiteOrigin } from "../seo.ts";
+import type { AlternateLink } from "../seo.ts";
 import { repositoryStars } from "../stars.ts";
 import "../styles/global.css";
 
 interface Props {
-  readonly page: PublicPageContext;
+  readonly alternates?: readonly AlternateLink[];
+  readonly canonicalUrl?: string;
+  readonly markdownHref?: string;
   readonly noindex?: boolean;
+  readonly page: PublicPageContext;
+  readonly structuredData?: string;
   readonly translations?: Translations;
 }
 
-const { noindex = false, page, translations = {} } = Astro.props;
+const {
+  alternates = [],
+  canonicalUrl,
+  markdownHref,
+  noindex = false,
+  page,
+  structuredData,
+  translations = {},
+} = Astro.props;
 
 const locale = pageLocale(Astro.currentLocale);
 
 const settings = serverSettings();
+
+const origin = blogSiteOrigin(settings.site);
+
+const rssHref = `${origin}${blogLink("en", "rss.xml")}`;
 
 const { footer, header } = chromeProps({
   base: import.meta.env.BASE_URL,
@@ -71,7 +90,35 @@ const support =
     <meta name="theme-color" content={THEME_COLORS.light} />
     <script is:inline set:html={themeInitScript} />
     <title>{page.pageTitle ?? page.title}</title>
+    {
+      page.description !== null && page.description !== undefined && (
+        <meta name="description" content={page.description} />
+      )
+    }
     <EmDashHead page={page} />
+    {canonicalUrl !== undefined && <link rel="canonical" href={canonicalUrl} />}
+    {
+      alternates.map((alt) => (
+        <link rel="alternate" hreflang={alt.hreflang} href={alt.href} />
+      ))
+    }
+    <link rel="describedby" type="text/plain" href={`${origin}/llms.txt`} />
+    <link rel="alternate" type="application/rss+xml" title="Peal Blog RSS" href={rssHref} />
+    {
+      markdownHref !== undefined && (
+        <link rel="alternate" type="text/markdown" href={markdownHref} />
+      )
+    }
+    <meta property="og:type" content={page.kind === "content" ? "article" : "website"} />
+    <meta property="og:site_name" content="Peal" />
+    <meta property="og:title" content={page.pageTitle ?? page.title} />
+    {
+      page.description !== null && page.description !== undefined && (
+        <meta property="og:description" content={page.description} />
+      )
+    }
+    {canonicalUrl !== undefined && <meta property="og:url" content={canonicalUrl} />}
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href={`${settings.site}/favicon.svg`} type="image/svg+xml" />
     <link rel="apple-touch-icon" href={`${settings.site}/apple-touch-icon.png`} />
     <Font cssVariable="--font-geist-sans" preload />
@@ -79,6 +126,11 @@ const support =
     {
       (noindex || !indexable) && (
         <meta name="robots" content="noindex, nofollow" />
+      )
+    }
+    {
+      structuredData !== undefined && (
+        <script type="application/ld+json" set:html={structuredData} />
       )
     }
   </head>
