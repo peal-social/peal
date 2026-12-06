@@ -117,26 +117,25 @@ export const SiteGateLive = Layer.effect(
 
 /**
  * The blogs model's `Site`, through the {@link SiteGate}: what an article
- * says comes from its `Outgoing` view, an update's content from its
- * pending change, so no text travels in a call. An article gone, or an
- * update no longer pending, is refused before any site is asked. Defects
- * pass through: the model's sagas read one as unknown (a publish) or as
- * the site down (a search).
+ * says comes from its live aggregate state (`ArticleSnapshot`, with no
+ * `Outgoing` view lag), an update's content from its pending change, so no
+ * text travels in a call. An article gone, or an update no longer pending, is
+ * refused before any site is asked. Defects pass through: the model's sagas
+ * read one as unknown (a publish) or as the site down (a search).
  */
 export const SiteLive = Site.toLayer(
   Effect.gen(function* () {
     const gate = yield* SiteGate;
     const reader = yield* ArticleReader;
-    const contentOf = (articleId: Parameters<typeof reader.read>[0]) =>
-      Effect.flatMap(reader.read(articleId), (state) =>
+    // The article's content and scheduled time (where its status holds a schedule), read authoritatively.
+    const articleOf = (articleId: Parameters<typeof reader.current>[0]) =>
+      Effect.flatMap(reader.current(articleId), (state) =>
         state._tag === "Created"
-          ? Effect.succeed(state.content)
+          ? Effect.succeed({
+              content: state.content,
+              scheduledAt: "schedule" in state.status ? state.status.schedule.at : null,
+            })
           : Effect.fail(BadRequest.make({ code: "articleNotFound" })),
-      );
-    // The article's time, where its status holds a schedule (a draft has none).
-    const scheduledOf = (articleId: Parameters<typeof reader.read>[0]) =>
-      Effect.map(reader.read(articleId), (state) =>
-        state._tag === "Created" && "schedule" in state.status ? state.status.schedule.at : null,
       );
     const calling =
       <A>(
@@ -146,8 +145,7 @@ export const SiteLive = Site.toLayer(
       ) =>
       (args: (typeof Site)["Service"]["publish"] extends (a: infer I) => unknown ? I : never) =>
         Effect.gen(function* () {
-          const content = yield* contentOf(args.articleId);
-          const scheduledAt = yield* scheduledOf(args.articleId);
+          const { content, scheduledAt } = yield* articleOf(args.articleId);
           return yield* gate.through(args.socialAccountId, (granted, adapter) =>
             run(adapter)({
               ...granted,
@@ -175,7 +173,7 @@ export const SiteLive = Site.toLayer(
       unpublish: (args) => changing(args, null, (adapter) => adapter.unpublish),
       update: (args) =>
         Effect.gen(function* () {
-          const state = yield* reader.read(args.articleId);
+          const state = yield* reader.current(args.articleId);
           const change = state._tag === "Created" ? state.change : null;
           if (change?._tag !== "Update" || change.change !== args.change) {
             return yield* BadRequest.make({ code: "noPendingUpdate" });

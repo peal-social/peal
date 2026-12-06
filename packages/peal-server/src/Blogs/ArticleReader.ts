@@ -20,6 +20,8 @@ export class ArticleReader extends Context.Service<
   ArticleReader,
   {
     readonly read: (articleId: ArticleId) => Effect.Effect<ArticleState>;
+    /** Reads the article's live aggregate state directly, with no view lag (`ArticleSnapshot`). */
+    readonly current: (articleId: ArticleId) => Effect.Effect<ArticleState>;
     readonly fill: (internal: Internal) => Effect.Effect<void>;
   }
 >()("Peal/Blogs/ArticleReader") {}
@@ -35,6 +37,10 @@ export const ArticleReaderSlot = Layer.effect(
             internal.Outgoing.get(articleId, { atLeast: [] }).pipe(Effect.orDie),
           ),
           Effect.map((state): ArticleState => state ?? { _tag: "Absent" }),
+        ),
+      current: (articleId) =>
+        Deferred.await(client).pipe(
+          Effect.flatMap((internal) => internal.ArticleSnapshot({ articleId }).pipe(Effect.orDie)),
         ),
       fill: (internal) => Deferred.succeed(client, internal).pipe(Effect.asVoid),
     }),

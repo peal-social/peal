@@ -3,6 +3,7 @@ import * as Layer from "effect/Layer";
 import { Announcing, AnnouncingLive } from "./Article/Announcing.policy.ts";
 import { Article } from "./Article/Article.aggregate.ts";
 import { ArticleLedger, ArticleLedgerLive } from "./Article/ArticleLedger.projection.ts";
+import { ArticleSnapshot, ArticleSnapshotLive } from "./Article/ArticleSnapshot.query.ts";
 import { Details, DetailsLive } from "./Article/Details.view.ts";
 import { DropArticle } from "./Article/DropArticle.rewrite.ts";
 import { ForgetAuthor } from "./Article/ForgetAuthor.rewrite.ts";
@@ -28,7 +29,7 @@ export class Blogs extends Domain.Model(
     decisions: [Recording],
     views: [Details, Outgoing],
     projections: [ArticleLedger],
-    queries: [List],
+    queries: [List, ArticleSnapshot],
     policies: [Timing, Dispatch, Release, Announcing],
     sagas: [SendArticle, ChangeArticle],
     rewrites: [DropArticle, ForgetAuthor],
@@ -53,5 +54,6 @@ export const BlogsHandlers = Layer.mergeAll(
   SendArticleLive,
   ChangeArticleLive,
   ArticleLedgerLive,
+  ArticleSnapshotLive,
   ListLive,
 );

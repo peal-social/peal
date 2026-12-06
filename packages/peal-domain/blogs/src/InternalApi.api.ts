@@ -14,7 +14,7 @@ export class InternalApi extends Domain.Api(
     commands: ["ForgetAsset", "EraseArticle"],
     views: ["Outgoing"],
     streams: [],
-    queries: [],
+    queries: ["ArticleSnapshot"],
   },
   {
     description:

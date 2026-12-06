@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -10,6 +9,7 @@ import { CurrentClearance, type HeldFile } from "peal-domain-blogs/Clearance/Cle
 import { Clearance } from "peal-domain-blogs/Clearance/Clearance.middleware";
 import { admissionOf } from "peal-domain-publishing/Approval/Admission";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
+import { randomUuid } from "../RandomIds.ts";
 import { ArticleReader } from "./ArticleReader.ts";
 import { ArticleHolds } from "./MediaLive.ts";
 import { PlanStanding } from "./PlanLive.ts";
@@ -29,17 +29,21 @@ const nothing = { approvalRequired: false, overPlan: false, files: [] };
  * before `ScheduleArticle`, `RetryArticle` and `UpdateArticle`:
  *
  * 1. The content the command sends: `UpdateArticle`'s own, else the
- *    article's, as its `Outgoing` view holds it.
+ *    article's, read directly from its live aggregate state (`ArticleSnapshot`,
+ *    with no `Outgoing` view lag).
  * 2. `approvalRequired`: whether the publishing model's `admissionOf`
  *    would hold a post of this actor in the workspace, by the workspace's
  *    choice ({@link WorkspaceApprovals}). An actor it refuses outright is
  *    left to the decision, which checks the permission itself.
  * 3. `overPlan`: {@link PlanStanding}.
  * 4. Each file the content shows held for the article ({@link ArticleHolds},
- *    named after the command), an image or not, or missing.
+ *    under a fresh per-attempt key `<commandId>:<attemptId>` so a retry after
+ *    a refused attempt never replays a rolled-back `HoldAsset` receipt), an
+ *    image or not, or missing.
  * 5. The command runs with the answer; if it fails, each file held that
  *    the article did not hold before (in its `held`, or its pending
- *    update's) is given back, and the holds it had stay.
+ *    update's) is given back under `refused:<holdId>`, and the holds it had
+ *    stay.
  */
 export const ClearanceLive = Layer.effect(
   Clearance,
@@ -54,8 +58,10 @@ export const ClearanceLive = Layer.effect(
         if (Option.isNone(asked))
           return yield* Effect.die(new Error("Clearance needs the article's id"));
         const { input } = asked.value;
-        const commandId = asked.value.commandId ?? randomUUID();
-        const article = yield* reader.read(input.articleId);
+        const attemptId = yield* randomUuid;
+        const holdId =
+          asked.value.commandId === undefined ? attemptId : `${asked.value.commandId}:${attemptId}`;
+        const article = yield* reader.current(input.articleId);
         if (article._tag !== "Created")
           return yield* Effect.provideService(effect, CurrentClearance, nothing);
         const { workspaceId } = article;
@@ -79,7 +85,7 @@ export const ClearanceLive = Layer.effect(
         const fresh: Array<HeldFile["assetId"]> = [];
         const files = yield* Effect.forEach(assetsShown(content), (assetId) =>
           Effect.map(
-            holds.hold({ assetId, workspaceId, articleId: input.articleId, commandId }),
+            holds.hold({ assetId, workspaceId, articleId: input.articleId, commandId: holdId }),
             (hold): HeldFile => {
               if (hold._tag === "Missing") return { assetId, answer: "missing" };
               if (!before.includes(assetId)) fresh.push(assetId);
@@ -95,7 +101,7 @@ export const ClearanceLive = Layer.effect(
             holds.release({
               assetId,
               articleId: input.articleId,
-              occurrence: `refused:${commandId}`,
+              occurrence: `refused:${holdId}`,
             }),
           );
         }

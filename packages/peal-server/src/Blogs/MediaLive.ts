@@ -15,10 +15,12 @@ export type Hold =
  * The media library's holds, for articles, over the media model's
  * internal Api, acting as the system: an article holds a file with
  * `HoldAsset` (holder `article/<id>`) and lets it go with `ReleaseAsset`.
- * Each command is named after what asked: the member's command for a hold
- * (`hold:<commandId>:<assetId>`), or the event for a hold again
- * (`hold:<occurrence>:<assetId>`), the event for a release
- * (`release:<occurrence>:<assetId>`), so a second run asks once. A hold
+ * Each command is named after what asked: a per-attempt hold key from
+ * `ClearanceLive` (`hold:<holdId>:<assetId>`, where `<holdId>` includes a
+ * fresh per-attempt UUID so retries after rollback never replay a cached
+ * `HoldAsset` receipt), or the event for a hold again
+ * (`hold:<occurrence>:<assetId>`), the event or refusal attempt for a release
+ * (`release:<occurrence>:<assetId>`). A hold
  * says whether the file is an image (its kind, as `Delivery` reads it). A file media will not let the article hold (gone,
  * another workspace's, not ready, audio) is missing.
  */

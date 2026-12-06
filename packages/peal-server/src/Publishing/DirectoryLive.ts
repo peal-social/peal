@@ -132,8 +132,8 @@ const namedOf = Schema.decodeUnknownOption(Named);
  * The `LookUp` middleware, as the model's documentation lays it out: the
  * social accounts and files of the command's `targets` and `content`, or, for a
  * command that names only a post (`SchedulePost`), those of the post as its
- * `Outgoing` view reads it; then what the two models know of them, as the
- * `Known` the decision checks.
+ * live aggregate state (`PostSnapshot`) holds them; then what the two models
+ * know of them, as the `Known` the decision checks.
  */
 export const LookUpLive = Layer.effect(
   LookUp,
@@ -149,7 +149,7 @@ export const LookUpLive = Layer.effect(
         const named =
           content !== undefined && targets !== undefined
             ? namedBy(content, targets)
-            : yield* Effect.map(outgoing.read(postId), (post) =>
+            : yield* Effect.map(outgoing.current(postId), (post) =>
                 post._tag === "Created"
                   ? namedBy(post.content, post.targets)
                   : { socialAccountIds: [], assetIds: [] },

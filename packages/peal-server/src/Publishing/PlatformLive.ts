@@ -103,16 +103,16 @@ export const PlatformGateLive = PlatformCallsLive;
 
 /**
  * The publishing model's `Platform`, through the platforms' gate
- * (`PlatformCalls`): a part's text and files come from the post's
- * `Outgoing` view, as the part goes out on this social account (its
- * override there, if any); a later part answers the part before it and
- * names the thread's first; the first part carries the post's poll; the
- * target's options go with every part. A publish call whose turn was lost
- * answers unknown (never sent again); a change call whose turn was lost
- * fails as a defect, which the change's run counts as an outage that may
- * have reached the platform, and tries again (deleting and editing are
- * safe to repeat). A platform that cannot delete or edit is refused before
- * any call (`notSupported`).
+ * (`PlatformCalls`): a part's text and files come from the post's live
+ * aggregate state (`PostSnapshot`, with no `Outgoing` view lag), as the part
+ * goes out on this social account (its override there, if any); a later part
+ * answers the part before it and names the thread's first; the first part
+ * carries the post's poll; the target's options go with every part. A publish
+ * call whose turn was lost answers unknown (never sent again); a change call
+ * whose turn was lost fails as a defect, which the change's run counts as an
+ * outage that may have reached the platform, and tries again (deleting and
+ * editing are safe to repeat). A platform that cannot delete or edit is
+ * refused before any call (`notSupported`).
  */
 export const PlatformLive = Platform.toLayer(
   Effect.gen(function* () {
@@ -125,7 +125,7 @@ export const PlatformLive = Platform.toLayer(
     /** The call an adapter makes for one part, from what the post holds. */
     const callOf = (args: Args, grant: Grant, platform: string) =>
       Effect.gen(function* () {
-        const post = yield* outgoing.read(args.postId);
+        const post = yield* outgoing.current(args.postId);
         if (post._tag !== "Created") return yield* BadRequest.make({ code: "partNotFound" });
         const part = partsOn(post.content, args.socialAccountId)[args.part];
         const target = post.targets.find((each) => each.targetId === args.targetId);
@@ -175,7 +175,10 @@ export const PlatformLive = Platform.toLayer(
     const dispatching = (args: Args) =>
       Effect.gen(function* () {
         if (yield* outgoing.dispatch(args)) return null;
-        const post = yield* outgoing.read(args.postId);
+        // Read the authoritative Post aggregate directly (`PostSnapshot`) so
+        // `Outgoing` view lag cannot mask a committed `CallDispatched` and
+        // turn an already-dispatched attempt into a retryable `notSent`.
+        const post = yield* outgoing.current(args.postId);
         const target =
           post._tag === "Created"
             ? post.targets.find((each) => each.targetId === args.targetId)
@@ -250,7 +253,7 @@ export const PlatformLive = Platform.toLayer(
       );
 
     const changeOf = (args: ChangeArgs) =>
-      Effect.map(outgoing.read(args.postId), (post) => {
+      Effect.map(outgoing.current(args.postId), (post) => {
         const target =
           post._tag === "Created"
             ? post.targets.find((each) => each.targetId === args.targetId)
