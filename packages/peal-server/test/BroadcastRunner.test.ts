@@ -61,7 +61,10 @@ const makeGate = (
     through: (_socialAccountId, call) => {
       const adapter: InboxAdapter = {
         messages: {
-          send: (input) =>
+          send: (input: {
+            readonly platformConversationId: string;
+            readonly idempotencyKey: string;
+          }) =>
             onSend({
               platformConversationId: input.platformConversationId,
               idempotencyKey: input.idempotencyKey,
@@ -94,7 +97,7 @@ const seedContact = (contactId: ContactId, platformUserId: string, now: DateTime
           platform: "whatsapp",
           platformUserId,
           socialAccountId: account,
-          handle: null,
+          handle: "",
           displayName: `Synthetic ${platformUserId}`,
         },
       ],
