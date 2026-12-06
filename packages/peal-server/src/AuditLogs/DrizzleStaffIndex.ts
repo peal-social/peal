@@ -1,4 +1,3 @@
-import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { and, arrayContains, desc, eq, sql } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -8,6 +7,7 @@ import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { StaffIndex, StaffRow, staffCursorOf } from "peal-domain-audit-logs/Staff/StaffIndex";
+import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { staffEntries } from "./schema.ts";
 
 // A row back from Postgres, checked against the model's own row schema, so
@@ -23,8 +23,7 @@ export const DrizzleStaffIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
   Layer.effect(
     StaffIndex,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const scope = yield* Effect.scope;
+      const { db, scope } = yield* sharedDrizzle(url);
       const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) =>
         query.pipe(Scope.provide(scope), Effect.orDie);
 

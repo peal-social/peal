@@ -1,4 +1,3 @@
-import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import {
   type AnyColumn,
   and,
@@ -26,6 +25,7 @@ import {
   DeliveryIndex,
   Row,
 } from "peal-domain-webhooks/Delivery/DeliveryIndex";
+import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { deliveries, headerValues, sendCounts, signingSecrets } from "./schema.ts";
 import { type HeaderRow, SecretRows, type SecretRow } from "./SecretRows.ts";
 import { CountUnavailable, SendCounts } from "./SendCounts.ts";
@@ -34,12 +34,6 @@ const RowJson = Schema.toCodecJson(Row);
 const encodeRow = (row: Row) => Schema.encodeEffect(RowJson)(row).pipe(Effect.orDie);
 const decodeRow = Schema.decodeUnknownEffect(RowJson);
 const toDate = (at: DateTime.Utc) => new Date(DateTime.toEpochMillis(at));
-
-/** Runs each query in the Layer's scope, which owns the pool. */
-const runner = Effect.gen(function* () {
-  const scope = yield* Effect.scope;
-  return <A, E, R>(query: Effect.Effect<A, E, R>) => query.pipe(Scope.provide(scope));
-});
 
 /**
  * The model's `DeliveryIndex` on Postgres (`webhooks.deliveries`): each
@@ -54,8 +48,9 @@ export const DrizzleDeliveryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<
   Layer.effect(
     DeliveryIndex,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, scope } = yield* sharedDrizzle(url);
+      const run = <A, QE, QR>(effect: Effect.Effect<A, QE, QR>) =>
+        effect.pipe(Scope.provide(scope));
       const query = <A, QE, QR>(effect: Effect.Effect<A, QE, QR>) => run(effect).pipe(Effect.orDie);
       const columnsOf = (row: Row) =>
         encodeRow(row).pipe(
@@ -184,8 +179,9 @@ export const DrizzleSecretRows = <E, R>(url: Effect.Effect<Redacted.Redacted<str
   Layer.effect(
     SecretRows,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, scope } = yield* sharedDrizzle(url);
+      const run = <A, QE, QR>(effect: Effect.Effect<A, QE, QR>) =>
+        effect.pipe(Scope.provide(scope));
       const query = <A, QE, QR>(effect: Effect.Effect<A, QE, QR>) => run(effect).pipe(Effect.orDie);
       const secretOf = (row: typeof signingSecrets.$inferSelect): SecretRow => row;
       const headerOf = (row: typeof headerValues.$inferSelect): HeaderRow => row;
@@ -375,8 +371,9 @@ export const DrizzleSendCounts = <E, R>(url: Effect.Effect<Redacted.Redacted<str
   Layer.effect(
     SendCounts,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, scope } = yield* sharedDrizzle(url);
+      const run = <A, QE, QR>(effect: Effect.Effect<A, QE, QR>) =>
+        effect.pipe(Scope.provide(scope));
       const query = <A, QE, QR>(effect: Effect.Effect<A, QE, QR>) =>
         run(effect).pipe(Effect.mapError((cause) => new CountUnavailable({ cause })));
       return SendCounts.of({

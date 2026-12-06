@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { and, eq, inArray, lte, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 import * as Scope from "effect/Scope";
+import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { IdempotencyKeys, type IdempotencyClaim } from "./Idempotency.ts";
 import { idempotencyKeys } from "./schema.ts";
 
@@ -18,8 +18,7 @@ export const DrizzleIdempotencyKeys = <E, R>(url: Effect.Effect<Redacted.Redacte
   Layer.effect(
     IdempotencyKeys,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const scope = yield* Effect.scope;
+      const { db, scope } = yield* sharedDrizzle(url);
       const run = <A, E2, R2>(query: Effect.Effect<A, E2, R2>) =>
         query.pipe(Scope.provide(scope), Effect.orDie);
 

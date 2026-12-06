@@ -1,4 +1,3 @@
-import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { and, asc, count, desc, eq, gte, isNotNull, lte, lt, sql } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -6,7 +5,6 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import {
   AdRuleActivityRow,
   AdRuleRow,
@@ -39,6 +37,7 @@ import {
   WorkflowRow,
   WorkflowStore,
 } from "peal-domain-automations/Workflow/WorkflowStore";
+import { sharedDrizzle } from "../SharedDrizzle.ts";
 import {
   actions,
   adRuleActivity,
@@ -59,11 +58,6 @@ import {
   workflowReferrals,
   workflows,
 } from "./schema.ts";
-
-const runner = Effect.gen(function* () {
-  const scope = yield* Effect.scope;
-  return <A, E, R>(query: Effect.Effect<A, E, R>) => query.pipe(Scope.provide(scope), Effect.orDie);
-});
 
 type Url<E, R> = Effect.Effect<Redacted.Redacted<string>, E, R>;
 
@@ -135,8 +129,7 @@ export const DrizzleAutomationIndex = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     AutomationIndex,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       return AutomationIndex.of({
         put: (row) =>
           run(
@@ -259,8 +252,7 @@ export const DrizzleRunStore = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     RunStore,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       return RunStore.of({
         insertRunIfAbsent: (row) =>
           run(
@@ -591,8 +583,7 @@ export const DrizzleContacts = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     Contacts,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       const getRow = (workspaceId: string, contactId: string) =>
         Effect.map(
           run(
@@ -735,8 +726,7 @@ export const DrizzleSequenceStore = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     SequenceStore,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       return SequenceStore.of({
         putSequence: (row) =>
           run(
@@ -1053,8 +1043,7 @@ export const DrizzleWorkflowStore = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     WorkflowStore,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       return WorkflowStore.of({
         putWorkflow: (row) =>
           run(
@@ -1443,8 +1432,7 @@ export const DrizzleAdRuleStore = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     AdRuleStore,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       return AdRuleStore.of({
         putRule: (row) =>
           run(
@@ -1699,8 +1687,7 @@ export const DrizzleApprovalStore = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     ApprovalStore,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       return ApprovalStore.of({
         insertApprovalIfAbsent: (row) =>
           run(
@@ -1829,8 +1816,7 @@ export const DrizzleTemplateStore = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     TemplateStore,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const run = yield* runner;
+      const { db, run } = yield* sharedDrizzle(url);
       const builtInMap = new Map(builtInTemplates.map((t) => [t.templateId, t]));
       return TemplateStore.of({
         putTemplate: (row) =>

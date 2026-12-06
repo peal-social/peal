@@ -1,10 +1,10 @@
-import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { asc, desc, gte, lt, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 import * as Scope from "effect/Scope";
 import { dateAt } from "../Dates.ts";
+import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { RateWindows } from "./RateLimit.ts";
 import { rateWindows } from "./schema.ts";
 
@@ -19,8 +19,7 @@ export const DrizzleRateWindows = <E, R>(url: Effect.Effect<Redacted.Redacted<st
   Layer.effect(
     RateWindows,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const scope = yield* Effect.scope;
+      const { db, scope } = yield* sharedDrizzle(url);
       const run = <A, E2, R2>(query: Effect.Effect<A, E2, R2>) =>
         query.pipe(Scope.provide(scope), Effect.orDie);
       return RateWindows.of({

@@ -1,4 +1,3 @@
-import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { sql } from "drizzle-orm";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -9,6 +8,7 @@ import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import { sharedDrizzle } from "./SharedDrizzle.ts";
 
 // What Effect Cluster keeps of its own work, as staff read it on the
 // console's health page: its runners, and the messages its entities have
@@ -87,8 +87,7 @@ export const PostgresClusterHealth = <E, R>(url: Effect.Effect<Redacted.Redacted
   Layer.effect(
     ClusterHealth,
     Effect.gen(function* () {
-      const db = yield* Drizzle.Postgres(url);
-      const scope = yield* Effect.scope;
+      const { db, scope } = yield* sharedDrizzle(url);
       const run = <A>(query: ReturnType<typeof sql>, schema: Schema.Decoder<A>) =>
         db.execute(query).pipe(
           Scope.provide(scope),
