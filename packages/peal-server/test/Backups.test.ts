@@ -386,4 +386,12 @@ describe("Docker/Backups schedulerScript", () => {
     expect(result.reports[1]?.["peal_backup_last_success_timestamp"]).toBe(now);
     expect(result.reports[1]?.["peal_backup_last_failure_timestamp"]).toBe(0);
   });
+
+  it("splits ALTER ROLE LOGIN PASSWORD and ALTER ROLE SET into separate valid Postgres statements", () => {
+    const script = schedulerScript(true);
+    expect(script).not.toMatch(/ALTER ROLE [^\n]+PASSWORD[^\n]+SET default_transaction_read_only/u);
+    expect(script).toContain("ALTER ROLE peal_metrics LOGIN PASSWORD %L");
+    expect(script).toContain("ALTER ROLE peal_metrics SET default_transaction_read_only = on");
+    expect(script).toContain("trap on_term TERM INT");
+  });
 });

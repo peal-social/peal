@@ -54,6 +54,14 @@ export const fullAfterSeconds = 7 * 24 * 3600 - 3600;
  */
 export const schedulerScript = (reports = true): string => `
 set -u
+sleep_pid=""
+on_term() {
+  if [ -n "$sleep_pid" ]; then
+    kill "$sleep_pid" 2>/dev/null || true
+  fi
+  exit 0
+}
+trap on_term TERM INT
 as_postgres() { gosu postgres "$@"; }
 any=""
 full=""
@@ -106,8 +114,10 @@ reconcile_metrics_role() {
     -v ON_ERROR_STOP=1 -v metrics_password="\${POSTGRES_METRICS_PASSWORD:-}" <<'SQL'
 SELECT format('CREATE ROLE ${metricsUser} LOGIN PASSWORD %L', :'metrics_password')
   WHERE :'metrics_password' <> '' AND NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${metricsUser}') \\gexec
-SELECT format('ALTER ROLE ${metricsUser} LOGIN PASSWORD %L SET default_transaction_read_only = on', :'metrics_password')
+SELECT format('ALTER ROLE ${metricsUser} LOGIN PASSWORD %L', :'metrics_password')
   WHERE :'metrics_password' <> '' \\gexec
+SELECT 'ALTER ROLE ${metricsUser} SET default_transaction_read_only = on'
+  WHERE EXISTS (SELECT FROM pg_roles WHERE rolname = '${metricsUser}') \\gexec
 SELECT 'GRANT pg_monitor TO ${metricsUser}'
   WHERE EXISTS (SELECT FROM pg_roles WHERE rolname = '${metricsUser}') \\gexec
 SELECT 'GRANT CONNECT ON DATABASE ${databaseName} TO ${metricsUser}'
@@ -187,7 +197,10 @@ EOF
   pairs="\${pairs:+$pairs }peal_backup_last_failure_timestamp=\${failed_at:-0} $(pg_health_pairs)"
   # shellcheck disable=SC2086
   report $pairs
-  sleep ${checkEverySeconds}
+  sleep ${checkEverySeconds} &
+  sleep_pid="$!"
+  wait "$sleep_pid" || true
+  sleep_pid=""
 done
 `;
 
