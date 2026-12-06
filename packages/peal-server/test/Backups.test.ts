@@ -210,7 +210,7 @@ esac
       encoding: "utf8",
       env: {
         ...process.env,
-        PATH: `${binDir}:${process.env.PATH ?? "/usr/bin:/bin"}`,
+        PATH: `${binDir}:${process.env["PATH"] ?? "/usr/bin:/bin"}`,
       },
       timeout: 10_000,
     });
