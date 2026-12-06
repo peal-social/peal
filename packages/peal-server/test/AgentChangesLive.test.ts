@@ -575,7 +575,8 @@ describe("Agent ChangesLive authoritative reads, atomic guard, and receipt repla
                   ? (Effect.fail(
                       RpcClientError.RpcClientError.make({
                         reason: RpcClientError.RpcClientDefect.make({
-                          reason: new Error("synthetic transient rpc failure"),
+                          message: "synthetic transient rpc failure",
+                          cause: new Error("synthetic transient rpc failure"),
                         }),
                       }),
                     ) as never)
@@ -632,7 +633,7 @@ describe("Agent ChangesLive authoritative reads, atomic guard, and receipt repla
         // Must die (defect) so Application.policy retries, NEVER map to ChangeRefused!
         assert.isTrue(Exit.isFailure(timeoutExit));
         if (Exit.isFailure(timeoutExit)) {
-          assert.isTrue(Option.isNone(Cause.findErrorOption(timeoutExit.cause)));
+          assert.isTrue(timeoutExit.cause.pipe(Cause.findErrorOption, Option.isNone));
         }
 
         // SchedulePost already committed AND MonthlyAllowance kept the billing claim (C-03).
@@ -680,7 +681,7 @@ describe("Agent ChangesLive authoritative reads, atomic guard, and receipt repla
         // Must die (defect) rather than terminally settling ChangeRefused.
         assert.isTrue(Exit.isFailure(rpcExit));
         if (Exit.isFailure(rpcExit)) {
-          assert.isTrue(Option.isNone(Cause.findErrorOption(rpcExit.cause)));
+          assert.isTrue(rpcExit.cause.pipe(Cause.findErrorOption, Option.isNone));
         }
 
         // Once transport recovers, policy retry commits cleanly.

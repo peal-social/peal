@@ -23,6 +23,7 @@ import { monthOf, periodId } from "peal-domain-billing/Period/Period.id";
 import { member } from "peal-domain-shared/Actor";
 import { Audited } from "peal-domain-shared/Audit.middleware";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
+import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AllowanceLive, StandingLive } from "../../src/Assistant/BillingPorts.ts";
 import { ChoicesReaderSlot, fillChoices } from "../../src/Assistant/ChoicesReader.ts";
@@ -508,8 +509,10 @@ describe("metered assistant Terms retries", () => {
           payload: { input: { requestId: preId, workspaceId, use: "text" } },
           headers: Headers.empty,
         } as unknown as Parameters<typeof terms>[1];
-        const preExit = yield* Effect.exit(
-          Effect.scoped(terms(Effect.interrupt as never, preOpts)),
+        const preExit = yield* terms(Effect.interrupt as never, preOpts).pipe(
+          Effect.provideService(CurrentActor, requester),
+          Effect.scoped,
+          Effect.exit,
         );
         assert.isTrue(Exit.isFailure(preExit));
         assert.strictEqual((yield* requests.get(Request.ref(preId)))._tag, "Unopened");
@@ -522,23 +525,19 @@ describe("metered assistant Terms retries", () => {
           payload: { input: { requestId: postId, workspaceId, use: "text" } },
           headers: Headers.empty,
         } as unknown as Parameters<typeof terms>[1];
-        const postExit = yield* Effect.exit(
-          Effect.scoped(
-            terms(
-              Effect.gen(function* () {
-                // Commit RequestOpened directly on the assistant model, then die post-commit.
-                yield* assistant
-                  .OpenRequest(
-                    { requestId: postId, workspaceId, poolId: partnerId, day: today, use: "text" },
-                    { consistency: "strong" },
-                  )
-                  .pipe(Effect.orDie);
-                return yield* Effect.die(new Error("post-commit defect"));
-              }) as never,
-              postOpts,
-            ),
-          ),
-        );
+        const postExit = yield* terms(
+          Effect.gen(function* () {
+            // Commit RequestOpened directly on the assistant model, then die post-commit.
+            yield* assistant
+              .OpenRequest(
+                { requestId: postId, workspaceId, poolId: partnerId, day: today, use: "text" },
+                { consistency: "strong" },
+              )
+              .pipe(Effect.orDie);
+            return yield* Effect.die(new Error("post-commit defect"));
+          }) as never,
+          postOpts,
+        ).pipe(Effect.provideService(CurrentActor, requester), Effect.scoped, Effect.exit);
         assert.isTrue(Exit.isFailure(postExit));
         assert.strictEqual((yield* requests.get(Request.ref(postId)))._tag, "Open");
         // Note: outer TermsLive claimed +1, inner OpenRequest also ran TermsLive (+1), so 1 + 2 = 3.
