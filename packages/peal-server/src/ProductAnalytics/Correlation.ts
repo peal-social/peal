@@ -92,6 +92,7 @@ export const productSurfaceOf = (
   }
   if (transportSurface === "webhook") return "webhook";
   if (transportSurface === "cron") return "cron";
+  if (options?.hasSessionCookie === true) return "web";
   return "internal";
 };
 

@@ -14,6 +14,16 @@ import { CalendarMonth } from "peal-domain-billing/Period/Period.id";
 import { LegacyPlan, type PaidPlan } from "peal-domain-billing/Plan";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import {
+  billingAccountGroupIdentify,
+  makeEvent,
+  safeToken,
+  workspaceEnvelope,
+  workspaceGroupIdentify,
+} from "../ProductAnalytics/Catalogue.ts";
+import { telemetryAttributesOf } from "../ProductAnalytics/Correlation.ts";
+import { emitProductEvents } from "../ProductAnalytics/DomainEvents.ts";
+import {
+  ChargeRefundedObject,
   CustomerObject,
   InvoiceObject,
   MeterErrorReport,
@@ -39,6 +49,8 @@ export const snapshotEvents = [
   "customer.subscription.paused",
   "customer.subscription.resumed",
   "invoice.paid",
+  "invoice.payment_failed",
+  "charge.refunded",
   "refund.failed",
 ] as const;
 
@@ -112,6 +124,9 @@ const dispatch = (settings: StripeSettings, event: typeof SnapshotEvent.Type) =>
   Effect.gen(function* () {
     const billing = yield* BillingInternalApi.Client;
     const options = { commandId: commandIdOf(event.id) };
+    yield* Effect.annotateCurrentSpan(
+      telemetryAttributesOf({ stripeEventId: event.id, surface: "webhook" }),
+    );
     if (event.type.startsWith("customer.subscription.")) {
       const decoded = Schema.decodeUnknownOption(SubscriptionObject)(event.data.object);
       if (Option.isNone(decoded)) return handled("unreadable");
@@ -121,14 +136,24 @@ const dispatch = (settings: StripeSettings, event: typeof SnapshotEvent.Type) =>
       const providerCustomerId = idOf(subscription.customer);
       const customerId = yield* customerOf(settings, providerCustomerId, subscription.metadata);
       if (Option.isNone(customerId)) return handled("noCustomer");
+      const plan = planOf(
+        settings,
+        subscription.items.data.map(({ price }) => price.lookup_key),
+      );
+      yield* Effect.annotateCurrentSpan(
+        telemetryAttributesOf({
+          workspaceId: customerId.value,
+          billingAccountId: customerId.value,
+          plan: plan ?? undefined,
+          stripeCustomerId: providerCustomerId,
+          stripeSubscriptionId: subscription.id,
+        }),
+      );
       yield* billing.RecordSubscription(
         {
           customerId: customerId.value,
           subscriptionId: subscription.id,
-          plan: planOf(
-            settings,
-            subscription.items.data.map(({ price }) => price.lookup_key),
-          ),
+          plan,
           status: status.value,
           occurredAt: instant(event.created),
           providerCustomerId,
@@ -139,28 +164,184 @@ const dispatch = (settings: StripeSettings, event: typeof SnapshotEvent.Type) =>
         },
         options,
       );
+      yield* emitProductEvents(
+        [
+          makeEvent(
+            "billing_subscription_changed",
+            workspaceEnvelope({
+              workspaceId: customerId.value,
+              billingAccountId: customerId.value,
+              eventId: `stripe:${event.id}`,
+              commandId: commandIdOf(event.id),
+              surface: "webhook",
+            }),
+            {
+              stripe_event_type: safeToken(event.type),
+              stripe_customer_id: safeToken(providerCustomerId),
+              stripe_subscription_id: safeToken(subscription.id),
+              plan: safeToken(plan ?? "unknown"),
+              status: safeToken(status.value),
+            },
+          ),
+        ],
+        [
+          billingAccountGroupIdentify({
+            billingAccountId: customerId.value,
+            stripeCustomerId: providerCustomerId,
+            stripeSubscriptionId: subscription.id,
+            plan: plan ?? undefined,
+            subscriptionStatus: status.value,
+            eventId: `stripe:${event.id}`,
+          }),
+          workspaceGroupIdentify({
+            workspaceId: customerId.value,
+            billingAccountId: customerId.value,
+            plan: plan ?? undefined,
+            billingStanding: status.value,
+            eventId: `stripe:${event.id}`,
+          }),
+        ],
+      );
       return handled("subscription");
     }
     if (event.type === "invoice.paid") {
       const decoded = Schema.decodeUnknownOption(InvoiceObject)(event.data.object);
       if (Option.isNone(decoded)) return handled("unreadable");
       const invoice = decoded.value;
+      const providerCustomerId = idOf(invoice.customer);
       const customerId = yield* customerOf(
         settings,
-        idOf(invoice.customer),
+        providerCustomerId,
         invoice.parent?.subscription_details?.metadata,
       );
       if (Option.isNone(customerId)) return handled("noCustomer");
+      const amount = Math.max(invoice.total, invoice.amount_paid ?? 0);
+      yield* Effect.annotateCurrentSpan(
+        telemetryAttributesOf({
+          workspaceId: customerId.value,
+          billingAccountId: customerId.value,
+          stripeCustomerId: providerCustomerId,
+        }),
+      );
       // What the invoice took, a credit balance included: its total once paid.
       yield* billing.RecordPayment(
         {
           customerId: customerId.value,
           invoiceId: invoice.id,
-          amount: Math.max(invoice.total, invoice.amount_paid),
+          amount,
         },
         options,
       );
+      yield* emitProductEvents(
+        [
+          makeEvent(
+            "billing_invoice_paid",
+            workspaceEnvelope({
+              workspaceId: customerId.value,
+              billingAccountId: customerId.value,
+              eventId: `stripe:${event.id}`,
+              commandId: commandIdOf(event.id),
+              surface: "webhook",
+            }),
+            {
+              stripe_customer_id: safeToken(providerCustomerId),
+              stripe_invoice_id: safeToken(invoice.id),
+              amount_cents: amount,
+              tax_cents: invoice.tax ?? 0,
+              currency: safeToken(invoice.currency ?? "usd"),
+              paid: true,
+            },
+          ),
+        ],
+        [
+          billingAccountGroupIdentify({
+            billingAccountId: customerId.value,
+            stripeCustomerId: providerCustomerId,
+            paid: true,
+            eventId: `stripe:${event.id}:paid`,
+          }),
+        ],
+      );
       return handled("payment");
+    }
+    if (event.type === "invoice.payment_failed") {
+      const decoded = Schema.decodeUnknownOption(InvoiceObject)(event.data.object);
+      if (Option.isNone(decoded)) return handled("unreadable");
+      const invoice = decoded.value;
+      const providerCustomerId = idOf(invoice.customer);
+      const customerId = yield* customerOf(
+        settings,
+        providerCustomerId,
+        invoice.parent?.subscription_details?.metadata,
+      );
+      if (Option.isNone(customerId)) return handled("noCustomer");
+      yield* Effect.annotateCurrentSpan(
+        telemetryAttributesOf({
+          workspaceId: customerId.value,
+          billingAccountId: customerId.value,
+          stripeCustomerId: providerCustomerId,
+        }),
+      );
+      yield* emitProductEvents([
+        makeEvent(
+          "billing_payment_failed",
+          workspaceEnvelope({
+            workspaceId: customerId.value,
+            billingAccountId: customerId.value,
+            eventId: `stripe:${event.id}`,
+            commandId: commandIdOf(event.id),
+            surface: "webhook",
+          }),
+          {
+            stripe_customer_id: safeToken(providerCustomerId),
+            stripe_invoice_id: safeToken(invoice.id),
+            amount_cents: invoice.amount_due ?? invoice.total,
+            currency: safeToken(invoice.currency ?? "usd"),
+            attempt_count: invoice.attempt_count ?? 1,
+          },
+        ),
+      ]);
+      return handled("paymentFailed");
+    }
+    if (event.type === "charge.refunded") {
+      const decoded = Schema.decodeUnknownOption(ChargeRefundedObject)(event.data.object);
+      if (Option.isNone(decoded)) return handled("unreadable");
+      const charge = decoded.value;
+      const providerCustomerId =
+        charge.customer === undefined || charge.customer === null
+          ? undefined
+          : idOf(charge.customer);
+      const customerId =
+        providerCustomerId === undefined
+          ? Option.none()
+          : yield* customerOf(settings, providerCustomerId, charge.metadata);
+      if (Option.isNone(customerId)) return handled("noCustomer");
+      yield* Effect.annotateCurrentSpan(
+        telemetryAttributesOf({
+          workspaceId: customerId.value,
+          billingAccountId: customerId.value,
+          stripeCustomerId: providerCustomerId,
+        }),
+      );
+      yield* emitProductEvents([
+        makeEvent(
+          "billing_refund_recorded",
+          workspaceEnvelope({
+            workspaceId: customerId.value,
+            billingAccountId: customerId.value,
+            eventId: `stripe:${event.id}`,
+            commandId: commandIdOf(event.id),
+            surface: "webhook",
+          }),
+          {
+            stripe_customer_id: safeToken(providerCustomerId),
+            stripe_charge_id: safeToken(charge.id),
+            amount_cents: charge.amount_refunded,
+            currency: safeToken(charge.currency),
+          },
+        ),
+      ]);
+      return handled("refund");
     }
     if (event.type === "refund.failed") {
       const decoded = Schema.decodeUnknownOption(RefundObject)(event.data.object);
@@ -177,6 +358,23 @@ const dispatch = (settings: StripeSettings, event: typeof SnapshotEvent.Type) =>
         }),
         options,
       );
+      yield* emitProductEvents([
+        makeEvent(
+          "billing_refund_failed",
+          {
+            distinctId: `stripe_refund:${refund.id}`,
+            eventId: `stripe:${event.id}`,
+            commandId: commandIdOf(event.id),
+            surface: "webhook",
+          },
+          {
+            stripe_refund_id: safeToken(refund.id),
+            amount_cents: refund.amount,
+            currency: safeToken(refund.currency),
+            reason: safeToken(refund.failure_reason, "unknown"),
+          },
+        ),
+      ]);
       return handled("creditProblem");
     }
     return handled("ignored");
@@ -220,8 +418,29 @@ const dispatchThin = (settings: StripeSettings, notification: typeof ThinNotific
     });
     for (const { code, identifiers } of errors) {
       yield* Effect.logError("The payment provider reported errors on usage reports").pipe(
-        Effect.annotateLogs({ eventId: notification.id, code, sampled: identifiers.length }),
+        Effect.annotateLogs({
+          eventId: notification.id,
+          "stripe.event_id": notification.id,
+          code,
+          sampled: identifiers.length,
+        }),
       );
+      yield* emitProductEvents([
+        makeEvent(
+          "billing_meter_error",
+          {
+            distinctId: `stripe_meter:${notification.id}`,
+            eventId: `stripe:${notification.id}:${safeToken(code)}`,
+            commandId: commandIdOf(notification.id),
+            surface: "webhook",
+          },
+          {
+            stripe_event_type: safeToken(notification.type),
+            error_code: safeToken(code),
+            sampled_count: identifiers.length,
+          },
+        ),
+      ]);
       for (const sampled of identifiers) {
         const report = reportOf(sampled);
         if (Option.isNone(report)) continue;

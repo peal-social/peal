@@ -11,6 +11,14 @@ import type { PortalFlow } from "peal-domain-billing/Customer/OpenPortal.command
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import {
+  billingAccountGroupIdentify,
+  makeEvent,
+  safeToken,
+  workspaceEnvelope,
+} from "../ProductAnalytics/Catalogue.ts";
+import { parsePostHogSessionId, telemetryAttributesOf } from "../ProductAnalytics/Correlation.ts";
+import { emitProductEvents } from "../ProductAnalytics/DomainEvents.ts";
 import { customerKey } from "./ProviderEvent.ts";
 import { type StripeSettings, stripeClient } from "./StripeSettings.ts";
 
@@ -75,6 +83,16 @@ const providerCustomerOf = (customerId: WorkspaceId, kept: string | null) =>
       { customerId, providerCustomerId: made.id },
       { commandId: `customer:${customerId}`, consistency: "strong" },
     );
+    yield* emitProductEvents(
+      [],
+      [
+        billingAccountGroupIdentify({
+          billingAccountId: customerId,
+          stripeCustomerId: recorded.reply.providerCustomerId,
+          eventId: `stripe-customer:${recorded.reply.providerCustomerId}`,
+        }),
+      ],
+    );
     return recorded.reply.providerCustomerId;
   });
 
@@ -138,6 +156,33 @@ export const openCheckout = (
       idempotencyKey: `checkout-${order.orderId}`,
     });
     if (session.url === null) return yield* Effect.fail<Unopened>({ _tag: "ProviderUnavailable" });
+    const sessionId = Option.getOrUndefined(parsePostHogSessionId(request.headers));
+    yield* Effect.annotateCurrentSpan(
+      telemetryAttributesOf({
+        workspaceId: request.customerId,
+        billingAccountId: request.customerId,
+        stripeCustomerId: customer,
+        sessionId,
+      }),
+    );
+    yield* emitProductEvents([
+      makeEvent(
+        "billing_checkout_opened",
+        workspaceEnvelope({
+          workspaceId: request.customerId,
+          billingAccountId: request.customerId,
+          eventId: `checkout:${order.orderId}`,
+          commandId: `checkout-${order.orderId}`,
+          surface: "web",
+          sessionId,
+        }),
+        {
+          stripe_customer_id: safeToken(customer),
+          order_id: safeToken(order.orderId),
+          locale: request.locale ?? "en",
+        },
+      ),
+    ]);
     return { url: session.url };
   }).pipe(Effect.provide(stripeClient(settings)), Effect.withSpan("Peal.Billing.openCheckout"));
 
@@ -174,5 +219,29 @@ export const openPortal = (
         ? { flow_data: { type: "payment_method_update" as const } }
         : {}),
     });
+    const sessionId = Option.getOrUndefined(parsePostHogSessionId(request.headers));
+    yield* Effect.annotateCurrentSpan(
+      telemetryAttributesOf({
+        workspaceId: request.customerId,
+        billingAccountId: request.customerId,
+        stripeCustomerId: providerCustomerId,
+        sessionId,
+      }),
+    );
+    yield* emitProductEvents([
+      makeEvent(
+        "billing_portal_opened",
+        workspaceEnvelope({
+          workspaceId: request.customerId,
+          billingAccountId: request.customerId,
+          surface: "web",
+          sessionId,
+        }),
+        {
+          stripe_customer_id: safeToken(providerCustomerId),
+          flow: safeToken(request.flow),
+        },
+      ),
+    ]);
     return { url: session.url };
   }).pipe(Effect.provide(stripeClient(settings)), Effect.withSpan("Peal.Billing.openPortal"));

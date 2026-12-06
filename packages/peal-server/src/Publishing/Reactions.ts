@@ -21,6 +21,7 @@ import { EventId } from "peal-domain-webhooks/Event/Event.id";
 import { InternalApi as WebhooksInternalApi } from "peal-domain-webhooks/InternalApi.api";
 import { trackLive } from "../Analytics/Reactions.ts";
 import { AutomationsEventBridge, factsFromAnnouncement } from "../Automations/EventBridge.ts";
+import { emitProductEvents, eventForSettledRound } from "../ProductAnalytics/DomainEvents.ts";
 
 /**
  * Publishing's ports to the models that hear of a post's rounds, over
@@ -119,6 +120,10 @@ export const WebhooksLive = Layer.effect(
               { commandId: `webhook:${eventId}` },
             )
             .pipe(Effect.orDie);
+          const productEvent = eventForSettledRound(round, platform);
+          if (Option.isSome(productEvent)) {
+            yield* emitProductEvents([productEvent.value]);
+          }
           const bridge = yield* Effect.serviceOption(AutomationsEventBridge);
           if (Option.isSome(bridge)) {
             yield* bridge.value.dispatch({

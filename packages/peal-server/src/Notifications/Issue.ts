@@ -1,10 +1,12 @@
 import type * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import { InternalApi as NotificationsInternalApi } from "peal-domain-notifications/InternalApi.api";
 import { type Audience, nobodyNamed } from "peal-domain-notifications/Notice/Audience";
 import type { Kind } from "peal-domain-notifications/Notice/Kind";
 import { NoticeId } from "peal-domain-notifications/Notice/Notice.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { emitProductEvents, eventForNotice } from "../ProductAnalytics/DomainEvents.ts";
 
 /** A notice another model asks for: its id made from the fact, the kind, who besides the kind's own readers. */
 export interface Asking {
@@ -33,6 +35,14 @@ export const issueNotice = Effect.fn("Notifications.issueNotice")(function* (ask
       { commandId: noticeId },
     )
     .pipe(Effect.orDie);
+  const productEvent = eventForNotice({
+    noticeId,
+    workspaceId: asking.workspaceId,
+    kind: asking.kind,
+  });
+  if (Option.isSome(productEvent)) {
+    yield* emitProductEvents([productEvent.value]);
+  }
 });
 
 /** What `issueNotice` needs: the notifications model's internal client. */

@@ -6,6 +6,8 @@ import * as Metric from "effect/Metric";
 import { isBilled } from "peal-domain-billing/Meter";
 import { Payments, UsageRefused } from "peal-domain-billing/Payments.external";
 import { billingMetering } from "../DomainMetrics.ts";
+import { makeEvent, safeToken } from "../ProductAnalytics/Catalogue.ts";
+import { emitProductEvents } from "../ProductAnalytics/DomainEvents.ts";
 import { meterEventRefusals, outcomeOf } from "./ProviderOutcome.ts";
 import { ProviderUnavailable } from "./ProviderUnavailable.ts";
 import { type StripeSettings, stripeClient } from "./StripeSettings.ts";
@@ -31,6 +33,24 @@ const meterEvent =
     },
   ) => {
     const seconds = Math.floor(DateTime.toEpochMillis(report.at) / 1000);
+    const emitMeter = (outcome: "ok" | "refused" | "unavailable", code?: string) =>
+      emitProductEvents([
+        makeEvent(
+          "billing_meter_reported",
+          {
+            distinctId: `stripe_customer:${report.providerCustomerId}`,
+            eventId: `meter:${report.identifier}:${outcome}`,
+            surface: "internal",
+          },
+          {
+            meter: safeToken(eventName),
+            stripe_customer_id: safeToken(report.providerCustomerId),
+            value: report.value,
+            outcome,
+            ...(code === undefined ? {} : { reason: safeToken(code) }),
+          },
+        ),
+      ]);
     return CreateBillingMeterEvent({
       event_name: eventName,
       identifier: report.identifier,
@@ -39,17 +59,27 @@ const meterEvent =
       idempotencyKey: `${report.identifier}:${seconds}`,
     }).pipe(
       Effect.as({}),
-      Effect.tap(() => Metric.update(Metric.withAttributes(billingMetering, { outcome: "ok" }), 1)),
+      Effect.tap(() =>
+        Effect.all(
+          [
+            Metric.update(Metric.withAttributes(billingMetering, { outcome: "ok" }), 1),
+            emitMeter("ok"),
+          ],
+          { discard: true },
+        ),
+      ),
       Effect.catch((error) => {
         const outcome = outcomeOf(error, meterEventRefusals);
         return outcome.sort === "refused"
           ? Metric.update(Metric.withAttributes(billingMetering, { outcome: "refused" }), 1).pipe(
+              Effect.andThen(emitMeter("refused", outcome.code)),
               Effect.andThen(Effect.fail(UsageRefused.make({ code: outcome.code }))),
             )
           : Metric.update(
               Metric.withAttributes(billingMetering, { outcome: "unavailable" }),
               1,
             ).pipe(
+              Effect.andThen(emitMeter("unavailable")),
               Effect.andThen(
                 Effect.die(new ProviderUnavailable({ operation: "meterEvent", outcome })),
               ),
@@ -59,7 +89,11 @@ const meterEvent =
       Retry.none,
       Effect.provide(client),
       Effect.withSpan("Peal.Billing.meterEvent", {
-        attributes: { "peal.billing.event_name": eventName, "peal.critical": "true" },
+        attributes: {
+          "peal.billing.event_name": eventName,
+          "stripe.customer_id": report.providerCustomerId,
+          "peal.critical": "true",
+        },
       }),
     );
   };

@@ -59,6 +59,8 @@ export const webhookEvents = [
   "customer.subscription.paused",
   "customer.subscription.resumed",
   "invoice.paid",
+  "invoice.payment_failed",
+  "charge.refunded",
   "refund.failed",
 ] as const;
 

@@ -2,9 +2,13 @@ import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import { InternalApi as NotificationsInternalApi } from "peal-domain-notifications/InternalApi.api";
 import { startWelcomeCommandId } from "peal-domain-notifications/Welcome/StartWelcome.command";
 import { UserId } from "peal-domain-shared/User.id";
+import { makeEvent } from "../ProductAnalytics/Catalogue.ts";
+import { emitProductEvents } from "../ProductAnalytics/DomainEvents.ts";
+import { ProductAnalytics } from "../ProductAnalytics/ProductAnalytics.ts";
 
 type Internal = typeof NotificationsInternalApi.Client.Service;
 
@@ -18,6 +22,9 @@ export const startWelcome = Effect.fn("Notifications.startWelcome")(function* (u
   yield* notifications
     .StartWelcome({ userId: UserId.make(userId) }, { commandId: startWelcomeCommandId(userId) })
     .pipe(Effect.orDie);
+  yield* emitProductEvents([
+    makeEvent("user_signed_up", { distinctId: userId, eventId: `signup:${userId}` }, {}),
+  ]);
 });
 
 /**
@@ -39,22 +46,27 @@ export class NewAccounts extends Context.Service<
 /** An empty hook: one per build, as Layers are shared by reference. */
 export const NewAccountsSlot = Layer.effect(
   NewAccounts,
-  Effect.map(Deferred.make<Internal>(), (client) =>
-    NewAccounts.of({
+  Effect.gen(function* () {
+    const client = yield* Deferred.make<Internal>();
+    const analytics = yield* Effect.serviceOption(ProductAnalytics);
+    return NewAccounts.of({
       created: (userId) =>
         Deferred.await(client).pipe(
-          Effect.flatMap((notifications) =>
-            startWelcome(userId).pipe(
+          Effect.flatMap((notifications) => {
+            const started = startWelcome(userId).pipe(
               Effect.provideService(NotificationsInternalApi.Client, notifications),
-            ),
-          ),
+            );
+            return Option.isSome(analytics)
+              ? started.pipe(Effect.provideService(ProductAnalytics, analytics.value))
+              : started;
+          }),
           Effect.catchCause((cause) =>
             Effect.logWarning("A new account's welcome did not start", cause),
           ),
         ),
       fill: (notifications) => Deferred.succeed(client, notifications).pipe(Effect.asVoid),
-    }),
-  ),
+    });
+  }),
 );
 
 /** Hands the hook the notifications model's internal client. */

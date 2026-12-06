@@ -381,6 +381,154 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
       wakesRoutine: true,
     },
     {
+      id: "product-analytics-invalid",
+      title: "Product analytics rejected invalid or disallowed event payloads",
+      severity: "warning",
+      description: describeMonitor({
+        severity: "warning",
+        summary:
+          "One or more server product analytics events failed ProductEvent schema or PII-gate validation in 15 minutes (peal.product_analytics.events outcome=invalid).",
+        action:
+          "Inspect server warnings for the rejected event name and fix the caller so no forbidden key or raw user content reaches PostHog EU.",
+        startQuery: `${logsDs} | where body contains "Product analytics" or body contains "ProductEvent" | project _time, ['service.name'], ['service.version'], severity_text, body | take 30`,
+      }),
+      query: {
+        mpl: [
+          metric("peal.product_analytics.events"),
+          `| where outcome == "invalid"`,
+          "| map increase",
+          "| align using sum",
+          "| group using sum",
+        ].join("\n"),
+      },
+      operator: "Above",
+      threshold: 0,
+      intervalMinutes: 5,
+      rangeMinutes: 15,
+      triggerAfterNPositiveResults: 1,
+      triggerFromNRuns: 1,
+      alertOnNoData: false,
+      wakesRoutine: true,
+    },
+    {
+      id: "product-analytics-correlation-missing",
+      title: "Product analytics events missing trace or workspace correlation",
+      severity: "warning",
+      description: describeMonitor({
+        severity: "warning",
+        summary:
+          "More than 10 product analytics events were emitted without trace_id or workspace_id in 15 minutes (peal.product_analytics.correlation).",
+        action:
+          "Inspect recent deploys to DomainEvents.ts, Answers.ts, or Billing emitters to restore trace_id and workspace_id propagation.",
+        startQuery: `${tracesDs} | where ['service.name'] in ("peal-api", "peal-runner") and isnotnull(['attributes.custom']['peal.surface']) | summarize count() by ['service.name'], name, tostring(['attributes.custom']['peal.surface']) | top 25 by count_ desc`,
+      }),
+      query: {
+        mpl: [
+          metric("peal.product_analytics.correlation"),
+          `| where status in ${list(["missing_trace", "missing_workspace"])}`,
+          "| map increase",
+          "| align using sum",
+          "| group by status using sum",
+        ].join("\n"),
+      },
+      operator: "Above",
+      threshold: 10,
+      intervalMinutes: 5,
+      rangeMinutes: 15,
+      triggerAfterNPositiveResults: 1,
+      triggerFromNRuns: 1,
+      alertOnNoData: false,
+      wakesRoutine: true,
+    },
+    {
+      id: "posthog-relay-5xx",
+      title: "PostHog first-party relay (/pulse) is returning 5xx errors",
+      severity: "warning",
+      description: describeMonitor({
+        severity: "warning",
+        summary:
+          "More than 5 server errors occurred on peal-web's /pulse/* PostHog EU relay in 15 minutes.",
+        action:
+          "Check PostHog EU ingest reachability from peal-web and inspect /pulse/* error logs and trace_id.",
+        startQuery: `${logsDs} | where ['service.name'] == "peal-web" and severity_number >= 17 and tostring(${logAttribute("http.route")}) startswith "/pulse" | project _time, ['service.version'], ${logAttribute("http.route")}, ${logAttribute("http.response.status_code")}, ${logAttribute("trace_id")}, body | take 30`,
+      }),
+      query: {
+        apl: [
+          logsDs,
+          `| where ['service.name'] == "peal-web" and severity_number >= 17 and tostring(${logAttribute("http.route")}) startswith "/pulse"`,
+          "| summarize count()",
+        ].join("\n"),
+      },
+      operator: "Above",
+      threshold: 5,
+      intervalMinutes: 5,
+      rangeMinutes: 15,
+      triggerAfterNPositiveResults: 1,
+      triggerFromNRuns: 1,
+      alertOnNoData: false,
+      wakesRoutine: true,
+    },
+    {
+      id: "billing-webhooks-failing",
+      title: "Stripe billing webhooks are failing or rejected",
+      severity: "critical",
+      description: describeMonitor({
+        severity: "critical",
+        summary:
+          "More than 3 inbound Stripe webhook deliveries failed or were rejected in 15 minutes (peal.billing.webhooks).",
+        action:
+          "Inspect Peal.Billing.receiveEvent traces by stripe.event_id, verify webhook signing secrets, and check Postgres availability.",
+        startQuery: `${tracesDs} | where name in ("Peal.Billing.receiveEvent", "Peal.Billing.receiveThinEvent") | project _time, trace_id, name, ['status.code'], ['attributes.custom']['stripe.event_id'], ['attributes.custom']['stripe.customer_id'], ['attributes.custom']['peal.billing_account_id'] | take 30`,
+      }),
+      query: {
+        mpl: [
+          metric("peal.billing.webhooks"),
+          `| where outcome in ${list(["failed", "rejected"])}`,
+          "| map increase",
+          "| align using sum",
+          "| group by kind, outcome using sum",
+        ].join("\n"),
+      },
+      operator: "Above",
+      threshold: 3,
+      intervalMinutes: 5,
+      rangeMinutes: 15,
+      triggerAfterNPositiveResults: 1,
+      triggerFromNRuns: 1,
+      alertOnNoData: false,
+      wakesRoutine: true,
+    },
+    {
+      id: "billing-metering-failing",
+      title: "Stripe usage metering calls are failing or refused",
+      severity: "critical",
+      description: describeMonitor({
+        severity: "critical",
+        summary:
+          "One or more outbound Stripe billing meter reports were refused or unavailable in 15 minutes (peal.billing.metering).",
+        action:
+          "Inspect Peal.Billing.meterEvent spans by stripe.customer_id and peal.billing.event_name to prevent unbilled usage or revenue drift.",
+        startQuery: `${tracesDs} | where name == "Peal.Billing.meterEvent" and ['status.code'] == "ERROR" | project _time, trace_id, ['attributes.custom']['stripe.customer_id'], ['attributes.custom']['peal.billing.event_name'], ['status.message'] | take 30`,
+      }),
+      query: {
+        mpl: [
+          metric("peal.billing.metering"),
+          `| where outcome in ${list(["refused", "unavailable"])}`,
+          "| map increase",
+          "| align using sum",
+          "| group by outcome using sum",
+        ].join("\n"),
+      },
+      operator: "Above",
+      threshold: 0,
+      intervalMinutes: 5,
+      rangeMinutes: 15,
+      triggerAfterNPositiveResults: 1,
+      triggerFromNRuns: 1,
+      alertOnNoData: false,
+      wakesRoutine: true,
+    },
+    {
       id: "publishing-stalled",
       title: "Publishing lag exceeds 2m SLO",
       severity: "critical",
