@@ -1434,7 +1434,7 @@ const uiSettingsPage = <Msg, R = never>(
 ) =>
   h.div
     .attr("data-slot", "settings-page")
-    .class("mx-auto flex w-full max-w-2xl flex-col gap-8 px-6 py-6")
+    .class("mx-auto flex w-full max-w-2xl flex-col gap-7 px-6 py-8")
     .children(...children);
 
 const uiSettingsGroup = <Msg, R = never>(
@@ -1474,7 +1474,7 @@ const uiSettingsCard = <Msg, R = never>(
   h.div
     .attr("data-slot", "settings-card")
     .class(
-      "divide-hairline-tertiary border-border bg-card surface-highlight divide-y overflow-hidden rounded-xl border",
+      "divide-hairline-tertiary border-border bg-surface-2/60 shadow-card divide-y overflow-hidden rounded-xl border",
     )
     .children(...children);
 

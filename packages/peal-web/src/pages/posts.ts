@@ -299,15 +299,18 @@ export const PostsPage = Html.component({
             value: [model.tab],
             variant: "pill",
           }),
-          uiInput(h, {
-            ariaLabel: tr.t("Lists.filter"),
-            className: "w-44",
-            onUpdate: (value) => PostsListMsg.ChangedSearch({ value }),
-            placeholder: tr.t("Lists.filterPlaceholder"),
-            size: "search",
-            type: "search",
-            value: model.search,
-          }),
+          h.input
+            .attrs({
+              "aria-label": tr.t("Lists.filter"),
+              "data-slot": "view-bar-search",
+              placeholder: tr.t("Lists.filterPlaceholder"),
+              type: "search",
+              value: model.search,
+            })
+            .class(
+              "h-7 w-44 shrink-0 rounded-full border border-border bg-surface-2/70 px-3 text-xs text-foreground placeholder:text-ink-tertiary outline-none transition-colors focus:border-ring focus:bg-surface-1 focus:ring-2 focus:ring-ring/40",
+            )
+            .on("input", (event) => PostsListMsg.ChangedSearch({ value: event.value })),
           hasSearch &&
             uiFilterChip(h, {
               label: tr.t("Lists.filter"),
@@ -332,10 +335,11 @@ export const PostsPage = Html.component({
             value: [model.layout],
             variant: "pill",
           }),
-          uiLinkButton(h, { href: newPostHref, size: "xs" }).children(
-            icon(h, Plus, "size-3.5"),
-            tr.t("Posts.List.newPost"),
-          ),
+          uiLinkButton(h, {
+            className: "h-7 rounded-full px-3 text-xs",
+            href: newPostHref,
+            size: "xs",
+          }).children(icon(h, Plus, "size-3.5"), tr.t("Posts.List.newPost")),
         ],
       }),
       AsyncResult.isFailure(h.queries.posts) &&

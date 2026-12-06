@@ -6,8 +6,8 @@ import { icon } from "../icon";
 import { uiButton } from "../primitives";
 
 /**
- * Two-column workspace split pane (`320px` left list / flexible right detail)
- * separated by a `1px` `--hairline-tertiary` divider (zero drop shadow).
+ * Two-column workspace split pane (`384px` left list / flexible right detail)
+ * separated by a hairline `--hairline-tertiary` divider (zero drop shadow).
  */
 export const uiSplitPane = <Msg, R = never>(
   h: Html.H<Msg>,
@@ -21,7 +21,7 @@ export const uiSplitPane = <Msg, R = never>(
 ) =>
   h.div
     .attr("data-slot", "split-pane")
-    .class(cx("grid min-h-0 flex-1 grid-cols-1 md:grid-cols-12", options.className))
+    .class(cx("flex min-h-0 flex-1 flex-col md:flex-row", options.className))
     .children(
       h.div
         .attrs({
@@ -29,7 +29,7 @@ export const uiSplitPane = <Msg, R = never>(
           "data-slot": "split-pane-list",
         })
         .class(
-          "flex min-h-0 flex-col overflow-y-auto border-b border-hairline-tertiary md:col-span-4 md:border-r md:border-b-0 lg:col-span-3",
+          "flex min-h-0 w-full shrink-0 flex-col overflow-y-auto border-b border-hairline-tertiary md:w-96 md:border-r md:border-b-0",
         )
         .children(options.list),
       h.div
@@ -39,7 +39,7 @@ export const uiSplitPane = <Msg, R = never>(
             : {}),
           "data-slot": "split-pane-detail",
         })
-        .class("flex min-h-0 min-w-0 flex-col overflow-y-auto md:col-span-8 lg:col-span-9")
+        .class("flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto")
         .children(options.detail),
     );
 

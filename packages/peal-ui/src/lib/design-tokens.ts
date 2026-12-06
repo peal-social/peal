@@ -278,12 +278,12 @@ export const workspaceGeometryPx = {
   labelPillHeight: 24,
   locationBarHeight: 44,
   navItemHeight: 28,
-  navSectionHeight: 24,
+  navSectionHeight: 28,
   railCollapsedWidth: 52,
-  railWidth: 232,
-  rowHeight: 40,
-  splitListWidth: 320,
-  viewBarHeight: 40,
+  railWidth: 244,
+  rowHeight: 44,
+  splitListWidth: 384,
+  viewBarHeight: 44,
 } as const;
 
 export const motionMs = {

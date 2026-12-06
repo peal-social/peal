@@ -48,6 +48,8 @@
   --color-unconfirmed: var(--unconfirmed);
   --color-unconfirmed-text: var(--unconfirmed-text);
   --color-unconfirmed-tint: var(--unconfirmed-tint);
+  --shadow-panel: var(--shadow-panel);
+  --shadow-card: var(--shadow-card);
   --shadow-overlay: var(--shadow-overlay);
   --shadow-dialog: var(--shadow-dialog);
   --color-code-background: var(--code-background);

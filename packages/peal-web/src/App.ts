@@ -676,8 +676,9 @@ const WorkspaceArea = Html.component({
             },
           }),
           uiLinkButton(h, {
+            className: "h-7 rounded-full px-3 text-xs",
             href: localizePath(`/${wsId}/posts/import`, locale),
-            size: "sm",
+            size: "xs",
             variant: "outline",
           }).children(tr.t("Posts.List.importPosts")),
         );

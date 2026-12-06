@@ -95,7 +95,7 @@ export const uiCommand = <Msg>(
                 h.div
                   .attr("data-slot", "command")
                   .class(
-                    "overlay-motion border-hairline-strong bg-popover text-popover-foreground shadow-dialog flex w-full max-w-lg flex-col overflow-hidden rounded-xl border outline-none",
+                    "overlay-motion border-hairline-strong bg-popover text-popover-foreground shadow-dialog flex w-full max-w-2xl flex-col overflow-hidden rounded-xl border outline-none",
                   ),
               )
               .children(
@@ -160,7 +160,7 @@ export const uiCommand = <Msg>(
                                   placeholder: options.placeholder ?? "Type a command or search…",
                                 })
                                 .class(
-                                  "h-11 w-full bg-transparent text-sm text-foreground placeholder:text-ink-tertiary outline-none",
+                                  "h-11 w-full bg-transparent text-[13px] text-foreground placeholder:text-ink-tertiary outline-none",
                                 )
                                 .on("keydown", (event) => {
                                   if (
@@ -223,7 +223,7 @@ export const uiCommand = <Msg>(
                                       element: h.div
                                         .attr("data-slot", "command-item")
                                         .class(
-                                          "flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 text-left text-sm text-ink-muted outline-none select-none data-[highlighted]:bg-surface-3 data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+                                          "flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 text-left text-[13px] text-ink-muted outline-none select-none data-[highlighted]:bg-surface-3 data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
                                         ),
                                       value: entry.value,
                                     })

@@ -22,7 +22,7 @@ export const uiDataGroupHeader = <Msg, R = never>(
     .attr("data-slot", "data-group-header")
     .class(
       cx(
-        "flex h-9 items-center justify-between gap-2 rounded-lg bg-surface-2 px-3 text-xs font-medium text-ink-muted",
+        "flex h-9 items-center justify-between gap-2 border-b border-hairline-tertiary bg-surface-2/50 px-4 text-[13px] font-medium text-ink-muted",
         options.className,
       ),
     )
@@ -31,10 +31,10 @@ export const uiDataGroupHeader = <Msg, R = never>(
         .class("flex min-w-0 items-center gap-2")
         .children(
           options.tone !== undefined && uiStatusDot(h, options.tone),
-          h.span.class("truncate").children(options.title),
+          h.span.class("truncate text-foreground").children(options.title),
           options.count !== undefined &&
             h.span
-              .class("font-mono text-xs tabular-nums text-ink-tertiary")
+              .class("font-mono text-[13px] font-normal tabular-nums text-ink-tertiary")
               .children(String(options.count)),
         ),
       options.right !== undefined &&
@@ -82,12 +82,12 @@ export const uiDataRow = <Msg, R = never>(
     })
     .class(
       cx(
-        "group/row flex h-10 items-center justify-between gap-2 rounded-md border-l-2 px-3 text-sm outline-none select-none transition-colors duration-100 focus-visible:ring-2 focus-visible:ring-ring/50",
+        "group/row mx-1.5 flex h-11 items-center justify-between gap-2 rounded-lg border-l-2 px-2.5 text-[13px] outline-none select-none transition-colors duration-100 focus-visible:ring-2 focus-visible:ring-ring/50",
         isSelected
           ? "border-l-brand bg-brand-tint text-foreground"
           : isActive
             ? "border-l-brand bg-surface-3 text-foreground"
-            : "border-l-transparent text-foreground hover:bg-surface-2",
+            : "border-l-transparent text-foreground hover:bg-surface-2/80",
         options.className,
       ),
     )
@@ -105,10 +105,10 @@ export const uiDataRow = <Msg, R = never>(
           })
           .class(
             cx(
-              "inline-grid size-4 shrink-0 cursor-pointer place-items-center rounded-sm border text-xs transition-colors",
+              "inline-grid size-3.5 shrink-0 cursor-pointer place-items-center rounded-sm border text-[10px] transition-opacity",
               isSelected
-                ? "border-brand bg-brand text-white"
-                : "border-hairline-strong bg-surface-1 text-transparent group-hover/row:border-ink-tertiary",
+                ? "border-brand bg-brand text-white opacity-100"
+                : "border-hairline-strong bg-surface-1 text-transparent opacity-0 group-hover/row:border-ink-tertiary group-hover/row:opacity-100 group-focus-within/row:opacity-100",
             ),
           )
           .on("click", () => options.onToggleSelect)
@@ -123,10 +123,14 @@ export const uiDataRow = <Msg, R = never>(
               options.tone !== undefined && uiStatusDot(h, options.tone),
               options.identifier !== undefined &&
                 h.span
-                  .class("shrink-0 font-mono text-xs tabular-nums text-ink-tertiary")
+                  .class(
+                    "shrink-0 font-mono text-[13px] tracking-tight tabular-nums text-ink-tertiary",
+                  )
                   .children(options.identifier),
               options.leading !== undefined && options.leading,
-              h.span.class("truncate text-sm font-medium text-foreground").children(options.title),
+              h.span
+                .class("truncate text-[13px] font-medium text-foreground")
+                .children(options.title),
             ),
           h.div
             .class("flex shrink-0 items-center gap-2")

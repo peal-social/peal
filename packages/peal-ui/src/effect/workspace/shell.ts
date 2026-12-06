@@ -63,8 +63,8 @@ export const uiWorkspaceShell = <Msg, R = never>(
           })
           .class(
             cx(
-              "hidden shrink-0 flex-col overflow-hidden pr-2 transition-[width] duration-100 md:flex",
-              isCollapsed ? "w-13" : "w-58",
+              "hidden shrink-0 flex-col overflow-hidden pl-1 pr-3 transition-[width] duration-100 md:flex",
+              isCollapsed ? "w-13 px-0 pr-2" : "w-61",
             ),
           )
           .children(options.sidebar),
@@ -79,7 +79,7 @@ export const uiWorkspaceShell = <Msg, R = never>(
         h.div
           .attr("data-slot", "workspace-panel")
           .class(
-            "surface-highlight flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card",
+            "flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-panel",
           )
           .children(
             h.header
@@ -101,7 +101,8 @@ export const uiWorkspaceShell = <Msg, R = never>(
                       ariaLabel: isCollapsed
                         ? (options.expandLabel ?? "Expand sidebar")
                         : (options.collapseLabel ?? "Collapse sidebar"),
-                      className: "hidden md:inline-flex text-ink-tertiary hover:text-foreground",
+                      className:
+                        "hidden md:inline-flex rounded-full text-ink-tertiary hover:text-foreground",
                       onPress: options.onToggleCollapsed,
                       size: "icon-xs",
                       variant: "ghost",
@@ -111,11 +112,11 @@ export const uiWorkspaceShell = <Msg, R = never>(
                       ? h.a
                           .attr("href", crumb.href)
                           .class(
-                            "truncate text-xs font-medium text-ink-tertiary transition-colors hover:text-foreground",
+                            "truncate rounded-md px-1 py-0.5 text-[13px] font-medium text-ink-tertiary transition-colors hover:bg-surface-2 hover:text-foreground",
                           )
                           .children(crumb.label)
                       : h.span
-                          .class("truncate text-xs font-medium text-ink-tertiary")
+                          .class("truncate text-[13px] font-medium text-ink-tertiary")
                           .children(crumb.label),
                     h.span
                       .attr("aria-hidden", "true")

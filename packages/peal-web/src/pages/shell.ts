@@ -296,7 +296,7 @@ export const workspaceFrame = <Msg, R = never>(
         workspaces: options.workspaces,
       }),
       h.div.class("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5").children(
-        nav.section === null
+        nav.section !== "settings"
           ? nav.groups.map((group, gi) =>
               group.group === null
                 ? h.div
@@ -341,6 +341,7 @@ export const workspaceFrame = <Msg, R = never>(
             )
           : h.div.class("flex flex-col gap-2").children(
               uiSidebarItem(h, {
+                className: "rounded-full text-ink-tertiary hover:text-foreground",
                 collapsed: options.sidebarCollapsed,
                 href: linkHref(`/${options.workspaceId}`),
                 icon: ArrowLeft,

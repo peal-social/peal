@@ -21,7 +21,6 @@ import {
   uiButton,
   uiCard,
   uiEmptyState,
-  uiListFrame,
   uiSkeleton,
   uiStatusDot,
   uiTextarea,
@@ -1246,8 +1245,7 @@ export const InboxPage = Html.component({
                           description: tr.t("InboxList.reviewsKept", { days: 30 }),
                           title: tr.t("InboxList.noReviews"),
                         })
-                      : uiListFrame(
-                          h,
+                      : h.div.class("flex flex-col gap-0.5").children(
                           ...items.map((rev) => {
                             const isSelected =
                               h.props.activeKind === "review" && h.props.activeId === rev.reviewId;
@@ -1263,8 +1261,8 @@ export const InboxPage = Html.component({
                               )
                               .class(
                                 isSelected
-                                  ? "flex items-center justify-between gap-2 border-l-2 border-l-brand bg-surface-3 px-3 py-2.5 text-sm"
-                                  : "flex items-center justify-between gap-2 border-l-2 border-l-transparent px-3 py-2.5 text-sm hover:bg-surface-2",
+                                  ? "flex h-14 items-center justify-between gap-2 rounded-lg bg-surface-3 px-2.5 text-[13px] transition-colors"
+                                  : "flex h-14 items-center justify-between gap-2 rounded-lg px-2.5 text-[13px] transition-colors hover:bg-surface-2/80",
                               )
                               .children(
                                 h.div
@@ -1319,8 +1317,7 @@ export const InboxPage = Html.component({
                           description: tr.t("InboxList.messagesKept", { days: 30 }),
                           title: tr.t("InboxList.noMessages"),
                         })
-                      : uiListFrame(
-                          h,
+                      : h.div.class("flex flex-col gap-0.5").children(
                           ...items.map((conv) => {
                             const people = peopleLabelOf(conv.participants);
                             const channelLabel = channelLabelOf(
@@ -1342,8 +1339,8 @@ export const InboxPage = Html.component({
                               )
                               .class(
                                 isSelected
-                                  ? "flex items-center justify-between gap-2 border-l-2 border-l-brand bg-surface-3 px-3 py-2.5 text-sm"
-                                  : "flex items-center justify-between gap-2 border-l-2 border-l-transparent px-3 py-2.5 text-sm hover:bg-surface-2",
+                                  ? "flex h-14 items-center justify-between gap-2 rounded-lg bg-surface-3 px-2.5 text-[13px] transition-colors"
+                                  : "flex h-14 items-center justify-between gap-2 rounded-lg px-2.5 text-[13px] transition-colors hover:bg-surface-2/80",
                               )
                               .children(
                                 h.div
@@ -1352,13 +1349,14 @@ export const InboxPage = Html.component({
                                     h.div
                                       .class("flex items-center gap-1.5")
                                       .children(
+                                        conv.unread && uiStatusDot(h, "brand"),
                                         platformMark(h, conv.platform, "size-3.5 shrink-0"),
                                         h.span
                                           .class("truncate font-medium text-foreground")
                                           .children(tr.t("InboxMessages.row.with", { people })),
                                       ),
                                     h.p
-                                      .class("truncate text-xs text-muted-foreground")
+                                      .class("truncate text-xs text-ink-tertiary")
                                       .children(channelLabel),
                                   ),
                                 conv.unread &&
@@ -1382,8 +1380,7 @@ export const InboxPage = Html.component({
                 onSome: ({ items }) =>
                   items.length === 0
                     ? uiEmptyState(h, { title: tr.t("InboxList.noComments") })
-                    : uiListFrame(
-                        h,
+                    : h.div.class("flex flex-col gap-0.5").children(
                         ...items.map((thread) => {
                           const channelLabel = channelLabelOf(
                             thread.socialAccountId,
@@ -1401,8 +1398,8 @@ export const InboxPage = Html.component({
                             )
                             .class(
                               isSelected
-                                ? "flex flex-col gap-1 border-l-2 border-l-brand bg-surface-3 px-3 py-2.5 text-sm"
-                                : "flex flex-col gap-1 border-l-2 border-l-transparent px-3 py-2.5 text-sm hover:bg-surface-2",
+                                ? "flex h-14 flex-col justify-center gap-0.5 rounded-lg bg-surface-3 px-2.5 text-[13px] transition-colors"
+                                : "flex h-14 flex-col justify-center gap-0.5 rounded-lg px-2.5 text-[13px] transition-colors hover:bg-surface-2/80",
                             )
                             .children(
                               h.div
@@ -1413,6 +1410,7 @@ export const InboxPage = Html.component({
                                       "inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground",
                                     )
                                     .children(
+                                      thread.unanswered > 0 && uiStatusDot(h, "brand"),
                                       platformMark(h, thread.platform, "size-3.5 shrink-0"),
                                       h.span
                                         .class("truncate")
@@ -1423,7 +1421,7 @@ export const InboxPage = Html.component({
                                 ),
                               h.div
                                 .class(
-                                  "flex items-center justify-between gap-2 text-xs text-muted-foreground",
+                                  "flex items-center justify-between gap-2 text-xs text-ink-tertiary",
                                 )
                                 .children(
                                   h.span.class("font-mono tabular-nums").children(

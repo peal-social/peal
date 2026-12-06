@@ -3,8 +3,8 @@ import type { Html } from "effect/ui/html";
 import { cx } from "../cx";
 
 /**
- * Dense `40px` secondary view/filter bar directly under the `44px` location
- * header: left pill tabs / filter chips, right layout switcher / keyboard hints.
+ * Dense single-line `44px` secondary view/filter bar directly under the `44px`
+ * location header: left pill tabs / inline filters, right layout switcher / CTAs.
  */
 export const uiViewBar = <Msg, R = never>(
   h: Html.H<Msg>,
@@ -18,13 +18,13 @@ export const uiViewBar = <Msg, R = never>(
     .attr("data-slot", "view-bar")
     .class(
       cx(
-        "flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-hairline-tertiary px-3 py-1.5",
+        "flex h-11 shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-hairline-tertiary px-3",
         options.className,
       ),
     )
     .children(
       options.left !== undefined &&
-        h.div.class("flex flex-wrap items-center gap-1.5").children(options.left),
+        h.div.class("flex shrink-0 items-center gap-1.5").children(options.left),
       options.right !== undefined &&
-        h.div.class("flex flex-wrap items-center gap-1.5").children(options.right),
+        h.div.class("flex shrink-0 items-center gap-1.5").children(options.right),
     );

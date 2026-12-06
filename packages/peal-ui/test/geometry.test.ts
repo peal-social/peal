@@ -56,8 +56,8 @@ describe("workspace geometry and motion tokens", () => {
 
   it("documents workspace geometry in DESIGN.md and keyboard contract in INTERACTIONS.md", () => {
     expect(designDoc).toContain("Workspace Geometry, Density & Motion");
-    expect(designDoc).toContain("232px");
-    expect(designDoc).toContain("40px");
+    expect(designDoc).toContain("244px");
+    expect(designDoc).toContain("44px");
     expect(existsSync(interactionsDocPath)).toBe(true);
     const interactionsDoc = readFileSync(interactionsDocPath, "utf-8");
 

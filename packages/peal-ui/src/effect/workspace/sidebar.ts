@@ -30,7 +30,7 @@ export const uiSidebarItem = <Msg>(
   const isCollapsed = options.collapsed === true;
 
   const rowClass = cx(
-    "group/nav flex h-7 w-full items-center rounded-lg text-left text-xs font-medium outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/50",
+    "group/nav flex h-7 w-full items-center rounded-lg text-left text-[13px] font-medium outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/50",
     isCollapsed ? "justify-center px-0" : "justify-between gap-2 px-2",
     isActive
       ? "bg-surface-3 text-foreground"
@@ -111,7 +111,7 @@ export const uiSidebarSection = <Msg, R = never>(
     .children(
       options.collapsed !== true &&
         h.div
-          .class("flex h-6 items-center px-2 text-xs font-medium text-ink-tertiary")
+          .class("flex h-7 items-center px-2 text-xs font-medium text-ink-tertiary")
           .children(options.title),
       options.children,
     );
@@ -174,7 +174,7 @@ export const uiWorkspaceSwitcher = <Msg>(
     .attr("data-slot", "sidebar-header")
     .class(
       cx(
-        "flex h-9 shrink-0 items-center gap-1 px-0.5",
+        "flex h-11 shrink-0 items-center gap-1 px-0.5",
         isCollapsed ? "justify-center" : "justify-between",
       ),
     )
@@ -197,7 +197,7 @@ export const uiWorkspaceSwitcher = <Msg>(
         trigger: triggerContent,
         triggerAriaLabel: options.currentName,
         triggerClassName: cx(
-          "inline-flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 text-sm font-semibold text-foreground outline-none transition-colors hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-ring/50",
+          "inline-flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 text-[13px] font-medium text-foreground outline-none transition-colors hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-ring/50",
           isCollapsed && "w-full justify-center px-0",
         ),
       }),
