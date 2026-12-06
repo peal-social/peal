@@ -2,8 +2,8 @@
   "name": "peal-cli",
   "version": "0.1.1",
   "private": true,
-  "description": "The peal command over the domain models' Apis, with its own expose lists.",
-  "homepage": "https://docs.peal.social/developers/cli",
+  "description": "Official Peal CLI for scheduling social posts, uploading media, reading analytics, and automating workspaces from terminals or AI agents.",
+  "homepage": "https://peal.social/cli/",
   "bugs": "https://github.com/peal-social/peal/issues",
   "license": "Apache-2.0",
   "repository": {

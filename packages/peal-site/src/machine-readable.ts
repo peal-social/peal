@@ -13,7 +13,11 @@ import { platformCount } from "./home.ts";
 import { defaultLocale, locales } from "./i18n/locales.ts";
 import type { Locale } from "./i18n/locales.ts";
 import { messages } from "./i18n/messages.ts";
+import { landingPageData, landingSlugs } from "./landing-pages.ts";
 import { legalDocuments } from "./legal.ts";
+import { platformProfiles, platformSlugs } from "./platform-pages.ts";
+import { platformSpecsMarkdown } from "./platform-specs.ts";
+import { pricingFaq, pricingSummary } from "./pricing-schema.ts";
 import { pricingPage } from "./pricing.ts";
 
 // Build-time machine-readable documents for peal.social: sitemap.xml,
@@ -121,6 +125,16 @@ export const siteSitemapRoutes = (
 ): readonly SitemapRoute[] => [
   { lastmod: latestChangelogDate, path: "" },
   { lastmod: latestChangelogDate, path: "pricing" },
+  { lastmod: latestChangelogDate, path: "platforms" },
+  { lastmod: latestChangelogDate, path: "platform-specs" },
+  ...landingSlugs.map((slug) => ({
+    lastmod: latestChangelogDate,
+    path: slug,
+  })),
+  ...platformSlugs.map((slug) => ({
+    lastmod: latestChangelogDate,
+    path: `platforms/${slug}`,
+  })),
   { lastmod: latestChangelogDate, path: "changelog" },
   { lastmod: latestChangelogDate, path: "legal" },
   ...legalDocuments.map((document) => ({
@@ -187,10 +201,6 @@ export const pricingMarkdown = (origin: string): string => {
   const t = messages("en").pricing;
   const page = pricingPage("en", t);
   const freeAccounts = freeAccountsOf(rateCard);
-  const [, firstPaidBand] = rateCard.prices.usd.accounts.bands;
-
-  const firstPaidDollars =
-    firstPaidBand === undefined ? 0 : firstPaidBand.monthly / 100;
 
   const includedFeatures = page.rateCard.rows
     .filter((row) => row.check === true)
@@ -207,10 +217,12 @@ export const pricingMarkdown = (origin: string): string => {
       `| ${rate.name} | ${rate.price.excluded} | ${rate.price.included} |`
   );
 
+  const faq = pricingFaq("en", page);
+
   return [
     "# Peal Pricing",
     "",
-    `> Peal Cloud charges per connected social account per day in US dollars: your first ${freeAccounts} connected accounts are free forever with no credit card required, then $${firstPaidDollars}/account/month for accounts 3–10, decreasing with volume. Self-hosting Peal (Apache-2.0) is free with all features included.`,
+    `> ${pricingSummary("en", page)}`,
     "",
     `Canonical URL: ${absoluteUrl(origin, "/pricing/")}`,
     "",
@@ -266,6 +278,14 @@ export const pricingMarkdown = (origin: string): string => {
     `- ${t.legal.prices}`,
     `- ${page.vat}`,
     "",
+    "## Pricing FAQ",
+    "",
+    ...faq.flatMap(({ answer, question }) => [
+      `### ${question}`,
+      "",
+      answer,
+      "",
+    ]),
   ].join("\n");
 };
 
@@ -494,11 +514,23 @@ export const llmsTxt = (
     "",
     `- [Home (Markdown)](${absoluteUrl(origin, "/index.md")}): Product overview, supported platforms, developer interfaces, and FAQ.`,
     `- [Pricing (Markdown)](${absoluteUrl(origin, "/pricing.md")}): Complete rate card, account bands, worked monthly bill examples, meters, X pass-through rates, and limits.`,
-    `- [AI Agents Guide (Markdown)](${absoluteUrl(origin, "/agents.md")}): MCP setup for Claude Code, Cursor, ChatGPT, and headless agents, plus OAuth scopes and safety boundaries.`,
+    `- [2026 Platform Specs & API Limits (Markdown)](${absoluteUrl(origin, "/platform-specs.md")}): Verified text limits, 6 character counting engines, media caps, and thread rules across all publishing platforms.`,
+    ...landingSlugs.map((slug) => {
+      const data = landingPageData(slug, "en");
+
+      return `- [${data.title} (Markdown)](${absoluteUrl(origin, `/${slug}.md`)}): ${data.description}`;
+    }),
     `- [Full Site Summary](${absoluteUrl(origin, "/llms-full.txt")}): Single-file Markdown bundle of Peal's site overview, pricing, agent guide, and recent releases.`,
     `- [API Catalog (RFC 9727)](${absoluteUrl(origin, "/.well-known/api-catalog")}): Linkset pointing to the OpenAPI spec, docs, and live status.`,
     `- [OpenAPI 3.1 Document](${absoluteUrl(origin, "/openapi.json")}): Complete public HTTP API specification generated from peal-contract.`,
     `- [Agent Skills Discovery](${absoluteUrl(origin, `${skillsRoot}/index.json`)}): Agent Skills 0.2.0 manifest and SKILL.md.`,
+    "",
+    "## Platform API Guides (Markdown)",
+    "",
+    ...Object.values(platformProfiles).map(
+      (profile) =>
+        `- [${profile.name} API & Limits](${absoluteUrl(origin, `/platforms/${profile.slug}.md`)}): ${profile.auth.en}.`
+    ),
     "",
     "## Documentation & Blog",
     "",
@@ -509,6 +541,8 @@ export const llmsTxt = (
     `- [Platforms Reference](${defaultDocsOrigin}/platforms): Per-platform OAuth, text limits, media rules, and capabilities.`,
     `- [Self-Hosting Guide](${defaultDocsOrigin}/self-hosting): Run Peal on your own infrastructure.`,
     `- [Blog](${absoluteUrl(origin, "/blog")}): Engineering write-ups, guides, and release posts.`,
+    `- [Blog llms.txt](${absoluteUrl(origin, "/blog/llms.txt")}): Markdown index of engineering guides and posts.`,
+    `- [Blog RSS](${absoluteUrl(origin, "/blog/rss.xml")}): RSS 2.0 feed of guides and announcements.`,
     `- [Live Status](${defaultStatusOrigin}): Real-time service health for app, API, docs, and site.`,
     "",
     "## Changelog & Releases",
@@ -533,6 +567,10 @@ export const llmsFullTxt = (
     "---",
     "",
     agentsMarkdown(origin).trimEnd(),
+    "",
+    "---",
+    "",
+    platformSpecsMarkdown(origin).trimEnd(),
     "",
   ].join("\n");
 

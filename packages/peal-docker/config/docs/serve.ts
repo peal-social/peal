@@ -470,6 +470,27 @@ export const docsLinkHeaderOf = (rawUrl: string | undefined): string => {
   ].join(", ");
 };
 
+const applyDocsResponseHeaders = (
+  request: IncomingMessage | undefined,
+  response: Pick<ServerResponse, "setHeader">
+): void => {
+  response.setHeader("Link", docsLinkHeaderOf(request?.url));
+
+  const verb = (request?.method ?? "GET").toUpperCase();
+  const [pathname = "/"] = (request?.url ?? "/").split("?");
+
+  if (
+    (verb === "GET" || verb === "HEAD") &&
+    !pathname.startsWith("/api/") &&
+    !pathname.startsWith("/_astro/")
+  ) {
+    response.setHeader(
+      "Cache-Control",
+      "public, max-age=300, stale-while-revalidate=86400"
+    );
+  }
+};
+
 subscribe("http.server.request.start", (message) => {
   if (!(message instanceof Object)) {
     return;
@@ -490,7 +511,7 @@ subscribe("http.server.request.start", (message) => {
   }
 
   if (response !== undefined) {
-    response.setHeader("Link", docsLinkHeaderOf(request?.url));
+    applyDocsResponseHeaders(request, response);
 
     if (request !== undefined && docsOtlpEndpoint() !== undefined) {
       const started = Date.now();

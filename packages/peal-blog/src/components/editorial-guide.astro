@@ -1,0 +1,206 @@
+---
+import { createPublicPageContext } from "emdash/page";
+import { buttonClasses } from "peal-ui/effect/primitives";
+
+import { serverSettings } from "../config.ts";
+import type { EditorialGuide } from "../editorial.ts";
+import { messages } from "../i18n/messages.ts";
+import Base from "../layouts/base.astro";
+import { blogLink } from "../links.ts";
+import {
+  blogAlternates,
+  blogSiteOrigin,
+  canonicalBlogUrl,
+  editorialGuideJsonLd,
+} from "../seo.ts";
+
+// Shared SEO/AEO editorial layout enforcing:
+// - H1 with current year (for time-sensitive guides)
+// - Direct 40–60 word answer callout immediately under H1
+// - Explicit datePublished & dateModified
+// - Structured HTML comparison / limit tables
+// - Verified working code / CLI / MCP snippet
+// - FAQ block wired into FAQPage JSON-LD
+// - Inline product CTA and clean Markdown mirror link
+
+interface Props {
+  readonly guide: EditorialGuide;
+}
+
+const { guide } = Astro.props;
+
+const {locale} = guide;
+
+const t = messages(locale);
+
+const settings = serverSettings();
+
+const base = import.meta.env.BASE_URL;
+
+const guidePath = `guides/${guide.slug}`;
+
+const canonicalUrl = canonicalBlogUrl(settings.site, base, locale, guidePath);
+
+const alternates = blogAlternates(settings.site, base, {
+  en: guidePath,
+  fr: guidePath,
+});
+
+const markdownHref = `${blogSiteOrigin(settings.site)}${blogLink(locale, `${guidePath}.md`)}`;
+
+const structuredData = editorialGuideJsonLd(guide, settings.site, base);
+
+const page = createPublicPageContext({
+  Astro,
+  breadcrumbs: [],
+  description: guide.description,
+  kind: "content",
+  pageTitle: `${guide.title} · ${t.nav.brand}`,
+  title: guide.title,
+});
+---
+
+<Base
+  alternates={alternates}
+  canonicalUrl={canonicalUrl}
+  markdownHref={markdownHref}
+  page={page}
+  structuredData={structuredData}
+  translations={{ en: guidePath, fr: guidePath }}
+>
+  <article class="mx-auto max-w-4xl px-6 py-16">
+    <header>
+      <p class="text-muted-foreground font-mono text-xs tracking-[0.06em] uppercase">
+        {
+          guide.category === "buyer-guide"
+            ? locale === "fr"
+              ? "Guide d'achat & matrice de décision"
+              : "Buyer Guide & Decision Matrix"
+            : locale === "fr"
+              ? "Guide technique & API"
+              : "Technical & API Guide"
+        }
+        {" · "}
+        <time datetime={guide.datePublished}>
+          {locale === "fr" ? "Publié le " : "Published "}
+          {guide.datePublished}
+        </time>
+        {" · "}
+        <time datetime={guide.dateModified}>
+          {locale === "fr" ? "Mis à jour le " : "Updated "}
+          {guide.dateModified}
+        </time>
+        {" · "}
+        <a
+          href={blogLink(locale, `${guidePath}.md`)}
+          class="underline hover:no-underline"
+        >
+          Markdown (.md)
+        </a>
+      </p>
+      <h1 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.025em] sm:text-4xl">
+        {guide.title}
+      </h1>
+      <div class="border-border bg-muted/40 mt-6 rounded-xl border p-5">
+        <p class="text-muted-foreground font-mono text-xs tracking-[0.06em] uppercase">
+          {locale === "fr" ? "Réponse directe" : "Direct answer"}
+        </p>
+        <p class="mt-2 text-base leading-relaxed font-medium">
+          {guide.directAnswer}
+        </p>
+      </div>
+    </header>
+
+    {
+      guide.tables.map((table) => (
+        <section class="mt-12">
+          <h2 class="text-xl font-semibold tracking-tight">{table.caption}</h2>
+          <div class="border-border mt-4 overflow-x-auto rounded-xl border">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-muted/50 border-border border-b text-xs uppercase">
+                <tr>
+                  {table.headers.map((header) => (
+                    <th class="px-4 py-3 font-medium">{header}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody class="divide-border divide-y">
+                {table.rows.map((row) => (
+                  <tr>
+                    {row.map((cell, index) => (
+                      <td
+                        class:list={[
+                          "px-4 py-3",
+                          index === 0 ? "font-medium" : "text-muted-foreground",
+                        ]}
+                      >
+                        {cell}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ))
+    }
+
+    <section class="mt-12">
+      <h2 class="text-xl font-semibold tracking-tight">{guide.snippet.title}</h2>
+      <pre class="bg-muted/50 border-border mt-4 overflow-x-auto rounded-xl border p-5 font-mono text-xs leading-relaxed"><code>{guide.snippet.code}</code></pre>
+    </section>
+
+    {
+      guide.sections.map((section) => (
+        <section class="mt-12 space-y-4">
+          <h2 class="text-xl font-semibold tracking-tight">{section.heading}</h2>
+          {section.paragraphs.map((paragraph) => (
+            <p class="text-muted-foreground text-base leading-relaxed">
+              {paragraph}
+            </p>
+          ))}
+        </section>
+      ))
+    }
+
+    <section class="mt-12">
+      <h2 class="text-xl font-semibold tracking-tight">
+        {locale === "fr" ? "Questions fréquentes" : "Frequently Asked Questions"}
+      </h2>
+      <dl class="mt-5 space-y-4">
+        {
+          guide.faqs.map((faq) => (
+            <div class="border-border rounded-xl border p-5">
+              <dt class="text-base font-semibold">{faq.question}</dt>
+              <dd class="text-muted-foreground mt-2 text-sm leading-relaxed">
+                {faq.answer}
+              </dd>
+            </div>
+          ))
+        }
+      </dl>
+    </section>
+
+    <aside class="border-border bg-card mt-14 rounded-2xl border p-8">
+      <h2 class="text-xl font-semibold tracking-tight">{guide.cta.heading}</h2>
+      <p class="text-muted-foreground mt-2 text-sm leading-relaxed">
+        {guide.cta.body}
+      </p>
+      <div class="mt-6 flex flex-wrap gap-3">
+        <a
+          href={guide.cta.primaryHref}
+          class={buttonClasses("primary", "default")}
+        >
+          {guide.cta.primaryLabel}
+        </a>
+        <a
+          href={guide.cta.secondaryHref}
+          class={buttonClasses("outline", "default")}
+        >
+          {guide.cta.secondaryLabel}
+        </a>
+      </div>
+    </aside>
+  </article>
+</Base>
