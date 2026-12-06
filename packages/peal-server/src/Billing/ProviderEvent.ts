@@ -31,18 +31,31 @@ export const SubscriptionObject = Schema.Struct({
   }),
 });
 
-/** An invoice, as `invoice.paid` carries it. */
+/** An invoice, as `invoice.paid` and `invoice.payment_failed` carry it. */
 export const InvoiceObject = Schema.Struct({
   id: Schema.NonEmptyString,
   customer: Ref,
   total: Schema.Int,
-  amount_paid: Schema.Int,
+  amount_paid: Schema.Int.pipe(Schema.NullOr, Schema.optionalKey),
+  amount_due: Schema.Int.pipe(Schema.NullOr, Schema.optionalKey),
+  tax: Schema.Int.pipe(Schema.NullOr, Schema.optionalKey),
+  currency: Schema.NonEmptyString.pipe(Schema.NullOr, Schema.optionalKey),
+  attempt_count: Schema.Int.pipe(Schema.NullOr, Schema.optionalKey),
   parent: Schema.Struct({
     subscription_details: Schema.Struct({ metadata: Metadata }).pipe(
       Schema.NullOr,
       Schema.optionalKey,
     ),
   }).pipe(Schema.NullOr, Schema.optionalKey),
+});
+
+/** A charge, as `charge.refunded` carries it. */
+export const ChargeRefundedObject = Schema.Struct({
+  id: Schema.NonEmptyString,
+  customer: Ref.pipe(Schema.NullOr, Schema.optionalKey),
+  amount_refunded: Schema.Int,
+  currency: Schema.NonEmptyString,
+  metadata: Metadata,
 });
 
 /** A refund, as `refund.failed` carries it. */
