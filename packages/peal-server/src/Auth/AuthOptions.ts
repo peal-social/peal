@@ -246,7 +246,8 @@ const refuseRevokedRefreshToken = async (ctx: GenericEndpointContext): Promise<v
 const enforceConsentAfterRefresh = async (ctx: GenericEndpointContext): Promise<void> => {
   if (ctx.path !== "/oauth2/token") return;
   if (decodeRefreshGrantToken(ctx.body) === undefined) return;
-  const minted = decodeReturnedRefreshToken(ctx.context.returned);
+  const returned = "returned" in ctx.context ? ctx.context.returned : undefined;
+  const minted = decodeReturnedRefreshToken(returned);
   if (minted === undefined) return;
   const row = await ctx.context.adapter.findOne<Record<string, unknown>>({
     model: "oauthRefreshToken",
