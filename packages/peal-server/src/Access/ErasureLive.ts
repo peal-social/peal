@@ -46,6 +46,8 @@ import { AuthHandle } from "../Auth/AuthHandle.ts";
 import { eraseWorkspace as eraseBilling } from "../Billing/Erasure.ts";
 import { eraseArticles } from "../Blogs/Cleanup.ts";
 import { legalRetention } from "../Legal/Journaling.ts";
+import { ProductAnalytics } from "../ProductAnalytics/ProductAnalytics.ts";
+import { workspaceSubject } from "../ProductAnalytics/ProductEvent.ts";
 
 const done: Outcome = "done";
 const wait: Outcome = "wait";
@@ -67,8 +69,10 @@ const wait: Outcome = "wait";
  * - ads: the stores and the connections' tokens, `wait` while a boost may
  *   still spend;
  * - inbox, webhooks, media (`EraseFolder`: the bucket's folder, then the
- *   files' histories), analytics, notifications: their `EraseWorkspace`
- *   (or `EraseWebhooks`, `EraseFolder`), each `erase:<workspace>`;
+ *   files' histories), analytics (plus `ProductAnalytics.forget` for the
+ *   workspace and its service identity), notifications: their
+ *   `EraseWorkspace` (or `EraseWebhooks`, `EraseFolder`), each
+ *   `erase:<workspace>`;
  * - social accounts: `RemoveAccount` on each account it holds
  *   (`erase:<account>`): the store deletes and revokes its tokens, and the
  *   account is forgotten at once;
@@ -91,7 +95,8 @@ const wait: Outcome = "wait";
  *
  * The legal hold reads the person's name and address from Better Auth and
  * sends them to be sealed under the hold's own keys, and their sign-ins;
- * the closing deletes the account, its sessions and its sign-ins there.
+ * the closing deletes the account, its sessions and its sign-ins there,
+ * and forgets the person in product analytics (`ProductAnalytics.forget`).
  */
 export const erasureCalls = Effect.gen(function* () {
   const publishing = yield* PublishingInternalApi.Client;
@@ -106,6 +111,7 @@ export const erasureCalls = Effect.gen(function* () {
   const keyRows = yield* KeyRows;
   const entries = yield* EntryIndex;
   const handle = yield* AuthHandle;
+  const productAnalytics = yield* ProductAnalytics;
   const context = yield* Effect.context<
     | ArticleIndex
     | Domain.Api.ClientKey<"blogs-internal">
@@ -136,6 +142,31 @@ export const erasureCalls = Effect.gen(function* () {
     const better = yield* Effect.promise(() => instance.$context);
     return better.internalAdapter;
   }).pipe(Effect.provide(RuntimeContext.phantom), Effect.scoped);
+
+  /**
+   * Forgets `distinctIds` in product analytics (purging the local queue and
+   * requesting deletion at PostHog). Idempotent: a provider failure is logged
+   * with ids and error tag only so erasure of the rest of the workspace or
+   * account is never blocked by an analytics outage.
+   */
+  const forgetAnalytics = (distinctIds: ReadonlyArray<string>) =>
+    productAnalytics.forget(distinctIds).pipe(
+      Effect.asVoid,
+      Effect.catchTag("ProductAnalyticsErasureFailed", (error) =>
+        Effect.logWarning(
+          "Product analytics did not confirm erasure; persons may need manual deletion at PostHog",
+        ).pipe(
+          Effect.annotateLogs({
+            distinctIds: distinctIds.join(","),
+            "event.name": "peal.erasure.analytics_failed",
+            "peal.product_analytics.error":
+              typeof error.cause === "object" && error.cause !== null && "_tag" in error.cause
+                ? String((error.cause as { readonly _tag: unknown })._tag)
+                : "unknown",
+          }),
+        ),
+      ),
+    );
 
   const eraseStep = Effect.fn("Erasure.erase")(function* (
     step: WorkspaceStep,
@@ -195,6 +226,7 @@ export const erasureCalls = Effect.gen(function* () {
         return done;
       case "analytics":
         yield* eraseAnalytics(workspaceId);
+        yield* forgetAnalytics([workspaceId, workspaceSubject(workspaceId)]);
         return done;
       case "notifications":
         yield* notifications.EraseWorkspace({ workspaceId }, { commandId: id }).pipe(Effect.orDie);
@@ -308,6 +340,7 @@ export const erasureCalls = Effect.gen(function* () {
     yield* Effect.promise(() => internal.deleteUserSessions(userId));
     yield* Effect.promise(() => internal.deleteAccounts(userId));
     yield* Effect.promise(() => internal.deleteUser(userId));
+    yield* forgetAnalytics([userId]);
   });
 
   return {

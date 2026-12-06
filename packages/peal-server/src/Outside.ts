@@ -46,6 +46,8 @@ import { SocialAccountGateLive } from "./Platforms/Gate/SocialAccountGate.ts";
 import { MemoryMastodonApps } from "./Platforms/Mastodon/MastodonApps.ts";
 import { BucketBytes, MediaFilesSlot, MemoryBytes } from "./Platforms/MediaFiles.ts";
 import { PlatformHttpLive } from "./Platforms/PlatformHttp.ts";
+import { ProductAnalytics } from "./ProductAnalytics/ProductAnalytics.ts";
+import { ProductAnalyticsLive } from "./ProductAnalytics/ProductAnalyticsLive.ts";
 import { ReceiptKeyInMemory, ReceiptKeyLive } from "./ReceiptKey.ts";
 import { fakeStateOnPostgres } from "./SharedFakeState.ts";
 import { DrizzleMastodonApps } from "./SocialAccounts/DrizzleStores.ts";
@@ -117,6 +119,7 @@ const inMemory = () => {
     MemoryReadiness,
     MemoryClusterHealth,
     ReceiptKeyInMemory,
+    ProductAnalytics.none,
   );
 };
 
@@ -124,10 +127,17 @@ const inMemory = () => {
 export type OutsideServices = Layer.Success<ReturnType<typeof inMemory>>;
 
 /** Everything in memory, with the fakes: what the tests and the local entry run. */
-export const outsideInMemory = (
-  options: { readonly mailer?: Layer.Layer<Mailer> } = {},
+export const outsideInMemory = <E = never>(
+  options: {
+    readonly mailer?: Layer.Layer<Mailer>;
+    readonly productAnalytics?: Layer.Layer<ProductAnalytics, E>;
+  } = {},
 ): Layer.Layer<OutsideServices> =>
-  Layer.merge(inMemory(), options.mailer ?? Layer.empty).pipe(Layer.orDie);
+  Layer.mergeAll(
+    inMemory(),
+    options.mailer ?? Layer.empty,
+    options.productAnalytics ?? Layer.empty,
+  ).pipe(Layer.orDie);
 
 /**
  * The Mastodon apps the real adapter registers: on the index's Postgres
@@ -299,6 +309,7 @@ export const OutsideFromConfig: Layer.Layer<OutsideServices> = Layer.unwrap(
       readiness,
       clusterHealth,
       ReceiptKeyLive,
+      ProductAnalyticsLive,
     );
   }),
 ).pipe(Layer.orDie);

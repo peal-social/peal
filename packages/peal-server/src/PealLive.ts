@@ -155,6 +155,7 @@ import { MemorySignInStore, type SignInStore } from "./Platforms/Connect/SignInS
 import { QuotaLedger } from "./Platforms/Google/Quota.ts";
 import { fillMediaFiles } from "./Platforms/MediaFiles.ts";
 import { PlatformHttpLive } from "./Platforms/PlatformHttp.ts";
+import type { ProductAnalytics } from "./ProductAnalytics/ProductAnalytics.ts";
 import { adsAnswers, mediaAnswers, postAnswers, socialAccountAnswers } from "./Public/Answering.ts";
 import { MemoryRateWindows, RateWindows } from "./Public/RateLimit.ts";
 import { MemoryWorkspaceLimits, WorkspaceLimits } from "./Public/WorkspaceLimits.ts";
@@ -944,8 +945,12 @@ export const MemoryStores = Layer.mergeAll(
  * sign-in's mail, `mailer` the notifications' (both kept in memory unless
  * given).
  */
-export const pealInMemory = (
-  options: { readonly mail?: Layer.Layer<AuthMail>; readonly mailer?: Layer.Layer<Mailer> } = {},
+export const pealInMemory = <E = never>(
+  options: {
+    readonly mail?: Layer.Layer<AuthMail>;
+    readonly mailer?: Layer.Layer<Mailer>;
+    readonly productAnalytics?: Layer.Layer<ProductAnalytics, E>;
+  } = {},
 ) => {
   const memory = InMemory.make();
   const host = hostPeal(
@@ -957,7 +962,12 @@ export const pealInMemory = (
       rateLimit: false,
       mail: options.mail ?? MemoryAuthMail,
     }),
-    outsideInMemory(options.mailer === undefined ? {} : { mailer: options.mailer }),
+    outsideInMemory({
+      ...(options.mailer === undefined ? {} : { mailer: options.mailer }),
+      ...(options.productAnalytics === undefined
+        ? {}
+        : { productAnalytics: options.productAnalytics }),
+    }),
   );
   // Drain every model's initial empty backfill before callers run commands with
   // `consistency: "strong"`, so views are already marked complete on first write.

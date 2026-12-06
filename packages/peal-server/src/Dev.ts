@@ -26,7 +26,11 @@ const port = Number(process.env["PORT"] ?? 8787);
 /** Where its short addresses start, when `SHORT_LINK_BASE` is unset. */
 const shortLinkBase = `http://localhost:${port}/l/`;
 
-const host = pealInMemory({ mail: LocalMail, mailer: LocalMailer });
+const host = pealInMemory({
+  mail: LocalMail,
+  mailer: LocalMailer,
+  productAnalytics: ProductAnalyticsLive,
+});
 
 Layer.mergeAll(servePeal(host), LocalJobs.pipe(Layer.provide(host.jobs))).pipe(
   // Product analytics: off unless `PEAL_POSTHOG_KEY` is set; released after the routes.

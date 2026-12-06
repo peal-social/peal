@@ -67,6 +67,24 @@ const count = (outcome: EventOutcome, amount = 1) =>
 
 const decodeEvent = Schema.decodeUnknownOption(ProductEvent);
 
+const bareId = (id: string) => id.replace(/^workspace:/u, "");
+
+const normalizeIds = (distinctIds: ReadonlyArray<string>): ReadonlyArray<string> =>
+  distinctIds.flatMap((id) => {
+    const bare = bareId(id);
+    return bare === id ? [id] : [id, bare];
+  });
+
+const workspaceOfCaptured = (event: CapturedEvent): string | undefined => {
+  const groups = event.properties["$groups"];
+  if (typeof groups === "object" && groups !== null && "workspace" in groups) {
+    const workspace = (groups as { readonly workspace?: unknown }).workspace;
+    if (typeof workspace === "string") return workspace;
+  }
+  const workspaceId = event.properties["workspace_id"];
+  return typeof workspaceId === "string" ? workspaceId : undefined;
+};
+
 // A request to PostHog is not Peal's to trace: no span of Peal's trace and
 // no trace context in its headers.
 const untraced = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -96,10 +114,34 @@ export const PostHogProductAnalytics = (
       const ingestion = credentialsOf({ apiKey: settings.key, apiBaseUrl: settings.host });
       const queue = yield* Queue.dropping<CapturedEvent>(queueCapacity);
       const forgotten = yield* Ref.make<ReadonlySet<string>>(new Set());
+      // Serializes forgotten-set checks/updates with queue offers and clears (never held across HTTP I/O).
+      const stateLock = yield* Semaphore.make(1);
       // Held while a request is in flight, so a purge waits for it.
       const posting = yield* Semaphore.make(1);
       // Taken from the queue and not yet answered: dropped if the server stops meanwhile.
       const inFlight = yield* Ref.make(0);
+
+      const isLeftOut = (
+        distinctId: string,
+        workspaceId: string | undefined,
+        gone: ReadonlySet<string>,
+      ) => {
+        const candidates = [
+          distinctId,
+          bareId(distinctId),
+          workspaceId,
+          workspaceId === undefined ? undefined : bareId(workspaceId),
+        ];
+        return candidates.some(
+          (id) => id !== undefined && (settings.excluded.has(id) || gone.has(id)),
+        );
+      };
+
+      const leftOutEvent = (event: ProductEvent, gone: ReadonlySet<string>) =>
+        isLeftOut(event.distinctId, event.groups?.workspace, gone);
+
+      const leftOutCaptured = (event: CapturedEvent, gone: ReadonlySet<string>) =>
+        isLeftOut(event.distinct_id, workspaceOfCaptured(event), gone);
 
       const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 
@@ -148,7 +190,7 @@ export const PostHogProductAnalytics = (
         posting.withPermits(1)(
           Effect.gen(function* () {
             const gone = yield* Ref.get(forgotten);
-            const batch = taken.filter((event) => !gone.has(event.distinct_id));
+            const batch = taken.filter((event) => !leftOutCaptured(event, gone));
             yield* count("dropped", taken.length - batch.length);
             if (batch.length > 0) yield* sendBatch(batch);
           }),
@@ -185,15 +227,6 @@ export const PostHogProductAnalytics = (
         }),
       );
 
-      const leftOut = (event: ProductEvent, gone: ReadonlySet<string>) => {
-        const ids = [
-          event.distinctId,
-          event.distinctId.replace(/^workspace:/u, ""),
-          event.groups?.workspace,
-        ];
-        return ids.some((id) => id !== undefined && (settings.excluded.has(id) || gone.has(id)));
-      };
-
       const capture = (input: unknown) =>
         Effect.gen(function* () {
           const decoded = decodeEvent(input);
@@ -210,58 +243,74 @@ export const PostHogProductAnalytics = (
             });
           }
           const event = decoded.value;
-          if (leftOut(event, yield* Ref.get(forgotten))) return yield* count("skipped");
-          const queued = yield* Queue.offer(queue, {
-            event: event.name,
-            distinct_id: event.distinctId,
-            properties: {
-              ...event.properties,
-              ...(event.groups === undefined
-                ? {}
-                : {
-                    $groups: event.groups,
-                    // Beside the groups, for a project without group analytics.
-                    ...(event.groups.workspace === undefined
-                      ? {}
-                      : { workspace_id: event.groups.workspace }),
-                    ...(event.groups.billing_account === undefined
-                      ? {}
-                      : { billing_account_id: event.groups.billing_account }),
-                  }),
-              $geoip_disable: true,
-              environment: settings.environment,
-            },
-            timestamp: yield* now,
-            uuid: randomUUID(),
-          });
-          yield* count(queued ? "queued" : "dropped");
+          if (leftOutEvent(event, yield* Ref.get(forgotten))) return yield* count("skipped");
+          const timestamp = yield* now;
+          const uuid = randomUUID();
+          const outcome = yield* stateLock.withPermits(1)(
+            Effect.gen(function* () {
+              if (leftOutEvent(event, yield* Ref.get(forgotten))) return "skipped" as const;
+              const queued = yield* Queue.offer(queue, {
+                event: event.name,
+                distinct_id: event.distinctId,
+                properties: {
+                  ...event.properties,
+                  ...(event.groups === undefined
+                    ? {}
+                    : {
+                        $groups: event.groups,
+                        // Beside the groups, for a project without group analytics.
+                        ...(event.groups.workspace === undefined
+                          ? {}
+                          : { workspace_id: event.groups.workspace }),
+                        ...(event.groups.billing_account === undefined
+                          ? {}
+                          : { billing_account_id: event.groups.billing_account }),
+                      }),
+                  $geoip_disable: true,
+                  environment: settings.environment,
+                },
+                timestamp,
+                uuid,
+              });
+              return queued ? ("queued" as const) : ("dropped" as const);
+            }),
+          );
+          yield* count(outcome);
         }).pipe(Effect.catchCause((cause) => Effect.logWarning("Product analytics failed", cause)));
 
       // Nothing waiting about them goes out, and a request in flight is waited for.
       const purge = (distinctIds: ReadonlyArray<string>) =>
         Effect.gen(function* () {
-          yield* Ref.update(forgotten, (gone) => new Set([...gone, ...distinctIds]));
-          const leaving = new Set(distinctIds);
-          const waiting = yield* Queue.clear(queue).pipe(
-            Effect.orElseSucceed((): CapturedEvent[] => []),
+          const normalized = normalizeIds(distinctIds);
+          const dropped = yield* stateLock.withPermits(1)(
+            Effect.gen(function* () {
+              const gone = yield* Ref.updateAndGet(
+                forgotten,
+                (current) => new Set([...current, ...normalized]),
+              );
+              const waiting = yield* Queue.clear(queue).pipe(
+                Effect.orElseSucceed((): CapturedEvent[] => []),
+              );
+              const kept = waiting.filter((event) => !leftOutCaptured(event, gone));
+              const refused = yield* Queue.offerAll(queue, kept);
+              return waiting.length - kept.length + refused.length;
+            }),
           );
-          const kept = waiting.filter((event) => !leaving.has(event.distinct_id));
-          yield* count("dropped", waiting.length - kept.length);
-          const refused = yield* Queue.offerAll(queue, kept);
-          yield* count("dropped", refused.length);
+          yield* count("dropped", dropped);
           yield* posting.withPermits(1)(Effect.void);
         });
 
       const forget = (distinctIds: ReadonlyArray<string>) =>
         Effect.gen(function* () {
-          yield* purge(distinctIds);
+          const uniqueIds = [...new Set(distinctIds)];
+          yield* purge(uniqueIds);
           if (Option.isNone(settings.erasure)) {
             // Ids only, as erasures log them.
             yield* Effect.logWarning(
               "An erasure's persons stay at PostHog without PEAL_POSTHOG_PERSONAL_API_KEY: delete them there by hand",
             ).pipe(
               Effect.annotateLogs({
-                distinctIds: distinctIds.join(","),
+                distinctIds: uniqueIds.join(","),
                 "event.name": "peal.erasure.analytics_manual",
               }),
             );
@@ -270,7 +319,7 @@ export const PostHogProductAnalytics = (
           const { appHost, personalKey, projectId } = settings.erasure.value;
           // Deleting is idempotent at PostHog: a chunk deleted before is deleted again harmlessly.
           yield* Effect.forEach(
-            Arr.chunksOf(distinctIds, maxErasureBatch),
+            Arr.chunksOf(uniqueIds, maxErasureBatch),
             (chunk) =>
               Persons.personsBulkDeleteCreate({
                 project_id: projectId,
