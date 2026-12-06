@@ -244,12 +244,20 @@ export const AnswersLive = HttpRouter.middleware(
           Effect.map((response) => {
             const answered =
               response.status >= 400 ? enveloped(response, requestId, catalogue) : response;
+            const isOpenApiDoc =
+              (request.method === "GET" || request.method === "HEAD") &&
+              path === "/api/v1/openapi.json" &&
+              answered.status === 200;
             const headers: Record<string, string> = {
               "x-request-id": requestId,
               [apiVersionHeader]: apiVersion,
               ...(notice === undefined ? {} : deprecationHeaders(notice.notice)),
               ...(answered.headers["cache-control"] === undefined
-                ? { "cache-control": "private, no-store" }
+                ? {
+                    "cache-control": isOpenApiDoc
+                      ? "public, max-age=300, stale-while-revalidate=3600"
+                      : "private, no-store",
+                  }
                 : {}),
             };
             return HttpServerResponse.setHeaders(answered, headers);

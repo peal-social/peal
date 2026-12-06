@@ -1,6 +1,7 @@
 import { BetterAuthStorageError, SecondaryStorage } from "@alchemy.run/better-auth";
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
@@ -24,6 +25,9 @@ const expiry = (ttlSeconds: number | undefined) =>
  * `increment` starts an expired or absent counter at 1 with its window and
  * never extends a running one. The pool belongs to this Layer's scope.
  */
+/** Minimum interval between expired-row cleanup sweeps per process (ms). */
+const purgeIntervalMs = 30_000;
+
 export const PostgresAuthStorage = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.effect(
     SecondaryStorage,
@@ -33,6 +37,7 @@ export const PostgresAuthStorage = <E, R>(url: Effect.Effect<Redacted.Redacted<s
       const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) =>
         query.pipe(Scope.provide(scope), Effect.mapError(failed));
       const live = or(isNull(storage.expiresAt), gt(storage.expiresAt, sql`now()`));
+      let lastPurgedAtMs = 0;
 
       return SecondaryStorage.of({
         get: (key) =>
@@ -52,14 +57,20 @@ export const PostgresAuthStorage = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                 set: { value, expiresAt: expiry(ttlSeconds) },
               }),
           ).pipe(
-            // A few expired keys go with each write, so the table keeps no more than what counts.
+            // Periodically trim expired keys without adding a second write transaction to every `set`.
             Effect.andThen(
-              run(
-                db
-                  .delete(storage)
-                  .where(
-                    sql`${storage.key} IN (SELECT ${storage.key} FROM ${storage} WHERE ${lt(storage.expiresAt, sql`now()`)} LIMIT 100)`,
-                  ),
+              Clock.currentTimeMillis.pipe(
+                Effect.flatMap((nowMs) => {
+                  if (nowMs - lastPurgedAtMs < purgeIntervalMs) return Effect.void;
+                  lastPurgedAtMs = nowMs;
+                  return run(
+                    db
+                      .delete(storage)
+                      .where(
+                        sql`${storage.key} IN (SELECT ${storage.key} FROM ${storage} WHERE ${lt(storage.expiresAt, sql`now()`)} LIMIT 100)`,
+                      ),
+                  ).pipe(Effect.asVoid);
+                }),
               ),
             ),
             Effect.asVoid,

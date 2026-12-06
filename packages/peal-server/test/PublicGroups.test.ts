@@ -192,6 +192,12 @@ describe("the public API", () => {
         });
         assert.strictEqual(workspace.headers["peal-version"], "2026-12-01");
         assert.strictEqual(workspace.headers["cache-control"], "private, no-store");
+        const openApi = yield* call("GET", "/api/v1/openapi.json", {});
+        assert.strictEqual(openApi.status, 200);
+        assert.strictEqual(
+          openApi.headers["cache-control"],
+          "public, max-age=300, stale-while-revalidate=3600",
+        );
         const members = yield* call("GET", "/api/v1/members", key);
         assert.deepStrictEqual(members.body.items, [{ userId: owner.userId, role: "owner" }]);
 
