@@ -11,7 +11,11 @@ import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { MemoryAdRuleStore } from "../src/AdRule/AdRuleStore.ts";
 import { ApprovalId } from "../src/Approval/Approval.id.ts";
-import { ApprovalStore, MemoryApprovalStore } from "../src/Approval/ApprovalStore.ts";
+import {
+  type ApprovalRow,
+  ApprovalStore,
+  MemoryApprovalStore,
+} from "../src/Approval/ApprovalStore.ts";
 import { AutomationId } from "../src/Automation/Automation.id.ts";
 import { MemoryAutomationIndex } from "../src/Automation/AutomationIndex.ts";
 import { Automations, AutomationsHandlers } from "../src/Automations.model.ts";
@@ -276,6 +280,313 @@ describe("Human-in-the-loop Approvals & Reusable Templates", () => {
           left = yield* approvalStore.ofWorkspace(ws);
         }
         assert.strictEqual(left.length, 0);
+      }).pipe(Effect.provide(makeLayer({ notifications, notices })));
+    },
+  );
+
+  it.live(
+    "executes remainingSteps at most once on repeated resumeApprovedRun and preserves priorSteps",
+    () => {
+      const notifications: Array<NotifyRequest> = [];
+      const notices: Array<ApprovalNotice> = [];
+
+      return Effect.gen(function* () {
+        const now = yield* DateTime.now;
+        const api = yield* MemberApi.Client;
+        const approvalStore = yield* ApprovalStore;
+        const runStore = yield* RunStore;
+        const autoId = AutomationId.make("auto-appr-idempotent");
+
+        const spec: AutomationSpec = {
+          name: "Pre-step + approval + post-step",
+          kind: "event",
+          trigger: { type: "event", event: "post.failed" },
+          steps: [
+            {
+              type: "notify.send",
+              channel: "email",
+              target: "ops@example.com",
+              message: "Pre-approval alert for {{post.id}}",
+            },
+            {
+              type: "approval.request",
+              title: "Approve escalation for {{post.id}}",
+              expiresIn: "1h",
+            },
+            {
+              type: "notify.send",
+              channel: "email",
+              target: "ops@example.com",
+              message: "Post-approval escalation for {{post.id}}",
+            },
+          ],
+        };
+
+        const created = yield* api.CreateAutomation(
+          { automationId: autoId, workspaceId: ws, spec, activate: true },
+          { consistency: "strong" },
+        );
+        yield* api.ListAutomations(
+          {},
+          {
+            take: 10,
+            atLeast: created.commits.map(({ stream, version }) => ({ stream, version })),
+          },
+        );
+
+        const [run] = yield* dispatchAutomationEvent({
+          eventId: "evt-appr-double-resume",
+          workspaceId: ws,
+          type: "post.failed",
+          occurredAt: now,
+          resourceId: "post-double",
+          facts: { post: { id: "post-double", platform: "instagram" } },
+        });
+        assert.strictEqual(run?.status, "waiting_approval");
+        assert.strictEqual(notifications.length, 1);
+
+        const apprStep = run!.steps.find((s) => s.stepType === "approval.request");
+        const apprId = ApprovalId.make(apprStep!.actionId!);
+        const appr = yield* approvalStore.getApproval(apprId);
+        assert.isNotNull(appr);
+
+        yield* api.ApproveRequest(
+          { approvalId: apprId, workspaceId: ws, automationId: autoId, note: "Approved once" },
+          { consistency: "strong" },
+        );
+
+        const approvedRow = { ...appr!, status: "approved" as const, decidedBy: user };
+        const first = yield* resumeApprovedRun({
+          approval: approvedRow,
+          now: DateTime.add(now, { minutes: 1 }),
+        });
+        const second = yield* resumeApprovedRun({
+          approval: approvedRow,
+          now: DateTime.add(now, { minutes: 2 }),
+        });
+
+        assert.strictEqual(first.status, "succeeded");
+        assert.strictEqual(second.status, "succeeded");
+        // 1 pre-approval + 1 post-approval; second resume MUST NOT re-execute remainingSteps
+        assert.strictEqual(notifications.length, 2);
+        assert.strictEqual(notices.filter((n) => n.status === "approved").length, 1);
+
+        const storedRun = yield* runStore.getRun(run!.runId);
+        assert.isNotNull(storedRun);
+        assert.strictEqual(storedRun?.status, "succeeded");
+        assert.strictEqual(storedRun?.steps.length, 3);
+      }).pipe(Effect.provide(makeLayer({ notifications, notices })));
+    },
+  );
+
+  it.live(
+    "stale expireDueApprovals after ApproveRequest does not clobber ApprovalStore, notify expired, or skip the Run",
+    () => {
+      const notifications: Array<NotifyRequest> = [];
+      const notices: Array<ApprovalNotice> = [];
+      let staleSnapshot: ApprovalRow | null = null;
+
+      const baseLayer = makeLayer({ notifications, notices });
+      const withStaleSweepLayer = Layer.effect(
+        ApprovalStore,
+        Effect.gen(function* () {
+          const inner = yield* ApprovalStore;
+          return ApprovalStore.of({
+            ...inner,
+            listExpiredPending: (now, limit) =>
+              staleSnapshot !== null
+                ? Effect.succeed([staleSnapshot])
+                : inner.listExpiredPending(now, limit),
+          });
+        }),
+      ).pipe(Layer.provideMerge(baseLayer));
+
+      return Effect.gen(function* () {
+        const now = yield* DateTime.now;
+        const api = yield* MemberApi.Client;
+        const approvalStore = yield* ApprovalStore;
+        const runStore = yield* RunStore;
+        const autoId = AutomationId.make("auto-appr-stale-expire");
+
+        const spec: AutomationSpec = {
+          name: "Stale expire guard",
+          kind: "event",
+          trigger: { type: "event", event: "post.failed" },
+          steps: [
+            {
+              type: "approval.request",
+              title: "Approve {{post.id}}",
+              expiresIn: "1h",
+            },
+            {
+              type: "notify.send",
+              channel: "email",
+              target: "ops@example.com",
+              message: "Executed after approval {{post.id}}",
+            },
+          ],
+        };
+
+        const created = yield* api.CreateAutomation(
+          { automationId: autoId, workspaceId: ws, spec, activate: true },
+          { consistency: "strong" },
+        );
+        yield* api.ListAutomations(
+          {},
+          {
+            take: 10,
+            atLeast: created.commits.map(({ stream, version }) => ({ stream, version })),
+          },
+        );
+
+        const [run] = yield* dispatchAutomationEvent({
+          eventId: "evt-appr-stale-expire",
+          workspaceId: ws,
+          type: "post.failed",
+          occurredAt: now,
+          resourceId: "post-race",
+          facts: { post: { id: "post-race", platform: "instagram" } },
+        });
+        assert.strictEqual(run?.status, "waiting_approval");
+
+        const apprId = ApprovalId.make(run!.steps[0]!.actionId!);
+        const pendingSnapshot = yield* approvalStore.getApproval(apprId);
+        assert.isNotNull(pendingSnapshot);
+
+        // Human approves on the Approval aggregate first
+        yield* api.ApproveRequest(
+          { approvalId: apprId, workspaceId: ws, automationId: autoId, note: "Approved in time" },
+          { consistency: "strong" },
+        );
+        yield* approvalStore.putApproval({
+          ...pendingSnapshot!,
+          status: "approved",
+          decidedBy: user,
+          decidedAt: now,
+        });
+
+        // Simulate expireDueApprovals having read the stale pending snapshot before approval
+        staleSnapshot = pendingSnapshot;
+        const expiredCount = yield* expireDueApprovals(DateTime.add(now, { hours: 2 }));
+        staleSnapshot = null;
+
+        assert.strictEqual(expiredCount, 0);
+        assert.strictEqual(notices.filter((n) => n.status === "expired").length, 0);
+
+        const apprAfterSweep = yield* approvalStore.getApproval(apprId);
+        assert.strictEqual(apprAfterSweep?.status, "approved");
+
+        const runAfterSweep = yield* runStore.getRun(run!.runId);
+        assert.strictEqual(runAfterSweep?.status, "waiting_approval");
+
+        // Resuming the approved run must still succeed cleanly
+        const resumed = yield* resumeApprovedRun({
+          approval: apprAfterSweep!,
+          now: DateTime.add(now, { minutes: 5 }),
+        });
+        assert.strictEqual(resumed.status, "succeeded");
+        assert.strictEqual(notifications.length, 1);
+      }).pipe(Effect.provide(withStaleSweepLayer));
+    },
+  );
+
+  it.live(
+    "late RunLedger (RunStarted) and ApprovalLedger (ApprovalRequested) flushes do not wipe waiting_approval/priorSteps or revert approved status",
+    () => {
+      const notifications: Array<NotifyRequest> = [];
+      const notices: Array<ApprovalNotice> = [];
+
+      return Effect.gen(function* () {
+        const now = yield* DateTime.now;
+        const api = yield* MemberApi.Client;
+        const approvalStore = yield* ApprovalStore;
+        const runStore = yield* RunStore;
+        const autoId = AutomationId.make("auto-appr-late-ledger");
+
+        const spec: AutomationSpec = {
+          name: "Late ledger flush preservation",
+          kind: "event",
+          trigger: { type: "event", event: "post.failed" },
+          steps: [
+            {
+              type: "notify.send",
+              channel: "email",
+              target: "ops@example.com",
+              message: "Step 0 for {{post.id}}",
+            },
+            {
+              type: "approval.request",
+              title: "Approve {{post.id}}",
+              expiresIn: "1h",
+            },
+            {
+              type: "notify.send",
+              channel: "email",
+              target: "ops@example.com",
+              message: "Step 2 for {{post.id}}",
+            },
+          ],
+        };
+
+        const created = yield* api.CreateAutomation(
+          { automationId: autoId, workspaceId: ws, spec, activate: true },
+          { consistency: "strong" },
+        );
+        yield* api.ListAutomations(
+          {},
+          {
+            take: 10,
+            atLeast: created.commits.map(({ stream, version }) => ({ stream, version })),
+          },
+        );
+
+        const [run] = yield* dispatchAutomationEvent({
+          eventId: "evt-appr-late-flush",
+          workspaceId: ws,
+          type: "post.failed",
+          occurredAt: now,
+          resourceId: "post-flush",
+          facts: { post: { id: "post-flush", platform: "instagram" } },
+        });
+        assert.strictEqual(run?.status, "waiting_approval");
+        assert.strictEqual(run?.steps.length, 2);
+
+        const apprStep = run!.steps.find((s) => s.stepType === "approval.request");
+        const apprId = ApprovalId.make(apprStep!.actionId!);
+
+        // Wait past the 1s RunLedger batch flush window before approving
+        yield* Effect.sleep("1200 millis");
+
+        const runAfterFlush = yield* runStore.getRun(run!.runId);
+        assert.isNotNull(runAfterFlush);
+        assert.strictEqual(runAfterFlush?.status, "waiting_approval");
+        assert.strictEqual(runAfterFlush?.steps.length, 2);
+
+        // Also verify monotonic ApprovalStore: a late pending write (like a late ApprovalRequested flush)
+        // must never revert an already-approved row back to pending
+        const apprBeforeApprove = yield* approvalStore.getApproval(apprId);
+        assert.isNotNull(apprBeforeApprove);
+        yield* api.ApproveRequest(
+          { approvalId: apprId, workspaceId: ws, automationId: autoId, note: "Looks good" },
+          { consistency: "strong" },
+        );
+        yield* approvalStore.putApproval({
+          ...apprBeforeApprove!,
+          status: "approved",
+          decidedBy: user,
+          decidedAt: now,
+        });
+        // Simulate a late ApprovalRequested projection write attempting to set status back to pending
+        yield* approvalStore.putApproval({
+          ...apprBeforeApprove!,
+          status: "pending",
+          decidedBy: null,
+          decisionReason: null,
+          decidedAt: null,
+        });
+        const apprAfterLatePending = yield* approvalStore.getApproval(apprId);
+        assert.strictEqual(apprAfterLatePending?.status, "approved");
+        assert.strictEqual(apprAfterLatePending?.decidedBy, user);
       }).pipe(Effect.provide(makeLayer({ notifications, notices })));
     },
   );

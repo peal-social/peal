@@ -5,10 +5,18 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import type { ApprovalId } from "../Approval/Approval.id.ts";
 import { AutomationId } from "../Automation/Automation.id.ts";
 import { AutomationKind } from "../RuleSpec.ts";
 import { RunId } from "./Run.id.ts";
 import { RunStatus, StepOutcome } from "./StartRun.command.ts";
+
+/** Whether a run status is terminal and must never regress back to `running` or `waiting_approval`. */
+export const isTerminalRunStatus = (status: RunStatus): boolean =>
+  status === "succeeded" ||
+  status === "failed" ||
+  status === "skipped" ||
+  status === "paused_allowance";
 
 /** Indexed run row for `GET /api/v1/automations/{id}/runs`. */
 export const RunRow = Schema.Struct({
@@ -61,7 +69,12 @@ export type ActionRow = typeof ActionRow.Type;
 export class RunStore extends Context.Service<
   RunStore,
   {
+    readonly insertRunIfAbsent: (row: RunRow) => Effect.Effect<void>;
     readonly putRun: (row: RunRow) => Effect.Effect<void>;
+    readonly claimRunForResume: (args: {
+      readonly runId: RunId;
+      readonly approvalId: ApprovalId;
+    }) => Effect.Effect<RunRow | null>;
     readonly getRun: (runId: RunId) => Effect.Effect<RunRow | null>;
     readonly pageRuns: (args: {
       readonly workspaceId: WorkspaceId;
@@ -145,7 +158,58 @@ export const MemoryRunStore = Layer.sync(RunStore, () => {
   >();
 
   return RunStore.of({
-    putRun: (row) => Effect.sync(() => void runs.set(row.runId, row)),
+    insertRunIfAbsent: (row) =>
+      Effect.sync(() => {
+        if (!runs.has(row.runId)) {
+          runs.set(row.runId, row);
+        }
+      }),
+    putRun: (row) =>
+      Effect.sync(() => {
+        const existing = runs.get(row.runId);
+        if (existing === undefined) {
+          runs.set(row.runId, row);
+          return;
+        }
+        if (isTerminalRunStatus(existing.status)) {
+          return;
+        }
+        if (isTerminalRunStatus(row.status)) {
+          runs.set(row.runId, row);
+          return;
+        }
+        if (row.status === "waiting_approval") {
+          if (
+            existing.status === "running" ||
+            (existing.status === "waiting_approval" && row.steps.length >= existing.steps.length)
+          ) {
+            runs.set(row.runId, row);
+          }
+          return;
+        }
+        if (existing.status === "running" && row.steps.length >= existing.steps.length) {
+          runs.set(row.runId, row);
+        }
+      }),
+    claimRunForResume: ({ runId, approvalId }) =>
+      Effect.sync(() => {
+        const existing = runs.get(runId);
+        if (existing === undefined || existing.status !== "waiting_approval") {
+          return null;
+        }
+        const waitingStep = existing.steps.at(-1);
+        if (
+          waitingStep !== undefined &&
+          waitingStep.status === "waiting_approval" &&
+          waitingStep.actionId !== null &&
+          waitingStep.actionId !== approvalId
+        ) {
+          return null;
+        }
+        const claimed: RunRow = { ...existing, status: "running" };
+        runs.set(runId, claimed);
+        return claimed;
+      }),
     getRun: (runId) => Effect.sync(() => runs.get(runId) ?? null),
     pageRuns: ({ workspaceId, automationId, after, take }) =>
       Effect.sync(() => {

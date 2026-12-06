@@ -37,6 +37,7 @@ export type ApprovalRow = typeof ApprovalRow.Type;
 export class ApprovalStore extends Context.Service<
   ApprovalStore,
   {
+    readonly insertApprovalIfAbsent: (row: ApprovalRow) => Effect.Effect<void>;
     readonly putApproval: (row: ApprovalRow) => Effect.Effect<void>;
     readonly getApproval: (approvalId: ApprovalId) => Effect.Effect<ApprovalRow | null>;
     readonly pageApprovals: (args: {
@@ -63,9 +64,29 @@ export const MemoryApprovalStore = Layer.sync(ApprovalStore, () => {
   const rows = new Map<string, ApprovalRow>();
 
   return ApprovalStore.of({
+    insertApprovalIfAbsent: (row) =>
+      Effect.sync(() => {
+        if (!rows.has(row.approvalId)) {
+          rows.set(row.approvalId, row);
+        }
+      }),
     putApproval: (row) =>
       Effect.sync(() => {
-        rows.set(row.approvalId, row);
+        const existing = rows.get(row.approvalId);
+        if (existing === undefined) {
+          rows.set(row.approvalId, row);
+          return;
+        }
+        if (existing.status !== "pending" && existing.status !== row.status) {
+          return;
+        }
+        rows.set(row.approvalId, {
+          ...existing,
+          status: row.status,
+          decidedBy: row.decidedBy ?? existing.decidedBy,
+          decisionReason: row.decisionReason ?? existing.decisionReason,
+          decidedAt: existing.decidedAt ?? row.decidedAt,
+        });
       }),
     getApproval: (approvalId) => Effect.sync(() => rows.get(approvalId) ?? null),
     pageApprovals: ({ workspaceId, automationId, status, after, take }) =>

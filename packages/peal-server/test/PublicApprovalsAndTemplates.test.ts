@@ -20,12 +20,25 @@ import * as Layer from "effect/Layer";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AutomationsEventBridge } from "../src/Automations/EventBridge.ts";
 import { servePeal } from "../src/Http.ts";
+import { type Email, Mailer } from "../src/Mail/Mailer.ts";
 import { pealInMemory } from "../src/PealLive.ts";
 import { keyOf, openWorkspace } from "./accounts.ts";
 import { eventually, ports } from "./support.ts";
 
-const served = () => {
-  const host = pealInMemory();
+const served = (sentMail?: Array<Email>) => {
+  const mailer =
+    sentMail === undefined
+      ? undefined
+      : Layer.succeed(
+          Mailer,
+          Mailer.of({
+            send: (email) =>
+              Effect.sync(() => {
+                sentMail.push(email);
+              }),
+          }),
+        );
+  const host = pealInMemory(mailer === undefined ? {} : { mailer });
   return servePeal(host).pipe(
     Layer.provideMerge(NodeHttpServer.layerTest),
     Layer.provideMerge(Layer.mergeAll(host.clients, host.serving, ports([]))),
@@ -286,5 +299,100 @@ describe("public REST API /api/v1/automations/{id}/approvals & /api/v1/automatio
         );
         assert.strictEqual(goneTpl.status, 404);
       }).pipe(Effect.provide(served())),
+  );
+
+  it.live(
+    "replaying POST /approve with the same Idempotency-Key executes remainingSteps at most once",
+    () => {
+      const sentMail: Array<Email> = [];
+      return Effect.gen(function* () {
+        const workspaceId = WorkspaceId.make("ws-pub-appr-idem");
+        const owner = yield* openWorkspace(workspaceId);
+        const readOnly = yield* keyOf(owner, workspaceId, ["automations:read"]);
+        const auth = yield* keyOf(owner, workspaceId, [
+          "automations:read",
+          "automations:manage",
+          "automations:approve",
+        ]);
+        const headers = { ...auth, "peal-workspace": workspaceId };
+        const readHeaders = { ...readOnly, "peal-workspace": workspaceId };
+
+        const createdAuto = yield* call(
+          HttpClientRequest.post("/api/v1/automations").pipe(
+            HttpClientRequest.bodyJsonUnsafe({
+              name: "Idempotent approval alert",
+              kind: "event",
+              activate: true,
+              trigger: { type: "event", event: "post.failed" },
+              steps: [
+                {
+                  type: "approval.request",
+                  title: "Approve alert for {{post.id}}",
+                  expiresIn: "24h",
+                },
+                {
+                  type: "notify.send",
+                  channel: "email",
+                  target: "ops-idem@example.com",
+                  message: "Escalated {{post.id}}",
+                },
+              ],
+            }),
+          ),
+          headers,
+        );
+        assert.strictEqual(createdAuto.status, 201);
+        const automationId: string = createdAuto.body.id;
+
+        yield* eventually(
+          call(HttpClientRequest.get("/api/v1/automations?status=active"), readHeaders),
+          (res) =>
+            res.status === 200 &&
+            res.body.items.some((item: { id: string }) => item.id === automationId),
+        );
+
+        const bridge = yield* AutomationsEventBridge;
+        const now = yield* DateTime.now;
+        yield* bridge.dispatch({
+          eventId: "evt-pub-appr-idem-1",
+          workspaceId,
+          type: "post.failed",
+          occurredAt: now,
+          resourceId: "post-idem-1",
+          facts: { post: { id: "post-idem-1", platform: "instagram" } },
+        });
+
+        const approvalsRes = yield* eventually(
+          call(
+            HttpClientRequest.get(`/api/v1/automations/${automationId}/approvals?status=pending`),
+            readHeaders,
+          ),
+          (res) => res.status === 200 && res.body.items.length === 1,
+        );
+        const approvalId: string = approvalsRes.body.items[0].id;
+
+        const idemHeaders = { ...headers, "idempotency-key": "approve-retry-key-1" };
+        const first = yield* call(
+          HttpClientRequest.post(
+            `/api/v1/automations/${automationId}/approvals/${approvalId}/approve`,
+          ).pipe(HttpClientRequest.bodyJsonUnsafe({ note: "Ship it once" })),
+          idemHeaders,
+        );
+        assert.strictEqual(first.status, 200);
+        assert.strictEqual(first.body.status, "approved");
+
+        const replay = yield* call(
+          HttpClientRequest.post(
+            `/api/v1/automations/${automationId}/approvals/${approvalId}/approve`,
+          ).pipe(HttpClientRequest.bodyJsonUnsafe({ note: "Ship it once" })),
+          idemHeaders,
+        );
+        assert.strictEqual(replay.status, 200);
+        assert.strictEqual(replay.body.status, "approved");
+
+        const alertEmails = sentMail.filter((m) => m.to === "ops-idem@example.com");
+        assert.strictEqual(alertEmails.length, 1);
+      }).pipe(Effect.provide(served(sentMail)));
+    },
   );
 });

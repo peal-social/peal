@@ -622,6 +622,170 @@ for (const [name, stores, available] of implementations) {
               assert.isNull(yield* tplStore.getTemplate(ws, tplId));
             }),
         );
+
+        it.effect(
+          "RunStore and ApprovalStore enforce insert-if-absent, monotonic status transitions, and atomic claimRunForResume",
+          () =>
+            Effect.gen(function* () {
+              const runStore = yield* RunStore;
+              const apprStore = yield* ApprovalStore;
+              const n = unique();
+              const ws = WorkspaceId.make(`ws-mono-${n}`);
+              const autoId = AutomationId.make(`auto-mono-${n}`);
+              const runId = RunId.make(`run-mono-${n}`);
+              const apprId = ApprovalId.make(`appr-mono-${n}`);
+              const otherApprId = ApprovalId.make(`appr-other-${n}`);
+              const now = at("2026-12-05T16:00:00Z");
+
+              yield* runStore.insertRunIfAbsent({
+                runId,
+                automationId: autoId,
+                workspaceId: ws,
+                kind: "event",
+                triggerType: "post.failed",
+                eventId: `evt-mono-${n}`,
+                subjectId: `post-mono-${n}`,
+                status: "running",
+                metered: true,
+                startedAt: now,
+                finishedAt: null,
+                errorCode: null,
+                steps: [],
+              });
+
+              const waitingSteps = [
+                {
+                  stepIndex: 0,
+                  stepType: "notify.send",
+                  status: "succeeded" as const,
+                  actionId: `act-mono-${n}`,
+                  errorCode: null,
+                },
+                {
+                  stepIndex: 1,
+                  stepType: "approval.request",
+                  status: "waiting_approval" as const,
+                  actionId: apprId,
+                  errorCode: null,
+                },
+              ];
+              yield* runStore.putRun({
+                runId,
+                automationId: autoId,
+                workspaceId: ws,
+                kind: "event",
+                triggerType: "post.failed",
+                eventId: `evt-mono-${n}`,
+                subjectId: `post-mono-${n}`,
+                status: "waiting_approval",
+                metered: true,
+                startedAt: now,
+                finishedAt: null,
+                errorCode: null,
+                steps: waitingSteps,
+              });
+
+              // Late RunStarted flush must NOT regress waiting_approval or wipe steps
+              yield* runStore.insertRunIfAbsent({
+                runId,
+                automationId: autoId,
+                workspaceId: ws,
+                kind: "event",
+                triggerType: "post.failed",
+                eventId: `evt-mono-${n}`,
+                subjectId: `post-mono-${n}`,
+                status: "running",
+                metered: true,
+                startedAt: now,
+                finishedAt: null,
+                errorCode: null,
+                steps: [],
+              });
+              const afterLateStart = yield* runStore.getRun(runId);
+              assert.strictEqual(afterLateStart?.status, "waiting_approval");
+              assert.strictEqual(afterLateStart?.steps.length, 2);
+
+              // Wrong approvalId cannot claim the run
+              const wrongClaim = yield* runStore.claimRunForResume({
+                runId,
+                approvalId: otherApprId,
+              });
+              assert.isNull(wrongClaim);
+
+              // Matching approvalId claims atomically once; second claim returns null
+              const firstClaim = yield* runStore.claimRunForResume({ runId, approvalId: apprId });
+              assert.isNotNull(firstClaim);
+              assert.strictEqual(firstClaim?.status, "running");
+              assert.strictEqual(firstClaim?.steps.length, 2);
+
+              const secondClaim = yield* runStore.claimRunForResume({ runId, approvalId: apprId });
+              assert.isNull(secondClaim);
+
+              // Finalize as succeeded; a late skipped write must not overwrite terminal status
+              yield* runStore.putRun({
+                ...firstClaim!,
+                status: "succeeded",
+                finishedAt: now,
+              });
+              yield* runStore.putRun({
+                ...firstClaim!,
+                status: "skipped",
+                errorCode: "approval_expired",
+                finishedAt: now,
+              });
+              const finalRun = yield* runStore.getRun(runId);
+              assert.strictEqual(finalRun?.status, "succeeded");
+              assert.isNull(finalRun?.errorCode);
+
+              // ApprovalStore monotonic transitions & insertApprovalIfAbsent
+              const baseAppr = {
+                approvalId: apprId,
+                workspaceId: ws,
+                automationId: autoId,
+                runId,
+                stepIndex: 1,
+                actionType: "notify.send",
+                title: "Approve alert",
+                summary: "Summary",
+                status: "pending" as const,
+                decidedBy: null,
+                decisionReason: null,
+                remainingSteps: [],
+                facts: {},
+                subjectId: `post-mono-${n}`,
+                expiresAt: at("2026-12-05T17:00:00Z"),
+                decidedAt: null,
+                createdAt: now,
+              };
+              yield* apprStore.insertApprovalIfAbsent(baseAppr);
+              yield* apprStore.putApproval({
+                ...baseAppr,
+                status: "approved",
+                decisionReason: "Looks good",
+                decidedAt: now,
+              });
+              // Same-status update fills in decidedBy without losing decisionReason
+              yield* apprStore.putApproval({
+                ...baseAppr,
+                status: "approved",
+                decidedBy: "user-approver",
+                decisionReason: null,
+                decidedAt: at("2026-12-05T16:05:00Z"),
+              });
+              // Late ApprovalRequested or stale expire must never revert approved
+              yield* apprStore.insertApprovalIfAbsent(baseAppr);
+              yield* apprStore.putApproval({ ...baseAppr, status: "pending" });
+              yield* apprStore.putApproval({ ...baseAppr, status: "expired", decidedAt: now });
+
+              const finalAppr = yield* apprStore.getApproval(apprId);
+              assert.strictEqual(finalAppr?.status, "approved");
+              assert.strictEqual(finalAppr?.decidedBy, "user-approver");
+              assert.strictEqual(finalAppr?.decisionReason, "Looks good");
+
+              yield* runStore.removeWorkspace(ws);
+              yield* apprStore.removeWorkspace(ws);
+            }),
+        );
       });
     },
   );

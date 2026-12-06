@@ -121,6 +121,10 @@ export class ExpireApproval extends Domain.Command(
       workspaceId: WorkspaceId,
     },
     events: [ApprovalTimedOut],
+    reply: {
+      approvalId: ApprovalId,
+      expired: Schema.Boolean,
+    },
   },
   {
     description: "Marks a pending approval request as expired once its deadline passes.",

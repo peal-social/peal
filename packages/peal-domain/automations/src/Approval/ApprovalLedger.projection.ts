@@ -30,8 +30,7 @@ export const ApprovalLedgerLive = ApprovalLedger.toLayer(
       for (const { key, event, envelope } of batch) {
         switch (event._tag) {
           case "ApprovalRequested": {
-            const existing = yield* store.getApproval(key.id);
-            yield* store.putApproval({
+            yield* store.insertApprovalIfAbsent({
               approvalId: key.id,
               workspaceId: event.workspaceId,
               automationId: event.automationId,
@@ -39,50 +38,65 @@ export const ApprovalLedgerLive = ApprovalLedger.toLayer(
               stepIndex: event.stepIndex,
               actionType: event.actionType,
               title: event.title,
-              summary: existing?.summary ?? null,
+              summary: null,
               status: "pending",
               decidedBy: null,
               decisionReason: null,
-              remainingSteps: existing?.remainingSteps ?? [],
-              facts: existing?.facts ?? {},
-              subjectId: existing?.subjectId ?? null,
+              remainingSteps: [],
+              facts: {},
+              subjectId: null,
               expiresAt: event.expiresAt,
               decidedAt: null,
-              createdAt: existing?.createdAt ?? envelope.at,
+              createdAt: envelope.at,
             });
             break;
           }
           case "ApprovalApproved": {
             const existing = yield* store.getApproval(key.id);
-            if (existing === null) break;
+            if (
+              existing === null ||
+              (existing.status !== "pending" && existing.status !== "approved")
+            ) {
+              break;
+            }
             yield* store.putApproval({
               ...existing,
               status: "approved",
               decidedBy: event.decidedBy,
-              decisionReason: event.note,
-              decidedAt: envelope.at,
+              decisionReason: event.note ?? existing.decisionReason,
+              decidedAt: existing.decidedAt ?? envelope.at,
             });
             break;
           }
           case "ApprovalRejected": {
             const existing = yield* store.getApproval(key.id);
-            if (existing === null) break;
+            if (
+              existing === null ||
+              (existing.status !== "pending" && existing.status !== "rejected")
+            ) {
+              break;
+            }
             yield* store.putApproval({
               ...existing,
               status: "rejected",
               decidedBy: event.decidedBy,
-              decisionReason: event.reason,
-              decidedAt: envelope.at,
+              decisionReason: event.reason ?? existing.decisionReason,
+              decidedAt: existing.decidedAt ?? envelope.at,
             });
             break;
           }
           case "ApprovalTimedOut": {
             const existing = yield* store.getApproval(key.id);
-            if (existing === null) break;
+            if (
+              existing === null ||
+              (existing.status !== "pending" && existing.status !== "expired")
+            ) {
+              break;
+            }
             yield* store.putApproval({
               ...existing,
               status: "expired",
-              decidedAt: envelope.at,
+              decidedAt: existing.decidedAt ?? envelope.at,
             });
             break;
           }

@@ -15,7 +15,13 @@ import {
 import { ApprovalRow, ApprovalStore } from "peal-domain-automations/Approval/ApprovalStore";
 import { AutomationIndex, AutomationRow } from "peal-domain-automations/Automation/AutomationIndex";
 import { type ContactRecord, Contacts } from "peal-domain-automations/Ports/Contacts";
-import { ActionRow, CheckRow, RunRow, RunStore } from "peal-domain-automations/Run/RunStore";
+import {
+  ActionRow,
+  CheckRow,
+  isTerminalRunStatus,
+  RunRow,
+  RunStore,
+} from "peal-domain-automations/Run/RunStore";
 import {
   EnrollmentRow,
   SequenceRow,
@@ -255,8 +261,30 @@ export const DrizzleRunStore = <E, R>(url: Url<E, R>) =>
       const db = yield* Drizzle.Postgres(url);
       const run = yield* runner;
       return RunStore.of({
-        putRun: (row) =>
+        insertRunIfAbsent: (row) =>
           run(
+            db
+              .insert(runs)
+              .values({
+                runId: row.runId,
+                workspaceId: row.workspaceId,
+                automationId: row.automationId,
+                kind: row.kind,
+                triggerType: row.triggerType,
+                eventId: row.eventId,
+                subjectId: row.subjectId,
+                status: row.status,
+                metered: row.metered,
+                steps: row.steps,
+                errorCode: row.errorCode,
+                startedAt: toDate(row.startedAt),
+                finishedAt: row.finishedAt === null ? null : toDate(row.finishedAt),
+              })
+              .onConflictDoNothing({ target: runs.runId }),
+          ).pipe(Effect.asVoid),
+        putRun: (row) => {
+          const incomingTerminal = isTerminalRunStatus(row.status);
+          return run(
             db
               .insert(runs)
               .values({
@@ -282,8 +310,32 @@ export const DrizzleRunStore = <E, R>(url: Url<E, R>) =>
                   errorCode: row.errorCode,
                   finishedAt: row.finishedAt === null ? null : toDate(row.finishedAt),
                 },
+                setWhere: incomingTerminal
+                  ? sql`${runs.status} IN ('running', 'waiting_approval')`
+                  : row.status === "waiting_approval"
+                    ? sql`${runs.status} = 'running' OR (${runs.status} = 'waiting_approval' AND jsonb_array_length(${runs.steps}) <= ${row.steps.length})`
+                    : sql`${runs.status} = 'running' AND jsonb_array_length(${runs.steps}) <= ${row.steps.length}`,
               }),
-          ).pipe(Effect.asVoid),
+          ).pipe(Effect.asVoid);
+        },
+        claimRunForResume: ({ runId, approvalId }) =>
+          Effect.gen(function* () {
+            const updated = yield* run(
+              db
+                .update(runs)
+                .set({ status: "running" })
+                .where(
+                  and(
+                    eq(runs.runId, runId),
+                    eq(runs.status, "waiting_approval"),
+                    sql`(jsonb_array_length(${runs.steps}) = 0 OR COALESCE(${runs.steps} -> (jsonb_array_length(${runs.steps}) - 1) ->> 'status', '') <> 'waiting_approval' OR ${runs.steps} -> (jsonb_array_length(${runs.steps}) - 1) ->> 'actionId' IS NULL OR ${runs.steps} -> (jsonb_array_length(${runs.steps}) - 1) ->> 'actionId' = ${approvalId})`,
+                  ),
+                )
+                .returning(),
+            );
+            const first = updated[0];
+            return first === undefined ? null : yield* toRunRow(first);
+          }),
         getRun: (runId) =>
           Effect.gen(function* () {
             const found = yield* run(db.select().from(runs).where(eq(runs.runId, runId)).limit(1));
@@ -1612,6 +1664,31 @@ export const DrizzleApprovalStore = <E, R>(url: Url<E, R>) =>
       const db = yield* Drizzle.Postgres(url);
       const run = yield* runner;
       return ApprovalStore.of({
+        insertApprovalIfAbsent: (row) =>
+          run(
+            db
+              .insert(approvals)
+              .values({
+                approvalId: row.approvalId,
+                workspaceId: row.workspaceId,
+                automationId: row.automationId,
+                runId: row.runId,
+                stepIndex: row.stepIndex,
+                actionType: row.actionType,
+                title: row.title,
+                summary: row.summary,
+                status: row.status,
+                decidedBy: row.decidedBy,
+                decisionReason: row.decisionReason,
+                remainingSteps: row.remainingSteps,
+                facts: row.facts,
+                subjectId: row.subjectId,
+                expiresAt: toDate(row.expiresAt),
+                decidedAt: row.decidedAt === null ? null : toDate(row.decidedAt),
+                createdAt: toDate(row.createdAt),
+              })
+              .onConflictDoNothing({ target: approvals.approvalId }),
+          ).pipe(Effect.asVoid),
         putApproval: (row) =>
           run(
             db
@@ -1639,10 +1716,11 @@ export const DrizzleApprovalStore = <E, R>(url: Url<E, R>) =>
                 target: approvals.approvalId,
                 set: {
                   status: row.status,
-                  decidedBy: row.decidedBy,
-                  decisionReason: row.decisionReason,
-                  decidedAt: row.decidedAt === null ? null : toDate(row.decidedAt),
+                  decidedBy: sql`COALESCE(${row.decidedBy}, ${approvals.decidedBy})`,
+                  decisionReason: sql`COALESCE(${row.decisionReason}, ${approvals.decisionReason})`,
+                  decidedAt: sql`COALESCE(${approvals.decidedAt}, ${row.decidedAt === null ? null : toDate(row.decidedAt)})`,
                 },
+                setWhere: sql`${approvals.status} = 'pending' OR ${approvals.status} = ${row.status}`,
               }),
           ).pipe(Effect.asVoid),
         getApproval: (approvalId) =>

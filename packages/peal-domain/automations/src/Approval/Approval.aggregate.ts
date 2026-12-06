@@ -199,6 +199,10 @@ export class Approval extends Domain.Aggregate(
         approvalId: s._tag === "Present" ? s.approvalId : ApprovalId.make("missing"),
         status: "rejected" as const,
       }),
+      ExpireApproval: (s, events) => ({
+        approvalId: s._tag === "Present" ? s.approvalId : ApprovalId.make("missing"),
+        expired: events.length > 0 && s._tag === "Present" && s.status === "expired",
+      }),
     },
   },
   {

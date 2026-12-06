@@ -62,6 +62,7 @@ export const runAutomationSteps = (args: {
   readonly subjectId: string | null;
   readonly controls: ControlsState;
   readonly steps?: ReadonlyArray<AutomationStep>;
+  readonly priorSteps?: ReadonlyArray<StepOutcome>;
   readonly stepOffset?: number;
   readonly now?: DateTime.Utc;
 }) =>
@@ -70,6 +71,7 @@ export const runAutomationSteps = (args: {
     const adsActions = yield* AdsActions;
     const approvalStore = yield* ApprovalStore;
     const approvalsPort = yield* ApprovalsPort;
+    const runStore = yield* RunStore;
     const internal = yield* InternalApi.Client;
     const outcomes: Array<StepOutcome> = [];
     let firstError: string | null = null;
@@ -275,7 +277,26 @@ export const runAutomationSteps = (args: {
           const remainingSteps = steps.slice(i + 1);
           const nextActionType = remainingSteps[0]?.type ?? "approval.request";
 
-          yield* approvalStore.putApproval({
+          outcomes.push({
+            stepIndex: index,
+            stepType: step.type,
+            status: "waiting_approval",
+            actionId: approvalId,
+            errorCode: null,
+          });
+          // Persist waiting_approval + priorSteps to RunStore BEFORE RequestApproval/notify so a
+          // fast approve racing immediately after RequestApproval always sees waiting_approval.
+          const currentRun = yield* runStore.getRun(args.runId);
+          if (currentRun !== null) {
+            yield* runStore.putRun({
+              ...currentRun,
+              status: "waiting_approval",
+              steps: [...(args.priorSteps ?? []), ...outcomes],
+              errorCode: null,
+              finishedAt: null,
+            });
+          }
+          yield* approvalStore.insertApprovalIfAbsent({
             approvalId,
             workspaceId: args.workspaceId,
             automationId: args.automationId,
@@ -316,13 +337,6 @@ export const runAutomationSteps = (args: {
             actionType: nextActionType,
             status: "pending",
             expiresAt,
-          });
-          outcomes.push({
-            stepIndex: index,
-            stepType: step.type,
-            status: "waiting_approval",
-            actionId: approvalId,
-            errorCode: null,
           });
           waitingApproval = true;
           break;
@@ -478,7 +492,7 @@ const executeCandidate = (args: {
     }
 
     // Record immediately in RunStore so concurrent/rapid redeliveries see the run before projection batch flush.
-    yield* store.putRun({
+    yield* store.insertRunIfAbsent({
       runId: args.runId,
       workspaceId: args.row.workspaceId,
       automationId: args.row.automationId,
@@ -588,23 +602,22 @@ const executeCandidate = (args: {
           { commandId: `finish:${args.runId}` },
         )
         .pipe(Effect.orDie);
+      yield* store.putRun({
+        runId: args.runId,
+        workspaceId: args.row.workspaceId,
+        automationId: args.row.automationId,
+        kind: args.row.kind,
+        triggerType: args.triggerType,
+        eventId: args.eventId,
+        subjectId: args.subjectId,
+        status: executed.status,
+        metered: true,
+        steps: executed.steps,
+        errorCode: executed.errorCode,
+        startedAt: args.now,
+        finishedAt: args.now,
+      });
     }
-
-    yield* store.putRun({
-      runId: args.runId,
-      workspaceId: args.row.workspaceId,
-      automationId: args.row.automationId,
-      kind: args.row.kind,
-      triggerType: args.triggerType,
-      eventId: args.eventId,
-      subjectId: args.subjectId,
-      status: executed.status,
-      metered: true,
-      steps: executed.steps,
-      errorCode: executed.errorCode,
-      startedAt: args.now,
-      finishedAt: executed.status === "waiting_approval" ? null : args.now,
-    });
     for (const step of executed.steps) {
       yield* store.recordAction({
         actionId: step.actionId ?? `${args.runId}:step:${step.stepIndex}`,
@@ -772,6 +785,21 @@ export const resumeApprovedRun = (args: {
     const internal = yield* InternalApi.Client;
     const approvalsPort = yield* ApprovalsPort;
 
+    // Atomically claim the paused run so Idempotency-Key HTTP retries or concurrent resumes
+    // execute remainingSteps at most once.
+    const claimedRun = yield* store.claimRunForResume({
+      runId: args.approval.runId,
+      approvalId: args.approval.approvalId,
+    });
+    if (claimedRun === null) {
+      const current = yield* store.getRun(args.approval.runId);
+      return {
+        status: current?.status ?? ("skipped" as const),
+        steps: current?.steps ?? [],
+        errorCode: current?.errorCode ?? null,
+      };
+    }
+
     yield* approvalsPort.notify({
       workspaceId: args.approval.workspaceId,
       automationId: args.approval.automationId,
@@ -786,8 +814,7 @@ export const resumeApprovedRun = (args: {
         Effect.orDie,
       )) ?? initialControls;
     const autoRow = yield* index.get(args.approval.automationId);
-    const runRow = yield* store.getRun(args.approval.runId);
-    const priorSteps = runRow?.steps ?? [];
+    const priorSteps = claimedRun.steps;
 
     if (controls.paused || autoRow?.spec == null) {
       const status: RunStatus = "skipped";
@@ -804,14 +831,12 @@ export const resumeApprovedRun = (args: {
           { commandId: `finish-appr:${args.approval.approvalId}` },
         )
         .pipe(Effect.orDie);
-      if (runRow !== null) {
-        yield* store.putRun({
-          ...runRow,
-          status,
-          errorCode,
-          finishedAt: args.now,
-        });
-      }
+      yield* store.putRun({
+        ...claimedRun,
+        status,
+        errorCode,
+        finishedAt: args.now,
+      });
       return { status, steps: priorSteps, errorCode };
     }
 
@@ -824,6 +849,7 @@ export const resumeApprovedRun = (args: {
       subjectId: args.approval.subjectId,
       controls,
       steps: args.approval.remainingSteps,
+      priorSteps,
       stepOffset: args.approval.stepIndex + 1,
       now: args.now,
     });
@@ -842,15 +868,12 @@ export const resumeApprovedRun = (args: {
           { commandId: `finish-appr:${args.approval.approvalId}` },
         )
         .pipe(Effect.orDie);
-    }
-
-    if (runRow !== null) {
       yield* store.putRun({
-        ...runRow,
+        ...claimedRun,
         status: resumed.status,
         steps: allSteps,
         errorCode: resumed.errorCode,
-        finishedAt: resumed.status === "waiting_approval" ? null : args.now,
+        finishedAt: args.now,
       });
     }
     for (const step of resumed.steps) {
@@ -880,6 +903,12 @@ export const finalizeRejectedApproval = (args: {
     const internal = yield* InternalApi.Client;
     const approvalsPort = yield* ApprovalsPort;
 
+    const claimedRun = yield* store.claimRunForResume({
+      runId: args.approval.runId,
+      approvalId: args.approval.approvalId,
+    });
+    if (claimedRun === null) return;
+
     yield* approvalsPort.notify({
       workspaceId: args.approval.workspaceId,
       automationId: args.approval.automationId,
@@ -889,8 +918,7 @@ export const finalizeRejectedApproval = (args: {
       expiresAt: args.approval.expiresAt,
     });
 
-    const runRow = yield* store.getRun(args.approval.runId);
-    const priorSteps = runRow?.steps ?? [];
+    const priorSteps = claimedRun.steps;
     yield* internal
       .FinishRun(
         {
@@ -903,14 +931,12 @@ export const finalizeRejectedApproval = (args: {
         { commandId: `finish-rej:${args.approval.approvalId}` },
       )
       .pipe(Effect.orDie);
-    if (runRow !== null) {
-      yield* store.putRun({
-        ...runRow,
-        status: "skipped",
-        errorCode: "approval_rejected",
-        finishedAt: args.now,
-      });
-    }
+    yield* store.putRun({
+      ...claimedRun,
+      status: "skipped",
+      errorCode: "approval_rejected",
+      finishedAt: args.now,
+    });
   });
 
 /** Sweep expired pending approval requests and mark their paused runs as skipped (`approval_expired`). */
@@ -922,18 +948,32 @@ export const expireDueApprovals = (now: DateTime.Utc, limit = 100) =>
     const approvalsPort = yield* ApprovalsPort;
 
     const expired = yield* approvalStore.listExpiredPending(now, limit);
+    let expiredCount = 0;
     for (const approval of expired) {
-      yield* internal
+      const expireResult = yield* internal
         .ExpireApproval(
           { approvalId: approval.approvalId, workspaceId: approval.workspaceId },
           { commandId: `expire-appr:${approval.approvalId}`, consistency: "strong" },
         )
         .pipe(Effect.orDie);
+      if (!expireResult.reply.expired) {
+        continue;
+      }
       yield* approvalStore.putApproval({
         ...approval,
         status: "expired",
         decidedAt: now,
       });
+      const claimedRun = yield* runStore.claimRunForResume({
+        runId: approval.runId,
+        approvalId: approval.approvalId,
+      });
+      if (claimedRun === null) {
+        const existingRun = yield* runStore.getRun(approval.runId);
+        if (existingRun !== null) {
+          continue;
+        }
+      }
       yield* approvalsPort.notify({
         workspaceId: approval.workspaceId,
         automationId: approval.automationId,
@@ -942,8 +982,7 @@ export const expireDueApprovals = (now: DateTime.Utc, limit = 100) =>
         status: "expired",
         expiresAt: approval.expiresAt,
       });
-      const runRow = yield* runStore.getRun(approval.runId);
-      const priorSteps = runRow?.steps ?? [];
+      const priorSteps = claimedRun?.steps ?? [];
       yield* internal
         .FinishRun(
           {
@@ -956,14 +995,15 @@ export const expireDueApprovals = (now: DateTime.Utc, limit = 100) =>
           { commandId: `finish-exp:${approval.approvalId}` },
         )
         .pipe(Effect.orDie);
-      if (runRow !== null) {
+      if (claimedRun !== null) {
         yield* runStore.putRun({
-          ...runRow,
+          ...claimedRun,
           status: "skipped",
           errorCode: "approval_expired",
           finishedAt: now,
         });
       }
+      expiredCount += 1;
     }
-    return expired.length;
+    return expiredCount;
   });

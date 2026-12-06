@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { RunErased, RunFinished } from "./FinishRun.command.ts";
 import { Run } from "./Run.aggregate.ts";
-import { RunStore } from "./RunStore.ts";
+import { isTerminalRunStatus, RunStore } from "./RunStore.ts";
 import { RunStarted } from "./StartRun.command.ts";
 
 /** Projection mirroring `Run` aggregate events into `RunStore`. */
@@ -26,7 +26,7 @@ export const RunLedgerLive = RunLedger.toLayer(
       for (const { key, event, envelope } of batch) {
         switch (event._tag) {
           case "RunStarted":
-            yield* store.putRun({
+            yield* store.insertRunIfAbsent({
               runId: key.id,
               workspaceId: event.workspaceId,
               automationId: event.automationId,
@@ -45,13 +45,15 @@ export const RunLedgerLive = RunLedger.toLayer(
           case "RunFinished": {
             const existing = yield* store.getRun(key.id);
             if (existing !== null) {
-              yield* store.putRun({
-                ...existing,
-                status: event.status,
-                steps: event.steps,
-                errorCode: event.errorCode,
-                finishedAt: event.status === "waiting_approval" ? null : envelope.at,
-              });
+              if (!isTerminalRunStatus(existing.status)) {
+                yield* store.putRun({
+                  ...existing,
+                  status: event.status,
+                  steps: event.steps,
+                  errorCode: event.errorCode,
+                  finishedAt: event.status === "waiting_approval" ? null : envelope.at,
+                });
+              }
               for (const step of event.steps) {
                 yield* store.recordAction({
                   actionId: step.actionId ?? `${key.id}:step:${step.stepIndex}`,
