@@ -753,8 +753,8 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
         : null;
 
     /**
-     * Publishes with the Content Posting API's direct post, as the creator
-     * chose in the post's options:
+     * Starts a fresh publish with the Content Posting API's direct post, as
+     * the creator chose in the post's options:
      *
      * 1. Reads the creator's settings, and refuses what they forbid now: an
      *    audience the account no longer offers, a video longer than they
@@ -764,7 +764,7 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
      *    10 MB chunks (FILE_UPLOAD). Photos, up to 35, TikTok only pulls.
      * 3. Polls the post's status until TikTok publishes it or fails it.
      */
-    const publish = (call: PublishCall): Effect.Effect<Outcome, CallRefusal> =>
+    const startPublish = (call: PublishCall): Effect.Effect<Outcome, CallRefusal> =>
       Effect.gen(function* () {
         const chosen = optionsOf(call);
         if (chosen === null) return yield* ContentRefused.make({ code: "optionsMissing" });
@@ -853,47 +853,57 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
       );
 
     /**
-     * Carries on from what the earlier run noted: nothing that can make the
-     * post live noted, it publishes; a publish_id noted after a pull or
-     * before the last chunk, its status is read; a pull whose answer was
-     * lost is unknown, never sent again.
+     * Carries on from what an earlier run noted (including a token-renewal
+     * retry of `publish` after `awaitPublished` hit `TokenRefused`): nothing
+     * that can make the post live noted, it publishes; a `publish_id` noted
+     * after a pull or before the last chunk, its status is read without
+     * sending a second init or upload; a pull whose answer was lost is
+     * unknown, never sent again.
      */
-    const resume = (call: PublishCall): Effect.Effect<Outcome, CallRefusal> =>
+    const commit = (call: PublishCall, resuming: boolean): Effect.Effect<Outcome, CallRefusal> =>
       Effect.gen(function* () {
-        const noted = yield* notes.read(call.idempotencyKey).pipe(Effect.option);
-        if (Option.isNone(noted))
-          return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
-        if (Option.isNone(noted.value)) return yield* publish(call);
-        const step = decodeStep(noted.value.value);
-        if (Option.isNone(step)) return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
-        const onlyMe = optionsOf(call)?.privacyLevel === "SELF_ONLY";
-        switch (step.value._tag) {
-          case "uploading":
-          case "failed":
-            // Its last chunk never went, or TikTok failed it: nothing went live.
-            return yield* publish(call);
-          case "pulling":
+        const read = yield* notes.read(call.idempotencyKey).pipe(Effect.result);
+        if (read._tag === "Failure")
+          return resuming
+            ? ({ _tag: "Unknown", reason: "noResponse" } satisfies Outcome)
+            : yield* notesDown;
+        if (Option.isSome(read.success)) {
+          const step = decodeStep(read.success.value);
+          if (Option.isNone(step))
             return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
-          case "pulled":
-            return yield* awaitPublished(
-              call.idempotencyKey,
-              call.grant.secret,
-              step.value.publishId,
-              step.value.kind,
-              yield* usernameOf(call.grant.secret),
-              onlyMe,
-            );
-          case "finishing":
-            return yield* awaitPublished(
-              call.idempotencyKey,
-              call.grant.secret,
-              step.value.publishId,
-              "video",
-              yield* usernameOf(call.grant.secret),
-              onlyMe,
-            );
+          const onlyMe = optionsOf(call)?.privacyLevel === "SELF_ONLY";
+          switch (step.value._tag) {
+            case "uploading":
+            case "failed":
+              // Its last chunk never went, or TikTok failed it: nothing went live.
+              break;
+            case "pulling":
+              return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
+            case "pulled":
+              return yield* awaitPublished(
+                call.idempotencyKey,
+                call.grant.secret,
+                step.value.publishId,
+                step.value.kind,
+                yield* usernameOf(call.grant.secret),
+                onlyMe,
+              );
+            case "finishing":
+              return yield* awaitPublished(
+                call.idempotencyKey,
+                call.grant.secret,
+                step.value.publishId,
+                "video",
+                yield* usernameOf(call.grant.secret),
+                onlyMe,
+              );
+          }
         }
+        return yield* startPublish(call);
       });
+
+    const publish = (call: PublishCall): Effect.Effect<Outcome, CallRefusal> => commit(call, false);
+    const resume = (call: PublishCall): Effect.Effect<Outcome, CallRefusal> => commit(call, true);
 
     const adapter: TikTokPlatformAdapter = {
       creator: (grant) => readCreator(http, settings, grant.secret),

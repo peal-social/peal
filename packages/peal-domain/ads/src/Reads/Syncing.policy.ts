@@ -13,9 +13,10 @@ const ledgerWait = "5 seconds";
  * Whenever a workspace connects an ad account, or connects it again, put it
  * on the server's sweep, due at once: its campaigns and numbers are read on
  * the next run. Waits for `AccountLedger` first so the sweep finds the
- * account's index row, and skips scheduling if the account was disconnected
- * meanwhile. Scheduling an account already due sooner moves nothing, so
- * the policy may run twice.
+ * account's index row (failing for the inbox to retry if the ledger lags,
+ * never scheduling ahead of it), and skips scheduling if the account was
+ * disconnected meanwhile. Scheduling an account already due sooner moves
+ * nothing, so the policy may run twice.
  */
 export class Syncing extends Domain.Policy(
   "Syncing",
@@ -32,19 +33,14 @@ export const SyncingLive = Syncing.toLayer(
     const ledger = yield* AccountLedger.Progress;
     return Effect.fn(function* ({ source, event, envelope }) {
       if ((yield* adAccounts.get(source))._tag !== "Connected") return;
+      // Ledger lagging behind: die so the policy inbox retries with backoff
+      // rather than scheduling before AccountLedger writes the AccountIndex row.
       yield* ledger
         .caughtUp(
           { stream: envelope.stream, version: envelope.seq, events: [event] },
           { timeout: ledgerWait },
         )
-        .pipe(
-          Effect.catchTag("ConsistencyTimeout", () =>
-            Effect.logWarning(
-              "An ad account's first sweep is scheduled before its ledger row was written",
-              { adAccountId: source.id },
-            ),
-          ),
-        );
+        .pipe(Effect.orDie);
       if ((yield* adAccounts.get(source))._tag !== "Connected") return;
       yield* insights.schedule(event.workspaceId, source.id, DateTime.toDate(envelope.at));
     });

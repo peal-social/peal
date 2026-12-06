@@ -1,4 +1,7 @@
+import * as Domain from "@alchemy.run/domain";
 import { assert, describe, it } from "@effect/vitest";
+import { RuntimeContext } from "alchemy";
+import * as Cause from "effect/Cause";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -10,11 +13,19 @@ import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { AccountIndex } from "peal-domain-ads/AdAccount/AccountIndex";
+import { AccountLedger } from "peal-domain-ads/AdAccount/AccountLedger.projection";
+import { AdAccount } from "peal-domain-ads/AdAccount/AdAccount.aggregate";
 import { adAccountIdOf } from "peal-domain-ads/AdAccount/AdAccount.id";
+import {
+  AccountName,
+  AdAccountConnected,
+} from "peal-domain-ads/AdAccount/ConnectAdAccount.command";
+import { ConnectionId } from "peal-domain-ads/AdAccount/Connection.id";
 import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
 import { modesOf } from "peal-domain-ads/Mode";
 import { NetworkAccountId } from "peal-domain-ads/Network";
-import { Insights } from "peal-domain-ads/Reads/Insights";
+import { Insights, MemoryInsights } from "peal-domain-ads/Reads/Insights";
+import { Syncing, SyncingLive } from "peal-domain-ads/Reads/Syncing.policy";
 import { TimeZone } from "peal-domain-ads/TimeZone";
 import type { PostState } from "peal-domain-publishing/Post/PostState";
 import { type Actor, member } from "peal-domain-shared/Actor";
@@ -406,5 +417,96 @@ describe("ads sweep vs forgetting", () => {
         assert.notInclude(yield* insights.due(new Date("2999-01-01T00:00:00Z"), 100), adAccountId);
       }).pipe(Effect.scoped, Effect.provide(world("memory"))),
     30_000,
+  );
+
+  it.effect(
+    "Syncing fails without scheduling when AccountLedger times out, then schedules once the ledger catches up",
+    () =>
+      Effect.gen(function* () {
+        let caughtUp = false;
+        const workspaceId = WorkspaceId.make("ws-sync-retry-synthetic");
+        const networkAccountId = NetworkAccountId.make("meta:4001");
+        const adAccountId = adAccountIdOf(workspaceId, networkAccountId);
+        const connectionId = ConnectionId.make("conn-sync-retry-synthetic");
+        const connectedBy = UserId.make("user-sync-retry-synthetic");
+        const event = AdAccountConnected.make({
+          workspaceId,
+          connectionId,
+          connectedBy,
+          name: AccountName.make("Synthetic sync retry account"),
+          currency: eur,
+          timeZone: TimeZone.make("Europe/Paris"),
+          status: "active",
+        });
+        const stream = `AdAccount:${adAccountId}`;
+        const adAccountLayer = Layer.succeed(AdAccount, {
+          get: () =>
+            Effect.succeed({
+              _tag: "Connected" as const,
+              workspaceId: event.workspaceId,
+              connectionId: event.connectionId,
+              connectedBy: event.connectedBy,
+              name: event.name,
+              currency: event.currency,
+              timeZone: event.timeZone,
+              status: event.status,
+            }),
+        } as unknown as AdAccount["Service"]);
+        const ledgerLayer = Layer.succeed(AccountLedger.Progress, {
+          history: Effect.succeed({ complete: true }),
+          caughtUp: (receipt) =>
+            caughtUp
+              ? Effect.void
+              : Effect.fail(
+                  Domain.ConsistencyTimeout.make({
+                    view: "AccountLedger",
+                    key: adAccountId,
+                    stream: receipt.stream,
+                    version: receipt.version,
+                  }),
+                ),
+        });
+        const at = DateTime.makeUnsafe("2026-11-30T10:00:00Z");
+        const ref = AdAccount.ref(adAccountId);
+        const trigger = {
+          key: ref,
+          route: undefined,
+          source: ref,
+          event,
+          envelope: { stream, seq: 1, at, commandId: "cmd-sync-retry-1" },
+          state: undefined,
+        } as Parameters<Syncing["Service"]>[0];
+
+        yield* Effect.gen(function* () {
+          const handle = yield* Syncing;
+          const insights = yield* Insights;
+
+          // While AccountLedger lags, Syncing must die with ConsistencyTimeout and NOT schedule prematurely.
+          const first = yield* Effect.exit(handle(trigger));
+          assert.isTrue(Exit.isFailure(first));
+          if (Exit.isFailure(first)) {
+            const err = Cause.squash(first.cause) as { readonly _tag?: string };
+            assert.strictEqual(err._tag, "ConsistencyTimeout");
+          }
+          assert.deepStrictEqual(yield* insights.due(new Date("2026-11-30T10:00:01Z"), 10), []);
+
+          // Once AccountLedger catches up, retrying the delivery schedules the sweep row.
+          caughtUp = true;
+          yield* handle(trigger);
+          assert.deepStrictEqual(yield* insights.due(new Date("2026-11-30T10:00:01Z"), 10), [
+            adAccountId,
+          ]);
+        }).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              SyncingLive.pipe(
+                Layer.provideMerge(MemoryInsights),
+                Layer.provide(Layer.mergeAll(adAccountLayer, ledgerLayer)),
+              ),
+              RuntimeContext.phantom,
+            ),
+          ),
+        );
+      }),
   );
 });

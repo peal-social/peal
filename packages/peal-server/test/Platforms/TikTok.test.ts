@@ -8,8 +8,11 @@ import * as Redacted from "effect/Redacted";
 import { Key } from "peal-domain-media/Asset/Key";
 import type { TikTokOptions } from "peal-domain-publishing/Rules/TargetOptions";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
+import { MemoryGate } from "peal-domain-social-accounts/Gate";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import type { File, PublishCall } from "../../src/Platforms/Adapter.ts";
 import { CallNotes, MemoryCallNotes } from "../../src/Platforms/CallNotes.ts";
+import { PlatformCalls, PlatformCallsLive } from "../../src/Platforms/Calls.ts";
 import {
   MemoryOAuthAppsRows,
   OAuthAppsStore,
@@ -18,6 +21,7 @@ import {
 import { MediaFiles } from "../../src/Platforms/MediaFiles.ts";
 import { type NoAnswer, PlatformHttp } from "../../src/Platforms/PlatformHttp.ts";
 import { MediaRefused } from "../../src/Platforms/Refusal/MediaRefused.ts";
+import { adaptersOf } from "../../src/Platforms/Registry.ts";
 import { renewAndSave } from "../../src/Platforms/Renewal.ts";
 import { chunkPlanOf, isTikTok, tiktokAdapter } from "../../src/Platforms/TikTok/TikTokAdapter.ts";
 import type { TikTokSettings } from "../../src/Platforms/TikTok/TikTokApi.ts";
@@ -883,6 +887,115 @@ describe("TikTok", () => {
             Layer.mergeAll(http.layer, Files, MemoryCallNotes, vaultLayer, oauthAppsLayer),
           ),
         );
+      }),
+  );
+
+  it.live(
+    "PlatformCalls.through renewing after lookAt 401 resumes the noted publishId without a second init",
+    () =>
+      Effect.gen(function* () {
+        const keyring = `k1:${Buffer.alloc(32, 11).toString("base64")}`;
+        for (const mode of ["pull", "upload"] as const) {
+          const fake = fakeTikTok();
+          let initCalls = 0;
+          let statusCalls = 0;
+          const api = scripted((request) => {
+            if (request.path === "/v2/post/publish/video/init/") initCalls += 1;
+            if (request.path === "/v2/post/publish/status/fetch/") {
+              statusCalls += 1;
+              if (statusCalls === 1) {
+                return {
+                  status: 401,
+                  body: {
+                    error: {
+                      code: "access_token_invalid",
+                      message: "synthetic expired during status poll",
+                      log_id: "synthetic-log",
+                    },
+                  },
+                };
+              }
+            }
+            return fake.servers[tiktokApi](request);
+          });
+          const http = fakeHttp({ ...fake.servers, [tiktokApi]: api.handler });
+          const vaultLayer = TokenVaultLive.pipe(
+            Layer.provide(Layer.mergeAll(MemoryTokenRows, tokenCipherOf(keyring))),
+          );
+          let renewalsRecorded = 0;
+          const socialAccountsClient = Layer.succeed(SocialAccountsInternalApi.Client, {
+            Access: {
+              get: () =>
+                Effect.succeed({
+                  _tag: "Connected" as const,
+                  workspaceId,
+                  platform: "tiktok" as const,
+                  disabled: false,
+                  reconnectNeeded: false,
+                  scopes: ["user.info.basic", "user.info.profile", "video.publish"],
+                  generation: 1,
+                  lifetime: {
+                    _tag: "Renewable" as const,
+                    expiresAt: DateTime.makeUnsafe("2099-01-01T00:00:00Z"),
+                  },
+                  accountId: socialAccountId,
+                }),
+            },
+            RecordRenewal: () =>
+              Effect.sync(() => {
+                renewalsRecorded += 1;
+              }),
+            RejectToken: () => Effect.void,
+          } as unknown as SocialAccountsInternalApi.Client["Service"]);
+          const base = Layer.mergeAll(
+            withInt64s(http.layer),
+            Files,
+            MemoryCallNotes,
+            vaultLayer,
+            MemoryGate,
+            socialAccountsClient,
+          );
+          yield* Effect.gen(function* () {
+            const adapter = yield* tiktokAdapter(
+              settingsOf(mode === "pull" ? `${store}/media/` : null),
+            );
+            if (adapter.signIn._tag !== "Redirect") return yield* Effect.die("TikTok redirect");
+            const [reached] = yield* adapter.signIn.complete({
+              code: "synthetic-code",
+              redirectUri,
+              kept: "",
+              server: null,
+            });
+            if (reached === undefined) return yield* Effect.die("one creator reached");
+            const vault = yield* TokenVault;
+            yield* vault.save(socialAccountId, "tiktok", reached.secret, "signIn");
+            const template = yield* callOf(reached.secret, `key-renew-on-lookat-${mode}`, {
+              media: [{ assetId: video, altText: "" }],
+              options: optionsOf(),
+            });
+            const outcome = yield* Effect.gen(function* () {
+              const calls = yield* PlatformCalls;
+              return yield* calls.through(socialAccountId, (platformAdapter, grant) =>
+                platformAdapter.publish({ ...template, grant }),
+              );
+            }).pipe(Effect.provide(PlatformCallsLive.pipe(Layer.provide(adaptersOf([adapter])))));
+            assert.deepStrictEqual(outcome, {
+              _tag: "Live",
+              platformPostId: bigPostId,
+              permalink: `https://www.tiktok.com/@synthetic.creator/video/${bigPostId}`,
+            });
+            // Must NOT send a second init or create a duplicate post on token renewal retry.
+            assert.strictEqual(initCalls, 1);
+            assert.lengthOf(fake.posts(), 1);
+            assert.strictEqual(fake.posts()[0]?.publishId, "v_pub_synthetic~1");
+            if (mode === "upload") {
+              assert.lengthOf(fake.posts()[0]?.received ?? [], 1);
+            }
+            assert.strictEqual(renewalsRecorded, 1);
+            const after = Option.getOrThrow(yield* vault.current(socialAccountId));
+            assert.strictEqual(after.generation, 2);
+          }).pipe(Effect.provide(base));
+        }
       }),
   );
 });
