@@ -6,6 +6,8 @@ import { isCountedVisit, type VisitRequest } from "peal-domain-short-links/Count
 import { locationOf } from "peal-domain-short-links/Destination";
 import { InternalApi as ShortLinksInternalApi } from "peal-domain-short-links/InternalApi.api";
 import { isShortCode } from "peal-domain-short-links/Link/Link.id";
+import { makeEvent, workspaceEnvelope } from "../ProductAnalytics/Catalogue.ts";
+import { emitProductEvents } from "../ProductAnalytics/DomainEvents.ts";
 import { LinkStanding } from "./LinkStanding.ts";
 
 /** What following a code comes to. */
@@ -45,6 +47,14 @@ export const follow = Effect.fn("ShortLinks.follow")(function* (code: string, vi
           Effect.logWarning("Could not count a short link's visit", cause),
         ),
       );
+    // Strictly workspace-attributed count: never carries visitor IP, UA, session, or destination URL.
+    yield* emitProductEvents([
+      makeEvent(
+        "short_link_clicked",
+        workspaceEnvelope({ workspaceId: link.workspaceId, surface: "internal" }),
+        {},
+      ),
+    ]);
   }
 
   const location = locationOf(link.destination);

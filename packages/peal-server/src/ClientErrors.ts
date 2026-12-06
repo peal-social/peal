@@ -14,7 +14,10 @@ import {
   clientAddressOf,
   clientAddressSettings,
 } from "./ClientAddress.ts";
+import { makeEvent, safeToken } from "./ProductAnalytics/Catalogue.ts";
 import { parsePostHogSessionId } from "./ProductAnalytics/Correlation.ts";
+import { emitProductEvents } from "./ProductAnalytics/DomainEvents.ts";
+import { ProductAnalytics } from "./ProductAnalytics/ProductAnalytics.ts";
 
 // What the web app reports of an error it ran into (`POST
 // /api/client-errors`, peal-web's `#errors/client-error.ts`): logged once,
@@ -226,9 +229,32 @@ export const ClientErrorRoutes: Layer.Layer<never, Config.ConfigError, HttpRoute
             return refused(400, "bad_request");
           }
           const kept = redacted(report.value);
-          const sessionId = Option.getOrNull(parsePostHogSessionId(request.headers));
+          const parsedSessionId = parsePostHogSessionId(request.headers);
+          const sessionId = Option.getOrNull(parsedSessionId);
           yield* logOf(kept, sessionId);
           yield* Metric.update(Metric.withAttributes(clientErrors, { kind: kept.kind }), 1);
+          // Only emit a PostHog correlation event when the browser explicitly consented and sent a valid session id.
+          if (Option.isSome(parsedSessionId)) {
+            const analytics = yield* Effect.serviceOption(ProductAnalytics);
+            if (Option.isSome(analytics) && analytics.value.enabled) {
+              yield* emitProductEvents([
+                makeEvent(
+                  "client_error_reported",
+                  {
+                    distinctId: `session:${parsedSessionId.value}`,
+                    sessionId: parsedSessionId.value,
+                    traceId: kept.traceId ?? undefined,
+                    surface: "web",
+                  },
+                  {
+                    kind: safeToken(kept.kind),
+                    release: safeToken(kept.release),
+                    has_trace: kept.traceId !== undefined && kept.traceId !== null,
+                  },
+                ),
+              ]).pipe(Effect.provideService(ProductAnalytics, analytics.value));
+            }
+          }
           return HttpServerResponse.empty({ status: 204 });
         }),
       );

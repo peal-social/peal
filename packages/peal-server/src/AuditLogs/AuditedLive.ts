@@ -31,6 +31,9 @@ import { StaffApi as ShortLinksStaffApi } from "peal-domain-short-links/StaffApi
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
 import { MemberApi as WebhooksApi } from "peal-domain-webhooks/MemberApi.api";
+import { parsePostHogSessionId, productSurfaceOf } from "../ProductAnalytics/Correlation.ts";
+import { emitProductEvents, eventsForAuditedCommand } from "../ProductAnalytics/DomainEvents.ts";
+import { ProductAnalytics } from "../ProductAnalytics/ProductAnalytics.ts";
 import { randomUuid } from "../RandomIds.ts";
 
 /**
@@ -117,10 +120,70 @@ export const AuditedLive = Layer.effect(
   Audited,
   Effect.gen(function* () {
     const auditLogs = yield* AuditLogsInternalApi.Client;
+    const analytics = yield* Effect.serviceOption(ProductAnalytics);
     return (effect, { rpc, payload, headers }) =>
       Effect.gen(function* () {
         const actor = yield* CurrentActor;
         const exit = yield* Effect.exit(effect);
+        if (actor._tag === "Person") {
+          const impersonated =
+            actor.via?._tag === "Session" && actor.via.impersonatedBy !== undefined;
+          if (Option.isSome(analytics) && analytics.value.enabled && !impersonated) {
+            const action = actions.get(rpc) ?? actionOf("unknown", rpc._tag);
+            const call = decodePayload(payload);
+            const inputWorkspace = Option.flatMap(call, (p) =>
+              typeof p.input?.["workspaceId"] === "string"
+                ? Option.some(p.input["workspaceId"])
+                : Option.none(),
+            );
+            if (Option.isSome(inputWorkspace)) {
+              const failure = Exit.isFailure(exit)
+                ? Cause.findErrorOption(exit.cause)
+                : Option.none();
+              const reason = Option.match(failure, {
+                onNone: () => null,
+                onSome: (error) =>
+                  typeof error === "object" &&
+                  error !== null &&
+                  "_tag" in error &&
+                  typeof error._tag === "string"
+                    ? error._tag
+                    : null,
+              });
+              const surface = Option.getOrElse(
+                Option.flatMap(Headers.get(headers, surfaceHeader), decodeSurface),
+                () => "internal" as const,
+              );
+              const userAgent = Option.getOrUndefined(Headers.get(headers, "user-agent"));
+              const productSurface = productSurfaceOf(surface, {
+                hasSessionCookie: actor.via?._tag === "Session",
+                userAgent,
+              });
+              const sessionId = Option.getOrUndefined(parsePostHogSessionId(headers));
+              const entryId = yield* randomUuid;
+              const commandId = Option.getOrElse(
+                Option.flatMap(call, (p) => Option.fromNullishOr(p.commandId)),
+                () => entryId,
+              );
+              const mapped = eventsForAuditedCommand({
+                action,
+                succeeded: Exit.isSuccess(exit),
+                reason,
+                workspaceId: inputWorkspace.value,
+                actorKind: "user",
+                userId: actor.userId,
+                surface: productSurface,
+                sessionId,
+                commandId,
+                eventId: entryId,
+              });
+              yield* emitProductEvents(mapped.events, mapped.groups).pipe(
+                Effect.provideService(ProductAnalytics, analytics.value),
+              );
+            }
+          }
+          return yield* exit;
+        }
         if (actor._tag !== "Member" && actor._tag !== "Staff") return yield* exit;
         const failure = Exit.isFailure(exit) ? Cause.findErrorOption(exit.cause) : Option.none();
         // A rejection names its reason; a fault of the server's refused
@@ -177,12 +240,13 @@ export const AuditedLive = Layer.effect(
             );
           return yield* exit;
         }
+        const action = actions.get(rpc) ?? actionOf("unknown", rpc._tag);
         yield* auditLogs
           .RecordEntry(
             {
               workspaceId: actor.workspaceId,
               day: calendarDayOf(yield* DateTime.now),
-              action: actions.get(rpc) ?? actionOf("unknown", rpc._tag),
+              action,
               result: Exit.isSuccess(exit) ? "success" : "failure",
               reason,
               surface,
@@ -204,6 +268,44 @@ export const AuditedLive = Layer.effect(
               Effect.logWarning("Could not keep a command in the audit log", cause),
             ),
           );
+        // Emit correlated product analytics event for non-impersonated member commands.
+        const impersonated =
+          actor.via?._tag === "Session" && actor.via.impersonatedBy !== undefined;
+        if (Option.isSome(analytics) && analytics.value.enabled && !impersonated) {
+          const userAgent = Option.getOrUndefined(Headers.get(headers, "user-agent"));
+          const productSurface = productSurfaceOf(surface, {
+            hasSessionCookie: actor.via?._tag === "Session",
+            userAgent,
+          });
+          const actorKind =
+            actor.via?._tag === "ApiKey"
+              ? ("api_key" as const)
+              : actor.via?._tag === "PartnerKey"
+                ? ("partner_key" as const)
+                : actor.via?._tag === "OAuth"
+                  ? ("oauth" as const)
+                  : ("user" as const);
+          const sessionId = Option.getOrUndefined(parsePostHogSessionId(headers));
+          const commandId = Option.getOrElse(
+            Option.flatMap(call, (p) => Option.fromNullishOr(p.commandId)),
+            () => requestId,
+          );
+          const mapped = eventsForAuditedCommand({
+            action,
+            succeeded: Exit.isSuccess(exit),
+            reason,
+            workspaceId: actor.workspaceId,
+            actorKind,
+            userId: actor.userId,
+            surface: productSurface,
+            sessionId,
+            commandId,
+            eventId: entryId,
+          });
+          yield* emitProductEvents(mapped.events, mapped.groups).pipe(
+            Effect.provideService(ProductAnalytics, analytics.value),
+          );
+        }
         // Staff acting as the member: the command is theirs too, kept in
         // the staff's audit log under its own action, naming the account.
         if (actor.via?._tag === "Session" && actor.via.impersonatedBy !== undefined) {

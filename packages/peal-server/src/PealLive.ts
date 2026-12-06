@@ -155,7 +155,7 @@ import { MemorySignInStore, type SignInStore } from "./Platforms/Connect/SignInS
 import { QuotaLedger } from "./Platforms/Google/Quota.ts";
 import { fillMediaFiles } from "./Platforms/MediaFiles.ts";
 import { PlatformHttpLive } from "./Platforms/PlatformHttp.ts";
-import type { ProductAnalytics } from "./ProductAnalytics/ProductAnalytics.ts";
+import { ProductAnalytics } from "./ProductAnalytics/ProductAnalytics.ts";
 import { adsAnswers, mediaAnswers, postAnswers, socialAccountAnswers } from "./Public/Answering.ts";
 import { IdempotencyKeys, MemoryIdempotencyKeys } from "./Public/Idempotency.ts";
 import { MemoryRateWindows, RateWindows } from "./Public/RateLimit.ts";
@@ -333,8 +333,11 @@ export const hostPeal = <RP = never, RS = never>(
   const sharedWithEvents = Layer.merge(shared, automationsEvents.layer);
   const auth = authLayer;
   const outward = <A>(layer: Layer.Layer<A, unknown>): Layer.Layer<A, unknown, RP | RS> => layer;
+  const productAnalyticsLayer = Layer.effect(ProductAnalytics, ProductAnalytics).pipe(
+    Layer.provide(shared),
+  );
   // Sign-in's hook for a new account, handed the notifications model's client once it is up.
-  const newAccounts = NewAccountsSlot;
+  const newAccounts = NewAccountsSlot.pipe(Layer.provide(productAnalyticsLayer));
   // The access model alone, for the session's own reads of it.
   // Its invitations are emailed through sign-in's mail, which is built
   // after it (AuthHandle), and it asks billing for the plan's room (Room).
@@ -464,7 +467,10 @@ export const hostPeal = <RP = never, RS = never>(
     sharedWithEvents,
     Layer.mergeAll(sharedWithEvents, webhooksTelling.port),
   );
-  const webhooksClient = webhooksApis.internal.layerClientInProcess.pipe(Layer.provide(webhooks));
+  const webhooksClient = Layer.merge(
+    webhooksApis.internal.layerClientInProcess.pipe(Layer.provide(webhooks)),
+    productAnalyticsLayer,
+  );
 
   // Notifications: told by the other models; reads people from Better Auth, mails through the outside's mailer.
   const notificationsHost = hostNotifications({
@@ -477,8 +483,11 @@ export const hostPeal = <RP = never, RS = never>(
     newAccounts,
     secret: inMemorySecret,
   });
-  const notificationsClient = NotificationsInternalApi.layerClientInProcess.pipe(
-    Layer.provide(notificationsHost.notifications),
+  const notificationsClient = Layer.merge(
+    NotificationsInternalApi.layerClientInProcess.pipe(
+      Layer.provide(notificationsHost.notifications),
+    ),
+    productAnalyticsLayer,
   );
 
   // Analytics: members only read it; it reads platforms through the social accounts' gate, X's reads metered by billing.

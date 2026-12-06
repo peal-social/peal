@@ -9,6 +9,7 @@ import { Told } from "peal-domain-webhooks/Event/Catalogue";
 import { EventId } from "peal-domain-webhooks/Event/Event.id";
 import { InternalApi as WebhooksInternalApi } from "peal-domain-webhooks/InternalApi.api";
 import { AutomationsEventBridge, factsFromAnnouncement } from "../Automations/EventBridge.ts";
+import { emitProductEvents, eventsForWebhookFact } from "../ProductAnalytics/DomainEvents.ts";
 
 /** What another model tells the workspace's endpoints: the catalogue's `type` and `data`, before they are checked. */
 export interface Telling {
@@ -57,6 +58,15 @@ export const publishEvent = Effect.fn("Webhooks.publishEvent")(function* (tellin
       resourceId: telling.resourceId,
       facts: factsFromAnnouncement(telling.type, telling.data),
     });
+  }
+  const productEvents = eventsForWebhookFact({
+    eventId,
+    workspaceId: telling.workspaceId,
+    type: telling.type,
+    data: telling.data,
+  });
+  if (productEvents.length > 0) {
+    yield* emitProductEvents(productEvents);
   }
 });
 

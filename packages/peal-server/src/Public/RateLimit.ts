@@ -14,6 +14,9 @@ import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalA
 import type { Actor } from "peal-domain-shared/Actor";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Authenticator } from "../Auth/Authenticator.ts";
+import { makeEvent, safeToken, workspaceEnvelope } from "../ProductAnalytics/Catalogue.ts";
+import { emitProductEvents } from "../ProductAnalytics/DomainEvents.ts";
+import { ProductAnalytics } from "../ProductAnalytics/ProductAnalytics.ts";
 import { IdempotencyKeys, withIdempotencyGuard } from "./Idempotency.ts";
 import { WorkspaceLimits } from "./WorkspaceLimits.ts";
 
@@ -138,6 +141,7 @@ export const RateCounterLive = Layer.effect(
     const billing = yield* BillingInternalApi.Client;
     const perMinute = yield* requestsPerMinuteConfig;
     const workspaceLimits = yield* WorkspaceLimits;
+    const analytics = yield* Effect.serviceOption(ProductAnalytics);
     const limits = new Map<string, { readonly limit: number; readonly until: number }>();
 
     const limitOf = (workspaceId: WorkspaceId | undefined, now: number) =>
@@ -173,10 +177,24 @@ export const RateCounterLive = Layer.effect(
           const count = yield* windows.take(subject, window);
           const reset = Math.ceil((window.getTime() + 60_000 - now) / 1000);
           if (count > limit) {
-            yield* Metric.update(
-              Metric.withAttributes(rateLimited, { kind: subject.split(":")[0] ?? "unknown" }),
-              1,
-            );
+            const actorKind = subject.split(":")[0] ?? "unknown";
+            yield* Metric.update(Metric.withAttributes(rateLimited, { kind: actorKind }), 1);
+            if (Option.isSome(analytics) && analytics.value.enabled && workspaceId !== undefined) {
+              const event = makeEvent(
+                "rate_limit_hit",
+                workspaceEnvelope({
+                  workspaceId,
+                  distinctId:
+                    actor._tag === "Member" && actor.via?._tag === "OAuth"
+                      ? actor.userId
+                      : undefined,
+                }),
+                { actor_kind: safeToken(actorKind), limit },
+              );
+              yield* emitProductEvents([event]).pipe(
+                Effect.provideService(ProductAnalytics, analytics.value),
+              );
+            }
           }
           return Option.some({ limit, count, reset });
         }),
