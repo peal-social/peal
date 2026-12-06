@@ -38,6 +38,7 @@ import { MediaFiles } from "../MediaFiles.ts";
 import {
   basicOf,
   clientErrors,
+  type OAuthClient,
   randomText,
   scopesOf,
   TokenAnswer,

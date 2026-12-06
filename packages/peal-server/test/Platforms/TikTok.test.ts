@@ -758,7 +758,11 @@ describe("TikTok", () => {
               send: (request) => {
                 if (failInitUnsent && request.url.pathname === "/v2/post/publish/video/init/") {
                   failInitUnsent = false;
-                  const unsent: NoAnswer = { _tag: "NoAnswer", sent: "unsent", reason: "dns" };
+                  const unsent: NoAnswer = {
+                    _tag: "NoAnswer",
+                    sent: "unsent",
+                    reason: "lookupFailed",
+                  };
                   return Effect.fail(unsent);
                 }
                 return inner.send(request);
