@@ -1,8 +1,25 @@
 {
   "name": "@peal-social/sdk",
   "version": "1.0.1",
-  "description": "Peal's TypeScript SDK: a typed client of the public HTTP API, generated from its OpenAPI document.",
-  "homepage": "https://docs.peal.social/developers/sdks",
+  "description": "Official TypeScript SDK for Peal's unified social media scheduling, inbox, analytics, and ads API (OpenAPI 3.1, zero runtime dependencies).",
+  "keywords": [
+    "bluesky",
+    "instagram",
+    "linkedin",
+    "mastodon",
+    "openapi",
+    "peal",
+    "scheduling-api",
+    "sdk",
+    "social-media-api",
+    "social-media-scheduling",
+    "threads",
+    "tiktok",
+    "typescript",
+    "x-api",
+    "youtube"
+  ],
+  "homepage": "https://peal.social/sdk/",
   "bugs": "https://github.com/peal-social/peal/issues",
   "license": "Apache-2.0",
   "repository": {
