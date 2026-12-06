@@ -105,8 +105,8 @@ const en = {
         headline: "Let an assistant work in Peal",
       },
       sdks: {
-        body: "Install the client for your language, check the credential, publish a post and handle errors the same way in each.",
-        headline: "Clients in eight languages",
+        body: "Install the typed TypeScript client with zero dependencies, or generate a client for any language from the OpenAPI 3.1 document.",
+        headline: "TypeScript SDK & OpenAPI 3.1",
       },
       security: {
         body: "How to report it privately, what to put in the report, and how we keep you informed while we fix it.",
@@ -282,8 +282,8 @@ const fr: ChromeMessages = {
         headline: "Un assistant qui travaille dans Peal",
       },
       sdks: {
-        body: "Installez le client de votre langage, vérifiez l’identifiant, publiez et traitez les erreurs de la même façon dans chacun.",
-        headline: "Des clients dans huit langages",
+        body: "Installez le client TypeScript typé sans dépendance, ou générez un client pour tout langage depuis le document OpenAPI 3.1.",
+        headline: "SDK TypeScript et OpenAPI 3.1",
       },
       security: {
         body: "Comment la signaler en privé, quoi mettre dans le signalement, et comment nous vous tenons informé pendant la correction.",

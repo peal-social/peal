@@ -14,6 +14,7 @@ import { defaultLocale, locales } from "./i18n/locales.ts";
 import type { Locale } from "./i18n/locales.ts";
 import { messages } from "./i18n/messages.ts";
 import { legalDocuments } from "./legal.ts";
+import { pricingFaq, pricingSummary } from "./pricing-schema.ts";
 import { pricingPage } from "./pricing.ts";
 
 // Build-time machine-readable documents for peal.social: sitemap.xml,
@@ -187,10 +188,6 @@ export const pricingMarkdown = (origin: string): string => {
   const t = messages("en").pricing;
   const page = pricingPage("en", t);
   const freeAccounts = freeAccountsOf(rateCard);
-  const [, firstPaidBand] = rateCard.prices.usd.accounts.bands;
-
-  const firstPaidDollars =
-    firstPaidBand === undefined ? 0 : firstPaidBand.monthly / 100;
 
   const includedFeatures = page.rateCard.rows
     .filter((row) => row.check === true)
@@ -207,10 +204,12 @@ export const pricingMarkdown = (origin: string): string => {
       `| ${rate.name} | ${rate.price.excluded} | ${rate.price.included} |`
   );
 
+  const faq = pricingFaq("en", page);
+
   return [
     "# Peal Pricing",
     "",
-    `> Peal Cloud charges per connected social account per day in US dollars: your first ${freeAccounts} connected accounts are free forever with no credit card required, then $${firstPaidDollars}/account/month for accounts 3–10, decreasing with volume. Self-hosting Peal (Apache-2.0) is free with all features included.`,
+    `> ${pricingSummary("en", page)}`,
     "",
     `Canonical URL: ${absoluteUrl(origin, "/pricing/")}`,
     "",
@@ -266,6 +265,14 @@ export const pricingMarkdown = (origin: string): string => {
     `- ${t.legal.prices}`,
     `- ${page.vat}`,
     "",
+    "## Pricing FAQ",
+    "",
+    ...faq.flatMap(({ answer, question }) => [
+      `### ${question}`,
+      "",
+      answer,
+      "",
+    ]),
   ].join("\n");
 };
 

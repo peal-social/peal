@@ -115,9 +115,7 @@ describe("machine-readable endpoints", () => {
     const md = pricingMarkdown(defaultSiteOrigin);
     const page = pricingPage("en", messages("en").pricing);
 
-    expect(md).toContain(
-      `first ${freeAccountsOf(rateCard)} connected accounts are free`
-    );
+    expect(md).toContain(`first ${freeAccountsOf(rateCard)} accounts are free`);
     expect(md).toContain(
       `${rateCard.apiRequestsPerMinute.withoutPaymentMethod} requests/minute`
     );
