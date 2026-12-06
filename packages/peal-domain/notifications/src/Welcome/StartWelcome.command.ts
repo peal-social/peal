@@ -1,6 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
 import { UserId } from "peal-domain-shared/User.id";
 
+/** The command id the server sends `StartWelcome` with, so an account told twice is welcomed once. */
+export const startWelcomeCommandId = (userId: string) => `welcome:${userId}`;
+
 /** A new account is to be welcomed, once its address is confirmed. */
 export class WelcomeStarted extends Domain.Event("WelcomeStarted", {}) {}
 

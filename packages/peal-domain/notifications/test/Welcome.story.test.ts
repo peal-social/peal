@@ -1,5 +1,5 @@
 import { Story } from "@alchemy.run/domain/Story";
-import { describe, it } from "@effect/vitest";
+import { assert, describe, it } from "@effect/vitest";
 import { Deferred } from "../src/Systems/Deferred.rejection.ts";
 import { Mailer } from "../src/Systems/Mailer.external.ts";
 import { Readers } from "../src/Systems/Readers.external.ts";
@@ -12,15 +12,22 @@ import {
   WelcomeSent,
   WelcomeSkipped,
 } from "../src/Welcome/RecordWelcome.command.ts";
-import { StartWelcome, WelcomeStarted } from "../src/Welcome/StartWelcome.command.ts";
+import {
+  StartWelcome,
+  startWelcomeCommandId,
+  WelcomeStarted,
+} from "../src/Welcome/StartWelcome.command.ts";
 import { Welcome } from "../src/Welcome/Welcome.aggregate.ts";
+import { welcomeCommandId } from "../src/Welcome/WelcomeTiming.policy.ts";
 import { author, story } from "./fixtures.ts";
 
 const welcome = Welcome.ref(author);
 
 const started = [
   Story.clock("2026-11-30T09:00:00Z"),
-  Story.when(StartWelcome.make({ userId: author })),
+  Story.when(StartWelcome.make({ userId: author }), {
+    commandId: startWelcomeCommandId(author),
+  }),
   Story.then(welcome, WelcomeStarted.make()),
 ] as const;
 
@@ -35,6 +42,10 @@ const confirmed = [
 ] as const;
 
 describe("a new account's welcome", () => {
+  it("schedules CheckWelcome under a command id distinct from StartWelcome", () => {
+    assert.notStrictEqual(welcomeCommandId(author), startWelcomeCommandId(author));
+  });
+
   it.effect("goes at the first check, five minutes on, once the address is confirmed", () =>
     story(
       ...started,

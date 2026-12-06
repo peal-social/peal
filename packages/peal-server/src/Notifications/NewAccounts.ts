@@ -3,6 +3,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { InternalApi as NotificationsInternalApi } from "peal-domain-notifications/InternalApi.api";
+import { startWelcomeCommandId } from "peal-domain-notifications/Welcome/StartWelcome.command";
 import { UserId } from "peal-domain-shared/User.id";
 
 type Internal = typeof NotificationsInternalApi.Client.Service;
@@ -15,7 +16,7 @@ type Internal = typeof NotificationsInternalApi.Client.Service;
 export const startWelcome = Effect.fn("Notifications.startWelcome")(function* (userId: string) {
   const notifications = yield* NotificationsInternalApi.Client;
   yield* notifications
-    .StartWelcome({ userId: UserId.make(userId) }, { commandId: `welcome:${userId}` })
+    .StartWelcome({ userId: UserId.make(userId) }, { commandId: startWelcomeCommandId(userId) })
     .pipe(Effect.orDie);
 });
 

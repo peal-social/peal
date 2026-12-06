@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import { type Control, make as makePlatform } from "@alchemy.run/domain/InMemory";
 import type { Internals } from "@alchemy.run/domain/Model";
+import { Platform } from "@alchemy.run/domain/Platform";
 import { assert, describe, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
@@ -165,7 +166,7 @@ const platformOnTestClock = Layer.unwrap(
 /** When every test starts: a Monday morning, UTC. */
 const start = Date.parse("2026-11-30T09:00:00Z");
 
-const world = (recorded: Recording) => {
+const world = (recorded: Recording, platform = platformOnTestClock) => {
   const server = pealInMemory();
   // The server, built apart: it hosts notifications too, and the test's own
   // host (on the test clock, with its people and transport) shares none of it.
@@ -184,7 +185,7 @@ const world = (recorded: Recording) => {
     Layer.succeed(Audited, (effect) => effect),
   );
   const host = hostNotifications({
-    shared: Layer.mergeAll(platformOnTestClock, MemoryNotificationsStores, MemoryPostIndex),
+    shared: Layer.mergeAll(platform, MemoryNotificationsStores, MemoryPostIndex),
     member,
     access: peal.clients,
     socialAccounts: peal.clients,
@@ -199,7 +200,7 @@ const world = (recorded: Recording) => {
     host.clients,
     host.routes,
     // The same Layer as the host's: one platform, built once, whose control the test reads.
-    platformOnTestClock,
+    platform,
     // Each Api's client in process, built over its own model's host: two
     // models in one context would leave the Api reading the last one's.
     Layer.effect(NotificationsHost, Effect.context<NotificationsServices>()).pipe(
@@ -207,6 +208,86 @@ const world = (recorded: Recording) => {
     ),
   ).pipe(Layer.provideMerge(NewAccountsSlot), Layer.provide(settings));
 };
+
+type ObservedWelcomeCommands = {
+  readonly sent: Array<{
+    readonly aggregate: string;
+    readonly id: string;
+    readonly commandId: string;
+  }>;
+  readonly scheduled: Array<{
+    readonly aggregate: string;
+    readonly id: string;
+    readonly name: string;
+  }>;
+};
+
+/**
+ * Wraps the in-memory platform with DurableObjects' legacy-timer guard
+ * (`armed === undefined && executed(name)` returns early without arming a
+ * timer), so a `schedule` whose name collides with an already-committed
+ * command receipt on the same aggregate silently drops its timer.
+ */
+const platformWithDurableObjectScheduleGuard = (observed: ObservedWelcomeCommands) =>
+  Layer.unwrap(
+    Effect.clockWith((clock) => {
+      const inner = makePlatform({ now: () => clock.currentTimeMillisUnsafe() });
+      const guarded = Layer.effect(
+        Platform,
+        Effect.gen(function* () {
+          const platform = yield* Platform;
+          const receipts = new Set<string>();
+          const armed = new Map<string, { readonly commandId: string; readonly at: number }>();
+          return Platform.of({
+            ...platform,
+            model: (hosted) =>
+              Effect.map(platform.model(hosted), (modelHost) => ({
+                ...modelHost,
+                aggregate: (aggregate, kit) =>
+                  Effect.map(modelHost.aggregate(aggregate, kit), (store) => ({
+                    ...store,
+                    send: (id, command, meta) =>
+                      Effect.tap(store.send(id, command, meta), (result) =>
+                        Effect.sync(() => {
+                          observed.sent.push({
+                            aggregate: aggregate.aggregateName,
+                            id,
+                            commandId: meta.commandId,
+                          });
+                          if (result._tag === "Accepted") {
+                            receipts.add(`${aggregate.aggregateName}/${id}/${meta.commandId}`);
+                          }
+                        }),
+                      ),
+                    schedule: (id, name, command, meta, due) =>
+                      Effect.suspend(() => {
+                        observed.scheduled.push({ aggregate: aggregate.aggregateName, id, name });
+                        const key = `${aggregate.aggregateName}/${id}/${name}`;
+                        const existing = armed.get(key);
+                        if (existing?.commandId === meta.commandId) {
+                          return Effect.succeed(existing.at);
+                        }
+                        if (existing === undefined && receipts.has(key)) {
+                          const at = clock.currentTimeMillisUnsafe();
+                          armed.set(key, { commandId: meta.commandId, at });
+                          return Effect.succeed(at);
+                        }
+                        return Effect.tap(store.schedule(id, name, command, meta, due), (at) =>
+                          Effect.sync(() => {
+                            armed.set(key, { commandId: meta.commandId, at });
+                          }),
+                        );
+                      }),
+                  })),
+              })),
+          });
+        }),
+      ).pipe(Layer.provide(inner.layer));
+      return Effect.succeed(
+        Layer.mergeAll(inner.layer, guarded, Layer.succeed(PlatformControl, inner.control)),
+      );
+    }),
+  );
 
 /** A person in their own session. */
 const sessionOf = (userId: UserId) =>
@@ -461,6 +542,39 @@ describe("notifications, hosted", () => {
           yield* advance("5 minutes");
           assert.strictEqual((yield* SubscriptionRef.get(recorded.sent)).length, 1);
         }).pipe(Effect.provide(world(recorded)), Effect.scoped);
+      }),
+  );
+
+  it.effect(
+    "uses distinct command ids for StartWelcome and WelcomeTiming's scheduled CheckWelcome so DurableObjects arms the timer",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(start);
+        const recorded = yield* recording;
+        const observed: ObservedWelcomeCommands = { sent: [], scheduled: [] };
+        yield* Effect.gen(function* () {
+          const hook = yield* NewAccounts;
+          yield* hook.created(owner);
+          yield* settle;
+          const welcomeSent = observed.sent.find(
+            (entry) => entry.aggregate === "Welcome" && entry.id === owner,
+          );
+          const welcomeScheduled = observed.scheduled.find(
+            (entry) => entry.aggregate === "Welcome" && entry.id === owner,
+          );
+          assert.isDefined(welcomeSent);
+          assert.isDefined(welcomeScheduled);
+          assert.notStrictEqual(welcomeScheduled?.name, welcomeSent?.commandId);
+          yield* advance("5 minutes");
+          const sent = yield* sentAtLeast(recorded, 1);
+          assert.deepStrictEqual(
+            sent.map((email) => [email.to, email.idempotencyKey]),
+            [["owner@peal.example", `welcome:${owner}`]],
+          );
+        }).pipe(
+          Effect.provide(world(recorded, platformWithDurableObjectScheduleGuard(observed))),
+          Effect.scoped,
+        );
       }),
   );
 

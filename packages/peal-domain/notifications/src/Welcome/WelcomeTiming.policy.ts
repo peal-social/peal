@@ -5,8 +5,12 @@ import { checks, WelcomePostponed } from "./RecordWelcome.command.ts";
 import { WelcomeStarted } from "./StartWelcome.command.ts";
 import { Welcome } from "./Welcome.aggregate.ts";
 
-/** The deadline of an account's next welcome check: one per account, armed again after each check. */
-export const welcomeCommandId = (userId: string) => `welcome:${userId}`;
+/**
+ * The deadline of an account's next welcome check: one per account, armed again
+ * after each check. Distinct from `StartWelcome`'s command id (`welcome:<userId>`)
+ * so its receipt does not shadow the first scheduled check on Durable Objects.
+ */
+export const welcomeCommandId = (userId: string) => `check-welcome:${userId}`;
 
 /**
  * Whenever a welcome starts or waits for its next check, arm that check
