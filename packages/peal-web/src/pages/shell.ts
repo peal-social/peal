@@ -527,7 +527,7 @@ export const workspaceFrame = <Msg, R = never>(
                 uiLinkButton(h, {
                   href: linkHref(`/${options.workspaceId}/agent`),
                   size: "sm",
-                  variant: "outline",
+                  variant: "brand",
                 }).children(options.tr.t("WorkspaceShell.pages.agent")),
               ),
           )

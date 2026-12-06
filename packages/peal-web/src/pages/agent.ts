@@ -15,7 +15,6 @@ import {
   uiBadge,
   uiButton,
   uiCard,
-  uiEmptyState,
   uiInput,
   uiSkeleton,
   uiStatusDot,
@@ -368,209 +367,247 @@ export const AgentPage = Html.component({
     const timeline =
       h.props.chatId !== null ? timelineOf(details, model.transcript, DateTime.nowUnsafe()) : null;
 
+    const composerForm = h.form
+      .on("submit", () => AgentMsg.Submitted(), { preventDefault: true })
+      .class(
+        "mx-auto flex w-full max-w-2xl items-center gap-2 rounded-xl border border-border bg-surface-2/70 p-2 pl-3 shadow-card transition-colors focus-within:border-hairline-strong",
+      )
+      .children(
+        uiInput(h, {
+          ariaLabel: tr.t("Agent.composerLabel"),
+          className:
+            "h-8 flex-1 border-0 bg-transparent px-0 text-[13px] shadow-none focus-visible:ring-0",
+          onUpdate: (value) => AgentMsg.ChangedPrompt({ value }),
+          placeholder: tr.t("Agent.placeholder"),
+          type: "text",
+          value: model.prompt,
+        }),
+        uiButton(h, {
+          ariaLabel: tr.t("Agent.send"),
+          className: "size-7 shrink-0 p-0",
+          corners: "round",
+          disabled: model.sending || model.prompt.trim() === "",
+          size: "icon-xs",
+          type: "submit",
+          variant: "brand",
+        }).children(icon(h, Send, "size-3.5")),
+      );
+
     return uiSplitPane(h, {
       className: "h-full",
-      detail: h.div.class("flex min-h-0 flex-1 flex-col justify-between p-5").children(
-        h.div.class("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1").children(
-          model.failure !== null &&
-            commandFailureAlert(h, model.failure.error, {
-              locale: h.props.locale,
-              onRetry: (commandId) => AgentMsg.ClickedRetryCommand({ commandId }),
-              tr,
-              workspaceId: ws,
-            }),
-          h.props.chatId === null
-            ? h.div.class("flex flex-col gap-6 py-4").children(
-                uiEmptyState(h, {
-                  description: tr.t("Agent.welcomeLine"),
-                  title: tr.t("Agent.welcome"),
-                }),
-                h.section
-                  .attrs({
-                    "aria-label": tr.t("Agent.examples.title"),
-                    role: "region",
-                  })
-                  .class("mx-auto grid w-full max-w-2xl gap-2 sm:grid-cols-3")
-                  .children(
-                    ...(["plan", "draft", "comments"] as const).map((key) =>
-                      uiButton(h, {
-                        className:
-                          "h-auto flex-col items-start justify-start gap-1 rounded-xl p-3 text-left text-xs whitespace-normal",
-                        onPress: AgentMsg.ChangedPrompt({
-                          value: tr.t(`Agent.examples.${key}.prompt`),
-                        }),
-                        variant: "outline",
-                      })
-                        .key(key)
-                        .children(
-                          h.span
-                            .class("font-medium text-foreground")
-                            .children(tr.t(`Agent.examples.${key}.title`)),
-                          h.span
-                            .class("font-normal text-muted-foreground")
-                            .children(tr.t(`Agent.examples.${key}.line`)),
-                        ),
-                    ),
-                  ),
-              )
-            : h.div.class("flex flex-col gap-4").children(
-                h.div
-                  .class(
-                    "flex items-center justify-between gap-2 border-b border-hairline-tertiary pb-2.5",
-                  )
-                  .children(
-                    h.div
-                      .class("flex min-w-0 items-center gap-2")
-                      .children(
-                        uiStatusDot(h, timeline?.working === true ? "brand" : "success"),
-                        h.h2
-                          .class("truncate text-sm font-semibold text-foreground")
-                          .children(activeTitle ?? tr.t("Agent.newChat")),
-                      ),
-                    uiButton(h, {
-                      ariaLabel: tr.t("ChannelsPage.retry"),
-                      onPress: AgentMsg.ClickedRefreshTranscript(),
-                      size: "icon-xs",
-                      variant: "ghost",
-                    }).children(icon(h, RefreshCw, "size-3.5")),
-                  ),
-                model.transcriptError &&
-                  uiAlert(h, { description: tr.t("Refusals.unknown"), variant: "destructive" }),
-                // Conversation transcript messages
-                timeline !== null &&
+      detail: h.div.class("flex min-h-0 flex-1 flex-col justify-between px-6 py-5").children(
+        h.div
+          .class(
+            h.props.chatId === null
+              ? "flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto py-8"
+              : "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1",
+          )
+          .children(
+            model.failure !== null &&
+              commandFailureAlert(h, model.failure.error, {
+                locale: h.props.locale,
+                onRetry: (commandId) => AgentMsg.ClickedRetryCommand({ commandId }),
+                tr,
+                workspaceId: ws,
+              }),
+            h.props.chatId === null
+              ? h.div.class("flex w-full max-w-2xl flex-col gap-6").children(
                   h.div
-                    .attr("data-slot", "agent-transcript")
-                    .class("flex flex-col gap-3")
+                    .class("flex flex-col items-center gap-1.5 text-center")
                     .children(
-                      ...timeline.entries.map((entry) =>
-                        h.div
-                          .key(entry.key)
+                      h.div
+                        .class(
+                          "mb-1 inline-grid size-9 place-items-center rounded-xl border border-border bg-surface-2 shadow-card",
+                        )
+                        .children(icon(h, Bot, "size-4 text-brand")),
+                      h.h2
+                        .class("text-xl font-medium tracking-tight text-foreground")
+                        .children(tr.t("Agent.welcome")),
+                      h.p
+                        .class("text-[13px] text-ink-tertiary")
+                        .children(tr.t("Agent.welcomeLine")),
+                    ),
+                  composerForm,
+                  h.section
+                    .attrs({
+                      "aria-label": tr.t("Agent.examples.title"),
+                      role: "region",
+                    })
+                    .class("grid w-full gap-2.5 sm:grid-cols-3")
+                    .children(
+                      ...(["plan", "draft", "comments"] as const).map((key) =>
+                        h.button
+                          .key(key)
+                          .attr("type", "button")
                           .class(
-                            entry._tag === "person"
-                              ? "ml-auto flex max-w-xl flex-col gap-1.5 rounded-xl border border-border bg-surface-2 px-3.5 py-2.5 text-sm"
-                              : "mr-auto flex max-w-xl flex-col gap-1.5 rounded-xl border border-hairline bg-surface-1 px-3.5 py-2.5 text-sm",
+                            "flex cursor-pointer flex-col items-start justify-start gap-1.5 rounded-xl border border-border bg-surface-2/60 p-3.5 text-left shadow-card transition-colors outline-none hover:border-hairline-strong hover:bg-surface-3/70 focus-visible:ring-2 focus-visible:ring-ring/50",
+                          )
+                          .on("click", () =>
+                            AgentMsg.ChangedPrompt({
+                              value: tr.t(`Agent.examples.${key}.prompt`),
+                            }),
                           )
                           .children(
-                            h.div
-                              .class(
-                                "flex items-center justify-between gap-3 text-xs text-ink-tertiary",
-                              )
-                              .children(
-                                h.span
-                                  .class("inline-flex items-center gap-1.5 font-medium")
-                                  .children(
-                                    entry._tag === "agent" && icon(h, Bot, "size-3 text-brand"),
-                                    entry._tag === "agent"
-                                      ? tr.t("WorkspaceShell.pages.agent")
-                                      : tr.t("WorkspaceShell.pages.account"),
-                                  ),
-                                h.span
-                                  .class("font-mono tabular-nums")
-                                  .children(formatEntryTime(entry.at, h.props.locale)),
-                              ),
-                            h.p
-                              .class("whitespace-pre-wrap text-sm text-foreground")
-                              .children(entry.text),
-                            entry._tag === "person" &&
-                              entry.skills.length > 0 &&
-                              h.div
-                                .class("flex flex-wrap gap-1")
-                                .children(
-                                  ...entry.skills.map((skill) =>
-                                    uiBadge(h, skill.name, "outline").key(skill.skillId),
-                                  ),
-                                ),
+                            h.span
+                              .class("text-[13px] font-medium text-foreground")
+                              .children(tr.t(`Agent.examples.${key}.title`)),
+                            h.span
+                              .class("text-xs leading-relaxed text-ink-tertiary")
+                              .children(tr.t(`Agent.examples.${key}.line`)),
                           ),
                       ),
                     ),
-                // Explicit user-approval cards (AI suggestions are NEVER auto-applied)
-                timeline !== null &&
-                  timeline.approvals.length > 0 &&
+                )
+              : h.div.class("mx-auto flex w-full max-w-2xl flex-col gap-4").children(
                   h.div
-                    .attr("data-slot", "agent-approvals")
-                    .class("flex flex-col gap-2.5")
+                    .class(
+                      "flex items-center justify-between gap-2 border-b border-hairline-tertiary pb-2.5",
+                    )
                     .children(
-                      ...timeline.approvals.map((approval) => {
-                        const canDecide =
-                          approval.state === "waiting" &&
-                          approval.digest !== null &&
-                          model.approvingId === null;
-
-                        return uiCard(h, "gap-2.5 p-3.5")
-                          .key(approval.approvalId)
-                          .children(
-                            h.div
-                              .class("flex flex-wrap items-center justify-between gap-2")
-                              .children(
-                                h.span
-                                  .class("text-xs font-semibold text-foreground")
-                                  .children(
-                                    tr.t("Agent.approval.title", { kind: approval.change._tag }),
-                                  ),
-                                uiBadge(
-                                  h,
-                                  tr.t("Agent.approval.state", { state: approval.state }),
-                                  approval.state === "waiting"
-                                    ? "default"
-                                    : approval.state === "refused" || approval.state === "declined"
-                                      ? "destructive"
-                                      : "secondary",
-                                ),
-                              ),
-                            approval.summary !== null &&
-                              h.p
-                                .class("whitespace-pre-wrap text-xs text-ink-muted")
-                                .children(approval.summary),
-                            approval.reason !== null &&
-                              uiAlert(h, { description: approval.reason, variant: "destructive" }),
-                            approval.state === "waiting" &&
-                              approval.digest !== null &&
-                              h.div.class("flex flex-wrap items-center gap-2 pt-1").children(
-                                uiButton(h, {
-                                  disabled: !canDecide,
-                                  onPress: AgentMsg.ClickedApprove({
-                                    approvalId: approval.approvalId,
-                                    digest: approval.digest,
-                                  }),
-                                  size: "xs",
-                                }).children(
-                                  icon(h, Check, "size-3"),
-                                  tr.t("Agent.approval.approve"),
-                                ),
-                                uiButton(h, {
-                                  disabled: !canDecide,
-                                  onPress: AgentMsg.ClickedDecline({
-                                    approvalId: approval.approvalId,
-                                  }),
-                                  size: "xs",
-                                  variant: "outline",
-                                }).children(icon(h, X, "size-3"), tr.t("Agent.approval.decline")),
-                              ),
-                          );
-                      }),
+                      h.div
+                        .class("flex min-w-0 items-center gap-2")
+                        .children(
+                          uiStatusDot(h, timeline?.working === true ? "brand" : "success"),
+                          h.h2
+                            .class("truncate text-sm font-semibold text-foreground")
+                            .children(activeTitle ?? tr.t("Agent.newChat")),
+                        ),
+                      uiButton(h, {
+                        ariaLabel: tr.t("ChannelsPage.retry"),
+                        onPress: AgentMsg.ClickedRefreshTranscript(),
+                        size: "icon-xs",
+                        variant: "ghost",
+                      }).children(icon(h, RefreshCw, "size-3.5")),
                     ),
-              ),
-        ),
-        h.form
-          .on("submit", () => AgentMsg.Submitted(), { preventDefault: true })
-          .class("mt-4 flex items-center gap-2 border-t border-hairline-tertiary pt-3")
-          .children(
-            uiInput(h, {
-              ariaLabel: tr.t("Agent.composerLabel"),
-              className: "flex-1",
-              onUpdate: (value) => AgentMsg.ChangedPrompt({ value }),
-              placeholder: tr.t("Agent.placeholder"),
-              type: "text",
-              value: model.prompt,
-            }),
-            uiButton(h, {
-              disabled: model.sending || model.prompt.trim() === "",
-              size: "sm",
-              type: "submit",
-            }).children(icon(h, Send, "size-3.5"), tr.t("Agent.send")),
+                  model.transcriptError &&
+                    uiAlert(h, { description: tr.t("Refusals.unknown"), variant: "destructive" }),
+                  // Conversation transcript messages
+                  timeline !== null &&
+                    h.div
+                      .attr("data-slot", "agent-transcript")
+                      .class("flex flex-col gap-3")
+                      .children(
+                        ...timeline.entries.map((entry) =>
+                          h.div
+                            .key(entry.key)
+                            .class(
+                              entry._tag === "person"
+                                ? "ml-auto flex max-w-xl flex-col gap-1.5 rounded-xl border border-border bg-surface-2 px-3.5 py-2.5 text-sm"
+                                : "mr-auto flex max-w-xl flex-col gap-1.5 rounded-xl border border-hairline bg-surface-1 px-3.5 py-2.5 text-sm",
+                            )
+                            .children(
+                              h.div
+                                .class(
+                                  "flex items-center justify-between gap-3 text-xs text-ink-tertiary",
+                                )
+                                .children(
+                                  h.span
+                                    .class("inline-flex items-center gap-1.5 font-medium")
+                                    .children(
+                                      entry._tag === "agent" && icon(h, Bot, "size-3 text-brand"),
+                                      entry._tag === "agent"
+                                        ? tr.t("WorkspaceShell.pages.agent")
+                                        : tr.t("WorkspaceShell.pages.account"),
+                                    ),
+                                  h.span
+                                    .class("font-mono tabular-nums")
+                                    .children(formatEntryTime(entry.at, h.props.locale)),
+                                ),
+                              h.p
+                                .class("whitespace-pre-wrap text-sm text-foreground")
+                                .children(entry.text),
+                              entry._tag === "person" &&
+                                entry.skills.length > 0 &&
+                                h.div
+                                  .class("flex flex-wrap gap-1")
+                                  .children(
+                                    ...entry.skills.map((skill) =>
+                                      uiBadge(h, skill.name, "outline").key(skill.skillId),
+                                    ),
+                                  ),
+                            ),
+                        ),
+                      ),
+                  // Explicit user-approval cards (AI suggestions are NEVER auto-applied)
+                  timeline !== null &&
+                    timeline.approvals.length > 0 &&
+                    h.div
+                      .attr("data-slot", "agent-approvals")
+                      .class("flex flex-col gap-2.5")
+                      .children(
+                        ...timeline.approvals.map((approval) => {
+                          const canDecide =
+                            approval.state === "waiting" &&
+                            approval.digest !== null &&
+                            model.approvingId === null;
+
+                          return uiCard(
+                            h,
+                            "gap-2.5 border-border bg-surface-2/60 p-3.5 shadow-card",
+                          )
+                            .key(approval.approvalId)
+                            .children(
+                              h.div
+                                .class("flex flex-wrap items-center justify-between gap-2")
+                                .children(
+                                  h.span
+                                    .class("text-xs font-semibold text-foreground")
+                                    .children(
+                                      tr.t("Agent.approval.title", { kind: approval.change._tag }),
+                                    ),
+                                  uiBadge(
+                                    h,
+                                    tr.t("Agent.approval.state", { state: approval.state }),
+                                    approval.state === "waiting"
+                                      ? "default"
+                                      : approval.state === "refused" ||
+                                          approval.state === "declined"
+                                        ? "destructive"
+                                        : "secondary",
+                                  ),
+                                ),
+                              approval.summary !== null &&
+                                h.p
+                                  .class("whitespace-pre-wrap text-xs text-ink-muted")
+                                  .children(approval.summary),
+                              approval.reason !== null &&
+                                uiAlert(h, {
+                                  description: approval.reason,
+                                  variant: "destructive",
+                                }),
+                              approval.state === "waiting" &&
+                                approval.digest !== null &&
+                                h.div.class("flex flex-wrap items-center gap-2 pt-1").children(
+                                  uiButton(h, {
+                                    disabled: !canDecide,
+                                    onPress: AgentMsg.ClickedApprove({
+                                      approvalId: approval.approvalId,
+                                      digest: approval.digest,
+                                    }),
+                                    size: "xs",
+                                    variant: "brand",
+                                  }).children(
+                                    icon(h, Check, "size-3"),
+                                    tr.t("Agent.approval.approve"),
+                                  ),
+                                  uiButton(h, {
+                                    disabled: !canDecide,
+                                    onPress: AgentMsg.ClickedDecline({
+                                      approvalId: approval.approvalId,
+                                    }),
+                                    size: "xs",
+                                    variant: "outline",
+                                  }).children(icon(h, X, "size-3"), tr.t("Agent.approval.decline")),
+                                ),
+                            );
+                        }),
+                      ),
+                ),
           ),
+        h.props.chatId !== null && h.div.class("pt-3").children(composerForm),
       ),
-      list: h.div.class("flex flex-col gap-2 p-2.5").children(
+      listClassName: "md:w-64",
+      list: h.div.class("flex flex-col gap-1.5 p-2.5").children(
         uiSidebarItem(h, {
           active: h.props.chatId === null,
           href: localizePath(`/${ws}/agent`, h.props.locale),

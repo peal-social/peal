@@ -16,6 +16,7 @@ export const uiSplitPane = <Msg, R = never>(
     readonly detail: View.Input<Msg, R>;
     readonly listAriaLabel?: string;
     readonly detailAriaLabel?: string;
+    readonly listClassName?: string;
     readonly className?: string;
   },
 ) =>
@@ -29,7 +30,10 @@ export const uiSplitPane = <Msg, R = never>(
           "data-slot": "split-pane-list",
         })
         .class(
-          "flex min-h-0 w-full shrink-0 flex-col overflow-y-auto border-b border-hairline-tertiary md:w-96 md:border-r md:border-b-0",
+          cx(
+            "flex min-h-0 w-full shrink-0 flex-col overflow-y-auto border-b border-hairline-tertiary md:border-r md:border-b-0",
+            options.listClassName ?? "md:w-96",
+          ),
         )
         .children(options.list),
       h.div
