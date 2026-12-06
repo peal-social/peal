@@ -31,7 +31,7 @@ export const uiSplitPane = <Msg, R = never>(
         })
         .class(
           cx(
-            "flex min-h-0 w-full shrink-0 flex-col overflow-y-auto border-b border-hairline-tertiary md:border-r md:border-b-0",
+            "flex min-h-0 w-full shrink-0 flex-col overflow-y-auto hairline-b md:border-b-0 md:hairline-r",
             options.listClassName ?? "md:w-96",
           ),
         )
@@ -70,16 +70,14 @@ export const uiInspectorPane = <Msg, R = never>(
     })
     .class(
       cx(
-        "flex min-h-0 w-full shrink-0 flex-col border-t border-hairline-tertiary bg-surface-1 lg:w-96 lg:border-t-0 lg:border-l",
+        "flex min-h-0 w-full shrink-0 flex-col hairline-t bg-surface-1 lg:w-96 lg:border-t-0 lg:hairline-l",
         options.className,
       ),
     )
     .children(
       h.header
         .attr("data-slot", "inspector-header")
-        .class(
-          "flex h-11 shrink-0 items-center justify-between gap-2 border-b border-hairline-tertiary px-3",
-        )
+        .class("hairline-b flex h-11 shrink-0 items-center justify-between gap-2 px-3.5")
         .children(
           h.div
             .class("flex min-w-0 items-center gap-2")

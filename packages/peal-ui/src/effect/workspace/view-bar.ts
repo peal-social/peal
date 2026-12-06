@@ -11,6 +11,7 @@ export const uiViewBar = <Msg, R = never>(
   options: {
     readonly left?: View.Input<Msg, R>;
     readonly right?: View.Input<Msg, R>;
+    readonly bordered?: boolean;
     readonly className?: string;
   },
 ) =>
@@ -18,7 +19,8 @@ export const uiViewBar = <Msg, R = never>(
     .attr("data-slot", "view-bar")
     .class(
       cx(
-        "flex h-11 shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-hairline-tertiary px-3",
+        "flex h-11 shrink-0 items-center justify-between gap-2 overflow-x-auto px-3.5",
+        options.bordered === true && "hairline-b",
         options.className,
       ),
     )

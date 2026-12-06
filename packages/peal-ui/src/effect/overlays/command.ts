@@ -80,14 +80,14 @@ export const uiCommand = <Msg>(
           h.div
             .attr("data-slot", "command-backdrop")
             .class(
-              "fixed inset-0 z-50 bg-black/45 backdrop-blur-xs transition-opacity duration-100 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0",
+              "fixed inset-0 z-50 bg-black/25 transition-opacity duration-100 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0",
             ),
         ),
         dialog
           .viewport(
             h.div
               .attr("data-slot", "command-viewport")
-              .class("fixed inset-0 z-50 flex items-start justify-center px-4 pt-24"),
+              .class("fixed inset-0 z-50 flex items-start justify-center px-4 pt-28"),
           )
           .children(
             dialog
@@ -95,7 +95,7 @@ export const uiCommand = <Msg>(
                 h.div
                   .attr("data-slot", "command")
                   .class(
-                    "overlay-motion border-hairline-strong bg-popover text-popover-foreground shadow-dialog flex w-full max-w-2xl flex-col overflow-hidden rounded-xl border outline-none",
+                    "overlay-motion hairline-strong bg-popover/96 text-popover-foreground shadow-dialog flex w-full max-w-2xl flex-col overflow-hidden rounded-xl backdrop-blur-xl outline-none",
                   ),
               )
               .children(
@@ -135,49 +135,47 @@ export const uiCommand = <Msg>(
                   },
                   view: (combobox) =>
                     h.div.class("flex flex-col").children(
-                      h.div
-                        .class("border-border flex h-11 items-center gap-2 border-b px-3.5")
-                        .children(
-                          activeSubpage !== null && options.onPopSubpage !== undefined
-                            ? h.button
-                                .attrs({
-                                  "aria-label": activeSubpage.title,
-                                  "data-slot": "command-back",
-                                  type: "button",
-                                })
-                                .class(
-                                  "inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-border bg-surface-2 px-1.5 text-xs font-medium text-ink-muted hover:bg-surface-3 hover:text-foreground",
-                                )
-                                .on("click", () => options.onPopSubpage?.())
-                                .children(icon(h, ArrowLeft, "size-3"), activeSubpage.title)
-                            : icon(h, Search, "size-4 shrink-0 text-ink-tertiary"),
-                          dialog.initialFocus(
-                            combobox.input(
-                              h.input
-                                .attrs({
-                                  "aria-label": options.title ?? "Command menu",
-                                  "data-slot": "command-input",
-                                  placeholder: options.placeholder ?? "Type a command or search…",
-                                })
-                                .class(
-                                  "h-11 w-full bg-transparent text-[13px] text-foreground placeholder:text-ink-tertiary outline-none",
-                                )
-                                .on("keydown", (event) => {
-                                  if (
-                                    event.key === "Backspace" &&
-                                    options.query === "" &&
-                                    activeSubpage !== null &&
-                                    options.onPopSubpage !== undefined
-                                  ) {
-                                    return options.onPopSubpage();
-                                  }
+                      h.div.class("flex h-12 items-center gap-2.5 px-4").children(
+                        activeSubpage !== null && options.onPopSubpage !== undefined
+                          ? h.button
+                              .attrs({
+                                "aria-label": activeSubpage.title,
+                                "data-slot": "command-back",
+                                type: "button",
+                              })
+                              .class(
+                                "hairline inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-surface-2 px-2 text-ui-xs font-medium text-ink-muted hover:bg-surface-3 hover:text-foreground",
+                              )
+                              .on("click", () => options.onPopSubpage?.())
+                              .children(icon(h, ArrowLeft, "size-3"), activeSubpage.title)
+                          : icon(h, Search, "size-4 shrink-0 text-ink-tertiary"),
+                        dialog.initialFocus(
+                          combobox.input(
+                            h.input
+                              .attrs({
+                                "aria-label": options.title ?? "Command menu",
+                                "data-slot": "command-input",
+                                placeholder: options.placeholder ?? "Type a command or search…",
+                              })
+                              .class(
+                                "h-11 w-full bg-transparent text-ui text-foreground placeholder:text-ink-tertiary outline-none",
+                              )
+                              .on("keydown", (event) => {
+                                if (
+                                  event.key === "Backspace" &&
+                                  options.query === "" &&
+                                  activeSubpage !== null &&
+                                  options.onPopSubpage !== undefined
+                                ) {
+                                  return options.onPopSubpage();
+                                }
 
-                                  return undefined;
-                                }),
-                            ),
+                                return undefined;
+                              }),
                           ),
-                          uiKbd(h, "Esc"),
                         ),
+                        uiKbd(h, "Esc"),
+                      ),
                       combobox
                         .list(
                           h.div
@@ -226,7 +224,7 @@ export const uiCommand = <Msg>(
                                       element: h.div
                                         .attr("data-slot", "command-item")
                                         .class(
-                                          "flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 text-left text-[13px] text-ink-muted outline-none select-none data-[highlighted]:bg-foreground/8 data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+                                          "flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 text-left text-ui text-ink-muted outline-none select-none transition-colors duration-100 data-[highlighted]:bg-foreground/10 data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
                                         ),
                                       value: entry.value,
                                     })

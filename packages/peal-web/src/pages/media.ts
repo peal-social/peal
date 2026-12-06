@@ -302,7 +302,7 @@ export const MediaPage = Html.component({
               value: model.search,
             })
             .class(
-              "h-7 w-48 shrink-0 rounded-full border border-border bg-surface-2/70 px-3 text-xs text-foreground placeholder:text-ink-tertiary outline-none transition-colors focus:border-ring focus:bg-surface-1 focus:ring-2 focus:ring-ring/40",
+              "hairline h-7 w-48 shrink-0 rounded-full bg-surface-2/50 px-3 text-ui-xs text-foreground placeholder:text-ink-tertiary outline-none transition-[background-color,border-color,box-shadow] duration-150 focus:border-brand-focus focus:bg-surface-1 focus:ring-1 focus:ring-brand-focus/40",
             )
             .on("input", (event) => MediaMsg.ChangedSearch({ value: event.value })),
           uiToggleGroup(h, {
@@ -473,7 +473,7 @@ export const MediaPage = Html.component({
                         .class(
                           isActive
                             ? "flex cursor-pointer flex-col gap-2 rounded-lg border border-brand bg-surface-2 p-3"
-                            : "flex cursor-pointer flex-col gap-2 rounded-lg border border-border bg-surface-1 p-3 hover:bg-surface-2",
+                            : "hairline rounded-card flex cursor-pointer flex-col gap-2 bg-surface-2/45 p-3 shadow-card transition-colors duration-150 hover:bg-surface-2/75",
                         )
                         .on("click", () => MediaMsg.InspectedAsset({ assetId: item.assetId }))
                         .children(

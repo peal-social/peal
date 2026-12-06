@@ -90,13 +90,22 @@
   --speed-highlight-out: 150ms;
   --speed-quick: 100ms;
   --speed-regular: 250ms;
-  --shadow-panel: 0 1px 2px 0 rgb(12 10 9 / 5%);
+  --hairline-width: 0.5px;
+  --hairline-panel: color-mix(in oklab, var(--border) 95%, transparent);
+  --hairline-overlay: color-mix(in oklab, var(--hairline-strong) 90%, transparent);
+  --shadow-button:
+    0 1px 1px 0 rgb(12 10 9 / 12%), inset 0 1px 0 0 rgb(255 255 255 / 22%);
+  --shadow-control:
+    0 1px 1px 0 rgb(12 10 9 / 6%), 0 3px 6px -2px rgb(12 10 9 / 4%);
+  --shadow-panel: 0 0.5px 1.5px 0 rgb(12 10 9 / 6%);
   --shadow-card: 0 1px 2px 0 rgb(12 10 9 / 4%);
   --shadow-overlay:
-    0 4px 12px -2px rgb(12 10 9 / 8%), 0 2px 4px -2px rgb(12 10 9 / 6%);
+    0 3px 8px 0 rgb(12 10 9 / 8%), 0 2px 5px 0 rgb(12 10 9 / 6%),
+    0 1px 1px 0 rgb(12 10 9 / 6%);
   --shadow-dialog:
     0 4px 40px 0 rgb(12 10 9 / 12%), 0 3px 20px 0 rgb(12 10 9 / 8%),
-    0 2px 8px 0 rgb(12 10 9 / 6%), 0 1px 1px 0 rgb(12 10 9 / 6%);
+    0 3px 12px 0 rgb(12 10 9 / 7%), 0 2px 8px 0 rgb(12 10 9 / 6%),
+    0 1px 1px 0 rgb(12 10 9 / 6%);
 
   /* Sidebar */
   --sidebar: #fafaf9;
@@ -258,18 +267,23 @@
   --chart-4: #8da4ff;
   --chart-5: #9298ae;
 
-  /* Floating overlay & inset panel elevation (dark ambient occlusion + top hairline glow) */
-  --shadow-panel:
-    0 0.5px 1px 1px rgb(0 0 0 / 32%), inset 0 1px 0 0 var(--surface-highlight);
+  /* Floating overlay & inset panel elevation (dark ambient occlusion + crisp hairline edge) */
+  --hairline-panel: color-mix(in oklab, var(--border) 82%, transparent);
+  --hairline-overlay: color-mix(in oklab, var(--hairline-strong) 88%, transparent);
+  --shadow-button:
+    0 0.5px 1px 1px rgb(0 0 0 / 32%), inset 0 1px 0 0 rgb(255 255 255 / 14%);
+  --shadow-control:
+    0 1px 1px 0 rgb(0 0 0 / 24%), inset 0 1px 0 0 rgb(255 255 255 / 5%);
+  --shadow-panel: 0 0.5px 1px 1px rgb(0 0 0 / 30%);
   --shadow-card:
-    0 0.5px 1px 1px rgb(0 0 0 / 28%), inset 0 1px 0 0 var(--surface-highlight);
+    0 0.5px 1px 0 rgb(0 0 0 / 24%), inset 0 1px 0 0 var(--surface-highlight);
   --shadow-overlay:
-    0 12px 32px -4px rgb(0 0 0 / 55%), 0 2px 6px -1px rgb(0 0 0 / 40%),
-    inset 0 1px 0 0 var(--surface-highlight);
+    0 3px 8px 0 rgb(0 0 0 / 28%), 0 2px 5px 0 rgb(0 0 0 / 22%),
+    0 1px 1px 0 rgb(0 0 0 / 20%);
   --shadow-dialog:
-    0 4px 40px 0 rgb(0 0 0 / 35%), 0 3px 20px 0 rgb(0 0 0 / 30%),
-    0 3px 12px 0 rgb(0 0 0 / 25%), 0 2px 8px 0 rgb(0 0 0 / 20%),
-    0 1px 1px 0 rgb(0 0 0 / 20%), inset 0 1px 0 0 var(--surface-highlight);
+    0 4px 40px 0 rgb(0 0 0 / 32%), 0 3px 20px 0 rgb(0 0 0 / 28%),
+    0 3px 12px 0 rgb(0 0 0 / 24%), 0 2px 8px 0 rgb(0 0 0 / 20%),
+    0 1px 1px 0 rgb(0 0 0 / 18%);
 
   /* Sidebar (dark) */
   --sidebar: #101219;

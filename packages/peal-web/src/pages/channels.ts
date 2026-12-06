@@ -288,7 +288,7 @@ export const ChannelsPage = Html.component({
                                 `${tr.t("ChannelsPage.reconnect")} ${title} on ${platformLabel}`,
                               )
                               .class(
-                                "inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/50",
+                                "hairline inline-flex h-7 items-center gap-1.5 rounded-full bg-surface-2/70 px-2.5 text-ui-xs font-medium text-ink-muted transition-colors duration-150 hover:bg-surface-3 hover:text-foreground",
                               )
                               .children(
                                 icon(h, RefreshCw, "size-3"),
@@ -749,7 +749,9 @@ export const NewChannelPage = Html.component({
                     ...logins.map((login) =>
                       h.div
                         .key(login)
-                        .class("flex flex-col gap-2 rounded-xl border border-border bg-card p-4")
+                        .class(
+                          "hairline rounded-card flex flex-col gap-2 bg-surface-2/45 p-4 shadow-card",
+                        )
                         .children(
                           platform === "instagram" &&
                             h.p
@@ -812,7 +814,7 @@ export const NewChannelPage = Html.component({
               localizePath(`/${h.props.workspaceId}/channels/new/${p.id}`, h.props.locale),
             )
             .class(
-              "flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium text-foreground transition-colors hover:bg-muted/50",
+              "hairline rounded-card flex items-center justify-between gap-2 bg-surface-2/45 px-4 py-3 text-ui font-medium text-foreground shadow-card transition-colors duration-150 hover:bg-surface-2/75",
             )
             .children(
               h.span

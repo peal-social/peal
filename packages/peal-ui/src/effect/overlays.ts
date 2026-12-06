@@ -56,7 +56,7 @@ const uiDialog = <Msg>(
         d.backdrop(
           h.div
             .attr("data-slot", "dialog-backdrop")
-            .class("fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] transition-opacity"),
+            .class("fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px] transition-opacity"),
         ),
         d
           .viewport(
@@ -71,7 +71,7 @@ const uiDialog = <Msg>(
                   .attr("data-slot", "dialog-popup")
                   .class(
                     cx(
-                      "border-hairline-strong bg-popover text-popover-foreground shadow-dialog relative w-full max-w-md rounded-xl border p-5 text-sm outline-none",
+                      "overlay-motion hairline-strong rounded-dialog bg-popover/98 text-popover-foreground shadow-dialog relative w-full max-w-md p-5 text-ui backdrop-blur-xl outline-none",
                       options.className,
                     ),
                   ),
@@ -145,7 +145,7 @@ const uiAlertDialog = <Msg>(
         d.backdrop(
           h.div
             .attr("data-slot", "alert-dialog-backdrop")
-            .class("fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] transition-opacity"),
+            .class("fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px] transition-opacity"),
         ),
         d
           .viewport(
@@ -159,7 +159,7 @@ const uiAlertDialog = <Msg>(
                 h.div
                   .attr("data-slot", "alert-dialog-popup")
                   .class(
-                    "border-hairline-strong bg-popover text-popover-foreground shadow-dialog relative w-full max-w-md rounded-xl border p-5 text-sm outline-none",
+                    "overlay-motion hairline-strong rounded-dialog bg-popover/98 text-popover-foreground shadow-dialog relative w-full max-w-md p-5 text-ui backdrop-blur-xl outline-none",
                   ),
               )
               .children(
@@ -384,7 +384,7 @@ const uiPopover = <Msg>(
                         .attr("data-slot", "popover-popup")
                         .class(
                           cx(
-                            "border-hairline-strong bg-popover text-popover-foreground shadow-overlay w-72 rounded-lg border p-3 text-sm outline-none",
+                            "overlay-motion hairline-strong bg-popover/96 text-popover-foreground shadow-overlay w-72 rounded-xl p-3 text-ui backdrop-blur-xl outline-none",
                             options.className,
                           ),
                         ),
@@ -413,14 +413,14 @@ interface MenuEntry {
 const popoverPositionerClass = "z-50 m-0 overflow-visible border-0 bg-transparent p-0";
 
 const menuPopupClass =
-  "border-hairline-strong bg-popover text-popover-foreground shadow-overlay min-w-44 rounded-lg border p-1 text-sm outline-none";
+  "overlay-motion hairline-strong bg-popover/96 text-popover-foreground shadow-overlay min-w-44 rounded-xl p-1.5 text-ui backdrop-blur-xl outline-none";
 
 const menuItemClass = (destructive?: boolean): string =>
   cx(
-    "data-[highlighted]:bg-accent data-[disabled]:pointer-events-none data-[disabled]:opacity-50 relative flex cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-[13px] transition-colors outline-none select-none",
+    "data-[highlighted]:bg-foreground/8 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 relative flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-ui transition-colors duration-100 outline-none select-none",
     destructive === true
       ? "text-destructive-text data-[highlighted]:bg-destructive-tint"
-      : "text-foreground data-[highlighted]:text-accent-foreground",
+      : "text-ink-muted data-[highlighted]:text-foreground",
   );
 
 const uiDropdownMenu = <Msg>(
@@ -649,7 +649,7 @@ const uiTooltip = <Msg>(
                   h.div
                     .attr("data-slot", "tooltip-content")
                     .class(
-                      "border-hairline-strong bg-popover text-popover-foreground shadow-overlay inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium whitespace-nowrap",
+                      "overlay-motion hairline bg-popover text-popover-foreground shadow-overlay inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-ui-xs font-medium whitespace-nowrap",
                     ),
                 )
                 .children(
@@ -721,7 +721,7 @@ const uiSelect = <Msg>(
         .attrs({ "data-size": size, "data-slot": "select-trigger" })
         .class(
           cx(
-            "border-input bg-card text-foreground focus-visible:border-ring focus-visible:ring-ring/50 inline-flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 text-sm transition-colors outline-none focus-visible:ring-3 data-[size=default]:h-8.5 data-[size=sm]:h-7.5 data-[size=sm]:text-[13px] data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+            "hairline-strong bg-surface-2/55 text-foreground focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 inline-flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 text-ui transition-[background-color,border-color,box-shadow] duration-150 outline-none focus-visible:ring-1 data-[size=default]:h-8.5 data-[size=sm]:h-7.5 data-[size=sm]:text-ui data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
             options.className,
           ),
         );
@@ -746,7 +746,7 @@ const uiSelect = <Msg>(
               h.div
                 .attr("data-slot", "select-content")
                 .class(
-                  "border-hairline-strong bg-popover text-popover-foreground shadow-overlay max-h-64 min-w-[var(--anchor-width,12rem)] overflow-y-auto rounded-lg border p-1 text-sm outline-none",
+                  "overlay-motion hairline-strong bg-popover/96 text-popover-foreground shadow-overlay max-h-64 min-w-[var(--anchor-width,12rem)] overflow-y-auto rounded-xl p-1.5 text-ui backdrop-blur-xl outline-none",
                 ),
             )
             .children(
@@ -757,7 +757,7 @@ const uiSelect = <Msg>(
                       .key(item.value)
                       .attr("data-slot", "select-item")
                       .class(
-                        "data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 relative flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-[13px] outline-none select-none",
+                        "data-[highlighted]:bg-foreground/8 data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 relative flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-ui text-ink-muted outline-none select-none",
                       ),
                     value: item.value,
                   })

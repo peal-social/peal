@@ -90,7 +90,7 @@ export const WorkspaceHomePage = Html.component({
       h.div.class("grid gap-3.5 sm:grid-cols-3").children(
         uiCard(
           h,
-          "justify-between gap-3 border-border bg-surface-2/60 p-4 shadow-card transition-colors hover:border-hairline-strong",
+          "justify-between gap-3 transition-colors duration-150 hover:bg-surface-2/75",
         ).children(
           h.div.class("flex flex-col gap-1.5").children(
             h.h2
@@ -121,7 +121,7 @@ export const WorkspaceHomePage = Html.component({
         ),
         uiCard(
           h,
-          "justify-between gap-3 border-border bg-surface-2/60 p-4 shadow-card transition-colors hover:border-hairline-strong",
+          "justify-between gap-3 transition-colors duration-150 hover:bg-surface-2/75",
         ).children(
           h.div
             .class("flex flex-col gap-1.5")
@@ -144,7 +144,7 @@ export const WorkspaceHomePage = Html.component({
         ),
         uiCard(
           h,
-          "justify-between gap-3 border-border bg-surface-2/60 p-4 shadow-card transition-colors hover:border-hairline-strong",
+          "justify-between gap-3 transition-colors duration-150 hover:bg-surface-2/75",
         ).children(
           h.div
             .class("flex flex-col gap-1.5")
@@ -164,7 +164,7 @@ export const WorkspaceHomePage = Html.component({
         ),
       ),
       // MCP endpoint setup card
-      uiCard(h, "gap-3 border-border bg-surface-2/60 p-4 shadow-card").children(
+      uiCard(h, "gap-3").children(
         h.div
           .class("flex items-center justify-between gap-2")
           .children(

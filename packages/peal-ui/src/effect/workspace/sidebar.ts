@@ -30,11 +30,11 @@ export const uiSidebarItem = <Msg>(
   const isCollapsed = options.collapsed === true;
 
   const rowClass = cx(
-    "group/nav flex h-7 w-full items-center rounded-lg text-left text-[13px] font-medium outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/50",
+    "group/nav flex h-7 w-full items-center rounded-lg text-left text-ui font-medium transition-colors duration-150 outline-none select-none focus-visible:ring-1 focus-visible:ring-brand-focus",
     isCollapsed ? "justify-center px-0" : "justify-between gap-2 px-2",
     isActive
-      ? "bg-surface-3 text-foreground"
-      : "text-ink-muted hover:bg-surface-2 hover:text-foreground",
+      ? "bg-surface-3/90 text-foreground"
+      : "text-ink-muted hover:bg-surface-2/70 hover:text-foreground",
     options.className,
   );
 
@@ -107,11 +107,11 @@ export const uiSidebarSection = <Msg, R = never>(
 ) =>
   h.div
     .attr("data-slot", "sidebar-section")
-    .class(cx("flex flex-col gap-0.5", options.className))
+    .class(cx("mt-2 flex flex-col gap-0.5 first:mt-0", options.className))
     .children(
       options.collapsed !== true &&
         h.div
-          .class("flex h-7 items-center px-2 text-xs font-medium text-ink-tertiary")
+          .class("flex h-7 items-center px-2 text-ui-xs font-medium text-ink-tertiary")
           .children(options.title),
       options.children,
     );
@@ -197,7 +197,7 @@ export const uiWorkspaceSwitcher = <Msg>(
         trigger: triggerContent,
         triggerAriaLabel: options.currentName,
         triggerClassName: cx(
-          "inline-flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 text-[13px] font-medium text-foreground outline-none transition-colors hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-ring/50",
+          "inline-flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 text-ui font-medium text-foreground outline-none transition-colors duration-150 hover:bg-surface-2 focus-visible:ring-1 focus-visible:ring-brand-focus",
           isCollapsed && "w-full justify-center px-0",
         ),
       }),
@@ -212,7 +212,7 @@ export const uiWorkspaceSwitcher = <Msg>(
                 type: "button",
               })
               .class(
-                "inline-grid size-7 cursor-pointer place-items-center rounded-full text-ink-tertiary outline-none transition-colors hover:bg-surface-3 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+                "inline-grid size-7 cursor-pointer place-items-center rounded-full text-ink-tertiary outline-none transition-colors duration-150 hover:bg-surface-2 hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
               )
               .on("click", () => options.onOpenCommand)
               .children(icon(h, Search, "size-3.5")),
@@ -225,7 +225,7 @@ export const uiWorkspaceSwitcher = <Msg>(
                 type: "button",
               })
               .class(
-                "inline-grid size-7 cursor-pointer place-items-center rounded-full border border-border bg-surface-1 text-foreground outline-none transition-colors hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-ring/50",
+                "inline-grid size-7 cursor-pointer place-items-center rounded-full bg-surface-2/85 text-ink-muted outline-none transition-colors duration-150 hover:bg-surface-3 hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
               )
               .on("click", () => options.onNewAction)
               .children(icon(h, Plus, "size-3.5")),
@@ -278,17 +278,13 @@ export const uiAccountMenu = <Msg>(
         h.div
           .class("flex min-w-0 flex-1 flex-col")
           .children(
-            h.span.class("truncate text-xs font-medium text-foreground").children(options.name),
-            options.subtitle !== undefined &&
-              h.span.class("truncate text-xs text-ink-tertiary").children(options.subtitle),
+            h.span.class("truncate text-ui-xs font-medium text-ink-muted").children(options.name),
           ),
       !isCollapsed &&
         options.unreadBadge !== undefined &&
         options.unreadBadge > 0 &&
         h.span
-          .class(
-            "inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand px-1 font-mono text-xs tabular-nums text-white",
-          )
+          .class("shrink-0 font-mono text-ui-xs tabular-nums text-brand-text")
           .children(String(options.unreadBadge)),
     );
 
@@ -304,7 +300,7 @@ export const uiAccountMenu = <Msg>(
     trigger: triggerContent,
     triggerAriaLabel: options.name,
     triggerClassName: cx(
-      "flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg px-1.5 text-left outline-none transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring/50",
+      "flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg px-1.5 text-left outline-none transition-colors duration-150 hover:bg-surface-2/70 focus-visible:ring-1 focus-visible:ring-brand-focus",
       isCollapsed && "justify-center px-0",
     ),
   });

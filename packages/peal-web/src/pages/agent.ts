@@ -370,7 +370,7 @@ export const AgentPage = Html.component({
     const composerForm = h.form
       .on("submit", () => AgentMsg.Submitted(), { preventDefault: true })
       .class(
-        "mx-auto flex w-full max-w-2xl items-center gap-2 rounded-xl border border-border bg-surface-2/70 p-2 pl-3 shadow-card transition-colors focus-within:border-hairline-strong",
+        "hairline rounded-dialog mx-auto flex w-full max-w-2xl items-center gap-2 bg-surface-2/60 p-2 pl-4 shadow-card transition-colors duration-150 focus-within:border-brand-focus",
       )
       .children(
         uiInput(h, {
@@ -417,7 +417,7 @@ export const AgentPage = Html.component({
                     .children(
                       h.div
                         .class(
-                          "mb-1 inline-grid size-9 place-items-center rounded-xl border border-border bg-surface-2 shadow-card",
+                          "hairline mb-1 inline-grid size-9 place-items-center rounded-xl bg-surface-2/70 shadow-card",
                         )
                         .children(icon(h, Bot, "size-4 text-brand")),
                       h.h2
@@ -440,7 +440,7 @@ export const AgentPage = Html.component({
                           .key(key)
                           .attr("type", "button")
                           .class(
-                            "flex cursor-pointer flex-col items-start justify-start gap-1.5 rounded-xl border border-border bg-surface-2/60 p-3.5 text-left shadow-card transition-colors outline-none hover:border-hairline-strong hover:bg-surface-3/70 focus-visible:ring-2 focus-visible:ring-ring/50",
+                            "hairline rounded-card flex cursor-pointer flex-col items-start justify-start gap-1.5 bg-surface-2/45 p-3.5 text-left shadow-card transition-colors duration-150 outline-none hover:bg-surface-2/80 focus-visible:ring-1 focus-visible:ring-brand-focus",
                           )
                           .on("click", () =>
                             AgentMsg.ChangedPrompt({
@@ -492,7 +492,7 @@ export const AgentPage = Html.component({
                             .key(entry.key)
                             .class(
                               entry._tag === "person"
-                                ? "ml-auto flex max-w-xl flex-col gap-1.5 rounded-xl border border-border bg-surface-2 px-3.5 py-2.5 text-sm"
+                                ? "hairline rounded-card ml-auto flex max-w-xl flex-col gap-1.5 bg-surface-2/70 px-3.5 py-2.5 text-ui"
                                 : "mr-auto flex max-w-xl flex-col gap-1.5 rounded-xl border border-hairline bg-surface-1 px-3.5 py-2.5 text-sm",
                             )
                             .children(
@@ -541,10 +541,7 @@ export const AgentPage = Html.component({
                             approval.digest !== null &&
                             model.approvingId === null;
 
-                          return uiCard(
-                            h,
-                            "gap-2.5 border-border bg-surface-2/60 p-3.5 shadow-card",
-                          )
+                          return uiCard(h, "gap-2.5 p-3.5")
                             .key(approval.approvalId)
                             .children(
                               h.div

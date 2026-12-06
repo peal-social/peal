@@ -34,7 +34,6 @@ import {
   toggleSelected,
 } from "peal-ui/effect/keyboard/list-selection";
 import {
-  labelClasses,
   uiAlert,
   uiBadge,
   uiButton,
@@ -49,7 +48,6 @@ import {
   uiSelectionBar,
   uiSkeleton,
   uiStatusDot,
-  uiTextarea,
   uiToggleGroup,
 } from "peal-ui/effect/primitives";
 import type { StatusTone } from "peal-ui/effect/primitives";
@@ -335,7 +333,7 @@ export const PostsPage = Html.component({
               value: model.search,
             })
             .class(
-              "h-7 w-44 shrink-0 rounded-full border border-border bg-surface-2/70 px-3 text-xs text-foreground placeholder:text-ink-tertiary outline-none transition-colors focus:border-ring focus:bg-surface-1 focus:ring-2 focus:ring-ring/40",
+              "hairline h-7 w-44 shrink-0 rounded-full bg-surface-2/50 px-3 text-ui-xs text-foreground placeholder:text-ink-tertiary outline-none transition-[background-color,border-color,box-shadow] duration-150 focus:border-brand-focus focus:bg-surface-1 focus:ring-1 focus:ring-brand-focus/40",
             )
             .on("input", (event) => PostsListMsg.ChangedSearch({ value: event.value })),
           hasSearch &&
@@ -363,7 +361,6 @@ export const PostsPage = Html.component({
             variant: "pill",
           }),
           uiLinkButton(h, {
-            className: "h-7 rounded-full px-3 text-xs",
             href: newPostHref,
             size: "xs",
             variant: "brand",
@@ -665,16 +662,22 @@ export const PostsPage = Html.component({
                       tone: postStatusTone(post.status, post.result),
                       trailing: [
                         post.tagIds.length > 0 && uiBadge(h, String(post.tagIds.length), "outline"),
-                        uiBadge(
-                          h,
-                          localizedPostStatus(tr, post.status, post.result),
-                          post.result === "failed" ? "destructive" : "secondary",
-                        ),
+                        post.result !== null &&
+                          post.result !== "published" &&
+                          uiBadge(
+                            h,
+                            localizedPostStatus(tr, post.status, post.result),
+                            post.result === "failed"
+                              ? "destructive"
+                              : post.result === "unconfirmed"
+                                ? "unconfirmed"
+                                : "warning",
+                          ),
                         h.a
                           .attr("href", localizePath(`/${ws}/posts/${post.postId}`, h.props.locale))
                           .attr("aria-label", tr.t("WorkspaceShell.pages.post"))
                           .class(
-                            "inline-grid size-6 place-items-center rounded-md text-ink-tertiary hover:bg-surface-3 hover:text-foreground",
+                            "inline-grid size-6 place-items-center rounded-full text-ink-tertiary opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-surface-3 hover:text-foreground",
                           )
                           .children(icon(h, ExternalLink, "size-3")),
                       ],
@@ -1365,7 +1368,7 @@ export const PostComposerPage = Html.component({
 
     const hasScheduleTime = Option.isSome(parseWallClock(model.scheduledAt));
 
-    return h.div.class("mx-auto flex max-w-3xl flex-col gap-5 p-6").children(
+    return h.div.class("mx-auto flex w-full max-w-2xl flex-col gap-4 px-6 py-8").children(
       model.failure !== null &&
         commandFailureAlert(h, model.failure, {
           locale: h.props.locale,
@@ -1373,165 +1376,189 @@ export const PostComposerPage = Html.component({
           tr,
           workspaceId: h.props.workspaceId,
         }),
-      // Channel selection
-      h.div.class("flex flex-col gap-2").children(
-        h.p
-          .class("text-xs font-medium text-muted-foreground")
-          .children(tr.t("Posts.Composer.channelsLegend")),
-        channels.length === 0
-          ? h.p
-              .class("text-xs text-muted-foreground")
-              .children(tr.t("Posts.Composer.channelsEmpty"))
-          : h.div.class("flex flex-wrap gap-2").children(
-              ...channels.map((ch) => {
-                const checked = model.selectedChannels.includes(ch.socialAccountId);
+      h.div
+        .attr("data-slot", "post-composer-card")
+        .class("hairline rounded-dialog bg-surface-2/45 shadow-card flex flex-col overflow-hidden")
+        .children(
+          // Borderless editorial title & body surface
+          h.div.class("flex flex-col gap-2 px-5 pt-5 pb-3").children(
+            h.label
+              .attr("for", "post-title")
+              .class("sr-only")
+              .children(tr.t("Articles.editor.title")),
+            h.input
+              .attrs({
+                id: "post-title",
+                placeholder: tr.t("Articles.editor.title"),
+                type: "text",
+                value: model.title,
+              })
+              .class(
+                "w-full bg-transparent text-lg font-semibold tracking-tight text-foreground placeholder:text-ink-tertiary outline-none",
+              )
+              .on("input", ({ value }) => ComposerMsg.ChangedTitle({ value })),
+            h.label
+              .attr("for", "post-text")
+              .class("sr-only")
+              .children(tr.t("Posts.Composer.textLabel")),
+            h.textarea
+              .attrs({
+                id: "post-text",
+                placeholder: tr.t("Posts.Composer.textPlaceholder"),
+                rows: "6",
+              })
+              .prop("value", model.text)
+              .class(
+                "min-h-36 w-full resize-none bg-transparent text-sm leading-relaxed text-foreground placeholder:text-ink-tertiary outline-none",
+              )
+              .on("input", ({ value }) => ComposerMsg.ChangedText({ value })),
+          ),
+          // Channel selector pill bar
+          h.div.class("flex flex-col gap-2 px-5 pb-4").children(
+            h.p
+              .class("text-ui-xs font-medium text-ink-tertiary")
+              .children(tr.t("Posts.Composer.channelsLegend")),
+            channels.length === 0
+              ? h.p
+                  .class("text-ui-xs text-ink-tertiary")
+                  .children(tr.t("Posts.Composer.channelsEmpty"))
+              : h.div.class("flex flex-wrap gap-1.5").children(
+                  ...channels.map((ch) => {
+                    const checked = model.selectedChannels.includes(ch.socialAccountId);
 
-                return h.label
-                  .key(ch.socialAccountId)
+                    return h.label
+                      .key(ch.socialAccountId)
+                      .class(
+                        checked
+                          ? "hairline inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-brand-tint px-2.5 text-ui-xs font-medium text-brand-text transition-colors duration-150"
+                          : "hairline inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-surface-2/75 px-2.5 text-ui-xs font-medium text-ink-muted transition-colors duration-150 hover:bg-surface-3 hover:text-foreground",
+                      )
+                      .children(
+                        uiCheckbox(h, {
+                          checked,
+                          id: `composer-channel-${ch.socialAccountId}`,
+                          onToggle: (next) =>
+                            ComposerMsg.ToggledChannel({
+                              accountId: ch.socialAccountId,
+                              checked: next,
+                            }),
+                        }),
+                        platformMark(h, ch.platform, "size-3.5 shrink-0"),
+                        h.span(ch.handle ?? ch.platform),
+                      );
+                  }),
+                ),
+          ),
+          // Uploaded media list (when present)
+          model.attachments.length > 0 &&
+            h.div.class("hairline-t flex flex-col gap-2 px-5 py-3").children(
+              ...model.attachments.map((att, index) =>
+                h.div
+                  .key(att.localId)
                   .class(
-                    "inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border px-2.5 py-1.5 text-xs",
+                    "hairline rounded-card flex flex-col gap-2 bg-surface-1 px-3 py-2.5 text-ui-xs",
                   )
                   .children(
-                    uiCheckbox(h, {
-                      checked,
-                      id: `composer-channel-${ch.socialAccountId}`,
-                      onToggle: (next) =>
-                        ComposerMsg.ToggledChannel({
-                          accountId: ch.socialAccountId,
-                          checked: next,
-                        }),
-                    }),
-                    platformMark(h, ch.platform, "size-3.5 shrink-0"),
-                    h.span(ch.handle ?? ch.platform),
-                  );
-              }),
+                    h.div.class("flex items-center justify-between gap-2").children(
+                      h.div
+                        .class("flex min-w-0 items-center gap-2")
+                        .children(
+                          h.span
+                            .class("truncate font-medium text-foreground")
+                            .children(att.fileName || `Image ${String(index + 1)}`),
+                          uiBadge(
+                            h,
+                            att.status === "uploading"
+                              ? tr.t("Media.uploader.phase.sending")
+                              : att.status === "ready"
+                                ? tr.t("Media.uploader.phase.done")
+                                : (att.error ?? tr.t("Media.uploader.phase.failed")),
+                            att.status === "failed"
+                              ? "destructive"
+                              : att.status === "ready"
+                                ? "outline"
+                                : "secondary",
+                          ),
+                        ),
+                      uiButton(h, {
+                        ariaLabel: tr.t("Media.uploader.removeLabel", { name: att.fileName }),
+                        onPress: ComposerMsg.ClickedRemoveAttachment({ localId: att.localId }),
+                        size: "icon-xs",
+                        variant: "ghost",
+                      }).children(icon(h, X, "size-3")),
+                    ),
+                    att.status === "ready" &&
+                      att.contentType.startsWith("image/") &&
+                      uiInput(h, {
+                        ariaLabel: tr.t("Media.uploader.altText"),
+                        onUpdate: (value) =>
+                          ComposerMsg.ChangedAttachmentAlt({ localId: att.localId, value }),
+                        placeholder: tr.t("Media.uploader.altTextHint"),
+                        type: "text",
+                        value: att.altText,
+                      }),
+                  ),
+              ),
             ),
-      ),
-      // Title & Body
-      h.div.class("flex flex-col gap-1.5").children(
-        h.label
-          .attr("for", "post-title")
-          .class(labelClasses)
-          .children(tr.t("Articles.editor.title")),
-        uiInput(h, {
-          id: "post-title",
-          onUpdate: (value) => ComposerMsg.ChangedTitle({ value }),
-          type: "text",
-          value: model.title,
-        }),
-      ),
-      h.div.class("flex flex-col gap-1.5").children(
-        h.label
-          .attr("for", "post-text")
-          .class(labelClasses)
-          .children(tr.t("Posts.Composer.textLabel")),
-        uiTextarea(h, {
-          id: "post-text",
-          onUpdate: (value) => ComposerMsg.ChangedText({ value }),
-          placeholder: tr.t("Posts.Composer.textPlaceholder"),
-          rows: 6,
-          value: model.text,
-        }),
-      ),
-      // Media attachments upload
-      h.div.class("flex flex-col gap-2.5").children(
-        h.div.class("flex items-center justify-between gap-2").children(
-          h.span.class(labelClasses).children(tr.t("Media.library.upload")),
-          h.label
+          // Sculpted footer toolbar
+          h.div
             .class(
-              "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted/50",
+              "hairline-t flex flex-wrap items-center justify-between gap-2 bg-surface-2/30 px-4 py-2.5",
             )
             .children(
-              icon(h, ImagePlus, "size-3.5"),
-              tr.t("Media.library.upload"),
-              uiFileInput(h, {
-                accept: "image/*,video/*",
-                multiple: true,
-              }).on("change", ({ files }) => ComposerMsg.ChoseMediaFiles({ files: [...files] })),
-            ),
-        ),
-        model.attachments.length > 0 &&
-          h.div.class("flex flex-col gap-2").children(
-            ...model.attachments.map((att, index) =>
-              h.div
-                .key(att.localId)
-                .class(
-                  "flex flex-col gap-2 rounded-lg border border-border bg-card px-3 py-2.5 text-xs",
-                )
-                .children(
-                  h.div.class("flex items-center justify-between gap-2").children(
-                    h.div
-                      .class("flex min-w-0 items-center gap-2")
-                      .children(
-                        h.span
-                          .class("truncate font-medium text-foreground")
-                          .children(att.fileName || `Image ${String(index + 1)}`),
-                        uiBadge(
-                          h,
-                          att.status === "uploading"
-                            ? tr.t("Media.uploader.phase.sending")
-                            : att.status === "ready"
-                              ? tr.t("Media.uploader.phase.done")
-                              : (att.error ?? tr.t("Media.uploader.phase.failed")),
-                          att.status === "failed"
-                            ? "destructive"
-                            : att.status === "ready"
-                              ? "outline"
-                              : "secondary",
-                        ),
-                      ),
-                    uiButton(h, {
-                      ariaLabel: tr.t("Media.uploader.removeLabel", { name: att.fileName }),
-                      onPress: ComposerMsg.ClickedRemoveAttachment({ localId: att.localId }),
-                      size: "icon-xs",
-                      variant: "ghost",
-                    }).children(icon(h, X, "size-3")),
+              h.div.class("flex items-center gap-2").children(
+                h.label
+                  .class(
+                    "hairline inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-surface-2/75 px-2.5 text-ui-xs font-medium text-ink-muted transition-colors duration-150 hover:bg-surface-3 hover:text-foreground",
+                  )
+                  .children(
+                    icon(h, ImagePlus, "size-3.5"),
+                    tr.t("Media.library.upload"),
+                    uiFileInput(h, {
+                      accept: "image/*,video/*",
+                      multiple: true,
+                    }).on("change", ({ files }) =>
+                      ComposerMsg.ChoseMediaFiles({ files: [...files] }),
+                    ),
                   ),
-                  att.status === "ready" &&
-                    att.contentType.startsWith("image/") &&
-                    uiInput(h, {
-                      ariaLabel: tr.t("Media.uploader.altText"),
-                      onUpdate: (value) =>
-                        ComposerMsg.ChangedAttachmentAlt({ localId: att.localId, value }),
-                      placeholder: tr.t("Media.uploader.altTextHint"),
-                      type: "text",
-                      value: att.altText,
-                    }),
-                ),
+                h.input
+                  .attrs({
+                    "aria-label": tr.t("Posts.Composer.scheduleLegend"),
+                    type: "datetime-local",
+                    value: model.scheduledAt,
+                  })
+                  .class(
+                    "hairline h-7 w-44 shrink-0 rounded-full bg-surface-2/60 px-2.5 text-ui-xs text-ink-muted outline-none transition-[background-color,border-color,box-shadow] duration-150 focus:border-brand-focus focus:bg-surface-1 focus:text-foreground focus:ring-1 focus:ring-brand-focus/40",
+                  )
+                  .on("input", ({ value }) => ComposerMsg.ChangedScheduledAt({ value })),
+              ),
+              h.div.class("flex items-center gap-2").children(
+                uiButton(h, {
+                  disabled:
+                    model.submitting || model.attachments.some((att) => att.status === "uploading"),
+                  onPress: ComposerMsg.ClickedSaveDraft(),
+                  size: "xs",
+                  variant: "secondary",
+                }).children(tr.t("Posts.Composer.saveDraft")),
+                hasScheduleTime &&
+                  uiButton(h, {
+                    disabled:
+                      model.submitting ||
+                      model.attachments.some((att) => att.status === "uploading"),
+                    onPress: ComposerMsg.ClickedSchedule(),
+                    size: "xs",
+                    variant: "secondary",
+                  }).children(tr.t("Posts.Composer.schedule")),
+                uiButton(h, {
+                  disabled:
+                    model.submitting || model.attachments.some((att) => att.status === "uploading"),
+                  onPress: ComposerMsg.ClickedPublishNow(),
+                  size: "xs",
+                  variant: "brand",
+                }).children(icon(h, Send, "size-3.5"), tr.t("Posts.Composer.publishNow")),
+              ),
             ),
-          ),
-      ),
-      // Actions
-      h.div.class("flex flex-wrap items-center justify-between gap-3 pt-2").children(
-        uiInput(h, {
-          ariaLabel: tr.t("Posts.Composer.scheduleLegend"),
-          className: "w-auto",
-          onUpdate: (value) => ComposerMsg.ChangedScheduledAt({ value }),
-          type: "datetime-local",
-          value: model.scheduledAt,
-        }),
-        h.div.class("flex items-center gap-2").children(
-          uiButton(h, {
-            disabled:
-              model.submitting || model.attachments.some((att) => att.status === "uploading"),
-            onPress: ComposerMsg.ClickedSaveDraft(),
-            variant: "outline",
-          }).children(tr.t("Posts.Composer.saveDraft")),
-          hasScheduleTime &&
-            uiButton(h, {
-              disabled:
-                model.submitting || model.attachments.some((att) => att.status === "uploading"),
-              onPress: ComposerMsg.ClickedSchedule(),
-              variant: "secondary",
-            }).children(tr.t("Posts.Composer.schedule")),
-          uiButton(h, {
-            disabled:
-              model.submitting || model.attachments.some((att) => att.status === "uploading"),
-            onPress: ComposerMsg.ClickedPublishNow(),
-            variant: "brand",
-          }).children(icon(h, Send, "size-3.5"), tr.t("Posts.Composer.publishNow")),
         ),
-      ),
     );
   },
 });
@@ -1840,7 +1867,7 @@ export const PostDetailPage = Html.component({
                     uiAlert(h, { description: tr.t("PostDetail.going") }),
                   h.div
                     .class(
-                      "flex flex-col gap-2 rounded-xl border border-border bg-surface-2/60 p-4 shadow-card",
+                      "hairline rounded-card flex flex-col gap-2 bg-surface-2/45 p-4 shadow-card",
                     )
                     .children(
                       h.p

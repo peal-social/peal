@@ -10,6 +10,7 @@ import {
   Film,
   FileText,
   FolderOpen,
+  HelpCircle,
   Home,
   Inbox,
   KeyRound,
@@ -385,10 +386,10 @@ export const workspaceFrame = <Msg, R = never>(
               ),
             ),
       ),
-      // Rail footer: Settings, Mode switch, Admin (staff), Theme toggle, Account menu + Sign out
+      // Rail footer: quiet Settings, Mode switch, Admin (staff), sleek Account row + Sign out
       h.div
         .attr("data-slot", "sidebar-footer")
-        .class("flex shrink-0 flex-col gap-0.5 border-t border-hairline-tertiary pt-1.5")
+        .class("flex shrink-0 flex-col gap-0.5 pt-2")
         .children(
           nav.section !== "settings" &&
             uiSidebarItem(h, {
@@ -415,17 +416,7 @@ export const workspaceFrame = <Msg, R = never>(
               icon: Shield,
               label: options.tr.t("WorkspaceShell.admin"),
             }),
-          !options.sidebarCollapsed &&
-            options.theme !== undefined &&
-            options.onChangeTheme !== undefined &&
-            h.div.class("px-1 py-1").children(
-              uiThemeToggle(h, {
-                compact: true,
-                onChange: options.onChangeTheme,
-                preference: options.theme,
-              }),
-            ),
-          h.div.class("flex items-center gap-1").children(
+          h.div.class("mt-1 flex items-center gap-1").children(
             h.div.class("min-w-0 flex-1").children(
               uiAccountMenu(h, {
                 collapsed: options.sidebarCollapsed,
@@ -436,14 +427,13 @@ export const workspaceFrame = <Msg, R = never>(
                 onOpen: options.onOpenAccountMenu,
                 onSelect: options.onSelectAccountAction,
                 open: options.accountMenuOpen,
-                subtitle: options.user.email,
                 unreadBadge: options.unreadNotifications,
               }),
             ),
             !options.sidebarCollapsed &&
               uiButton(h, {
                 ariaLabel: options.tr.t("UserMenu.signOut"),
-                className: "shrink-0 text-ink-tertiary hover:text-foreground",
+                className: "shrink-0",
                 onPress: options.onSignOut,
                 size: "icon-xs",
                 variant: "ghost",
@@ -451,6 +441,36 @@ export const workspaceFrame = <Msg, R = never>(
           ),
         ),
     );
+
+  const sidebarBottom = h.div.class("flex w-full items-center justify-between gap-1").children(
+    options.onOpenShortcuts !== undefined &&
+      uiButton(h, {
+        ariaLabel: options.tr.t("WorkspaceShell.shortcuts"),
+        onPress: options.onOpenShortcuts,
+        size: "icon-xs",
+        title: `${options.tr.t("WorkspaceShell.shortcuts")} (?)`,
+        variant: "ghost",
+      }).children(icon(h, HelpCircle, "size-3.5")),
+    !options.sidebarCollapsed &&
+      options.theme !== undefined &&
+      options.onChangeTheme !== undefined &&
+      uiThemeToggle(h, {
+        compact: true,
+        onChange: options.onChangeTheme,
+        preference: options.theme,
+      }),
+  );
+
+  const bottomTray =
+    options.onToggleAgentPanel !== undefined
+      ? uiButton(h, {
+          ariaLabel: options.tr.t("WorkspaceShell.pages.agent"),
+          onPress: options.onToggleAgentPanel,
+          size: "xs",
+          title: `${options.tr.t("WorkspaceShell.pages.agent")} (⌘J)`,
+          variant: "ghost",
+        }).children(icon(h, Bot, "size-3.5"), options.tr.t("WorkspaceShell.pages.agent"))
+      : undefined;
 
   const banner =
     options.user.impersonatedBy !== null
@@ -541,6 +561,7 @@ export const workspaceFrame = <Msg, R = never>(
   return uiWorkspaceShell(h, {
     ...(options.actions !== undefined ? { actions: options.actions } : {}),
     ...(banner !== undefined ? { banner } : {}),
+    ...(bottomTray !== undefined ? { bottomTray } : {}),
     breadcrumbs,
     collapseLabel: options.tr.t("WorkspaceShell.collapseSidebar"),
     collapsed: options.sidebarCollapsed,
@@ -555,6 +576,7 @@ export const workspaceFrame = <Msg, R = never>(
     onToggleCollapsed: options.onToggleSidebar,
     overlays: h.div.class("contents").children(agentFloatingPanel, options.overlays),
     sidebar,
+    sidebarBottom,
     title: activeTitle,
   });
 };

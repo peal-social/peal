@@ -49,7 +49,7 @@ const withToasts = <Msg, R = never>(h: Html.H<Msg>, content: View.Content<Msg, R
                     .attr("data-slot", "toast")
                     .class(
                       cx(
-                        "bg-popover text-popover-foreground shadow-overlay pointer-events-auto relative overflow-hidden rounded-lg border p-3 text-sm",
+                        "hairline-strong bg-popover/96 text-popover-foreground shadow-overlay pointer-events-auto relative overflow-hidden rounded-xl p-3 text-ui backdrop-blur-xl",
                         toastBorderClass(toast.type),
                       ),
                     ),

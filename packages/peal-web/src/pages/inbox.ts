@@ -225,7 +225,7 @@ export const CommentItem = Html.component({
       (r) => r.status._tag === "Pending" || r.status._tag === "Unconfirmed",
     );
 
-    return uiCard(h, "gap-3 border-border bg-surface-2/60 p-4 shadow-card").children(
+    return uiCard(h, "gap-3").children(
       h.div.class("flex flex-wrap items-center justify-between gap-2").children(
         h.div.class("flex flex-wrap items-center gap-2").children(
           h.span.class("text-sm font-medium text-foreground").children(h.props.authorName),
@@ -453,7 +453,7 @@ const InboxThreadDetail = Html.component({
     const canHide = abilities === null ? true : abilities.hide === "available";
 
     return h.div.class("flex flex-col gap-4").children(
-      h.div.class("flex flex-col gap-1 border-b border-border pb-3").children(
+      h.div.class("hairline-b flex flex-col gap-1 pb-3").children(
         h.h2
           .class("text-base font-semibold text-foreground")
           .children(tr.t("Inbox.row.thread", { channel: h.props.channelLabel })),
@@ -639,7 +639,7 @@ export const InboxConversationDetail = Html.component({
 
     return h.div.class("flex flex-col gap-4").children(
       h.div
-        .class("flex flex-col gap-1 border-b border-border pb-3")
+        .class("hairline-b flex flex-col gap-1 pb-3")
         .children(
           h.h2
             .class("text-base font-semibold text-foreground")
@@ -667,8 +667,8 @@ export const InboxConversationDetail = Html.component({
                 .key(msg.platformMessageId)
                 .class(
                   msg.fromSocialAccount
-                    ? "ml-auto flex max-w-lg flex-col gap-1 rounded-xl border border-border bg-muted/60 px-3.5 py-2.5 text-sm"
-                    : "mr-auto flex max-w-lg flex-col gap-1 rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm",
+                    ? "hairline rounded-card ml-auto flex max-w-lg flex-col gap-1 bg-surface-2/70 px-3.5 py-2.5 text-ui"
+                    : "hairline rounded-card mr-auto flex max-w-lg flex-col gap-1 bg-surface-2/40 px-3.5 py-2.5 text-ui",
                 )
                 .children(
                   h.div
@@ -1443,7 +1443,7 @@ export const InboxPage = Html.component({
                                   thread.unanswered > 0 &&
                                     h.span
                                       .class(
-                                        "inline-flex h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-full bg-brand px-1.5 font-mono text-[11px] font-medium tabular-nums text-white",
+                                        "shrink-0 font-mono text-ui-xs font-medium tabular-nums text-brand-text",
                                       )
                                       .children(String(thread.unanswered)),
                                 ),
