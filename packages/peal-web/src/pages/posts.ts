@@ -48,6 +48,7 @@ import {
   uiListFrame,
   uiSelectionBar,
   uiSkeleton,
+  uiStatusDot,
   uiTextarea,
   uiToggleGroup,
 } from "peal-ui/effect/primitives";
@@ -69,6 +70,32 @@ import { AppRoute, localizePath } from "#routes.ts";
 
 const isSafeExternalUrl = (url: string | null | undefined): url is string =>
   typeof url === "string" && (url.startsWith("https://") || url.startsWith("http://"));
+
+const shortPostCode = (postId: string): string => {
+  const tail = postId
+    .replace(/^post_/u, "")
+    .slice(-4)
+    .toUpperCase();
+
+  return `POST-${tail || postId.slice(0, 4).toUpperCase()}`;
+};
+
+const localizedPostStatus = (
+  tr: ReturnType<typeof createTranslator>,
+  status: string,
+  result: string | null,
+): string => {
+  if (result !== null) {
+    return tr.t("Posts.outcome", { outcome: result });
+  }
+
+  const normalized =
+    status === "pendingApproval"
+      ? "awaitingApproval"
+      : status.charAt(0).toLowerCase() + status.slice(1);
+
+  return tr.t("Posts.status", { status: normalized });
+};
 
 // ---------------------------------------------------------------------------
 // Posts List / Drafts / Approvals / Calendar Page
@@ -339,6 +366,7 @@ export const PostsPage = Html.component({
             className: "h-7 rounded-full px-3 text-xs",
             href: newPostHref,
             size: "xs",
+            variant: "brand",
           }).children(icon(h, Plus, "size-3.5"), tr.t("Posts.List.newPost")),
         ],
       }),
@@ -449,13 +477,15 @@ export const PostsPage = Html.component({
                 ),
                 h.div
                   .class(
-                    "grid grid-cols-7 gap-px overflow-hidden rounded-lg border border-border bg-border",
+                    "grid flex-1 grid-cols-7 gap-px overflow-hidden rounded-lg border border-hairline-tertiary bg-hairline-tertiary",
                   )
                   .children(
                     ...weekdayLabels.map((label) =>
                       h.div
                         .key(`wd-${label}`)
-                        .class("bg-surface-2 px-2 py-1.5 text-xs font-medium text-ink-tertiary")
+                        .class(
+                          "bg-surface-2/60 px-2.5 py-1.5 text-xs font-medium text-ink-tertiary",
+                        )
                         .children(label),
                     ),
                     ...days.map((day) => {
@@ -468,8 +498,8 @@ export const PostsPage = Html.component({
                         .key(key)
                         .class(
                           inMonth
-                            ? "flex min-h-24 flex-col gap-1 bg-surface-1 p-1.5"
-                            : "flex min-h-24 flex-col gap-1 bg-canvas p-1.5 opacity-60",
+                            ? "group/day flex min-h-28 flex-col gap-1 bg-surface-1 p-1.5"
+                            : "group/day flex min-h-28 flex-col gap-1 bg-canvas/80 p-1.5 opacity-60",
                         )
                         .children(
                           h.div.class("flex items-center justify-between gap-1").children(
@@ -477,7 +507,7 @@ export const PostsPage = Html.component({
                               .class(
                                 isToday
                                   ? "inline-flex size-5 items-center justify-center rounded-full bg-brand font-mono text-xs font-semibold tabular-nums text-white"
-                                  : "font-mono text-xs tabular-nums text-ink-tertiary",
+                                  : "px-0.5 font-mono text-xs tabular-nums text-ink-tertiary",
                               )
                               .children(String(day.getUTCDate())),
                             h.a
@@ -487,7 +517,7 @@ export const PostsPage = Html.component({
                               )
                               .attr("aria-label", `${tr.t("Posts.List.newPost")} (${key})`)
                               .class(
-                                "inline-grid size-5 place-items-center rounded-md text-ink-tertiary hover:bg-surface-3 hover:text-foreground",
+                                "inline-grid size-5 place-items-center rounded-md text-ink-tertiary opacity-0 transition-opacity group-hover/day:opacity-100 focus-visible:opacity-100 hover:bg-surface-3 hover:text-foreground",
                               )
                               .children(icon(h, Plus, "size-3")),
                           ),
@@ -499,9 +529,12 @@ export const PostsPage = Html.component({
                                 localizePath(`/${ws}/posts/${post.postId}`, h.props.locale),
                               )
                               .class(
-                                "flex items-center gap-1.5 truncate rounded-md border border-hairline bg-surface-2 px-1.5 py-0.5 text-xs text-foreground hover:bg-surface-3",
+                                "flex items-center gap-1.5 truncate rounded-md border border-hairline-tertiary bg-surface-2/80 px-1.5 py-0.5 text-xs text-foreground transition-colors hover:border-hairline-strong hover:bg-surface-3",
                               )
-                              .children(h.span.class("truncate").children(postDisplayTitle(post))),
+                              .children(
+                                uiStatusDot(h, postStatusTone(post.status, post.result)),
+                                h.span.class("truncate").children(postDisplayTitle(post)),
+                              ),
                           ),
                           dayPosts.length > 3 &&
                             h.span
@@ -574,7 +607,7 @@ export const PostsPage = Html.component({
                   p.status !== "publishing" &&
                   p.status !== "draft",
               ),
-              title: tr.t("Posts.List.title"),
+              title: tr.t("Posts.outcome", { outcome: "published" }),
               tone: "success",
             },
           ];
@@ -606,7 +639,7 @@ export const PostsPage = Html.component({
 
                     return uiDataRow(h, {
                       active: model.selection.activeKey === post.postId,
-                      identifier: post.postId.slice(0, 10),
+                      identifier: shortPostCode(post.postId),
                       leading:
                         platforms.length > 0
                           ? h.span
@@ -632,7 +665,11 @@ export const PostsPage = Html.component({
                       tone: postStatusTone(post.status, post.result),
                       trailing: [
                         post.tagIds.length > 0 && uiBadge(h, String(post.tagIds.length), "outline"),
-                        uiBadge(h, post.result ?? post.status, "secondary"),
+                        uiBadge(
+                          h,
+                          localizedPostStatus(tr, post.status, post.result),
+                          post.result === "failed" ? "destructive" : "secondary",
+                        ),
                         h.a
                           .attr("href", localizePath(`/${ws}/posts/${post.postId}`, h.props.locale))
                           .attr("aria-label", tr.t("WorkspaceShell.pages.post"))
@@ -680,12 +717,20 @@ export const PostsPage = Html.component({
                     label: "ID",
                   }),
                   uiKeyValueRow(h, {
-                    children: uiBadge(h, inspected.status, "secondary"),
+                    children: uiBadge(
+                      h,
+                      localizedPostStatus(tr, inspected.status, null),
+                      "secondary",
+                    ),
                     label: tr.t("Posts.List.status"),
                   }),
                   inspected.result !== null &&
                     uiKeyValueRow(h, {
-                      children: uiBadge(h, inspected.result, "outline"),
+                      children: uiBadge(
+                        h,
+                        tr.t("Posts.outcome", { outcome: inspected.result }),
+                        "outline",
+                      ),
                       label: tr.t("Posts.List.outcome"),
                     }),
                   uiKeyValueRow(h, {
@@ -717,7 +762,7 @@ export const PostsPage = Html.component({
                 ],
                 closeLabel: tr.t("Shortcuts.close"),
                 onClose: PostsListMsg.ClosedInspector(),
-                subtitle: inspected.postId.slice(0, 10),
+                subtitle: shortPostCode(inspected.postId),
                 title: postDisplayTitle(inspected),
               }),
           );
@@ -1483,6 +1528,7 @@ export const PostComposerPage = Html.component({
             disabled:
               model.submitting || model.attachments.some((att) => att.status === "uploading"),
             onPress: ComposerMsg.ClickedPublishNow(),
+            variant: "brand",
           }).children(icon(h, Send, "size-3.5"), tr.t("Posts.Composer.publishNow")),
         ),
       ),
@@ -1753,14 +1799,25 @@ export const PostDetailPage = Html.component({
                     h.div
                       .class("flex items-center gap-2")
                       .children(
-                        h.h2.class("text-base font-semibold").children(h.props.postId),
+                        h.h2
+                          .class(
+                            "font-mono text-[15px] font-semibold tracking-tight text-foreground",
+                          )
+                          .children(shortPostCode(h.props.postId)),
                         uiBadge(
                           h,
-                          post.status._tag === "Finished" ? post.status.result : post.status._tag,
+                          localizedPostStatus(
+                            tr,
+                            post.status._tag,
+                            post.status._tag === "Finished" ? post.status.result : null,
+                          ),
                           post.status._tag === "Finished" && post.status.result === "failed"
                             ? "destructive"
                             : "secondary",
                         ),
+                        h.span
+                          .class("hidden font-mono text-xs text-ink-tertiary sm:inline")
+                          .children(h.props.postId),
                         h.queries.details.waiting &&
                           uiBadge(h, tr.t("ChannelsPage.reconnecting"), "outline"),
                       ),
@@ -1769,6 +1826,7 @@ export const PostDetailPage = Html.component({
                         uiButton(h, {
                           onPress: PostDetailMsg.ClickedSendNow(),
                           size: "sm",
+                          variant: "brand",
                         }).children(icon(h, Send, "size-3.5"), tr.t("Posts.Composer.publishNow")),
                       post.status._tag === "Draft" &&
                         uiButton(h, {
@@ -1781,7 +1839,9 @@ export const PostDetailPage = Html.component({
                   post.status._tag === "Publishing" &&
                     uiAlert(h, { description: tr.t("PostDetail.going") }),
                   h.div
-                    .class("flex flex-col gap-2 rounded-xl border border-border bg-card p-4")
+                    .class(
+                      "flex flex-col gap-2 rounded-xl border border-border bg-surface-2/60 p-4 shadow-card",
+                    )
                     .children(
                       h.p
                         .class("whitespace-pre-wrap text-sm text-foreground")
@@ -1822,7 +1882,11 @@ export const PostDetailPage = Html.component({
                                     ),
                                   uiBadge(
                                     h,
-                                    target.status._tag,
+                                    tr.t("Posts.targetStatus", {
+                                      status:
+                                        target.status._tag.charAt(0).toLowerCase() +
+                                        target.status._tag.slice(1),
+                                    }),
                                     target.status._tag === "Failed"
                                       ? "destructive"
                                       : target.status._tag === "Published"

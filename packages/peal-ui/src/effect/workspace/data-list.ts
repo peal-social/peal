@@ -22,7 +22,7 @@ export const uiDataGroupHeader = <Msg, R = never>(
     .attr("data-slot", "data-group-header")
     .class(
       cx(
-        "flex h-9 items-center justify-between gap-2 border-b border-hairline-tertiary bg-surface-2/50 px-4 text-[13px] font-medium text-ink-muted",
+        "mt-1 flex h-9 items-center justify-between gap-2 border-y border-hairline-tertiary bg-surface-2/50 px-4 text-[13px] font-medium text-ink-muted first:mt-0 first:border-t-0",
         options.className,
       ),
     )
@@ -162,5 +162,5 @@ export const uiDataList = <Msg, R = never>(
       "data-slot": "data-list",
       role: "listbox",
     })
-    .class(cx("flex flex-col gap-0.5 p-2", options.className))
+    .class(cx("flex flex-col gap-0.5 pb-2", options.className))
     .children(options.children);
