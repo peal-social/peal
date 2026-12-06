@@ -941,13 +941,15 @@ USAGE
   peal publishing schedule-post [flags]
 
 FLAGS
-  --json json              The flags as one JSON object. Flags given as well override its fields.
-  --command-id string      
-  --post-id string         Required.
-  --workspace-id string    Required.
-  --when json              A JSON value. Required.
-  --queue-id json          A JSON value. Required.
-  --consistency choice     (choices: strong, eventual)
+  --json json                   The flags as one JSON object. Flags given as well override its fields.
+  --command-id string           
+  --post-id string              Required.
+  --workspace-id string         Required.
+  --when json                   A JSON value. Required.
+  --queue-id json               A JSON value. Required.
+  --expected-revision number    
+  --expected-digest string      
+  --consistency choice          (choices: strong, eventual)
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -992,10 +994,12 @@ USAGE
   peal publishing unschedule-post [flags]
 
 FLAGS
-  --json json             The flags as one JSON object. Flags given as well override its fields.
-  --command-id string     
-  --post-id string        Required.
-  --consistency choice    (choices: strong, eventual)
+  --json json                   The flags as one JSON object. Flags given as well override its fields.
+  --command-id string           
+  --post-id string              Required.
+  --expected-revision number    
+  --expected-digest string      
+  --consistency choice          (choices: strong, eventual)
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
