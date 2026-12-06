@@ -17,6 +17,7 @@ import { maxDraftLength, Task } from "peal-ai/Suggestion";
 import { Translating } from "peal-ai/Translating.process";
 import { ConversationId } from "peal-domain-agent/Conversation/Conversation.id";
 import { MemberApi as AgentApi } from "peal-domain-agent/MemberApi.api";
+import { addressOf } from "peal-domain-assistant/Provider/Address";
 import { ProviderId } from "peal-domain-assistant/Provider/Catalogue";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ProviderKeys } from "../Assistant/ProviderKeys.ts";
@@ -50,7 +51,7 @@ const decodeSuggestion = Schema.decodeUnknownOption(Schema.fromJsonString(Sugges
 
 const ProviderBody = Schema.Struct({
   provider: ProviderId,
-  address: Schema.NullOr(Schema.String.check(Schema.isMaxLength(2048))),
+  address: Schema.String.check(Schema.isMaxLength(2048)).pipe(Schema.NullOr, Schema.optionalKey),
   /** The provider's key, sealed at once; never kept in clear, logged or echoed. */
   key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4096)),
 });
@@ -145,12 +146,15 @@ const addressRefusal = (address: string | null): "notPublic" | "unknownHost" | n
 
 /**
  * `POST /api/assistant/provider-keys` with `Peal-Workspace`, `{ provider,
- * address, key }`: seals the workspace's key for that provider and address
- * under its next generation, and answers `{ keyGeneration }`, which the web
- * app's `ConnectProvider` then names. Only a member holding
- * `assistant:configure`, in their own name, seals one (`MissingPermission`
- * otherwise); an address the server would not reach is `AddressRefused`.
- * The key is never answered, logged or traced.
+ * address, key }`: normalizes the address with the assistant model's
+ * {@link addressOf} (resolving a missing/null address to the provider's
+ * home URL and stripping trailing slashes), seals the workspace's key for
+ * that provider and normalized address under its next generation, and
+ * answers `{ keyGeneration }`, which the web app's `ConnectProvider` then
+ * names. Only a member holding `assistant:configure`, in their own name,
+ * seals one (`MissingPermission` otherwise); an address the server would
+ * not reach is `AddressRefused` and one the model's rules refuse is
+ * `AddressRejected`. The key is never answered, logged or traced.
  */
 const sealProviderKey = Effect.gen(function* () {
   const request = yield* HttpServerRequest;
@@ -175,13 +179,20 @@ const sealProviderKey = Effect.gen(function* () {
   ) {
     return answer(403, { _tag: "MissingPermission", permission: "assistant:configure" });
   }
-  const refused = addressRefusal(body.value.address);
+  const rawAddress = body.value.address ?? null;
+  const refused = addressRefusal(rawAddress);
   if (refused !== null) return answer(400, { _tag: "AddressRefused", reason: refused });
+  const checked = addressOf(body.value.provider, rawAddress);
+  if (checked._tag === "Problem")
+    return answer(400, { _tag: "AddressRejected", problem: checked.problem });
+  const normalizedRefused = addressRefusal(checked.address);
+  if (normalizedRefused !== null)
+    return answer(400, { _tag: "AddressRefused", reason: normalizedRefused });
   const keys = yield* ProviderKeys;
   const keyGeneration = yield* keys.seal(
     WorkspaceId.make(named),
     body.value.provider,
-    body.value.address ?? "",
+    checked.address,
     Redacted.make(body.value.key),
   );
   return answer(200, { keyGeneration });
