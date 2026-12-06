@@ -51,7 +51,7 @@ export const ResumingLive = Resuming.toLayer(
         name: "resume",
         execute: Effect.gen(function* () {
           const s = yield* boosts.get(boostId);
-          if (s._tag !== "Asked" || s.resumeAsked === null) return;
+          if (s._tag !== "Asked" || s.resumeAsked === null || s.stopAsked !== null) return;
           if ((yield* settlePending(s)) !== undefined) return;
           const campaignId = s.objects.campaignId;
           if (campaignId === null) return;

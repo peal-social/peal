@@ -197,9 +197,13 @@ export const callInFlight = (s: Asked): Call | undefined =>
 export const isOver = (status: Status): boolean =>
   status._tag === "Completed" || status._tag === "Stopped" || status._tag === "Failed";
 
-/** The standing the ceiling keeps for a status. */
-export const standingOf = (status: Status): "open" | "paused" | "closed" =>
-  isOver(status) ? "closed" : status._tag === "Paused" ? "paused" : "open";
+/** The standing the ceiling keeps for a boost: `open` while running, unconfirmed, or with a resume call in flight. */
+export const standingOf = (s: Asked): "open" | "paused" | "closed" =>
+  isOver(s.status)
+    ? "closed"
+    : s.status._tag === "Paused" && callInFlight(s)?.step !== "resume"
+      ? "paused"
+      : "open";
 
 /** The object a step makes, or turns on. */
 export const objectOf = (objects: Objects, step: Step): string | null =>

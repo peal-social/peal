@@ -13,7 +13,7 @@ import type {
   OutcomeUnknown,
   TokenRejected,
 } from "./NetworkErrors.ts";
-import { type QuietStep, StartCall } from "./StartCall.command.ts";
+import { type CallPurpose, type QuietStep, StartCall } from "./StartCall.command.ts";
 
 /** The steps that make an object, and the object each makes. */
 export const creates = [
@@ -75,9 +75,12 @@ export const callsOf = (
       .pipe(Effect.map(({ reply }) => reply.next));
 
   // Record a request that spends nothing, before it leaves.
-  const start = (s: Asked, step: QuietStep) =>
+  const start = (s: Asked, step: QuietStep, purpose?: CallPurpose) =>
     boosts
-      .send(StartCall.make({ boostId, step }), { commandId: ids.start(s) })
+      .send(
+        StartCall.make(purpose === undefined ? { boostId, step } : { boostId, step, purpose }),
+        { commandId: ids.start(s) },
+      )
       .pipe(Effect.map(({ reply }) => reply.call));
 
   // A network write, its refusals in the model's words. A defect of the

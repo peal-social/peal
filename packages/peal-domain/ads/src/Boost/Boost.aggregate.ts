@@ -292,32 +292,48 @@ export class Boost extends Domain.Aggregate(
         ) {
           return [];
         }
-        if (callInFlight(s) !== undefined) return yield* CallInFlight.make();
+        if (callInFlight(s) !== undefined || s.pauseAsked !== null || s.resumeAsked !== null) {
+          return yield* CallInFlight.make();
+        }
         return mayRun(s)
           ? [StopAsked.make()]
           : [BoostStopped.make({ committed: committedWhenStopped(s, now) })];
       }),
       PauseBoost: Effect.fn(function* (s, cmd) {
         const b = yield* judged(s, cmd.boostId, [spendAds, manageAds]);
-        if (b.status._tag !== "Active" || b.stopAsked !== null || b.pauseAsked !== null) return [];
-        if (callInFlight(b) !== undefined) return yield* CallInFlight.make();
+        if (b.status._tag !== "Active" || b.pauseAsked !== null) return [];
+        if (callInFlight(b) !== undefined || b.stopAsked !== null || b.resumeAsked !== null) {
+          return yield* CallInFlight.make();
+        }
         return [PauseAsked.make()];
       }),
       ResumeBoost: Effect.fn(function* (s, cmd) {
         const b = yield* judged(s, cmd.boostId, [spendAds]);
-        if (b.status._tag !== "Paused" || b.stopAsked !== null || b.resumeAsked !== null) return [];
-        if (callInFlight(b) !== undefined) return yield* CallInFlight.make();
+        if (b.status._tag !== "Paused" || b.resumeAsked !== null) return [];
+        if (callInFlight(b) !== undefined || b.stopAsked !== null || b.pauseAsked !== null) {
+          return yield* CallInFlight.make();
+        }
         return [ResumeAsked.make()];
       }),
       StartCall: (s, cmd) => {
         if (s._tag !== "Asked") return [];
         const idle = callInFlight(s) === undefined;
-        const stopping = cmd.step === "pause" && s.stopAsked !== null && idle;
+        const stopping = cmd.step === "pause" && s.stopAsked !== null && !isOver(s) && idle;
         const pausing =
-          cmd.step === "pause" && s.pauseAsked !== null && s.status._tag === "Active" && idle;
-        return placeable(s) || stopping || pausing
-          ? [CallStarted.make({ seq: s.calls.length + 1, step: cmd.step })]
-          : [];
+          cmd.step === "pause" &&
+          s.pauseAsked !== null &&
+          s.stopAsked === null &&
+          s.status._tag === "Active" &&
+          idle;
+        const allowed =
+          cmd.purpose === "place"
+            ? placeable(s)
+            : cmd.purpose === "pause"
+              ? pausing
+              : cmd.purpose === "stop"
+                ? stopping
+                : placeable(s) || stopping || pausing;
+        return allowed ? [CallStarted.make({ seq: s.calls.length + 1, step: cmd.step })] : [];
       },
       EndCall: (s, cmd, { now }) => {
         if (s._tag !== "Asked") return [];

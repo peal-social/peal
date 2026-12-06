@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import { BoostId } from "../Boost/Boost.id.ts";
 import { ResumeRefused } from "../Boost/ResumeBoost.command.ts";
+import { CommitmentAdjusted } from "../Ceiling/CommitmentAdjusted.event.ts";
 import { NetworkAccountId } from "../Network.ts";
 import { Operator } from "../Operator.middleware.ts";
 import { CallStarted, Go } from "./CallStarted.event.ts";
@@ -17,7 +18,7 @@ export class StartResume extends Domain.Command(
   {
     middleware: [Operator],
     input: { boostId: BoostId, networkAccountId: NetworkAccountId },
-    events: [CallStarted, ResumeRefused],
+    events: [CallStarted, ResumeRefused, CommitmentAdjusted],
     reply: { call: Go },
   },
   {

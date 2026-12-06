@@ -5,6 +5,7 @@ import { Activity } from "effect/workflow";
 import { networkAccountOf } from "../AdAccount/AdAccount.id.ts";
 import { Boost } from "../Boost/Boost.aggregate.ts";
 import { BoostId } from "../Boost/Boost.id.ts";
+import { isOver } from "../Boost/BoostState.ts";
 import { callsOf } from "./Calls.ts";
 import { Gate } from "./Gate.ts";
 import { Network } from "./Network.external.ts";
@@ -45,11 +46,11 @@ export const StoppingLive = Stopping.toLayer(
         name: "pause",
         execute: Effect.gen(function* () {
           const s = yield* boosts.get(boostId);
-          if (s._tag !== "Asked" || s.stopAsked === null) return;
+          if (s._tag !== "Asked" || s.stopAsked === null || isOver(s.status)) return;
           if ((yield* settlePending(s)) !== undefined) return;
           const campaignId = s.objects.campaignId;
           if (campaignId === null) return;
-          const call = yield* start(s, "pause");
+          const call = yield* start(s, "pause", "stop");
           if (call._tag === "Stop") return;
           const account = networkAccountOf(s.order.adAccountId);
           const pause = network.setRunning({

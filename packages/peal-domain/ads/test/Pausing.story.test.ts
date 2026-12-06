@@ -17,8 +17,11 @@ import {
   ResumeNotConfirmed,
   ResumeRefused,
 } from "../src/Boost/ResumeBoost.command.ts";
+import { BoostsRunning } from "../src/Ceiling/BoostsRunning.rejection.ts";
 import { CommitmentAdjusted } from "../src/Ceiling/CommitmentAdjusted.event.ts";
+import { FollowBoost } from "../src/Ceiling/FollowBoost.command.ts";
 import { SpendingStopped } from "../src/Ceiling/SpendingStopped.event.ts";
+import { StopSpending } from "../src/Ceiling/StopSpending.command.ts";
 import { BoostStarted, BoostUnconfirmed, EndCall } from "../src/Placement/EndCall.command.ts";
 import { Gate, NotTaken } from "../src/Placement/Gate.ts";
 import { Network } from "../src/Placement/Network.external.ts";
@@ -27,6 +30,7 @@ import { PauseId, Pausing } from "../src/Placement/Pausing.saga.ts";
 import { StartCall } from "../src/Placement/StartCall.command.ts";
 import {
   adAccount,
+  adAccountId,
   adminPermissions,
   allowed,
   as,
@@ -35,6 +39,8 @@ import {
   committed,
   connected,
   editorPermissions,
+  metaAccount,
+  ownerPermissions,
   request,
   requested,
   story,
@@ -199,6 +205,31 @@ describe("a member resumes a paused boost", () => {
   );
 
   it.effect(
+    "stopping spending while a resume is in flight is refused: the ceiling opens with the resume",
+    () =>
+      story(
+        ...pausedBoost,
+        Story.clock("2026-12-03T09:00:00Z"),
+        as(adminPermissions),
+        Story.when(resume),
+        Story.then(one, ResumeAsked.make()),
+        Story.call(Network.setRunning, { objectId: "campaign-1", running: true }),
+        // Even a delayed Commitments follow-up while the resume call is in flight keeps the ceiling open.
+        Story.when(FollowBoost.make({ networkAccountId: metaAccount, boostId: boostId(1) })),
+        as(ownerPermissions),
+        Story.when(StopSpending.make({ adAccountId })),
+        Story.rejected(BoostsRunning.make()),
+        Story.succeed(Network.setRunning, undefined),
+        Story.then(one, started(8, "resume"), ended(8, done("campaign-1")), BoostResumed.make()),
+        Story.then(
+          ceiling,
+          CommitmentAdjusted.make({ boostId: boostId(1), committed: 6000, standing: "open" }),
+        ),
+        Story.state(ceiling, (s) => s.spending._tag === "On"),
+      ),
+  );
+
+  it.effect(
     "spending stopped by the owner while it was paused: nothing is sent, and it stays paused, counted",
     () =>
       story(
@@ -252,9 +283,17 @@ describe("a member resumes a paused boost", () => {
           ended(8, { _tag: "Refused", kind: "other", code: "100" }),
           ResumeNotConfirmed.make(),
         ),
+        Story.then(
+          ceiling,
+          CommitmentAdjusted.make({ boostId: boostId(1), committed: 6000, standing: "open" }),
+          CommitmentAdjusted.make({ boostId: boostId(1), committed: 6000, standing: "paused" }),
+        ),
         as(["ads:read", "ads:manage"]),
         Story.when(resume),
         Story.rejected(MissingPermission.make({ permission: "ads:spend" })),
+        as(ownerPermissions),
+        Story.when(StopSpending.make({ adAccountId })),
+        Story.then(ceiling, SpendingStopped.make({ cause: "owner" })),
       ),
   );
 });

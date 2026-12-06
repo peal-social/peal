@@ -4,6 +4,8 @@ import { Boost } from "../Boost/Boost.aggregate.ts";
 import { callInFlight } from "../Boost/BoostState.ts";
 import { ResumeRefused } from "../Boost/ResumeBoost.command.ts";
 import { Ceiling } from "../Ceiling/Ceiling.aggregate.ts";
+import { commitmentOf } from "../Ceiling/CeilingState.ts";
+import { CommitmentAdjusted } from "../Ceiling/CommitmentAdjusted.event.ts";
 import { CurrentModes } from "../CurrentModes.context.ts";
 import { refusalOf } from "./Activation.decision.ts";
 import { CallStarted } from "./CallStarted.event.ts";
@@ -35,7 +37,23 @@ export class Resumption extends Domain.Decision(StartResume, {
     const modes = yield* CurrentModes;
     const refused = refusalOf(s, ceiling.state, cmd.boostId, modes, now);
     if (refused !== null) return [boost.record(ResumeRefused.make({ reason: refused }))];
-    return [boost.record(CallStarted.make({ seq: s.calls.length + 1, step: "resume" }))];
+    const commitment = commitmentOf(ceiling.state, cmd.boostId);
+    const reopening =
+      commitment !== undefined && commitment.standing === "paused"
+        ? [
+            ceiling.record(
+              CommitmentAdjusted.make({
+                boostId: cmd.boostId,
+                committed: commitment.committed,
+                standing: "open",
+              }),
+            ),
+          ]
+        : [];
+    return [
+      boost.record(CallStarted.make({ seq: s.calls.length + 1, step: "resume" })),
+      ...reopening,
+    ];
   }),
   reply: (_, events) => {
     const started = events.find((event) => event._tag === "CallStarted");

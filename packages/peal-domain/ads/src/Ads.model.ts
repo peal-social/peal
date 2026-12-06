@@ -22,6 +22,7 @@ import { Placing } from "./Boost/Placing.view.ts";
 import { Authorization } from "./Ceiling/Authorization.decision.ts";
 import { Ceiling } from "./Ceiling/Ceiling.aggregate.ts";
 import { Commitments, CommitmentsLive } from "./Ceiling/Commitments.policy.ts";
+import { Following } from "./Ceiling/Following.decision.ts";
 import { Revocation } from "./Ceiling/Revocation.decision.ts";
 import { Spending, SpendingLive } from "./Ceiling/Spending.view.ts";
 import { SpendingReservation } from "./Ceiling/SpendingReservation.decision.ts";
@@ -60,6 +61,7 @@ export class Ads extends Domain.Model(
       Disconnection,
       Activation,
       Resumption,
+      Following,
     ],
     views: [Account, Spending, Details, Placing, SignIns],
     policies: [

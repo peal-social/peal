@@ -41,11 +41,11 @@ export const PausingLive = Pausing.toLayer(
         name: "pause",
         execute: Effect.gen(function* () {
           const s = yield* boosts.get(boostId);
-          if (s._tag !== "Asked" || s.pauseAsked === null) return;
+          if (s._tag !== "Asked" || s.pauseAsked === null || s.stopAsked !== null) return;
           if ((yield* settlePending(s)) !== undefined) return;
           const campaignId = s.objects.campaignId;
           if (campaignId === null) return;
-          const call = yield* start(s, "pause");
+          const call = yield* start(s, "pause", "pause");
           if (call._tag === "Stop") return;
           const account = networkAccountOf(s.order.adAccountId);
           const pause = network.setRunning({

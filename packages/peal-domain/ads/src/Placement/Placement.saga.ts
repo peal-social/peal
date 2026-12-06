@@ -116,7 +116,7 @@ export const PlacementLive = Placement.toLayer(
             prior?.outcome !== undefined &&
             prior.outcome !== null &&
             (prior.outcome._tag === "Unknown" || prior.outcome._tag === "Absent");
-          const call = yield* start(s, step.step);
+          const call = yield* start(s, step.step, "place");
           if (call._tag === "Stop") return "Stop" as Next;
           const seq = call.seq;
           if (mayExist) {
@@ -158,7 +158,7 @@ export const PlacementLive = Placement.toLayer(
             return "Continue" as Next;
           const objectId = step === "activateAd" ? s.objects.adId : s.objects.adSetId;
           if (objectId === null) return "Retry" as Next;
-          const call = yield* start(s, step);
+          const call = yield* start(s, step, "place");
           if (call._tag === "Stop") return "Stop" as Next;
           const account = networkAccountOf(s.order.adAccountId);
           const turn = network.setRunning({
@@ -283,7 +283,7 @@ export const PlacementLive = Placement.toLayer(
           yield* fail("give-up", "networkUnavailable");
           return;
         }
-        const call = yield* start(s, "pause");
+        const call = yield* start(s, "pause", "place");
         if (call._tag === "Stop") return;
         const account = networkAccountOf(s.order.adAccountId);
         const pause = network.setRunning({

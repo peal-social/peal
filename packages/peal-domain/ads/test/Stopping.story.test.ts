@@ -107,6 +107,81 @@ describe("a member stops a boost", () => {
   );
 
   it.effect(
+    "one with a pause or resume already asked is refused until it settles, so Stopping never races Pausing",
+    () =>
+      story(
+        ...running(),
+        Story.given(one, PauseAsked.make()),
+        as(adminPermissions),
+        Story.when(stop),
+        Story.rejected(CallInFlight.make()),
+      ),
+  );
+
+  it.effect("a stop while a resume is pending is refused until it settles", () =>
+    story(
+      ...running(),
+      Story.given(
+        one,
+        PauseAsked.make(),
+        started(7, "pause"),
+        ended(7, done("campaign-1")),
+        BoostPaused.make(),
+        ResumeAsked.make(),
+      ),
+      as(adminPermissions),
+      Story.when(stop),
+      Story.rejected(CallInFlight.make()),
+    ),
+  );
+
+  it.effect("a pause while a stop is pending is refused until the stop settles", () =>
+    story(
+      ...running(),
+      Story.given(one, StopAsked.make()),
+      as(adminPermissions),
+      Story.when(PauseBoost.make({ boostId: boostId(1) })),
+      Story.rejected(CallInFlight.make()),
+    ),
+  );
+
+  it.effect("a resume while a stop is pending is refused until the stop settles", () =>
+    story(
+      ...running(),
+      Story.given(
+        one,
+        PauseAsked.make(),
+        started(7, "pause"),
+        ended(7, done("campaign-1")),
+        BoostPaused.make(),
+        StopAsked.make(),
+      ),
+      as(adminPermissions),
+      Story.when(ResumeBoost.make({ boostId: boostId(1) })),
+      Story.rejected(CallInFlight.make()),
+    ),
+  );
+
+  it.effect("a placement pause call cannot claim a stop's StartCall slot", () =>
+    story(
+      Story.clock("2026-11-30T09:00:00Z"),
+      Story.given(adAccount, connected()),
+      Story.given(ceiling, allowed(10_000), committed(1, 6_000)),
+      Story.given(
+        one,
+        requested(lifetime, 6_000),
+        ...builtHistory,
+        started(6, "activateCampaign"),
+        ended(6, { _tag: "Absent" }),
+        StopAsked.make(),
+      ),
+      Story.when(StartCall.make({ boostId: boostId(1), step: "pause", purpose: "place" })),
+      Story.then(one),
+      Story.replied({ call: { _tag: "Stop" as const } }),
+    ),
+  );
+
+  it.effect(
     "a running boost is stopped once the network confirms its campaign paused; a lifetime budget stays counted whole",
     () =>
       story(

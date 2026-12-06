@@ -14,6 +14,10 @@ export const QuietStep = Schema.Literals([
 ]);
 export type QuietStep = typeof QuietStep.Type;
 
+/** Which saga is recording the call, so one saga never claims another's start condition. */
+export const CallPurpose = Schema.Literals(["place", "pause", "stop"]);
+export type CallPurpose = typeof CallPurpose.Type;
+
 /**
  * Record a request that spends nothing before it leaves. Sent by the
  * placement just before it calls the network. Never refused: a boost no
@@ -23,7 +27,11 @@ export type QuietStep = typeof QuietStep.Type;
 export class StartCall extends Domain.Command(
   "StartCall",
   {
-    input: { boostId: BoostId, step: QuietStep },
+    input: {
+      boostId: BoostId,
+      step: QuietStep,
+      purpose: Schema.optionalKey(CallPurpose),
+    },
     events: [CallStarted],
     reply: { call: Go },
   },
