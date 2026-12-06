@@ -14,7 +14,7 @@ import {
 } from "./Enrollment.commands.ts";
 import { SequencePaused } from "./PauseSequence.command.ts";
 import { Sequence } from "./Sequence.aggregate.ts";
-import { SequenceStore } from "./SequenceStore.ts";
+import { enrollmentCycleOf, SequenceStore } from "./SequenceStore.ts";
 import { SequenceUpdated } from "./UpdateSequence.command.ts";
 
 /** Projection mirroring `Sequence` events into `SequenceStore` and unified `AutomationIndex`. */
@@ -184,7 +184,10 @@ export const EnrollmentLedgerLive = EnrollmentLedger.toLayer(
     return Effect.fn(function* (batch) {
       for (const { key, event, envelope } of batch) {
         switch (event._tag) {
-          case "ContactEnrolled":
+          case "ContactEnrolled": {
+            const eventCycle = event.cycle ?? 1;
+            const existing = yield* store.getEnrollment(key.id);
+            if (existing !== null && enrollmentCycleOf(existing) >= eventCycle) break;
             yield* store.putEnrollment({
               enrollmentId: key.id,
               workspaceId: event.workspaceId,
@@ -194,6 +197,7 @@ export const EnrollmentLedgerLive = EnrollmentLedger.toLayer(
               conversationId: event.conversationId,
               platform: event.platform,
               status: "active",
+              cycle: eventCycle,
               currentStepIndex: 0,
               totalSteps: event.totalSteps,
               nextDueAt: event.nextDueAt,
@@ -202,30 +206,39 @@ export const EnrollmentLedgerLive = EnrollmentLedger.toLayer(
               updatedAt: envelope.at,
             });
             break;
+          }
           case "EnrollmentStepAdvanced": {
             const existing = yield* store.getEnrollment(key.id);
-            if (existing !== null) {
-              yield* store.putEnrollment({
-                ...existing,
-                currentStepIndex: event.nextStepIndex,
-                nextDueAt: event.nextDueAt,
-                status: event.completed ? "completed" : "active",
-                updatedAt: envelope.at,
-              });
+            if (existing === null || existing.status !== "active") break;
+            if (event.cycle !== undefined && enrollmentCycleOf(existing) !== event.cycle) break;
+            if (
+              existing.currentStepIndex > event.nextStepIndex ||
+              (existing.currentStepIndex === event.nextStepIndex && !event.completed)
+            ) {
+              break;
             }
+            yield* store.putEnrollment({
+              ...existing,
+              cycle: event.cycle ?? enrollmentCycleOf(existing),
+              currentStepIndex: event.nextStepIndex,
+              nextDueAt: event.nextDueAt,
+              status: event.completed ? "completed" : "active",
+              updatedAt: envelope.at,
+            });
             break;
           }
           case "EnrollmentStopped": {
             const existing = yield* store.getEnrollment(key.id);
-            if (existing !== null) {
-              yield* store.putEnrollment({
-                ...existing,
-                status: "stopped",
-                nextDueAt: null,
-                stopReason: event.reason,
-                updatedAt: envelope.at,
-              });
-            }
+            if (existing === null || existing.status !== "active") break;
+            if (event.cycle !== undefined && enrollmentCycleOf(existing) !== event.cycle) break;
+            yield* store.putEnrollment({
+              ...existing,
+              cycle: event.cycle ?? enrollmentCycleOf(existing),
+              status: "stopped",
+              nextDueAt: null,
+              stopReason: event.reason,
+              updatedAt: envelope.at,
+            });
             break;
           }
           case "EnrollmentErased":

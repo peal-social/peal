@@ -33,6 +33,7 @@ export const EnrollmentRow = Schema.Struct({
   conversationId: Schema.NullOr(Schema.String),
   platform: Schema.NullOr(Schema.String),
   status: EnrollmentStatus,
+  cycle: Schema.optionalKey(Schema.Int),
   currentStepIndex: Schema.Int,
   totalSteps: Schema.Int,
   nextDueAt: Schema.NullOr(Schema.DateTimeUtc),
@@ -41,6 +42,19 @@ export const EnrollmentRow = Schema.Struct({
   updatedAt: Schema.DateTimeUtc,
 });
 export type EnrollmentRow = typeof EnrollmentRow.Type;
+
+/** Normalizes an enrollment row's monotonic cycle (defaults to 1 for legacy rows). */
+export const enrollmentCycleOf = (row: Pick<EnrollmentRow, "cycle">): number => row.cycle ?? 1;
+
+/** Arguments for atomically claiming a due sequence enrollment step before sending. */
+export interface ClaimDueEnrollmentInput {
+  readonly enrollmentId: EnrollmentId;
+  readonly expectedCycle: number;
+  readonly expectedStepIndex: number;
+  readonly expectedNextDueAt: DateTime.Utc;
+  readonly leaseUntil: DateTime.Utc;
+  readonly now: DateTime.Utc;
+}
 
 /** Operational store for drip sequences and contact enrollments (due-step polling & reply stop lookup). */
 export class SequenceStore extends Context.Service<
@@ -78,6 +92,9 @@ export class SequenceStore extends Context.Service<
       now: DateTime.Utc,
       limit: number,
     ) => Effect.Effect<ReadonlyArray<EnrollmentRow>>;
+    readonly claimDueEnrollment: (
+      args: ClaimDueEnrollmentInput,
+    ) => Effect.Effect<EnrollmentRow | null>;
     readonly listActiveEnrollmentsForContact: (
       workspaceId: WorkspaceId,
       contactId: string,
@@ -146,7 +163,32 @@ export const MemorySequenceStore = Layer.sync(SequenceStore, () => {
       Effect.sync(() =>
         [...sequences.values()].filter((row) => row.workspaceId === workspaceId).toSorted(sortSeq),
       ),
-    putEnrollment: (row) => Effect.sync(() => void enrollments.set(row.enrollmentId, row)),
+    putEnrollment: (row) =>
+      Effect.sync(() => {
+        const normalized: EnrollmentRow = { ...row, cycle: enrollmentCycleOf(row) };
+        const existing = enrollments.get(row.enrollmentId);
+        if (existing !== undefined) {
+          const existingCycle = enrollmentCycleOf(existing);
+          const incomingCycle = enrollmentCycleOf(normalized);
+          if (incomingCycle < existingCycle) return;
+          if (incomingCycle === existingCycle) {
+            if (existing.status !== "active") return;
+            if (normalized.status === "active") {
+              if (normalized.currentStepIndex < existing.currentStepIndex) return;
+              if (
+                normalized.currentStepIndex === existing.currentStepIndex &&
+                existing.nextDueAt !== null &&
+                normalized.nextDueAt !== null &&
+                DateTime.toEpochMillis(normalized.nextDueAt) <
+                  DateTime.toEpochMillis(existing.nextDueAt)
+              ) {
+                return;
+              }
+            }
+          }
+        }
+        enrollments.set(row.enrollmentId, normalized);
+      }),
     getEnrollment: (enrollmentId) => Effect.sync(() => enrollments.get(enrollmentId) ?? null),
     pageEnrollments: ({ workspaceId, sequenceId, status, after, take }) =>
       Effect.sync(() =>
@@ -178,6 +220,36 @@ export const MemorySequenceStore = Layer.sync(SequenceStore, () => {
             (a, b) => DateTime.toEpochMillis(a.nextDueAt!) - DateTime.toEpochMillis(b.nextDueAt!),
           )
           .slice(0, limit);
+      }),
+    claimDueEnrollment: ({
+      enrollmentId,
+      expectedCycle,
+      expectedStepIndex,
+      expectedNextDueAt,
+      leaseUntil,
+      now,
+    }) =>
+      Effect.sync(() => {
+        const current = enrollments.get(enrollmentId);
+        if (
+          current === undefined ||
+          current.status !== "active" ||
+          enrollmentCycleOf(current) !== expectedCycle ||
+          current.currentStepIndex !== expectedStepIndex ||
+          current.nextDueAt === null ||
+          DateTime.toEpochMillis(current.nextDueAt) !== DateTime.toEpochMillis(expectedNextDueAt) ||
+          DateTime.toEpochMillis(current.nextDueAt) > DateTime.toEpochMillis(now)
+        ) {
+          return null;
+        }
+        const claimed: EnrollmentRow = {
+          ...current,
+          cycle: expectedCycle,
+          nextDueAt: leaseUntil,
+          updatedAt: now,
+        };
+        enrollments.set(enrollmentId, claimed);
+        return claimed;
       }),
     listActiveEnrollmentsForContact: (workspaceId, contactId) =>
       Effect.sync(() =>

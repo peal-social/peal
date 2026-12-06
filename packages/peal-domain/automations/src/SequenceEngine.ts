@@ -12,9 +12,10 @@ import { parseDurationMs } from "./RuleSpec.ts";
 import { RunId } from "./Run/Run.id.ts";
 import { RunStore } from "./Run/RunStore.ts";
 import { enrollmentIdOf, type SequenceId } from "./Sequence/Sequence.id.ts";
-import { SequenceStore } from "./Sequence/SequenceStore.ts";
+import { enrollmentCycleOf, SequenceStore } from "./Sequence/SequenceStore.ts";
 
 const window24hMs = 24 * 60 * 60_000;
+const stepClaimLeaseMs = 60_000;
 
 /** Compute when a step becomes due relative to `base`. */
 export const computeNextDueAt = (base: DateTime.Utc, after: string): DateTime.Utc => {
@@ -71,6 +72,14 @@ export const enrollContactFromAutomation = (args: {
     const conversationId = args.conversationId ?? contact?.conversationId ?? null;
     const platform = args.platform ?? contact?.platform ?? seq.spec.platform ?? null;
 
+    const existing = yield* store.getEnrollment(enrollmentId);
+    const nextCycle =
+      existing === null
+        ? 1
+        : existing.status === "active"
+          ? enrollmentCycleOf(existing)
+          : enrollmentCycleOf(existing) + 1;
+
     const result = yield* internal
       .EnrollContactInternal(
         {
@@ -85,7 +94,7 @@ export const enrollContactFromAutomation = (args: {
           totalSteps: seq.spec.steps.length,
         },
         {
-          commandId: `enroll-auto:${enrollmentId}:${DateTime.toEpochMillis(args.now)}`,
+          commandId: `enroll-auto:${enrollmentId}:c${nextCycle}:${DateTime.toEpochMillis(args.now)}`,
           consistency: "strong",
         },
       )
@@ -101,6 +110,7 @@ export const enrollContactFromAutomation = (args: {
         conversationId,
         platform,
         status: "active",
+        cycle: result.reply.cycle,
         currentStepIndex: 0,
         totalSteps: seq.spec.steps.length,
         nextDueAt,
@@ -137,21 +147,26 @@ export const handleInboundReplyForSequences = (args: {
       const stopOn = seq?.spec.stopOn ?? ["reply"];
       if (!stopOn.includes("reply")) continue;
 
-      yield* internal
+      const cycle = enrollmentCycleOf(enrollment);
+      const stopResult = yield* internal
         .StopEnrollment(
           {
             enrollmentId: enrollment.enrollmentId,
             workspaceId: args.workspaceId,
             reason: "contact_replied",
+            cycle,
           },
           {
-            commandId: `stop-reply:${enrollment.enrollmentId}:${DateTime.toEpochMillis(args.now)}`,
+            commandId: `stop-reply:${enrollment.enrollmentId}:c${cycle}:${DateTime.toEpochMillis(args.now)}`,
           },
         )
         .pipe(Effect.orDie);
 
+      if (!stopResult.reply.stopped) continue;
+
       yield* store.putEnrollment({
         ...enrollment,
+        cycle,
         status: "stopped",
         nextDueAt: null,
         stopReason: "contact_replied",
@@ -212,32 +227,50 @@ export const runDueSequenceSteps = (now: DateTime.Utc, limit = 100) =>
         continue;
       }
 
-      const step = seq.spec.steps[enrollment.currentStepIndex];
+      if (enrollment.nextDueAt === null) continue;
+      const cycle = enrollmentCycleOf(enrollment);
+      const claimed = yield* seqStore.claimDueEnrollment({
+        enrollmentId: enrollment.enrollmentId,
+        expectedCycle: cycle,
+        expectedStepIndex: enrollment.currentStepIndex,
+        expectedNextDueAt: enrollment.nextDueAt,
+        leaseUntil: DateTime.add(now, { milliseconds: stepClaimLeaseMs }),
+        now,
+      });
+      if (claimed === null) continue;
+
+      const step = seq.spec.steps[claimed.currentStepIndex];
       if (step === undefined) {
-        yield* internal
+        const advResult = yield* internal
           .AdvanceEnrollment(
             {
-              enrollmentId: enrollment.enrollmentId,
-              workspaceId: enrollment.workspaceId,
-              completedStepIndex: enrollment.currentStepIndex,
-              nextStepIndex: enrollment.currentStepIndex,
+              enrollmentId: claimed.enrollmentId,
+              workspaceId: claimed.workspaceId,
+              completedStepIndex: claimed.currentStepIndex,
+              nextStepIndex: claimed.currentStepIndex,
               nextDueAt: null,
               completed: true,
               lastActionId: null,
+              cycle,
             },
-            { commandId: `complete:${enrollment.enrollmentId}:${enrollment.currentStepIndex}` },
+            {
+              commandId: `complete:${claimed.enrollmentId}:c${cycle}:${claimed.currentStepIndex}`,
+            },
           )
           .pipe(Effect.orDie);
-        yield* seqStore.putEnrollment({
-          ...enrollment,
-          status: "completed",
-          nextDueAt: null,
-          updatedAt: now,
-        });
+        if (advResult.reply.advanced) {
+          yield* seqStore.putEnrollment({
+            ...claimed,
+            cycle,
+            status: "completed",
+            nextDueAt: null,
+            updatedAt: now,
+          });
+        }
         results.push({
-          enrollmentId: enrollment.enrollmentId,
-          sequenceId: enrollment.sequenceId,
-          stepIndex: enrollment.currentStepIndex,
+          enrollmentId: claimed.enrollmentId,
+          sequenceId: claimed.sequenceId,
+          stepIndex: claimed.currentStepIndex,
           status: "completed",
           reason: null,
         });
@@ -246,27 +279,33 @@ export const runDueSequenceSteps = (now: DateTime.Utc, limit = 100) =>
 
       // Guard 1: HUMAN_AGENT is never permitted for automated sends
       if (step.tag !== undefined && step.tag.toUpperCase() === "HUMAN_AGENT") {
-        yield* internal
+        const stopResult = yield* internal
           .StopEnrollment(
             {
-              enrollmentId: enrollment.enrollmentId,
-              workspaceId: enrollment.workspaceId,
+              enrollmentId: claimed.enrollmentId,
+              workspaceId: claimed.workspaceId,
               reason: "human_agent_forbidden",
+              cycle,
             },
-            { commandId: `stop-human-agent:${enrollment.enrollmentId}` },
+            {
+              commandId: `stop-human-agent:${claimed.enrollmentId}:c${cycle}:${claimed.currentStepIndex}`,
+            },
           )
           .pipe(Effect.orDie);
-        yield* seqStore.putEnrollment({
-          ...enrollment,
-          status: "stopped",
-          nextDueAt: null,
-          stopReason: "human_agent_forbidden",
-          updatedAt: now,
-        });
+        if (stopResult.reply.stopped) {
+          yield* seqStore.putEnrollment({
+            ...claimed,
+            cycle,
+            status: "stopped",
+            nextDueAt: null,
+            stopReason: "human_agent_forbidden",
+            updatedAt: now,
+          });
+        }
         results.push({
-          enrollmentId: enrollment.enrollmentId,
-          sequenceId: enrollment.sequenceId,
-          stepIndex: enrollment.currentStepIndex,
+          enrollmentId: claimed.enrollmentId,
+          sequenceId: claimed.sequenceId,
+          stepIndex: claimed.currentStepIndex,
           status: "failed",
           reason: "human_agent_forbidden",
         });
@@ -274,36 +313,40 @@ export const runDueSequenceSteps = (now: DateTime.Utc, limit = 100) =>
       }
 
       const channel = step.channel ?? (step.template !== undefined ? "whatsapp_template" : "dm");
-      const contact = yield* contacts.getContact(enrollment.workspaceId, enrollment.contactId);
+      const contact = yield* contacts.getContact(claimed.workspaceId, claimed.contactId);
 
       // Guard 2: Platform 24h window enforcement (approved WhatsApp templates allowed outside 24h)
       if (channel !== "whatsapp_template" && contact?.lastInboundAt != null) {
         const lastInboundMs = DateTime.toEpochMillis(DateTime.makeUnsafe(contact.lastInboundAt));
         const nowMs = DateTime.toEpochMillis(now);
         if (nowMs - lastInboundMs > window24hMs) {
-          yield* internal
+          const stopResult = yield* internal
             .StopEnrollment(
               {
-                enrollmentId: enrollment.enrollmentId,
-                workspaceId: enrollment.workspaceId,
+                enrollmentId: claimed.enrollmentId,
+                workspaceId: claimed.workspaceId,
                 reason: "outside_24h_window",
+                cycle,
               },
               {
-                commandId: `stop-window:${enrollment.enrollmentId}:${enrollment.currentStepIndex}`,
+                commandId: `stop-window:${claimed.enrollmentId}:c${cycle}:${claimed.currentStepIndex}`,
               },
             )
             .pipe(Effect.orDie);
-          yield* seqStore.putEnrollment({
-            ...enrollment,
-            status: "stopped",
-            nextDueAt: null,
-            stopReason: "outside_24h_window",
-            updatedAt: now,
-          });
+          if (stopResult.reply.stopped) {
+            yield* seqStore.putEnrollment({
+              ...claimed,
+              cycle,
+              status: "stopped",
+              nextDueAt: null,
+              stopReason: "outside_24h_window",
+              updatedAt: now,
+            });
+          }
           results.push({
-            enrollmentId: enrollment.enrollmentId,
-            sequenceId: enrollment.sequenceId,
-            stepIndex: enrollment.currentStepIndex,
+            enrollmentId: claimed.enrollmentId,
+            sequenceId: claimed.sequenceId,
+            stepIndex: claimed.currentStepIndex,
             status: "skipped_window",
             reason: "outside_24h_window",
           });
@@ -311,29 +354,29 @@ export const runDueSequenceSteps = (now: DateTime.Utc, limit = 100) =>
         }
       }
 
-      // Guard 3: Idempotent per-step metering via automationRuns
+      // Guard 3: Idempotent per-cycle, per-step metering via automationRuns
       const runId = RunId.make(
-        `seq:${enrollment.enrollmentId}:step:${enrollment.currentStepIndex}`,
+        `seq:${claimed.enrollmentId}:c${cycle}:step:${claimed.currentStepIndex}`,
       );
       const claim = yield* metering.claimRun({
-        workspaceId: enrollment.workspaceId,
+        workspaceId: claimed.workspaceId,
         runId,
         at: now,
       });
       if (claim._tag === "Paused") {
         yield* internal
           .SetAllowancePause(
-            { workspaceId: enrollment.workspaceId, paused: true, reason: claim.reason },
+            { workspaceId: claimed.workspaceId, paused: true, reason: claim.reason },
             {
-              commandId: `pause-allowance:${enrollment.workspaceId}:${runId}`,
+              commandId: `pause-allowance:${claimed.workspaceId}:${runId}`,
               consistency: "strong",
             },
           )
           .pipe(Effect.orDie);
         results.push({
-          enrollmentId: enrollment.enrollmentId,
-          sequenceId: enrollment.sequenceId,
-          stepIndex: enrollment.currentStepIndex,
+          enrollmentId: claimed.enrollmentId,
+          sequenceId: claimed.sequenceId,
+          stepIndex: claimed.currentStepIndex,
           status: "paused_allowance",
           reason: claim.reason,
         });
@@ -342,28 +385,27 @@ export const runDueSequenceSteps = (now: DateTime.Utc, limit = 100) =>
 
       const facts: Record<string, unknown> = {
         contact: {
-          id: enrollment.contactId,
+          id: claimed.contactId,
           tags: contact?.tags ?? [],
           fields: contact?.fields ?? {},
         },
         sequence: {
-          id: enrollment.sequenceId,
-          stepIndex: enrollment.currentStepIndex,
+          id: claimed.sequenceId,
+          stepIndex: claimed.currentStepIndex,
         },
       };
       const renderedText = step.text !== undefined ? renderTemplate(step.text, facts) : undefined;
       const socialAccountId =
-        enrollment.socialAccountId ??
+        claimed.socialAccountId ??
         contact?.socialAccountId ??
         seq.spec.socialAccountId ??
         "default";
-      const conversationId =
-        enrollment.conversationId ?? contact?.conversationId ?? enrollment.contactId;
+      const conversationId = claimed.conversationId ?? contact?.conversationId ?? claimed.contactId;
 
       const sendResult = yield* actions
         .sendMessage({
-          workspaceId: enrollment.workspaceId,
-          automationId: AutomationId.make(enrollment.sequenceId),
+          workspaceId: claimed.workspaceId,
+          automationId: AutomationId.make(claimed.sequenceId),
           runId,
           socialAccountId,
           conversationId,
@@ -385,39 +427,45 @@ export const runDueSequenceSteps = (now: DateTime.Utc, limit = 100) =>
       const actionId = `${runId}:send`;
       yield* runStore.recordAction({
         actionId,
-        workspaceId: enrollment.workspaceId,
-        automationId: AutomationId.make(enrollment.sequenceId),
+        workspaceId: claimed.workspaceId,
+        automationId: AutomationId.make(claimed.sequenceId),
         runId,
         stepType:
           channel === "whatsapp_template" ? "sequence.whatsapp_template" : "sequence.send_message",
-        subjectId: enrollment.contactId,
+        subjectId: claimed.contactId,
         status: sendResult.ok ? "succeeded" : "failed",
         errorCode: sendResult.ok ? null : sendResult.code,
         executedAt: now,
       });
 
       if (!sendResult.ok) {
-        yield* internal
+        const stopResult = yield* internal
           .StopEnrollment(
             {
-              enrollmentId: enrollment.enrollmentId,
-              workspaceId: enrollment.workspaceId,
+              enrollmentId: claimed.enrollmentId,
+              workspaceId: claimed.workspaceId,
               reason: `send_failed:${sendResult.code}`,
+              cycle,
             },
-            { commandId: `stop-fail:${enrollment.enrollmentId}:${enrollment.currentStepIndex}` },
+            {
+              commandId: `stop-fail:${claimed.enrollmentId}:c${cycle}:${claimed.currentStepIndex}`,
+            },
           )
           .pipe(Effect.orDie);
-        yield* seqStore.putEnrollment({
-          ...enrollment,
-          status: "stopped",
-          nextDueAt: null,
-          stopReason: `send_failed:${sendResult.code}`,
-          updatedAt: now,
-        });
+        if (stopResult.reply.stopped) {
+          yield* seqStore.putEnrollment({
+            ...claimed,
+            cycle,
+            status: "stopped",
+            nextDueAt: null,
+            stopReason: `send_failed:${sendResult.code}`,
+            updatedAt: now,
+          });
+        }
         results.push({
-          enrollmentId: enrollment.enrollmentId,
-          sequenceId: enrollment.sequenceId,
-          stepIndex: enrollment.currentStepIndex,
+          enrollmentId: claimed.enrollmentId,
+          sequenceId: claimed.sequenceId,
+          stepIndex: claimed.currentStepIndex,
           status: "failed",
           reason: sendResult.code,
         });
@@ -426,43 +474,47 @@ export const runDueSequenceSteps = (now: DateTime.Utc, limit = 100) =>
 
       // Mark sent message id in automated_outputs so outbound echoes never re-trigger automations
       yield* runStore.markAutomatedOutput({
-        workspaceId: enrollment.workspaceId,
+        workspaceId: claimed.workspaceId,
         outputId: sendResult.messageId,
         at: now,
       });
 
-      const nextIndex = enrollment.currentStepIndex + 1;
+      const nextIndex = claimed.currentStepIndex + 1;
       const nextStep = seq.spec.steps[nextIndex];
       const completed = nextStep === undefined;
       const nextDueAt = completed ? null : computeNextDueAt(now, nextStep.after);
 
-      yield* internal
+      const advResult = yield* internal
         .AdvanceEnrollment(
           {
-            enrollmentId: enrollment.enrollmentId,
-            workspaceId: enrollment.workspaceId,
-            completedStepIndex: enrollment.currentStepIndex,
+            enrollmentId: claimed.enrollmentId,
+            workspaceId: claimed.workspaceId,
+            completedStepIndex: claimed.currentStepIndex,
             nextStepIndex: nextIndex,
             nextDueAt,
             completed,
             lastActionId: actionId,
+            cycle,
           },
-          { commandId: `adv:${enrollment.enrollmentId}:${enrollment.currentStepIndex}` },
+          { commandId: `adv:${claimed.enrollmentId}:c${cycle}:${claimed.currentStepIndex}` },
         )
         .pipe(Effect.orDie);
 
-      yield* seqStore.putEnrollment({
-        ...enrollment,
-        currentStepIndex: nextIndex,
-        nextDueAt,
-        status: completed ? "completed" : "active",
-        updatedAt: now,
-      });
+      if (advResult.reply.advanced) {
+        yield* seqStore.putEnrollment({
+          ...claimed,
+          cycle,
+          currentStepIndex: nextIndex,
+          nextDueAt,
+          status: completed ? "completed" : "active",
+          updatedAt: now,
+        });
+      }
 
       results.push({
-        enrollmentId: enrollment.enrollmentId,
-        sequenceId: enrollment.sequenceId,
-        stepIndex: enrollment.currentStepIndex,
+        enrollmentId: claimed.enrollmentId,
+        sequenceId: claimed.sequenceId,
+        stepIndex: claimed.currentStepIndex,
         status: completed ? "completed" : "sent",
         reason: null,
       });

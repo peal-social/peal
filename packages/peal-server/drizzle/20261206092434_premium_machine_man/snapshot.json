@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "d9a65484-f7da-4c94-a704-a663c1439861",
+  "prevIds": [
+    "518847b7-1ea0-4004-b4e8-05789c8821d5"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "automations",
+        "enrollments",
+        "cycle"
+      ],
+      "writes": [
+        "s|col|automations.enrollments.cycle",
+        "n|col|automations.enrollments.cycle",
+        "e|col|automations.enrollments.cycle"
+      ],
+      "reads": [
+        "n|tbl|automations.enrollments",
+        "n|sch|automations"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "enrollments",
+        "name": "cycle",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -1,8 +1,11 @@
 import * as Domain from "@alchemy.run/domain";
 import { assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Ref from "effect/Ref";
 import { member } from "peal-domain-shared/Actor";
 import { Audited } from "peal-domain-shared/Audit.middleware";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
@@ -28,7 +31,11 @@ import { MemoryRunStore } from "../src/Run/RunStore.ts";
 import { enrollmentIdOf, SequenceId } from "../src/Sequence/Sequence.id.ts";
 import type { SequenceSpec } from "../src/Sequence/SequenceSpec.ts";
 import { MemorySequenceStore, SequenceStore } from "../src/Sequence/SequenceStore.ts";
-import { computeNextDueAt, runDueSequenceSteps } from "../src/SequenceEngine.ts";
+import {
+  computeNextDueAt,
+  enrollContactFromAutomation,
+  runDueSequenceSteps,
+} from "../src/SequenceEngine.ts";
 import { MemoryTemplateStore } from "../src/Template/TemplateStore.ts";
 import { MemoryWorkflowStore } from "../src/Workflow/WorkflowStore.ts";
 
@@ -38,6 +45,7 @@ const now = DateTime.makeUnsafe("2026-12-05T12:00:00Z");
 
 const makeTestLayer = (opts: {
   readonly sentMessages: Array<AutomatedMessageRequest>;
+  readonly claimedRunIds?: Array<string>;
   readonly lastInboundAt?: string | null;
 }) => {
   const actor = member(
@@ -132,7 +140,11 @@ const makeTestLayer = (opts: {
       Metering,
       Metering.of({
         checkAllowance: () => Effect.succeed({ _tag: "Allowed" }),
-        claimRun: () => Effect.succeed({ _tag: "Allowed" }),
+        claimRun: (req) =>
+          Effect.sync(() => {
+            opts.claimedRunIds?.push(req.runId);
+            return { _tag: "Allowed" as const };
+          }),
       }),
     ),
   );
@@ -386,4 +398,285 @@ describe("Drip Sequences engine", () => {
       ),
     );
   });
+
+  it.effect(
+    "re-enrolling a completed contact advances both Enrollment aggregate and SequenceStore with distinct cycle-scoped runIds",
+    () => {
+      const sentMessages: Array<AutomatedMessageRequest> = [];
+      const claimedRunIds: Array<string> = [];
+      const seqId = SequenceId.make("seq-reenroll-1");
+      const spec: SequenceSpec = {
+        name: "Single-step drip",
+        steps: [{ after: "0m", channel: "dm", text: "Hello again!" }],
+      };
+
+      return Effect.gen(function* () {
+        const api = yield* MemberApi.Client;
+        const seqStore = yield* SequenceStore;
+
+        yield* api.CreateSequence(
+          { sequenceId: seqId, workspaceId: ws, spec, activate: true },
+          { consistency: "strong" },
+        );
+        yield* seqStore.putSequence({
+          sequenceId: seqId,
+          workspaceId: ws,
+          name: spec.name,
+          description: null,
+          status: "active",
+          version: 1,
+          spec,
+          createdAt: now,
+          updatedAt: now,
+        });
+
+        const enrId = enrollmentIdOf(seqId, "contact-reenroll");
+
+        // Cycle 1: enroll and complete step 0
+        const cycle1 = yield* enrollContactFromAutomation({
+          workspaceId: ws,
+          sequenceId: seqId,
+          contactId: "contact-reenroll",
+          now,
+        });
+        assert.strictEqual(cycle1.enrolled, true);
+        if (cycle1.enrolled) assert.strictEqual(cycle1.alreadyActive, false);
+
+        const tick1 = yield* runDueSequenceSteps(DateTime.add(now, { seconds: 10 }));
+        assert.strictEqual(tick1.length, 1);
+        assert.strictEqual(tick1[0]?.status, "completed");
+
+        const afterCycle1 = yield* seqStore.getEnrollment(enrId);
+        assert.strictEqual(afterCycle1?.status, "completed");
+        assert.strictEqual(afterCycle1?.currentStepIndex, 1);
+
+        // Cycle 2: re-enroll same contact and run step 0 again
+        const cycle2At = DateTime.add(now, { minutes: 5 });
+        const cycle2 = yield* enrollContactFromAutomation({
+          workspaceId: ws,
+          sequenceId: seqId,
+          contactId: "contact-reenroll",
+          now: cycle2At,
+        });
+        assert.strictEqual(cycle2.enrolled, true);
+        if (cycle2.enrolled) assert.strictEqual(cycle2.alreadyActive, false);
+
+        const tick2 = yield* runDueSequenceSteps(DateTime.add(cycle2At, { seconds: 10 }));
+        assert.strictEqual(tick2.length, 1);
+        assert.strictEqual(tick2[0]?.status, "completed");
+        assert.strictEqual(sentMessages.length, 2);
+        assert.strictEqual(claimedRunIds.length, 2);
+        assert.notStrictEqual(claimedRunIds[0], claimedRunIds[1]);
+        assert.notStrictEqual(sentMessages[0]?.runId, sentMessages[1]?.runId);
+
+        const afterCycle2 = yield* seqStore.getEnrollment(enrId);
+        assert.strictEqual(afterCycle2?.status, "completed");
+        assert.strictEqual(afterCycle2?.currentStepIndex, 1);
+
+        // Verify the Enrollment aggregate itself also transitioned to "completed" (not stuck active at step 0)
+        const unenrollErr = yield* api
+          .UnenrollContact(
+            {
+              enrollmentId: enrId,
+              workspaceId: ws,
+              sequenceId: seqId,
+              contactId: "contact-reenroll",
+            },
+            { consistency: "strong" },
+          )
+          .pipe(Effect.flip);
+        assert.strictEqual(unenrollErr._tag, "EnrollmentNotFound");
+
+        // Cycle 3 re-enrollment must also succeed cleanly (alreadyActive === false)
+        const cycle3 = yield* enrollContactFromAutomation({
+          workspaceId: ws,
+          sequenceId: seqId,
+          contactId: "contact-reenroll",
+          now: DateTime.add(cycle2At, { minutes: 5 }),
+        });
+        assert.strictEqual(cycle3.enrolled, true);
+        if (cycle3.enrolled) assert.strictEqual(cycle3.alreadyActive, false);
+      }).pipe(
+        Effect.provide(
+          makeTestLayer({
+            sentMessages,
+            claimedRunIds,
+            lastInboundAt: "2026-12-05T11:30:00Z",
+          }),
+        ),
+      );
+    },
+  );
+
+  it.effect(
+    "overlapping runDueSequenceSteps ticks only send step 0 once via atomic due-enrollment claim",
+    () => {
+      const sentMessages: Array<AutomatedMessageRequest> = [];
+      const seqId = SequenceId.make("seq-race-1");
+      const spec: SequenceSpec = {
+        name: "Concurrent tick sequence",
+        steps: [{ after: "0m", channel: "dm", text: "Once only!" }],
+      };
+
+      return Effect.gen(function* () {
+        const api = yield* MemberApi.Client;
+        const seqStore = yield* SequenceStore;
+
+        yield* api.CreateSequence(
+          { sequenceId: seqId, workspaceId: ws, spec, activate: true },
+          { consistency: "strong" },
+        );
+        yield* seqStore.putSequence({
+          sequenceId: seqId,
+          workspaceId: ws,
+          name: spec.name,
+          description: null,
+          status: "active",
+          version: 1,
+          spec,
+          createdAt: now,
+          updatedAt: now,
+        });
+
+        const enrolled = yield* enrollContactFromAutomation({
+          workspaceId: ws,
+          sequenceId: seqId,
+          contactId: "contact-race",
+          now,
+        });
+        assert.strictEqual(enrolled.enrolled, true);
+
+        // Synchronize both concurrent ticks right after listDueEnrollments so both read the same due row
+        const reads = yield* Ref.make(0);
+        const bothRead = yield* Deferred.make<void>();
+        const synchronizedStore = SequenceStore.of({
+          ...seqStore,
+          listDueEnrollments: (at, limit) =>
+            Effect.gen(function* () {
+              const rows = yield* seqStore.listDueEnrollments(at, limit);
+              const count = yield* Ref.updateAndGet(reads, (n) => n + 1);
+              if (count === 2) {
+                yield* Deferred.succeed(bothRead, undefined);
+              }
+              yield* Deferred.await(bothRead);
+              return rows;
+            }),
+        });
+
+        const tickAt = DateTime.add(now, { seconds: 10 });
+        const [tickA, tickB] = yield* Effect.all(
+          [runDueSequenceSteps(tickAt), runDueSequenceSteps(tickAt)],
+          { concurrency: "unbounded" },
+        ).pipe(Effect.provideService(SequenceStore, synchronizedStore));
+
+        assert.strictEqual(tickA.length + tickB.length, 1);
+        assert.strictEqual(sentMessages.length, 1);
+
+        const stored = yield* seqStore.getEnrollment(enrollmentIdOf(seqId, "contact-race"));
+        assert.strictEqual(stored?.status, "completed");
+        assert.strictEqual(stored?.currentStepIndex, 1);
+      }).pipe(
+        Effect.provide(
+          makeTestLayer({
+            sentMessages,
+            lastInboundAt: "2026-12-05T11:30:00Z",
+          }),
+        ),
+      );
+    },
+  );
+
+  it.effect(
+    "concurrent inbound reply while step 0 is sending does not get clobbered back to active",
+    () => {
+      const sentMessages: Array<AutomatedMessageRequest> = [];
+      const seqId = SequenceId.make("seq-reply-race-1");
+      const spec: SequenceSpec = {
+        name: "Two-step reply-race sequence",
+        stopOn: ["reply"],
+        steps: [
+          { after: "0m", channel: "dm", text: "Step 0" },
+          { after: "1h", channel: "dm", text: "Step 1" },
+        ],
+      };
+
+      return Effect.gen(function* () {
+        const api = yield* MemberApi.Client;
+        const seqStore = yield* SequenceStore;
+        const actions = yield* Actions;
+
+        yield* api.CreateSequence(
+          { sequenceId: seqId, workspaceId: ws, spec, activate: true },
+          { consistency: "strong" },
+        );
+        yield* seqStore.putSequence({
+          sequenceId: seqId,
+          workspaceId: ws,
+          name: spec.name,
+          description: null,
+          status: "active",
+          version: 1,
+          spec,
+          createdAt: now,
+          updatedAt: now,
+        });
+
+        const enrId = enrollmentIdOf(seqId, "contact-reply-race");
+        yield* enrollContactFromAutomation({
+          workspaceId: ws,
+          sequenceId: seqId,
+          contactId: "contact-reply-race",
+          now,
+        });
+
+        const sendEntered = yield* Deferred.make<void>();
+        const releaseSend = yield* Deferred.make<void>();
+        const gatedActions = Actions.of({
+          ...actions,
+          sendMessage: (req) =>
+            Effect.gen(function* () {
+              yield* Deferred.succeed(sendEntered, undefined);
+              yield* Deferred.await(releaseSend);
+              return yield* actions.sendMessage(req);
+            }),
+        });
+
+        const tickAt = DateTime.add(now, { seconds: 10 });
+        const tickFiber = yield* runDueSequenceSteps(tickAt).pipe(
+          Effect.provideService(Actions, gatedActions),
+          Effect.forkChild,
+        );
+        yield* Deferred.await(sendEntered);
+
+        // Contact replies while step 0 send is in flight -> stops enrollment in aggregate and store
+        yield* dispatchAutomationEvent({
+          eventId: "evt-reply-mid-send",
+          workspaceId: ws,
+          type: "message.received",
+          occurredAt: DateTime.add(tickAt, { seconds: 1 }),
+          resourceId: "msg-in-race",
+          facts: { contact: { id: "contact-reply-race" }, message: { id: "msg-in-race" } },
+        });
+        yield* Deferred.succeed(releaseSend, undefined);
+        yield* Fiber.await(tickFiber);
+
+        const stored = yield* seqStore.getEnrollment(enrId);
+        assert.strictEqual(stored?.status, "stopped");
+        assert.strictEqual(stored?.stopReason, "contact_replied");
+        assert.strictEqual(stored?.nextDueAt, null);
+
+        // Next tick after 2h must NOT send step 1
+        const laterTick = yield* runDueSequenceSteps(DateTime.add(tickAt, { hours: 2 }));
+        assert.strictEqual(laterTick.length, 0);
+        assert.strictEqual(sentMessages.length, 1);
+      }).pipe(
+        Effect.provide(
+          makeTestLayer({
+            sentMessages,
+            lastInboundAt: "2026-12-05T11:30:00Z",
+          }),
+        ),
+      );
+    },
+  );
 });

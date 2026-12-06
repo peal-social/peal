@@ -31,6 +31,7 @@ export const EnrollmentState = Schema.Union([
     conversationId: Schema.NullOr(Schema.String),
     platform: Schema.NullOr(Schema.String),
     status: Schema.Literals(["active", "completed", "stopped"]),
+    cycle: Schema.optionalKey(Schema.Int),
     currentStepIndex: Schema.Int,
     totalSteps: Schema.Int,
     nextDueAt: Schema.NullOr(Schema.DateTimeUtc),
@@ -40,6 +41,8 @@ export const EnrollmentState = Schema.Union([
   Schema.TaggedStruct("Erased", {}),
 ]);
 export type EnrollmentState = typeof EnrollmentState.Type;
+
+const cycleOf = (s: Extract<EnrollmentState, { readonly _tag: "Present" }>): number => s.cycle ?? 1;
 
 /** Tracks one contact's progression through a timed drip sequence. */
 export class Enrollment extends Domain.Aggregate(
@@ -61,6 +64,7 @@ export class Enrollment extends Domain.Aggregate(
       EnrollContact: Effect.fn(function* (s, cmd) {
         yield* memberWith(manageAutomations, cmd.workspaceId);
         if (s._tag === "Present" && s.status === "active") return [];
+        const cycle = s._tag === "Present" ? cycleOf(s) + 1 : 1;
         return [
           ContactEnrolled.make({
             workspaceId: cmd.workspaceId,
@@ -71,26 +75,27 @@ export class Enrollment extends Domain.Aggregate(
             platform: cmd.platform ?? null,
             nextDueAt: cmd.nextDueAt,
             totalSteps: cmd.totalSteps,
+            cycle,
           }),
         ];
       }),
-      EnrollContactInternal: (s, cmd) =>
-        Effect.succeed(
-          s._tag === "Present" && s.status === "active"
-            ? []
-            : [
-                ContactEnrolled.make({
-                  workspaceId: cmd.workspaceId,
-                  sequenceId: cmd.sequenceId,
-                  contactId: cmd.contactId,
-                  socialAccountId: cmd.socialAccountId,
-                  conversationId: cmd.conversationId,
-                  platform: cmd.platform,
-                  nextDueAt: cmd.nextDueAt,
-                  totalSteps: cmd.totalSteps,
-                }),
-              ],
-        ),
+      EnrollContactInternal: (s, cmd) => {
+        if (s._tag === "Present" && s.status === "active") return Effect.succeed([]);
+        const cycle = s._tag === "Present" ? cycleOf(s) + 1 : 1;
+        return Effect.succeed([
+          ContactEnrolled.make({
+            workspaceId: cmd.workspaceId,
+            sequenceId: cmd.sequenceId,
+            contactId: cmd.contactId,
+            socialAccountId: cmd.socialAccountId,
+            conversationId: cmd.conversationId,
+            platform: cmd.platform,
+            nextDueAt: cmd.nextDueAt,
+            totalSteps: cmd.totalSteps,
+            cycle,
+          }),
+        ]);
+      },
       UnenrollContact: Effect.fn(function* (s, cmd) {
         yield* memberWith(manageAutomations, cmd.workspaceId);
         if (s._tag !== "Present" || s.workspaceId !== cmd.workspaceId || s.status !== "active") {
@@ -99,14 +104,15 @@ export class Enrollment extends Domain.Aggregate(
             contactId: cmd.contactId,
           });
         }
-        return [EnrollmentStopped.make({ reason: "manual_unenroll" })];
+        return [EnrollmentStopped.make({ reason: "manual_unenroll", cycle: cycleOf(s) })];
       }),
       AdvanceEnrollment: (s, cmd) =>
         Effect.succeed(
           s._tag === "Present" &&
             s.workspaceId === cmd.workspaceId &&
             s.status === "active" &&
-            s.currentStepIndex === cmd.completedStepIndex
+            s.currentStepIndex === cmd.completedStepIndex &&
+            (cmd.cycle === undefined || cycleOf(s) === cmd.cycle)
             ? [
                 EnrollmentStepAdvanced.make({
                   completedStepIndex: cmd.completedStepIndex,
@@ -114,14 +120,18 @@ export class Enrollment extends Domain.Aggregate(
                   nextDueAt: cmd.nextDueAt,
                   completed: cmd.completed,
                   lastActionId: cmd.lastActionId,
+                  cycle: cycleOf(s),
                 }),
               ]
             : [],
         ),
       StopEnrollment: (s, cmd) =>
         Effect.succeed(
-          s._tag === "Present" && s.workspaceId === cmd.workspaceId && s.status === "active"
-            ? [EnrollmentStopped.make({ reason: cmd.reason })]
+          s._tag === "Present" &&
+            s.workspaceId === cmd.workspaceId &&
+            s.status === "active" &&
+            (cmd.cycle === undefined || cycleOf(s) === cmd.cycle)
+            ? [EnrollmentStopped.make({ reason: cmd.reason, cycle: cycleOf(s) })]
             : [],
         ),
       EraseEnrollment: (s, cmd) =>
@@ -135,17 +145,29 @@ export class Enrollment extends Domain.Aggregate(
       EnrollContact: (s, events) => ({
         enrollmentId: s._tag === "Present" ? s.enrollmentId : EnrollmentId.make("unknown"),
         alreadyActive: events.length === 0,
+        cycle: s._tag === "Present" ? cycleOf(s) : 1,
       }),
       EnrollContactInternal: (s, events) => ({
         enrollmentId: s._tag === "Present" ? s.enrollmentId : EnrollmentId.make("unknown"),
         alreadyActive: events.length === 0,
+        cycle: s._tag === "Present" ? cycleOf(s) : 1,
       }),
       UnenrollContact: (s) => ({
         enrollmentId: s._tag === "Present" ? s.enrollmentId : EnrollmentId.make("unknown"),
       }),
+      AdvanceEnrollment: (s, events) => ({
+        enrollmentId: s._tag === "Present" ? s.enrollmentId : EnrollmentId.make("unknown"),
+        advanced: events.length > 0,
+        cycle: s._tag === "Present" ? cycleOf(s) : 1,
+      }),
+      StopEnrollment: (s, events) => ({
+        enrollmentId: s._tag === "Present" ? s.enrollmentId : EnrollmentId.make("unknown"),
+        stopped: events.length > 0,
+        cycle: s._tag === "Present" ? cycleOf(s) : 1,
+      }),
     },
     evolve: {
-      ContactEnrolled: (_s, e, { id }) => ({
+      ContactEnrolled: (s, e, { id }) => ({
         _tag: "Present" as const,
         enrollmentId: id,
         workspaceId: e.workspaceId,
@@ -155,6 +177,7 @@ export class Enrollment extends Domain.Aggregate(
         conversationId: e.conversationId,
         platform: e.platform,
         status: "active" as const,
+        cycle: e.cycle ?? (s._tag === "Present" ? cycleOf(s) + 1 : 1),
         currentStepIndex: 0,
         totalSteps: e.totalSteps,
         nextDueAt: e.nextDueAt,

@@ -206,6 +206,7 @@ export const enrollments = automationsSchema.table(
     conversationId: text("conversation_id"),
     platform: text("platform"),
     status: text("status").notNull(),
+    cycle: integer("cycle").notNull().default(1),
     currentStepIndex: integer("current_step_index").notNull(),
     totalSteps: integer("total_steps").notNull(),
     nextDueAt: timestamp("next_due_at", { withTimezone: true, mode: "date" }),

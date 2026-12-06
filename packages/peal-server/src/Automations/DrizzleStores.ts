@@ -23,6 +23,7 @@ import {
   RunStore,
 } from "peal-domain-automations/Run/RunStore";
 import {
+  enrollmentCycleOf,
   EnrollmentRow,
   SequenceRow,
   SequenceStore,
@@ -720,6 +721,7 @@ const toEnrollmentRow = (row: typeof enrollments.$inferSelect) =>
     conversationId: row.conversationId,
     platform: row.platform,
     status: row.status,
+    cycle: row.cycle,
     currentStepIndex: row.currentStepIndex,
     totalSteps: row.totalSteps,
     nextDueAt: row.nextDueAt === null ? null : DateTime.makeUnsafe(row.nextDueAt),
@@ -814,8 +816,9 @@ export const DrizzleSequenceStore = <E, R>(url: Url<E, R>) =>
             ),
             (rows) => Effect.forEach(rows, toSequenceRow),
           ),
-        putEnrollment: (row) =>
-          run(
+        putEnrollment: (row) => {
+          const cycle = enrollmentCycleOf(row);
+          return run(
             db
               .insert(enrollments)
               .values({
@@ -827,6 +830,7 @@ export const DrizzleSequenceStore = <E, R>(url: Url<E, R>) =>
                 conversationId: row.conversationId,
                 platform: row.platform,
                 status: row.status,
+                cycle,
                 currentStepIndex: row.currentStepIndex,
                 totalSteps: row.totalSteps,
                 nextDueAt: row.nextDueAt === null ? null : toDate(row.nextDueAt),
@@ -841,14 +845,18 @@ export const DrizzleSequenceStore = <E, R>(url: Url<E, R>) =>
                   conversationId: sql`excluded.conversation_id`,
                   platform: sql`excluded.platform`,
                   status: sql`excluded.status`,
+                  cycle: sql`excluded.cycle`,
                   currentStepIndex: sql`excluded.current_step_index`,
                   totalSteps: sql`excluded.total_steps`,
                   nextDueAt: sql`excluded.next_due_at`,
                   stopReason: sql`excluded.stop_reason`,
+                  enrolledAt: sql`excluded.enrolled_at`,
                   updatedAt: sql`excluded.updated_at`,
                 },
+                setWhere: sql`excluded.cycle > ${enrollments.cycle} OR (excluded.cycle = ${enrollments.cycle} AND ${enrollments.status} = 'active' AND (excluded.status <> 'active' OR excluded.current_step_index > ${enrollments.currentStepIndex} OR (excluded.current_step_index = ${enrollments.currentStepIndex} AND (${enrollments.nextDueAt} IS NULL OR excluded.next_due_at IS NULL OR excluded.next_due_at >= ${enrollments.nextDueAt}))))`,
               }),
-          ).pipe(Effect.asVoid),
+          ).pipe(Effect.asVoid);
+        },
         getEnrollment: (enrollmentId) =>
           Effect.flatMap(
             run(
@@ -916,6 +924,36 @@ export const DrizzleSequenceStore = <E, R>(url: Url<E, R>) =>
                 .limit(limit),
             ),
             (rows) => Effect.forEach(rows, toEnrollmentRow),
+          ),
+        claimDueEnrollment: ({
+          enrollmentId,
+          expectedCycle,
+          expectedStepIndex,
+          expectedNextDueAt,
+          leaseUntil,
+          now,
+        }) =>
+          Effect.flatMap(
+            run(
+              db
+                .update(enrollments)
+                .set({
+                  nextDueAt: toDate(leaseUntil),
+                  updatedAt: toDate(now),
+                })
+                .where(
+                  and(
+                    eq(enrollments.enrollmentId, enrollmentId),
+                    eq(enrollments.status, "active"),
+                    eq(enrollments.cycle, expectedCycle),
+                    eq(enrollments.currentStepIndex, expectedStepIndex),
+                    eq(enrollments.nextDueAt, toDate(expectedNextDueAt)),
+                    lte(enrollments.nextDueAt, toDate(now)),
+                  ),
+                )
+                .returning(),
+            ),
+            (rows) => (rows[0] === undefined ? Effect.succeed(null) : toEnrollmentRow(rows[0])),
           ),
         listActiveEnrollmentsForContact: (workspaceId, contactId) =>
           Effect.flatMap(

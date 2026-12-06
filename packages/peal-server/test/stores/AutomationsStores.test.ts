@@ -346,6 +346,143 @@ for (const [name, stores, available] of implementations) {
               const due = yield* store.listDueEnrollments(at("2026-12-05T12:05:00Z"), 50);
               assert.isTrue(due.some((row) => row.enrollmentId === enrId));
 
+              // Atomic due-enrollment claim rejects mismatched cycle/step/dueAt and allows one winner
+              const claimNow = at("2026-12-05T12:05:00Z");
+              const leaseUntil = at("2026-12-05T12:06:00Z");
+              assert.isNull(
+                yield* store.claimDueEnrollment({
+                  enrollmentId: enrId,
+                  expectedCycle: 2,
+                  expectedStepIndex: 0,
+                  expectedNextDueAt: now,
+                  leaseUntil,
+                  now: claimNow,
+                }),
+              );
+              assert.isNull(
+                yield* store.claimDueEnrollment({
+                  enrollmentId: enrId,
+                  expectedCycle: 1,
+                  expectedStepIndex: 1,
+                  expectedNextDueAt: now,
+                  leaseUntil,
+                  now: claimNow,
+                }),
+              );
+              assert.isNull(
+                yield* store.claimDueEnrollment({
+                  enrollmentId: enrId,
+                  expectedCycle: 1,
+                  expectedStepIndex: 0,
+                  expectedNextDueAt: at("2026-12-05T12:01:00Z"),
+                  leaseUntil,
+                  now: claimNow,
+                }),
+              );
+              assert.isNull(
+                yield* store.claimDueEnrollment({
+                  enrollmentId: enrId,
+                  expectedCycle: 1,
+                  expectedStepIndex: 0,
+                  expectedNextDueAt: now,
+                  leaseUntil,
+                  now: at("2026-12-05T11:59:00Z"),
+                }),
+              );
+
+              const claims = yield* Effect.all(
+                [
+                  store.claimDueEnrollment({
+                    enrollmentId: enrId,
+                    expectedCycle: 1,
+                    expectedStepIndex: 0,
+                    expectedNextDueAt: now,
+                    leaseUntil,
+                    now: claimNow,
+                  }),
+                  store.claimDueEnrollment({
+                    enrollmentId: enrId,
+                    expectedCycle: 1,
+                    expectedStepIndex: 0,
+                    expectedNextDueAt: now,
+                    leaseUntil,
+                    now: claimNow,
+                  }),
+                ],
+                { concurrency: "unbounded" },
+              );
+              const winners = claims.filter((row) => row !== null);
+              assert.strictEqual(winners.length, 1);
+              assert.strictEqual(winners[0]?.cycle, 1);
+              assert.strictEqual(
+                winners[0]?.nextDueAt ? DateTime.toEpochMillis(winners[0].nextDueAt) : undefined,
+                DateTime.toEpochMillis(leaseUntil),
+              );
+
+              // While leased into the future, enrollment is no longer due at claimNow
+              const dueWhileLeased = yield* store.listDueEnrollments(claimNow, 50);
+              assert.isFalse(dueWhileLeased.some((row) => row.enrollmentId === enrId));
+
+              // Completing cycle 1 prevents same-cycle regression back to active, while cycle 2 re-enrolls cleanly
+              yield* store.putEnrollment({
+                enrollmentId: enrId,
+                workspaceId: ws,
+                sequenceId: seqId,
+                contactId: `c-${n}`,
+                socialAccountId: "sa-1",
+                conversationId: "conv-1",
+                platform: "whatsapp",
+                status: "completed",
+                cycle: 1,
+                currentStepIndex: 1,
+                totalSteps: 1,
+                nextDueAt: null,
+                stopReason: null,
+                enrolledAt: now,
+                updatedAt: claimNow,
+              });
+              yield* store.putEnrollment({
+                enrollmentId: enrId,
+                workspaceId: ws,
+                sequenceId: seqId,
+                contactId: `c-${n}`,
+                socialAccountId: "sa-1",
+                conversationId: "conv-1",
+                platform: "whatsapp",
+                status: "active",
+                cycle: 1,
+                currentStepIndex: 0,
+                totalSteps: 1,
+                nextDueAt: now,
+                stopReason: null,
+                enrolledAt: now,
+                updatedAt: claimNow,
+              });
+              assert.strictEqual((yield* store.getEnrollment(enrId))?.status, "completed");
+
+              const reenrolledAt = at("2026-12-05T12:10:00Z");
+              yield* store.putEnrollment({
+                enrollmentId: enrId,
+                workspaceId: ws,
+                sequenceId: seqId,
+                contactId: `c-${n}`,
+                socialAccountId: "sa-1",
+                conversationId: "conv-1",
+                platform: "whatsapp",
+                status: "active",
+                cycle: 2,
+                currentStepIndex: 0,
+                totalSteps: 1,
+                nextDueAt: reenrolledAt,
+                stopReason: null,
+                enrolledAt: reenrolledAt,
+                updatedAt: reenrolledAt,
+              });
+              const cycle2Row = yield* store.getEnrollment(enrId);
+              assert.strictEqual(cycle2Row?.status, "active");
+              assert.strictEqual(cycle2Row?.cycle, 2);
+              assert.strictEqual(cycle2Row?.currentStepIndex, 0);
+
               const byContact = yield* store.listActiveEnrollmentsForContact(ws, `c-${n}`);
               assert.strictEqual(byContact.length, 1);
 

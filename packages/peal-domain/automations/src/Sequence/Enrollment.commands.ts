@@ -21,6 +21,7 @@ export class ContactEnrolled extends Domain.Event("ContactEnrolled", {
   platform: Schema.NullOr(Schema.String),
   nextDueAt: Schema.DateTimeUtc,
   totalSteps: Schema.Int,
+  cycle: Schema.optionalKey(Schema.Int),
 }) {}
 
 /** Recorded when an enrollment advances to the next step or completes all steps. */
@@ -30,11 +31,13 @@ export class EnrollmentStepAdvanced extends Domain.Event("EnrollmentStepAdvanced
   nextDueAt: Schema.NullOr(Schema.DateTimeUtc),
   completed: Schema.Boolean,
   lastActionId: Schema.NullOr(Schema.String),
+  cycle: Schema.optionalKey(Schema.Int),
 }) {}
 
 /** Recorded when an active enrollment is stopped (manual unenroll, inbound reply, pause, or failure). */
 export class EnrollmentStopped extends Domain.Event("EnrollmentStopped", {
   reason: Schema.String,
+  cycle: Schema.optionalKey(Schema.Int),
 }) {}
 
 /** Recorded when an enrollment is erased during workspace erasure. */
@@ -67,6 +70,7 @@ export class EnrollContact extends Domain.Command(
     reply: {
       enrollmentId: EnrollmentId,
       alreadyActive: Schema.Boolean,
+      cycle: Schema.Int,
     },
   },
   {
@@ -94,6 +98,7 @@ export class EnrollContactInternal extends Domain.Command(
     reply: {
       enrollmentId: EnrollmentId,
       alreadyActive: Schema.Boolean,
+      cycle: Schema.Int,
     },
   },
   {
@@ -135,8 +140,14 @@ export class AdvanceEnrollment extends Domain.Command(
       nextDueAt: Schema.NullOr(Schema.DateTimeUtc),
       completed: Schema.Boolean,
       lastActionId: Schema.NullOr(Schema.String),
+      cycle: Schema.optionalKey(Schema.Int),
     },
     events: [EnrollmentStepAdvanced],
+    reply: {
+      enrollmentId: EnrollmentId,
+      advanced: Schema.Boolean,
+      cycle: Schema.Int,
+    },
   },
   {
     description: "Advances an active sequence enrollment after a step executes.",
@@ -151,8 +162,14 @@ export class StopEnrollment extends Domain.Command(
       enrollmentId: EnrollmentId,
       workspaceId: WorkspaceId,
       reason: Schema.String,
+      cycle: Schema.optionalKey(Schema.Int),
     },
     events: [EnrollmentStopped],
+    reply: {
+      enrollmentId: EnrollmentId,
+      stopped: Schema.Boolean,
+      cycle: Schema.Int,
+    },
   },
   {
     description: "Stops an active sequence enrollment due to reply, unsubscribe, or policy.",
