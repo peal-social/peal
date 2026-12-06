@@ -45,9 +45,19 @@ export const mainManifest = (version: string) => ({
   name: mainPackage,
   version,
   description:
-    "The command line of Peal, the social media scheduling platform: one subcommand per domain, JSON answers.",
-  keywords: ["peal", "cli", "social media", "scheduling"],
-  homepage: "https://docs.peal.social/developers/cli",
+    "Official CLI for Peal, the open-source social media scheduling and unified API platform: one subcommand per domain, structured JSON output.",
+  keywords: [
+    "peal",
+    "cli",
+    "social-media",
+    "social-media-api",
+    "social-media-scheduling",
+    "scheduling",
+    "automation",
+    "ai-agents",
+    "mcp",
+  ],
+  homepage: "https://peal.social/cli/",
   bugs: "https://github.com/peal-social/peal/issues",
   license: "Apache-2.0",
   repository: {
@@ -73,7 +83,9 @@ npm install --global @peal-social/cli
 peal --help
 \`\`\`
 
-How to sign in and every command: [docs.peal.social/developers/cli](https://docs.peal.social/developers/cli).
+How to sign in and every command: [peal.social/cli](https://peal.social/cli/) and [docs.peal.social/developers/cli](https://docs.peal.social/developers/cli).
+Works with Peal Cloud (first 2 connected accounts free, see [peal.social/pricing](https://peal.social/pricing/)) or any self-hosted Peal server.
+Also pair with [AI agents & MCP](https://peal.social/agents/) and the [2026 Platform Specs & Limits Reference](https://peal.social/platform-specs/).
 The same command line ships as one executable per system on
 [GitHub](https://github.com/peal-social/peal/releases/tag/peal-cli-v${version}),
 for Homebrew, Scoop and the install script.

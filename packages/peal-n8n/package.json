@@ -1,15 +1,19 @@
 {
   "name": "@peal-social/n8n-nodes-peal",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Schedule and publish social media posts with Peal, and start workflows from Peal's webhooks.",
   "keywords": [
+    "ai-agent-tool",
+    "automation",
     "n8n",
     "n8n-community-node-package",
     "peal",
     "scheduling",
-    "social media"
+    "social media",
+    "social-media-api",
+    "webhooks"
   ],
-  "homepage": "https://github.com/peal-social/peal/tree/main/packages/peal-n8n#readme",
+  "homepage": "https://peal.social/n8n/",
   "bugs": {
     "url": "https://github.com/peal-social/peal/issues"
   },

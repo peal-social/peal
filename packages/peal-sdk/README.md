@@ -36,6 +36,14 @@ This writes the document again first (`peal-contract:generate`), then the SDK, a
 
 `packages/peal-server/test/Sdk.test.ts` calls a server listening on a local port through the SDK.
 
-Its releases and what changed in each are in [`CHANGELOG.md`](CHANGELOG.md); the documentation is at [docs.peal.social](https://docs.peal.social/developers/sdks).
+Its releases and what changed in each are in [`CHANGELOG.md`](CHANGELOG.md).
+
+## Links & Resources
+
+- [Peal TypeScript SDK overview](https://peal.social/sdk/)
+- [SDK documentation](https://docs.peal.social/developers/sdks) · [API reference](https://docs.peal.social/reference)
+- [2026 Platform Specs & API Limits](https://peal.social/platform-specs/) · [All supported platforms](https://peal.social/platforms/)
+- [Pricing](https://peal.social/pricing/) (first 2 connected accounts free, no credit card; or self-host under Apache-2.0)
+- [OpenAPI 3.1 specification](https://peal.social/openapi.json) · [llms.txt](https://peal.social/llms.txt)
 
 Apache-2.0, in `LICENSE`, with its `NOTICE`. It depends on no other package of the workspace.

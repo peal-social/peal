@@ -1,8 +1,18 @@
 {
   "name": "peal-mcp",
   "private": true,
-  "description": "The MCP server over the domain models' Apis, with its own expose lists.",
-  "homepage": "https://peal.social",
+  "description": "Peal's Model Context Protocol (MCP) server exposing 112 scoped social media publishing, inbox, analytics, media, and ads tools for AI agents.",
+  "keywords": [
+    "peal",
+    "mcp",
+    "model-context-protocol",
+    "ai-agents",
+    "social-media-api",
+    "social-media-scheduling",
+    "claude",
+    "cursor"
+  ],
+  "homepage": "https://peal.social/mcp/",
   "bugs": "https://github.com/peal-social/peal/issues",
   "license": "Apache-2.0",
   "repository": {

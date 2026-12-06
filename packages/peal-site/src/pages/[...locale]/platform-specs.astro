@@ -29,11 +29,12 @@ const docsHref = docsLink(locale, "platforms") ?? "https://docs.peal.social/plat
 ---
 
 <Base
-  title={`${data.title} · Peal`}
   description={data.description}
-  markdownAlternate="/platform-specs.md"
-  structuredData={schemaJson}
+  markdownHref="/platform-specs.md"
+  path="platform-specs"
+  title={`${data.title} · Peal`}
 >
+  <script slot="head" type="application/ld+json" set:html={schemaJson} />
   <article class="mx-auto max-w-6xl px-6 py-16 sm:py-20">
     <header class="mx-auto max-w-3xl text-center">
       <p class="text-muted-foreground font-mono text-xs tracking-[0.08em] uppercase">

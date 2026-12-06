@@ -199,6 +199,8 @@ bun nx run peal-n8n-e2e:e2e    # the nodes in a real n8n, in Docker
 
 ## Resources
 
+- [Peal for n8n overview](https://peal.social/n8n/) · [All supported platforms](https://peal.social/platforms/)
+- [2026 Platform Specs & API Limits](https://peal.social/platform-specs/) · [Pricing](https://peal.social/pricing/) (first 2 connected accounts free, no credit card)
 - [Peal's API reference](https://docs.peal.social/reference)
 - [Peal's webhooks](https://docs.peal.social/developers/webhooks)
 - [n8n's community nodes](https://docs.n8n.io/integrations/community-nodes/)

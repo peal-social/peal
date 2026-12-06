@@ -21,7 +21,10 @@ its own format.
 | Any other MCP client       | Add the remote server `https://app.peal.social/api/mcp` ([Connect an MCP client](https://docs.peal.social/developers/mcp))                                                                                                                                                                                           |
 
 Peal's site also serves the skill for discovery, at
-`https://peal.social/.well-known/agent-skills/index.json`.
+`https://peal.social/.well-known/agent-skills/index.json`, alongside the
+[AI Agents guide](https://peal.social/agents/), [MCP overview](https://peal.social/mcp/),
+[2026 Platform Specs](https://peal.social/platform-specs/), and
+[`llms.txt`](https://peal.social/llms.txt).
 
 ## What each client reads
 
