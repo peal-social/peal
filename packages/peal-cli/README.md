@@ -13,4 +13,8 @@ Each release is a set of executables for macOS, Linux and Windows on [Peal's Git
 | npm            | `npm install --global @peal-social/cli`, `npx @peal-social/cli` | [`scripts/npm.ts`](scripts/npm.ts): the command on Node.js 22.19+, one bundled file |
 | Container      | `docker run ghcr.io/peal-social/peal-cli`            | the [CLI image stack](../peal-stacks/cli-image), from the release's Linux executables       |
 
-How to install it is in the [docs](https://docs.peal.social/developers/cli#install), and what changed in each release in [`CHANGELOG.md`](CHANGELOG.md).
+## Resources
+
+- [Peal CLI overview](https://peal.social/cli/) · [CLI documentation & install guide](https://docs.peal.social/developers/cli#install)
+- [AI Agents & MCP](https://peal.social/agents/) · [2026 Platform Specs & Limits](https://peal.social/platform-specs/)
+- [Pricing](https://peal.social/pricing/) · [`CHANGELOG.md`](CHANGELOG.md)

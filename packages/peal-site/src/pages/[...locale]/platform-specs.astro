@@ -1,0 +1,249 @@
+---
+import type { GetStaticPaths } from "astro";
+import { buttonClasses } from "peal-ui/effect/primitives";
+
+import { appLink, docsLink } from "../../config.ts";
+import { localePaths, pageLocale } from "../../i18n/locales.ts";
+import Base from "../../layouts/base.astro";
+import { siteOriginOf } from "../../machine-readable.ts";
+import {
+  platformSpecsJsonLdText,
+  platformSpecsPage,
+} from "../../platform-specs.ts";
+
+export const getStaticPaths = (() => localePaths()) satisfies GetStaticPaths;
+
+const locale = pageLocale(Astro.currentLocale);
+
+const origin = siteOriginOf(Astro.site);
+
+const prefix = locale === "en" ? "" : `/${locale}`;
+
+const data = platformSpecsPage(locale);
+
+const schemaJson = platformSpecsJsonLdText(locale, origin);
+
+const signUpHref = appLink(locale, "signup") ?? `${prefix}/pricing/`;
+
+const docsHref = docsLink(locale, "platforms") ?? "https://docs.peal.social/platforms";
+---
+
+<Base
+  description={data.description}
+  markdownHref="/platform-specs.md"
+  path="platform-specs"
+  title={`${data.title} · Peal`}
+>
+  <script slot="head" type="application/ld+json" set:html={schemaJson} />
+  <article class="mx-auto max-w-6xl px-6 py-16 sm:py-20">
+    <header class="mx-auto max-w-3xl text-center">
+      <p class="text-muted-foreground font-mono text-xs tracking-[0.08em] uppercase">
+        {data.eyebrow}
+      </p>
+      <h1 class="mt-4 text-3xl leading-[1.08] font-semibold tracking-[-0.025em] sm:text-5xl">
+        {data.title}
+      </h1>
+      <p class="text-muted-foreground mt-6 text-base leading-relaxed sm:text-lg">
+        {data.answer}
+      </p>
+      <p class="text-muted-foreground mt-4 font-mono text-xs">
+        {locale === "fr" ? "Mis à jour depuis le code source :" : "Verified from source code:"}{" "}
+        <time datetime={data.dateModified}>{data.dateModified}</time> ·{" "}
+        <a href="/platform-specs.md" class="underline hover:no-underline">
+          {locale === "fr" ? "Version Markdown (.md)" : "Markdown mirror (.md)"}
+        </a>
+      </p>
+      <div class="mt-8 flex flex-wrap justify-center gap-3">
+        <a href={signUpHref} class={buttonClasses("primary", "default")}>
+          {locale === "fr" ? "Démarrer gratuitement (2 comptes)" : "Start free (2 accounts)"}
+        </a>
+        <a href={`${prefix}/platforms/`} class={buttonClasses("outline", "default")}>
+          {locale === "fr" ? "Explorer par plateforme" : "Browse by platform"}
+        </a>
+        <a href={docsHref} class={buttonClasses("outline", "default")}>
+          {locale === "fr" ? "Documentation API" : "API documentation"}
+        </a>
+      </div>
+    </header>
+
+    <section aria-labelledby="specs-metrics-heading" class="mt-14">
+      <h2 id="specs-metrics-heading" class="sr-only">
+        {locale === "fr" ? "Chiffres clés" : "Key reference metrics"}
+      </h2>
+      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {
+          data.metrics.map((metric) => (
+            <div class="border-border bg-card rounded-xl border p-5">
+              <p class="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+                {metric.label}
+              </p>
+              <p class="mt-2 font-mono text-2xl font-semibold tracking-tight">
+                {metric.value}
+              </p>
+              <p class="text-muted-foreground mt-2 text-xs leading-relaxed">
+                {metric.detail}
+              </p>
+            </div>
+          ))
+        }
+      </div>
+    </section>
+
+    <section aria-labelledby="master-table-heading" class="mt-16">
+      <h2 id="master-table-heading" class="text-2xl font-semibold tracking-tight">
+        {
+          locale === "fr"
+            ? "Tableau complet des limites par plateforme (2026)"
+            : "Master Social Media Platform Limits Table (2026)"
+        }
+      </h2>
+      <p class="text-muted-foreground mt-2 text-sm">
+        {
+          locale === "fr"
+            ? "Toutes les limites proviennent de peal-domain-publishing/Rules/PostText. Cliquez sur une plateforme pour voir son guide OAuth, webhooks, SDK et MCP."
+            : "Every figure is read directly from peal-domain-publishing/Rules/PostText at build time. Select any platform for its dedicated OAuth, webhook, SDK, and MCP guide."
+        }
+      </p>
+      <div class="border-border mt-6 overflow-x-auto rounded-xl border">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-muted/50 border-border border-b text-xs uppercase">
+            <tr>
+              <th class="px-4 py-3 font-medium">{locale === "fr" ? "Plateforme" : "Platform"}</th>
+              <th class="px-4 py-3 font-medium">{locale === "fr" ? "Limite texte" : "Text limit"}</th>
+              <th class="px-4 py-3 font-medium">{locale === "fr" ? "Moteur de comptage" : "Counting engine"}</th>
+              <th class="px-4 py-3 font-medium">{locale === "fr" ? "Médias max" : "Media cap"}</th>
+              <th class="px-4 py-3 font-medium">{locale === "fr" ? "Fils / suites" : "Threads / follow-ups"}</th>
+              <th class="px-4 py-3 font-medium">{locale === "fr" ? "Texte alternatif" : "Alt text"}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-border divide-y">
+            {
+              data.platformRows.map((row) => (
+                <tr class="hover:bg-muted/30">
+                  <td class="px-4 py-3 font-medium whitespace-nowrap">
+                    <a
+                      href={`${prefix}/platforms/${row.slug}/`}
+                      class="underline decoration-muted-foreground/50 underline-offset-4 hover:decoration-foreground"
+                    >
+                      {row.name}
+                    </a>
+                  </td>
+                  <td class="px-4 py-3 font-mono whitespace-nowrap">{row.textLimit}</td>
+                  <td class="px-4 py-3">{row.countingUnit}</td>
+                  <td class="px-4 py-3 whitespace-nowrap">{row.maxMedia}</td>
+                  <td class="px-4 py-3 whitespace-nowrap">{row.followUps}</td>
+                  <td class="px-4 py-3 text-xs">{row.altText}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="counting-taxonomy-heading" class="mt-16">
+      <h2 id="counting-taxonomy-heading" class="text-2xl font-semibold tracking-tight">
+        {
+          locale === "fr"
+            ? "Taxonomie des moteurs de comptage de caractères"
+            : "Character Counting Engine Taxonomy Across Social APIs"
+        }
+      </h2>
+      <p class="text-muted-foreground mt-2 text-sm">
+        {
+          locale === "fr"
+            ? "Pourquoi une même publication échoue souvent sur une plateforme alors qu'elle passe sur une autre : chaque réseau applique une définition différente d'un caractère."
+            : "Why naive string length checks reject valid posts or pass invalid ones: social APIs split into distinct length calculation models."
+        }
+      </p>
+      <div class="border-border mt-6 overflow-x-auto rounded-xl border">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-muted/50 border-border border-b text-xs uppercase">
+            <tr>
+              <th class="px-4 py-3 font-medium">{locale === "fr" ? "Moteur" : "Counting model"}</th>
+              <th class="px-4 py-3 font-medium">{locale === "fr" ? "Plateformes" : "Platforms"}</th>
+              <th class="px-4 py-3 font-medium">{locale === "fr" ? "Comportement" : "How it counts"}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-border divide-y">
+            {
+              data.countingSchemes.map((scheme) => (
+                <tr>
+                  <td class="px-4 py-3 font-mono text-xs font-medium whitespace-nowrap">
+                    {scheme.unitLabel}
+                  </td>
+                  <td class="px-4 py-3 font-medium">{scheme.platforms.join(", ")}</td>
+                  <td class="text-muted-foreground px-4 py-3">{scheme.description}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="code-validation-heading" class="mt-16">
+      <h2 id="code-validation-heading" class="text-2xl font-semibold tracking-tight">
+        {
+          locale === "fr"
+            ? "Validation préalable et publication multi-plateformes"
+            : "Pre-Flight Validation & Cross-Platform Publishing in TypeScript"
+        }
+      </h2>
+      <p class="text-muted-foreground mt-2 text-sm">
+        {
+          locale === "fr"
+            ? "Un seul appel API valide chaque cible selon ses règles exactes avant d'entrer dans la file d'attente."
+            : "One API request validates every target against its exact platform counting model and media limits before queuing."
+        }
+      </p>
+      <pre class="bg-muted/50 border-border mt-4 overflow-x-auto rounded-xl border p-5 font-mono text-xs leading-relaxed"><code>{data.codeSnippet}</code></pre>
+    </section>
+
+    <section aria-labelledby="specs-faq-heading" class="mt-16">
+      <h2 id="specs-faq-heading" class="text-2xl font-semibold tracking-tight">
+        {locale === "fr" ? "Questions fréquentes" : "Frequently Asked Questions"}
+      </h2>
+      <dl class="mt-6 grid gap-6 md:grid-cols-2">
+        {
+          data.faqs.map((item) => (
+            <div class="border-border rounded-xl border p-5">
+              <dt class="text-base font-semibold">{item.question}</dt>
+              <dd class="text-muted-foreground mt-2 text-sm leading-relaxed">
+                {item.answer}
+              </dd>
+            </div>
+          ))
+        }
+      </dl>
+    </section>
+
+    <section class="border-border bg-card mt-16 rounded-2xl border p-8 text-center">
+      <h2 class="text-xl font-semibold tracking-tight">
+        {
+          locale === "fr"
+            ? "Testez ces limites via REST API, SDK TypeScript, CLI ou MCP"
+            : "Build against one unified schema via REST API, TypeScript SDK, CLI, or MCP"
+        }
+      </h2>
+      <p class="text-muted-foreground mx-auto mt-2 max-w-2xl text-sm">
+        {
+          locale === "fr"
+            ? "Commencez gratuitement sur vos 2 premiers comptes connectés sur Peal Cloud ou auto-hébergez la pile Apache-2.0."
+            : "Start free with your first 2 connected accounts on Peal Cloud, or self-host the Apache-2.0 stack with full source code."
+        }
+      </p>
+      <div class="mt-6 flex flex-wrap justify-center gap-3">
+        <a href={`${prefix}/social-media-api/`} class={buttonClasses("primary", "default")}>
+          {locale === "fr" ? "API Réseaux Sociaux" : "Social Media API"}
+        </a>
+        <a href={`${prefix}/agents/`} class={buttonClasses("outline", "default")}>
+          {locale === "fr" ? "Agents IA & MCP" : "AI Agents & MCP"}
+        </a>
+        <a href={`${prefix}/pricing/`} class={buttonClasses("outline", "default")}>
+          {locale === "fr" ? "Voir les tarifs" : "View pricing"}
+        </a>
+      </div>
+    </section>
+  </article>
+</Base>

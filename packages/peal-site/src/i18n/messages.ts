@@ -229,7 +229,7 @@ const en = {
       studio: "PealCreative",
     },
     studio: {
-      action: "Learn more",
+      action: "Explore PealCreative guides",
       cards: {
         approvals: {
           label: "Approvals",
@@ -874,7 +874,7 @@ const fr: Messages = {
       studio: "PealCreative",
     },
     studio: {
-      action: "En savoir plus",
+      action: "Explorer les guides PealCreative",
       cards: {
         approvals: {
           label: "Approbations",

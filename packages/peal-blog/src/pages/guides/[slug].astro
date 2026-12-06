@@ -1,0 +1,13 @@
+---
+import EditorialGuidePage from "../../components/editorial-guide.astro";
+import { findEditorialGuide } from "../../guides.ts";
+import { notFoundPath } from "../../posts.ts";
+
+const guide = findEditorialGuide(Astro.params["slug"], "en");
+
+if (guide === undefined) {
+  return Astro.rewrite(notFoundPath());
+}
+---
+
+<EditorialGuidePage guide={guide} />

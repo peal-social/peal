@@ -23,7 +23,7 @@ import { homeCode } from "../../code/home-code.ts";
 import CodeBlock from "../../components/code-block.astro";
 import EffectIsland from "../../components/effect-island.astro";
 import { appLink, docsLink } from "../../config.ts";
-import { faqGroups, faqJsonLdText } from "../../faq.ts";
+import { faqGroups } from "../../faq.ts";
 import { latestPulls, repositoryStars } from "../../github.ts";
 import {
   apiCode,
@@ -44,6 +44,8 @@ import type { HomeSettings } from "../../home.ts";
 import { localePaths, pageLocale } from "../../i18n/locales.ts";
 import { messages } from "../../i18n/messages.ts";
 import Base from "../../layouts/base.astro";
+import { siteOriginOf } from "../../machine-readable.ts";
+import { homeJsonLdText } from "../../site-schema.ts";
 
 export const getStaticPaths = (() => localePaths()) satisfies GetStaticPaths;
 
@@ -79,6 +81,15 @@ const counter = (index: number) =>
   `[ ${pad(index + 1)} / ${pad(sections.length)} ] · ${sections[index] ?? ""}`;
 
 const faq = faqGroups(locale);
+
+const pageDescription = withPlatformCount(t.description);
+
+const homeSchema = homeJsonLdText(
+  locale,
+  siteOriginOf(Astro.site),
+  pageDescription,
+  faq
+);
 
 const hero = ctaLinks({ primary: t.hero.primary }, settings);
 
@@ -134,7 +145,7 @@ const [
       label: t.hero.stage,
       tabs: heroTabs(locale, catalogue, settings),
     },
-    "load"
+    "idle"
   ),
   renderEffectView((h) =>
     uiSiteSectionOpener(h, {
@@ -242,7 +253,7 @@ const [
 ---
 
 <Base
-  description={withPlatformCount(t.description)}
+  description={pageDescription}
   markdownHref="/index.md"
   path=""
   title={t.title}
@@ -251,7 +262,7 @@ const [
     slot="head"
     type="application/ld+json"
     is:inline
-    set:html={faqJsonLdText(faq)}
+    set:html={homeSchema}
   />
   <div class="mx-auto max-w-6xl">
     <section
@@ -355,6 +366,62 @@ const [
   </section>
 
   <EffectIsland rendered={faqIsland} />
+
+  <nav
+    aria-label={locale === "fr" ? "Ressources développeurs et API" : "Developer and API resources"}
+    class="border-border mx-auto max-w-6xl border-t px-6 py-10"
+  >
+    <p class="text-muted-foreground font-mono text-xs tracking-[0.08em] uppercase">
+      {locale === "fr" ? "Explorer par interface et plateforme" : "Explore by interface and platform"}
+    </p>
+    <ul class="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+      <li>
+        <a href={`${locale === "fr" ? "/fr" : ""}/social-media-api/`} class="underline-offset-4 hover:underline">
+          {locale === "fr" ? "API Réseaux Sociaux" : "Social Media API"}
+        </a>
+      </li>
+      <li>
+        <a href={`${locale === "fr" ? "/fr" : ""}/scheduling-api/`} class="underline-offset-4 hover:underline">
+          {locale === "fr" ? "API de planification" : "Scheduling API"}
+        </a>
+      </li>
+      <li>
+        <a href={`${locale === "fr" ? "/fr" : ""}/unified-inbox-api/`} class="underline-offset-4 hover:underline">
+          {locale === "fr" ? "API Boîte unifiée" : "Unified Inbox API"}
+        </a>
+      </li>
+      <li>
+        <a href={`${locale === "fr" ? "/fr" : ""}/agents/`} class="underline-offset-4 hover:underline">
+          {locale === "fr" ? "Agents IA" : "AI Agents"}
+        </a>
+      </li>
+      <li>
+        <a href={`${locale === "fr" ? "/fr" : ""}/mcp/`} class="underline-offset-4 hover:underline">
+          {locale === "fr" ? "Serveur MCP" : "MCP Server"}
+        </a>
+      </li>
+      <li>
+        <a href={`${locale === "fr" ? "/fr" : ""}/cli/`} class="underline-offset-4 hover:underline">
+          {locale === "fr" ? "CLI Peal" : "Peal CLI"}
+        </a>
+      </li>
+      <li>
+        <a href={`${locale === "fr" ? "/fr" : ""}/n8n/`} class="underline-offset-4 hover:underline">
+          {locale === "fr" ? "Nœuds n8n" : "n8n Nodes"}
+        </a>
+      </li>
+      <li>
+        <a href={`${locale === "fr" ? "/fr" : ""}/platforms/`} class="underline-offset-4 hover:underline">
+          {locale === "fr" ? "Toutes les plateformes" : "All Platforms"}
+        </a>
+      </li>
+      <li>
+        <a href={`${locale === "fr" ? "/fr" : ""}/platform-specs/`} class="text-brand-text font-medium underline-offset-4 hover:underline">
+          {locale === "fr" ? "Référence limites & specs 2026" : "2026 Platform Specs & Limits"}
+        </a>
+      </li>
+    </ul>
+  </nav>
 
   <Fragment set:html={ctaBandHtml} />
 </Base>

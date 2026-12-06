@@ -3,9 +3,18 @@ import { createPublicPageContext } from "emdash/page";
 import { Image, PortableText } from "emdash/ui";
 import { pageLocale } from "peal-ui/lib/site/locales";
 
+import { serverSettings } from "../config.ts";
 import { messages } from "../i18n/messages.ts";
 import Base from "../layouts/base.astro";
+import { blogLink } from "../links.ts";
+import { formatDate } from "../posts.ts";
 import type { FoundPost } from "../posts.ts";
+import {
+  blogAlternates,
+  blogPostJsonLd,
+  blogSiteOrigin,
+  canonicalBlogUrl,
+} from "../seo.ts";
 
 // A post in the page's language: its title and body in the typography of
 // the site's legal pages, its excerpt as a lead and its cover. The admin's
@@ -21,6 +30,38 @@ const locale = pageLocale(Astro.currentLocale);
 
 const t = messages(locale);
 
+const settings = serverSettings();
+
+const base = import.meta.env.BASE_URL;
+
+const slug = entry.data.slug ?? entry.data.id;
+
+const canonicalUrl = canonicalBlogUrl(settings.site, base, locale, slug);
+
+const alternates = blogAlternates(settings.site, base, {
+  ...translations,
+  [locale]: slug,
+});
+
+const markdownHref = `${blogSiteOrigin(settings.site)}${blogLink(locale, `${slug}.md`)}`;
+
+const publishedAt = entry.data.publishedAt ?? entry.data.createdAt;
+
+const {updatedAt} = entry.data;
+
+const structuredData = blogPostJsonLd({
+  authorName: entry.data.byline?.displayName ?? "Peal",
+  base,
+  dateModified: updatedAt,
+  datePublished: publishedAt,
+  description: entry.data.excerpt ?? entry.data.title,
+  image: entry.data.cover?.src,
+  locale,
+  site: settings.site,
+  slug,
+  title: entry.data.title,
+});
+
 const page = createPublicPageContext({
   Astro,
   content: { collection: "posts", id: entry.data.id, slug: entry.data.slug },
@@ -31,10 +72,37 @@ const page = createPublicPageContext({
 });
 ---
 
-<Base page={page} translations={translations}>
+<Base
+  alternates={alternates}
+  canonicalUrl={canonicalUrl}
+  markdownHref={markdownHref}
+  page={page}
+  structuredData={structuredData}
+  translations={translations}
+>
   <article
     class="prose mx-auto max-w-3xl px-6 py-16 prose-neutral prose-table:text-sm"
   >
+    <p class="not-prose text-muted-foreground mb-4 font-mono text-xs">
+      <time datetime={publishedAt.toISOString()}>
+        {formatDate(publishedAt, locale)}
+      </time>
+      {
+        updatedAt.getTime() > publishedAt.getTime() && (
+          <>
+            {" · "}
+            {locale === "fr" ? "Mis à jour le " : "Updated "}
+            <time datetime={updatedAt.toISOString()}>
+              {formatDate(updatedAt, locale)}
+            </time>
+          </>
+        )
+      }
+      {" · "}
+      <a href={blogLink(locale, `${slug}.md`)} class="underline hover:no-underline">
+        Markdown (.md)
+      </a>
+    </p>
     <h1 {...entry.edit.title}>{entry.data.title}</h1>
     {
       entry.data.excerpt !== undefined && (

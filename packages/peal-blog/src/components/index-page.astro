@@ -4,19 +4,44 @@ import { renderEffectView } from "peal-ui/effect/astro";
 import { uiSiteEyebrow } from "peal-ui/effect/site-static";
 import { pageLocale } from "peal-ui/lib/site/locales";
 
+import { serverSettings } from "../config.ts";
+import { editorialGuides } from "../guides.ts";
 import { messages } from "../i18n/messages.ts";
 import Base from "../layouts/base.astro";
+import { blogLink } from "../links.ts";
 import { publishedPosts } from "../posts.ts";
+import {
+  blogAlternates,
+  blogIndexJsonLd,
+  canonicalBlogUrl,
+} from "../seo.ts";
 
-// The blog's index in the page's language: the site's page opener (as the
-// pricing page has it), then the published posts, newest first, in
-// bordered cells on the rails, or a line saying there are none yet.
+// The blog's index in the page's language: the site's page opener, the
+// high-intent technical and buyer guides, and the published EmDash posts.
 
 const locale = pageLocale(Astro.currentLocale);
 
 const t = messages(locale);
 
+const settings = serverSettings();
+
+const base = import.meta.env.BASE_URL;
+
+const guides = editorialGuides(locale);
+
 const posts = await publishedPosts(locale);
+
+const canonicalUrl = canonicalBlogUrl(settings.site, base, locale);
+
+const alternates = blogAlternates(settings.site, base, { en: "", fr: "" });
+
+const structuredData = blogIndexJsonLd({
+  base,
+  description: t.blog.description,
+  locale,
+  site: settings.site,
+  title: `${t.blog.title} · ${t.nav.brand}`,
+});
 
 const eyebrowHtml = await renderEffectView((h) =>
   uiSiteEyebrow(h, { icon: "newspaper", label: t.blog.title })
@@ -32,7 +57,12 @@ const page = createPublicPageContext({
 });
 ---
 
-<Base page={page}>
+<Base
+  alternates={alternates}
+  canonicalUrl={canonicalUrl}
+  page={page}
+  structuredData={structuredData}
+>
   <section
     aria-labelledby="blog-title"
     class="mx-auto flex max-w-3xl flex-col items-center gap-5 px-6 pt-20 pb-16 text-center sm:pt-24"
@@ -49,10 +79,56 @@ const page = createPublicPageContext({
       {t.blog.lead}
     </p>
   </section>
-  <div class="mx-auto max-w-6xl border-t">
+
+  <section
+    aria-labelledby="guides-heading"
+    class="mx-auto max-w-6xl border-t"
+  >
+    <div class="border-b px-6 py-4">
+      <h2
+        id="guides-heading"
+        class="text-muted-foreground font-mono text-xs tracking-[0.08em] uppercase"
+      >
+        {
+          locale === "fr"
+            ? "Guides techniques et architecture 2026"
+            : "2026 Technical & Buyer Guides"
+        }
+      </h2>
+    </div>
+    <ul class="grid md:grid-cols-2">
+      {
+        guides.map((guide) => (
+          <li class="border-b md:odd:border-r">
+            <a
+              href={blogLink(locale, `guides/${guide.slug}`)}
+              class="hover:bg-accent flex h-full flex-col gap-2 px-6 py-8 transition-colors"
+            >
+              <span class="text-muted-foreground font-mono text-xs tracking-[0.04em]">
+                {guide.category === "buyer-guide"
+                  ? locale === "fr"
+                    ? "GUIDE D'ACHAT"
+                    : "BUYER GUIDE"
+                  : locale === "fr"
+                    ? "GUIDE TECHNIQUE"
+                    : "TECHNICAL GUIDE"}{" "}
+                · {guide.dateModified}
+              </span>
+              <span class="text-[15px] font-semibold">{guide.title}</span>
+              <span class="text-muted-foreground text-[13px]">
+                {guide.description}
+              </span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+
+  <div class="mx-auto max-w-6xl">
     {
       posts.length === 0 ? (
-        <p class="text-muted-foreground px-6 py-16 text-center text-sm">
+        <p class="text-muted-foreground px-6 py-12 text-center text-sm">
           {t.blog.empty}
         </p>
       ) : (
