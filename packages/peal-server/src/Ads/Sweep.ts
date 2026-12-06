@@ -15,8 +15,6 @@ export const sweepEvery = 6 * 3_600_000;
 export const sweepTake = 50;
 /** How far back a read asks for days: the network may still correct them. */
 export const readDays = 30;
-/** When an account not in the index yet is looked at again. */
-const notIndexedYet = 5 * 60_000;
 
 const day = 86_400_000;
 const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
@@ -66,12 +64,14 @@ export const sweep = Effect.fn("Peal.ads.sweep")(function* (now: Date) {
   for (const adAccountId of due) {
     const workspaceId = workspaceOf(adAccountId);
     const networkAccountId = networkAccountOf(adAccountId);
-    const row = (yield* index.reaching(networkAccountId)).find(
-      (each) => each.adAccountId === adAccountId,
-    );
+    const isConnected = () =>
+      Effect.map(index.reaching(networkAccountId), (rows) =>
+        rows.find((each) => each.adAccountId === adAccountId),
+      );
+    const row = yield* isConnected();
     if (row === undefined) {
-      // Connected a moment ago, and its row not written yet.
-      yield* insights.save(workspaceId, adAccountId, empty, dateAt(at + notIndexedYet));
+      // Disconnected or erased: remove the stale sweep row rather than rescheduling indefinitely.
+      yield* insights.forget(adAccountId);
       continue;
     }
     const run = `${adAccountId}@${now.toISOString()}`;
@@ -90,13 +90,19 @@ export const sweep = Effect.fn("Peal.ads.sweep")(function* (now: Date) {
         }),
       )
       .pipe(Effect.result);
+    if ((yield* isConnected()) === undefined) {
+      // Disconnected while the read was in flight: drop any lingering state and never resurrect it.
+      yield* insights.forget(adAccountId);
+      continue;
+    }
     if (outcome._tag === "Success") {
-      yield* insights.save(
+      const saved = yield* insights.save(
         workspaceId,
         adAccountId,
         outcome.success.snapshot,
         dateAt(at + sweepEvery),
       );
+      if (!saved) continue;
       const { spendCap, amountSpent } = outcome.success.facts;
       yield* insights.describe(adAccountId, {
         spendCap,

@@ -12,10 +12,9 @@ import { PostSettled } from "./SettlePost.command.ts";
  * its events go, and its row and snapshots stay in the store, reported
  * until the store's purge ends their retention. The rewrite id names the
  * post, so a redelivered event drops it once, and thinning twice changes
- * nothing. A post something changed since it settled (moved back with its
- * social account, or removed from its platform) is not dropped: it settles
- * again later, and a removed one is kept past its window, so it is never
- * tracked again.
+ * nothing. Once settled, `Post` refuses moves and untracks (`SettledStaysSettled`),
+ * and this policy checks `isSettled` both before thinning and before dropping
+ * so a live `Tracked` post can never be wiped out.
  */
 export class Settling extends Domain.Policy(
   "Settling",
@@ -33,6 +32,7 @@ export const SettlingLive = Settling.toLayer(
     return Effect.fn(function* ({ source }) {
       if (!isSettled(yield* posts.get(source))) return;
       yield* snapshots.thinPost(source.id);
+      if (!isSettled(yield* posts.get(source))) return;
       yield* posts
         .rewrite(source, DropPost.make(), { rewriteId: `drop:${source.id}` })
         .pipe(Effect.orDie);

@@ -204,6 +204,7 @@ for (const [name, store, available] of implementations) {
                 clicks: 3,
                 results: spend > 5 ? 1 : null,
               });
+              yield* insights.schedule(ws, account, new Date("2999-01-01T00:00:00Z"));
               yield* insights.save(
                 ws,
                 account,
@@ -317,6 +318,33 @@ for (const [name, store, available] of implementations) {
                 [],
               );
               assert.notInclude(yield* insights.due(far, 1_000), account);
+
+              // A late save or describe after forget must never resurrect the forgotten account.
+              yield* insights.save(
+                ws,
+                account,
+                { campaigns: [campaign(1)], days: [dayOf("2026-11-29", 11)], complete: true },
+                new Date("2026-11-30T10:05:00Z"),
+              );
+              yield* insights.describe(account, {
+                spendCap: 10_000,
+                amountSpent: 500,
+                readAt: DateTime.makeUnsafe("2026-11-30T10:05:00Z"),
+              });
+              assert.notInclude(yield* insights.due(far, 1_000), account);
+              assert.deepStrictEqual(
+                (yield* insights.campaigns(account, { after: null, take: 10 })).entries,
+                [],
+              );
+              assert.deepStrictEqual(
+                yield* insights.days(
+                  account,
+                  { since: "2026-11-01", until: "2026-12-01" },
+                  { _tag: "Objects", objectIds: ["ad-1"] },
+                ),
+                [],
+              );
+              assert.strictEqual((yield* insights.described([account])).size, 0);
             }),
         );
 
@@ -329,6 +357,7 @@ for (const [name, store, available] of implementations) {
               const account = accountRow(ws).adAccountId;
               const never = accountRow(ws).adAccountId;
               const readAt = DateTime.makeUnsafe("2026-11-30T10:00:00Z");
+              yield* insights.schedule(ws, account, new Date("2999-01-01T00:00:00Z"));
               yield* insights.describe(account, {
                 spendCap: 5_000_000_000,
                 amountSpent: 12_345,

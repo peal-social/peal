@@ -32,8 +32,9 @@ export const Tracked = Schema.TaggedStruct("Tracked", {
   // How many of its last reads in a row found it missing; none once a read finds anything else.
   missing: Schema.optionalKey(Schema.Int),
 });
-// `settled`: set once it settled, for `Settling` to drop it; whatever it records after clears it, and it settles
-// again later. `since`: the event that untracked it, which only its own settle deadline names.
+// `settled`: set once it settled, for `Settling` to drop it; terminal until dropped so a late move or
+// removal cannot revive a post that `Settling` is about to delete. `since`: the event that untracked it,
+// which only its own settle deadline names.
 const settled = {
   settled: Schema.optionalKey(Schema.Boolean),
   since: Schema.optionalKey(Schema.Int),
@@ -60,7 +61,7 @@ export type PostState = typeof PostState.Type;
 export const isRemoved = (s: PostState): boolean =>
   s._tag === "Removed" || (s._tag === "Untracked" && s.reason === "removed");
 
-/** Whether the post settled and nothing changed it since: `Settling` drops only such a post. */
+/** Whether the post settled and is ready for `Settling` to drop it: terminal until dropped. */
 export const isSettled = (s: PostState): boolean =>
   (s._tag === "Untracked" || s._tag === "Removed") && s.settled === true;
 

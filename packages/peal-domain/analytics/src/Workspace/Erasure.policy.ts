@@ -10,10 +10,14 @@ import { Workspace } from "./Workspace.aggregate.ts";
 
 /**
  * Whenever a workspace is erased, remove everything analytics kept of it:
- * the store's rows (after which it writes nothing more of that
- * workspace), then each tracked post and social account. A post tracked just
- * before the erasure, whose row the store did not have yet, is removed at
- * its next refresh (`PostRefresh`), which reads the workspace first.
+ * drop each tracked post and social account first, then erase the store's
+ * rows (after which it writes nothing more of that workspace). Dropping
+ * aggregates first ensures an in-flight refresh cannot record or write new
+ * snapshots after erasure, and a redelivered erasure after a crash still
+ * sees any remaining aggregates in the store. A post or social account
+ * tracked just before the erasure, whose row the store did not have yet, is
+ * removed at its next refresh (`PostRefresh` / `SocialAccountRefresh`),
+ * which reads the workspace first.
  */
 export class Erasure extends Domain.Policy(
   "Erasure",
@@ -30,7 +34,6 @@ export const ErasureLive = Erasure.toLayer(
       const workspaceId = source.id;
       const targets = yield* snapshots.postsIn(workspaceId);
       const tracked = yield* snapshots.socialAccountsIn(workspaceId);
-      yield* snapshots.eraseWorkspace(workspaceId);
       for (const targetId of targets) {
         yield* posts
           .rewrite(targetId, DropPost.make(), { rewriteId: `drop:${targetId}` })
@@ -43,6 +46,7 @@ export const ErasureLive = Erasure.toLayer(
           })
           .pipe(Effect.orDie);
       }
+      yield* snapshots.eraseWorkspace(workspaceId);
     });
   }),
 );

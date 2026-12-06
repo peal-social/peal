@@ -373,6 +373,7 @@ describe("Phase B2 — Creatives, Media, Previews, Breakdowns, Async Reports & S
 
         // Performance & Timeline over stored insights.
         const insights = yield* Insights;
+        yield* insights.schedule(workspaceId, adAccountId, new Date("2099-01-01T00:00:00Z"));
         yield* insights.save(
           workspaceId,
           adAccountId,

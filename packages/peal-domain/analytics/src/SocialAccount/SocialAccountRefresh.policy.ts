@@ -8,6 +8,8 @@ import { Reader } from "../Reader.external.ts";
 import { same } from "../Schedule.ts";
 import { Snapshots } from "../Snapshots.ts";
 import { claimOf, isMetered, Usage } from "../Usage.external.ts";
+import { Workspace } from "../Workspace/Workspace.aggregate.ts";
+import { DropSocialAccount } from "./DropSocialAccount.rewrite.ts";
 import {
   type SocialAccountResult,
   RecordSocialAccountRefresh,
@@ -35,6 +37,7 @@ export class SocialAccountRefresh extends Domain.Policy(
 export const SocialAccountRefreshLive = SocialAccountRefresh.toLayer(
   Effect.gen(function* () {
     const socialAccounts = yield* SocialAccount;
+    const workspaces = yield* Workspace;
     const reader = yield* Reader;
     const usage = yield* Usage;
     const snapshots = yield* Snapshots;
@@ -44,6 +47,15 @@ export const SocialAccountRefreshLive = SocialAccountRefresh.toLayer(
       const { workspaceId, platform, due } = event;
       const record = (result: SocialAccountResult) =>
         socialAccounts.send(RecordSocialAccountRefresh.make({ socialAccountId, due, result }));
+
+      const workspace = yield* workspaces.get(workspaceId);
+      if (workspace._tag === "Erased") {
+        yield* snapshots.forgetSocialAccount(socialAccountId);
+        yield* socialAccounts
+          .rewrite(source, DropSocialAccount.make(), { rewriteId: `drop:${socialAccountId}` })
+          .pipe(Effect.orDie);
+        return;
+      }
 
       const claim = isMetered(platform)
         ? claimOf(workspaceId, platform, "socialAccount", socialAccountId, due)

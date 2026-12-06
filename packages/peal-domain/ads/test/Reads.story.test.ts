@@ -42,11 +42,13 @@ const campaign = (n: number, status: Campaign["status"] = "active"): Campaign =>
 const seeded = Layer.effectDiscard(
   Effect.gen(function* () {
     const insights = yield* Insights;
+    const at = new Date("2026-11-30T10:00:00Z");
+    yield* insights.schedule(ws, adAccountId, at);
     yield* insights.save(
       ws,
       adAccountId,
       { campaigns: [campaign(1), campaign(2), campaign(3)], days: [], complete: true },
-      new Date("2026-11-30T10:00:00Z"),
+      at,
     );
   }),
 ).pipe(Layer.provideMerge(MemoryInsights));
@@ -112,6 +114,7 @@ describe("the insights store", () => {
       Effect.gen(function* () {
         const insights = yield* Insights;
         const at = new Date("2026-11-30T10:00:00Z");
+        yield* insights.schedule(ws, adAccountId, at);
         yield* insights.save(
           ws,
           adAccountId,
@@ -142,6 +145,7 @@ describe("the insights store", () => {
   it.effect("the accounts due are the sweep's cursor: earliest first, none before its time", () =>
     Effect.gen(function* () {
       const insights = yield* Insights;
+      yield* insights.schedule(ws, adAccountId, new Date("2026-11-30T10:00:00Z"));
       yield* insights.save(
         ws,
         adAccountId,

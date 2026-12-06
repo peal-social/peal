@@ -69,6 +69,8 @@ const day = (
 const seeded = Layer.effectDiscard(
   Effect.gen(function* () {
     const insights = yield* Insights;
+    const at = new Date("2026-12-03T10:00:00Z");
+    yield* insights.schedule(ws, adAccountId, at);
     yield* insights.save(
       ws,
       adAccountId,
@@ -86,7 +88,7 @@ const seeded = Layer.effectDiscard(
         ],
         complete: true,
       },
-      new Date("2026-12-03T10:00:00Z"),
+      at,
     );
     yield* insights.describe(adAccountId, {
       spendCap: 50_000,

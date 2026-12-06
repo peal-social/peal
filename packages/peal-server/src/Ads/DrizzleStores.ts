@@ -239,76 +239,85 @@ export const DrizzleInsights = <E, R>(url: Url<E, R>) =>
       const db = yield* Drizzle.Postgres(url);
       const run = yield* runner;
       return Insights.of({
-        save: (workspaceId, adAccountId, snapshot, nextAt) =>
-          Effect.gen(function* () {
-            const named = snapshot.campaigns.map((each) => each.campaignId);
-            if (snapshot.complete) {
-              yield* run(
-                db
-                  .update(campaigns)
-                  .set({ status: "archived" })
-                  .where(
-                    and(
-                      eq(campaigns.adAccountId, adAccountId),
-                      ...(named.length === 0 ? [] : [notInArray(campaigns.campaignId, named)]),
-                    ),
-                  ),
-              );
-            }
-            if (snapshot.campaigns.length > 0) {
-              yield* run(
-                db
-                  .insert(campaigns)
-                  .values(snapshot.campaigns.map((each) => ({ adAccountId, ...each })))
-                  .onConflictDoUpdate({
-                    target: [campaigns.adAccountId, campaigns.campaignId],
-                    set: { name: sql`excluded.name`, status: sql`excluded.status` },
-                  }),
-              );
-            }
-            if (snapshot.days.length > 0) {
-              yield* run(
-                db
-                  .insert(insightDays)
-                  .values(snapshot.days.map((each) => ({ adAccountId, ...each })))
-                  .onConflictDoUpdate({
-                    target: [insightDays.adAccountId, insightDays.objectId, insightDays.day],
-                    set: {
-                      spend: sql`excluded.spend`,
-                      impressions: sql`excluded.impressions`,
-                      reach: sql`excluded.reach`,
-                      clicks: sql`excluded.clicks`,
-                      results: sql`excluded.results`,
-                    },
-                  }),
-              );
-            }
-            yield* run(
-              db
-                .insert(sweeps)
-                .values({ adAccountId, workspaceId, nextAt })
-                .onConflictDoUpdate({ target: sweeps.adAccountId, set: { nextAt } }),
-            );
-          }),
+        save: (_workspaceId, adAccountId, snapshot, nextAt) =>
+          run(
+            db.transaction((tx) =>
+              Effect.gen(function* () {
+                const updated = yield* tx
+                  .update(sweeps)
+                  .set({ nextAt })
+                  .where(eq(sweeps.adAccountId, adAccountId))
+                  .returning({ adAccountId: sweeps.adAccountId });
+                if (updated.length === 0) return false;
+                const named = snapshot.campaigns.map((each) => each.campaignId);
+                if (snapshot.complete) {
+                  yield* tx
+                    .update(campaigns)
+                    .set({ status: "archived" })
+                    .where(
+                      and(
+                        eq(campaigns.adAccountId, adAccountId),
+                        ...(named.length === 0 ? [] : [notInArray(campaigns.campaignId, named)]),
+                      ),
+                    );
+                }
+                if (snapshot.campaigns.length > 0) {
+                  yield* tx
+                    .insert(campaigns)
+                    .values(snapshot.campaigns.map((each) => ({ adAccountId, ...each })))
+                    .onConflictDoUpdate({
+                      target: [campaigns.adAccountId, campaigns.campaignId],
+                      set: { name: sql`excluded.name`, status: sql`excluded.status` },
+                    });
+                }
+                if (snapshot.days.length > 0) {
+                  yield* tx
+                    .insert(insightDays)
+                    .values(snapshot.days.map((each) => ({ adAccountId, ...each })))
+                    .onConflictDoUpdate({
+                      target: [insightDays.adAccountId, insightDays.objectId, insightDays.day],
+                      set: {
+                        spend: sql`excluded.spend`,
+                        impressions: sql`excluded.impressions`,
+                        reach: sql`excluded.reach`,
+                        clicks: sql`excluded.clicks`,
+                        results: sql`excluded.results`,
+                      },
+                    });
+                }
+                return true;
+              }),
+            ),
+          ),
         describe: (adAccountId, described) =>
           run(
-            db
-              .insert(facts)
-              .values({
-                adAccountId,
-                spendCap: described.spendCap,
-                amountSpent: described.amountSpent,
-                readAt: toDate(described.readAt),
-              })
-              .onConflictDoUpdate({
-                target: facts.adAccountId,
-                set: {
-                  spendCap: sql`excluded.spend_cap`,
-                  amountSpent: sql`excluded.amount_spent`,
-                  readAt: sql`excluded.read_at`,
-                },
+            db.transaction((tx) =>
+              Effect.gen(function* () {
+                const present = yield* tx
+                  .select({ adAccountId: sweeps.adAccountId })
+                  .from(sweeps)
+                  .where(eq(sweeps.adAccountId, adAccountId))
+                  .for("share");
+                if (present.length === 0) return;
+                yield* tx
+                  .insert(facts)
+                  .values({
+                    adAccountId,
+                    spendCap: described.spendCap,
+                    amountSpent: described.amountSpent,
+                    readAt: toDate(described.readAt),
+                  })
+                  .onConflictDoUpdate({
+                    target: facts.adAccountId,
+                    set: {
+                      spendCap: sql`excluded.spend_cap`,
+                      amountSpent: sql`excluded.amount_spent`,
+                      readAt: sql`excluded.read_at`,
+                    },
+                  });
               }),
-          ).pipe(Effect.asVoid),
+            ),
+          ),
         described: (adAccountIds) =>
           Effect.gen(function* () {
             if (adAccountIds.length === 0) return new Map();
@@ -421,14 +430,15 @@ export const DrizzleInsights = <E, R>(url: Url<E, R>) =>
             return yield* Effect.forEach(rows, (row) => decodeDay(row).pipe(Effect.orDie));
           }),
         forget: (adAccountId) =>
-          Effect.all(
-            [
-              run(db.delete(insightDays).where(eq(insightDays.adAccountId, adAccountId))),
-              run(db.delete(campaigns).where(eq(campaigns.adAccountId, adAccountId))),
-              run(db.delete(sweeps).where(eq(sweeps.adAccountId, adAccountId))),
-              run(db.delete(facts).where(eq(facts.adAccountId, adAccountId))),
-            ],
-            { discard: true },
+          run(
+            db.transaction((tx) =>
+              Effect.gen(function* () {
+                yield* tx.delete(sweeps).where(eq(sweeps.adAccountId, adAccountId));
+                yield* tx.delete(insightDays).where(eq(insightDays.adAccountId, adAccountId));
+                yield* tx.delete(campaigns).where(eq(campaigns.adAccountId, adAccountId));
+                yield* tx.delete(facts).where(eq(facts.adAccountId, adAccountId));
+              }),
+            ),
           ),
         purge: (day) =>
           Effect.map(

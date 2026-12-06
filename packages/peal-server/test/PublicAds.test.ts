@@ -845,6 +845,7 @@ describe("the public Ads API — boosts CRUD and validateOnly dry-run", () => {
 
         // Seed 3 campaigns and daily insights into the shared Insights store.
         const insights = yield* Insights;
+        yield* insights.schedule(workspaceId, metaId, new Date("2099-01-01T00:00:00Z"));
         yield* insights.save(
           workspaceId,
           metaId,
@@ -1042,6 +1043,7 @@ describe("the public Ads API — boosts CRUD and validateOnly dry-run", () => {
         const boostCampaignId: string = active.body.objects.campaignId;
         assert.isString(boostCampaignId);
 
+        yield* insights.schedule(workspaceId, metaId, new Date("2099-01-01T00:00:00Z"));
         yield* insights.save(
           workspaceId,
           metaId,

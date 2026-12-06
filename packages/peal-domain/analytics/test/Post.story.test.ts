@@ -7,6 +7,7 @@ import { MovePost, PostMoved } from "../src/Post/MovePost.command.ts";
 import { PostNotFound, PostSnapshots } from "../src/Post/PostSnapshots.query.ts";
 import { PostRefreshed, RecordRefresh } from "../src/Post/RecordRefresh.command.ts";
 import { PostRefreshDue, RefreshPost } from "../src/Post/RefreshPost.command.ts";
+import { PostSettled } from "../src/Post/SettlePost.command.ts";
 import { PostRemoved, PostUntracked, UntrackPost } from "../src/Post/UntrackPost.command.ts";
 import { PutOff, Reader, Unreadable } from "../src/Reader.external.ts";
 import {
@@ -512,6 +513,23 @@ describe("a post whose social account came back as another", () => {
       Story.when(MovePost.make({ targetId: t1, from: a2, socialAccountId: a3 })),
       Story.then(post1),
     ),
+  );
+
+  it.effect(
+    "a post that has already settled is not resumed by a late MovePost, preventing Settling from dropping a live Tracked post",
+    () =>
+      story(
+        Story.clock("2026-11-28T11:00:00Z"),
+        Story.given(
+          post1,
+          tracked("2026-11-20T11:00:00Z"),
+          PostUntracked.make({ reason: "disconnected" }),
+          PostSettled.make(),
+        ),
+        Story.when(MovePost.make({ targetId: t1, from: a1, socialAccountId: a2 })),
+        Story.then(post1),
+        Story.state(post1, { _tag: "Untracked", reason: "disconnected", settled: true }),
+      ),
   );
 });
 

@@ -11,7 +11,14 @@ import {
   windowEnd,
 } from "../Schedule.ts";
 import { MovePost, PostMoved } from "./MovePost.command.ts";
-import { fieldsOf, isHeld, isRemoved, missingReadsToRemove, PostState } from "./PostState.ts";
+import {
+  fieldsOf,
+  isHeld,
+  isRemoved,
+  isSettled,
+  missingReadsToRemove,
+  PostState,
+} from "./PostState.ts";
 import { PostRefreshed, RecordRefresh } from "./RecordRefresh.command.ts";
 import { PostRefreshDue, RefreshPost } from "./RefreshPost.command.ts";
 import { PostSettled, SettlePost } from "./SettlePost.command.ts";
@@ -87,17 +94,21 @@ export class Post extends Domain.Aggregate(
       },
       UntrackPost: (s) => {
         if (s._tag === "Absent") return [PostRemoved.make()];
-        return isHeld(s) && !isRemoved(s) ? [PostUntracked.make({ reason: "removed" })] : [];
+        return isHeld(s) && !isRemoved(s) && !isSettled(s)
+          ? [PostUntracked.make({ reason: "removed" })]
+          : [];
       },
       // Only the deadline of its last untracking: an earlier one (a social account left, then the post was
       // removed) would drop a removed post inside its window.
       SettlePost: (s, cmd) =>
         (s._tag === "Untracked" || s._tag === "Removed") &&
+        !isSettled(s) &&
         (cmd.since === undefined || cmd.since === s.since)
           ? [PostSettled.make()]
           : [],
       MovePost: (s, cmd, { now }) => {
-        if (!isHeld(s) || s.socialAccountId !== cmd.from) return [];
+        // Once settled, the post is being dropped by `Settling` and must not transition back to `Tracked`.
+        if (!isHeld(s) || isSettled(s) || s.socialAccountId !== cmd.from) return [];
         const minute = postMinuteOf(cmd.socialAccountId);
         if (s._tag === "Tracked") {
           return [
@@ -152,7 +163,7 @@ export class Post extends Domain.Aggregate(
       PostSettled: (s) =>
         s._tag === "Untracked" || s._tag === "Removed" ? { ...s, settled: true } : s,
       PostMoved: (s, e) => {
-        if (!isHeld(s)) return s;
+        if (!isHeld(s) || isSettled(s)) return s;
         if (e.next === null) return { ...s, socialAccountId: e.socialAccountId };
         return {
           _tag: "Tracked" as const,
@@ -171,6 +182,8 @@ export class Post extends Domain.Aggregate(
     transitions: {
       /** A removed post is never tracked again. */
       RemovedStaysRemoved: ({ before, after }) => !isRemoved(before) || isRemoved(after),
+      /** A settled post stays settled until `Settling` drops it. */
+      SettledStaysSettled: ({ before, after }) => !isSettled(before) || isSettled(after),
     },
   },
   {

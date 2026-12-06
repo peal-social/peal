@@ -473,6 +473,7 @@ describe("Phase B1 — Standalone Ads, Full Hierarchy CRUD, Review & Alerts", ()
 
         // Seed insights for tree metrics & period comparison.
         const insights = yield* Insights;
+        yield* insights.schedule(workspaceId, adAccountId, new Date("2099-01-01T00:00:00Z"));
         yield* insights.save(
           workspaceId,
           adAccountId,

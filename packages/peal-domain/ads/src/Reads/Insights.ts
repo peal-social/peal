@@ -110,13 +110,17 @@ export interface CampaignPage {
 export class Insights extends Context.Service<
   Insights,
   {
-    /** Save one read of an account, and when it is next due. A read not `complete` archives nothing. */
+    /**
+     * Save one read of a scheduled account, and when it is next due. A read not
+     * `complete` archives nothing. Answers `false` without writing anything when
+     * the account is no longer on the sweep (forgotten concurrently).
+     */
     readonly save: (
       workspaceId: WorkspaceId,
       adAccountId: AdAccountId,
       snapshot: Snapshot,
       nextAt: Date,
-    ) => Effect.Effect<void>;
+    ) => Effect.Effect<boolean>;
     /**
      * Puts an account on the sweep, due at `at`, unless it is due sooner
      * already: a connection is read at once, and a second call moves
@@ -129,7 +133,7 @@ export class Insights extends Context.Service<
     ) => Effect.Effect<void>;
     /** The accounts due at `now`, earliest first, at most `take`: the sweep's cursor. */
     readonly due: (now: Date, take: number) => Effect.Effect<ReadonlyArray<AdAccountId>>;
-    /** Keeps what the network said of the account's own money on its last read, replacing what was kept. */
+    /** Keeps what the network said of a scheduled account's own money on its last read; writes nothing once forgotten. */
     readonly describe: (adAccountId: AdAccountId, described: Described) => Effect.Effect<void>;
     /** What was last kept of each account's own money; an account never read is left out. */
     readonly described: (
@@ -161,7 +165,11 @@ export const MemoryInsights = Layer.sync(Insights, () => {
   >();
   const facts = new Map<AdAccountId, Described>();
   return Insights.of({
-    describe: (adAccountId, described) => Effect.sync(() => void facts.set(adAccountId, described)),
+    describe: (adAccountId, described) =>
+      Effect.sync(() => {
+        if (!accounts.has(adAccountId)) return;
+        facts.set(adAccountId, described);
+      }),
     described: (adAccountIds) =>
       Effect.sync(
         () =>
@@ -174,7 +182,8 @@ export const MemoryInsights = Layer.sync(Insights, () => {
       ),
     save: (_, adAccountId, snapshot, nextAt) =>
       Effect.sync(() => {
-        const kept = accounts.get(adAccountId) ?? { campaigns: new Map(), days: new Map(), nextAt };
+        const kept = accounts.get(adAccountId);
+        if (kept === undefined) return false;
         if (snapshot.complete) {
           for (const [id, campaign] of kept.campaigns) {
             if (!snapshot.campaigns.some((each) => each.campaignId === id)) {
@@ -186,6 +195,7 @@ export const MemoryInsights = Layer.sync(Insights, () => {
           kept.campaigns.set(campaign.campaignId, campaign);
         for (const day of snapshot.days) kept.days.set(`${day.objectId}/${day.day}`, day);
         accounts.set(adAccountId, { ...kept, nextAt });
+        return true;
       }),
     schedule: (_, adAccountId, at) =>
       Effect.sync(() => {

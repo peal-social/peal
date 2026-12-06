@@ -2,15 +2,19 @@ import { assert, describe, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import { AccountIndex } from "peal-domain-ads/AdAccount/AccountIndex";
 import { adAccountIdOf } from "peal-domain-ads/AdAccount/AdAccount.id";
 import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
 import { modesOf } from "peal-domain-ads/Mode";
 import { NetworkAccountId } from "peal-domain-ads/Network";
+import { Insights } from "peal-domain-ads/Reads/Insights";
 import { TimeZone } from "peal-domain-ads/TimeZone";
 import type { PostState } from "peal-domain-publishing/Post/PostState";
 import { type Actor, member } from "peal-domain-shared/Actor";
@@ -22,12 +26,15 @@ import { modesConfig } from "../src/Ads/AdsSettings.ts";
 import { ConnectionTokens } from "../src/Ads/ConnectionTokens.ts";
 import { FakeNetwork } from "../src/Ads/FakeNetwork.ts";
 import { NetworkAdapters } from "../src/Ads/NetworkAdapter.ts";
+import { Reaching } from "../src/Ads/NetworkLive.ts";
 import { promotableOf } from "../src/Ads/PostsLive.ts";
 import { AdsSignIn, AdsSignInLive } from "../src/Ads/SignIn.ts";
+import { sweep } from "../src/Ads/Sweep.ts";
 import { MemorySignInStore } from "../src/Platforms/Connect/SignInStore.ts";
 import { tokenCipherOf } from "../src/SocialAccounts/TokenCipher.ts";
 import {
   adsAs,
+  connected,
   eur,
   keyring,
   nextRun,
@@ -296,4 +303,108 @@ describe("what publishing holds for a boost", () => {
       "notFeedPost",
     );
   });
+});
+
+describe("ads sweep vs forgetting", () => {
+  it.live(
+    "disconnecting an ad account while a sweep is reading does not resurrect it in sweeps or insights",
+    () =>
+      Effect.gen(function* () {
+        const { adAccountId, networkAccountId, owner } = yield* connected(3_000);
+        const insights = yield* Insights;
+        const fake = yield* FakeNetwork;
+        const baseReaching = yield* Reaching;
+        yield* fake.readsAs(networkAccountId, {
+          campaigns: [{ campaignId: "c-race", name: "Synthetic race campaign", status: "active" }],
+          days: [],
+          complete: true,
+        });
+        yield* fake.describeAs(networkAccountId, {
+          currency: eur,
+          status: "active",
+          spendCap: 100_000,
+          amountSpent: 1_000,
+        });
+
+        const enteredRead = yield* Deferred.make<void>();
+        const resumeRead = yield* Deferred.make<void>();
+        const pausedReaching = Reaching.of({
+          reach: (netId, accountId) =>
+            Effect.map(baseReaching.reach(netId, accountId), ({ adapter, reach }) => ({
+              reach,
+              adapter: {
+                ...adapter,
+                read: (input) =>
+                  Effect.gen(function* () {
+                    yield* Deferred.succeed(enteredRead, undefined);
+                    yield* Deferred.await(resumeRead);
+                    return yield* adapter.read(input);
+                  }),
+              },
+            })),
+        });
+
+        const now = new Date(Date.now() + 1_000);
+        yield* waitFor(insights.due(now, 100), (due) => due.includes(adAccountId));
+
+        // Start sweep; it pauses inside adapter.read().
+        const sweepFiber = yield* Effect.forkChild(
+          sweep(now).pipe(Effect.provideService(Reaching, pausedReaching)),
+        );
+        yield* Deferred.await(enteredRead);
+
+        // Concurrently disconnect the account and wait for AccountIndex + Forgetting to clear it.
+        yield* owner.DisconnectAdAccount({ adAccountId });
+        yield* waitFor(owner.Accounts({}), (page) =>
+          page.entries.every((row) => row.adAccountId !== adAccountId),
+        );
+        yield* waitFor(insights.due(new Date("2999-01-01T00:00:00Z"), 100), (due) =>
+          due.every((id) => id !== adAccountId),
+        );
+
+        // Let the in-flight sweep finish.
+        yield* Deferred.succeed(resumeRead, undefined);
+        const ran = yield* Fiber.join(sweepFiber);
+        assert.strictEqual(ran.read, 0);
+
+        // Must NOT resurrect the forgotten account in sweeps, campaigns, or facts.
+        assert.notInclude(yield* insights.due(new Date("2999-01-01T00:00:00Z"), 100), adAccountId);
+        assert.deepStrictEqual(
+          (yield* insights.campaigns(adAccountId, { after: null, take: 10 })).entries,
+          [],
+        );
+        assert.strictEqual((yield* insights.described([adAccountId])).size, 0);
+      }).pipe(Effect.scoped, Effect.provide(world("memory"))),
+    30_000,
+  );
+
+  it.live(
+    "a stale sweep row whose account is no longer connected in AccountIndex is forgotten instead of looping every 5 minutes",
+    () =>
+      Effect.gen(function* () {
+        const { adAccountId, workspaceId, owner } = yield* connected(3_000);
+        const insights = yield* Insights;
+        const index = yield* AccountIndex;
+        const now = new Date(Date.now() + 1_000);
+
+        yield* owner.DisconnectAdAccount({ adAccountId });
+        yield* waitFor(
+          index.ofWorkspace(workspaceId),
+          (rows) => rows.find((r) => r.adAccountId === adAccountId)?.connected === false,
+        );
+        yield* waitFor(insights.due(new Date("2999-01-01T00:00:00Z"), 100), (due) =>
+          due.every((id) => id !== adAccountId),
+        );
+
+        // Inject a stale sweep row (e.g. from an out-of-order schedule or pre-fix resurrection).
+        yield* insights.schedule(workspaceId, adAccountId, now);
+        assert.include(yield* insights.due(now, 100), adAccountId);
+
+        const ran = yield* sweep(now);
+        assert.strictEqual(ran.read, 0);
+        // Must be deleted rather than rescheduled 5 minutes later.
+        assert.notInclude(yield* insights.due(new Date("2999-01-01T00:00:00Z"), 100), adAccountId);
+      }).pipe(Effect.scoped, Effect.provide(world("memory"))),
+    30_000,
+  );
 });

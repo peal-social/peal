@@ -1,16 +1,32 @@
+import * as Domain from "@alchemy.run/domain";
 import { Story } from "@alchemy.run/domain/Story";
 import { assert, describe, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schedule from "effect/Schedule";
+import { Analytics, AnalyticsHandlers } from "../src/Analytics.model.ts";
+import { countingOf } from "../src/Counting.ts";
+import { InternalApi } from "../src/InternalApi.api.ts";
+import { Post } from "../src/Post/Post.aggregate.ts";
 import { PostNotFound, PostSnapshots } from "../src/Post/PostSnapshots.query.ts";
 import { RefreshPost } from "../src/Post/RefreshPost.command.ts";
 import { InvalidRange } from "../src/Range.ts";
+import { Reader } from "../src/Reader.external.ts";
+import { memorySnapshots, Snapshots } from "../src/Snapshots.ts";
+import { RefreshSocialAccount } from "../src/SocialAccount/RefreshSocialAccount.command.ts";
+import { SocialAccount } from "../src/SocialAccount/SocialAccount.aggregate.ts";
 import {
   SocialAccountNotFound,
   SocialAccountSnapshots,
 } from "../src/SocialAccount/SocialAccountSnapshots.query.ts";
+import { SocialAccountTracked } from "../src/SocialAccount/TrackSocialAccount.command.ts";
+import { Usage } from "../src/Usage.external.ts";
 import { EraseWorkspace, WorkspaceErased } from "../src/Workspace/EraseWorkspace.command.ts";
 import { Summary } from "../src/Workspace/Summary.query.ts";
 import {
   a1,
+  claim1,
+  p1,
   socialAccount1,
   post1,
   post2,
@@ -107,5 +123,115 @@ describe("erasing a workspace", () => {
       Story.when(RefreshPost.make({ targetId: t1, due: time("2026-11-20T11:00:00Z") })),
       Story.state(post1, { _tag: "Absent" }),
     ),
+  );
+
+  it.effect(
+    "a social account the erasure missed is removed at its next turn, without a read or rescheduling",
+    () =>
+      story(
+        Story.given(workspace, WorkspaceErased.make()),
+        Story.given(
+          socialAccount1,
+          SocialAccountTracked.make({
+            workspaceId: ws,
+            platform: "mastodon",
+            claim: claim1,
+            next: time("2026-11-20T10:30:00Z"),
+            from: null,
+          }),
+        ),
+        Story.when(
+          RefreshSocialAccount.make({ socialAccountId: a1, due: time("2026-11-20T10:30:00Z") }),
+        ),
+        Story.state(socialAccount1, { _tag: "Absent" }),
+      ),
+  );
+
+  it.live("erasure drops post and social account aggregates before erasing snapshots", () =>
+    Effect.gen(function* () {
+      let onErase: Effect.Effect<void> = Effect.void;
+      const observed: Array<{ readonly post: string; readonly socialAccount: string }> = [];
+      const baseSnapshots = memorySnapshots();
+      const observedSnapshots = Layer.effect(
+        Snapshots,
+        Effect.map(Snapshots, (base) =>
+          Snapshots.of({
+            ...base,
+            eraseWorkspace: (workspaceId) =>
+              Effect.gen(function* () {
+                yield* onErase;
+                yield* base.eraseWorkspace(workspaceId);
+              }),
+          }),
+        ),
+      ).pipe(Layer.provide(baseSnapshots));
+      const noReader = Reader.toLayer(
+        Effect.succeed({
+          post: () => Effect.die("unexpected post read"),
+          socialAccount: () => Effect.die("unexpected socialAccount read"),
+        }),
+      );
+      const noUsage = Usage.toLayer(
+        Effect.succeed({
+          claim: () => Effect.succeed({ fresh: true }),
+          giveBack: () => Effect.succeed({}),
+        }),
+      );
+      const model = Analytics.layer(AnalyticsHandlers).pipe(
+        Layer.provideMerge(observedSnapshots),
+        Layer.provide(Layer.mergeAll(Domain.InMemory, countingOf(["mastodon"]), noReader, noUsage)),
+      );
+      const layer = Layer.mergeAll(
+        model,
+        InternalApi.layerClientInProcess.pipe(Layer.provide(model)),
+      );
+      yield* Effect.gen(function* () {
+        const api = yield* InternalApi.Client;
+        const posts = yield* Post;
+        const socialAccounts = yield* SocialAccount;
+        const snapshots = yield* Snapshots;
+
+        yield* api.TrackSocialAccount({
+          socialAccountId: a1,
+          workspaceId: ws,
+          platform: "mastodon",
+          claim: claim1,
+        });
+        yield* api.TrackPost({
+          targetId: t1,
+          postId: p1,
+          workspaceId: ws,
+          socialAccountId: a1,
+          platform: "mastodon",
+          platformPostId: `status-${t1}`,
+          permalink: null,
+          publishedAt: time(new Date().toISOString()),
+          source: "peal",
+        });
+        yield* Effect.repeat(Effect.all([snapshots.postsIn(ws), snapshots.socialAccountsIn(ws)]), {
+          schedule: Schedule.spaced("10 millis"),
+          until: ([p, a]) => p.includes(t1) && a.includes(a1),
+          times: 200,
+        });
+
+        onErase = Effect.gen(function* () {
+          const postState = yield* posts.get(t1);
+          const accountState = yield* socialAccounts.get(a1);
+          observed.push({ post: postState._tag, socialAccount: accountState._tag });
+        });
+
+        yield* api.EraseWorkspace({ workspaceId: ws });
+        yield* Effect.repeat(
+          Effect.sync(() => observed.length),
+          {
+            schedule: Schedule.spaced("10 millis"),
+            until: (count) => count > 0,
+            times: 200,
+          },
+        );
+
+        assert.deepStrictEqual(observed, [{ post: "Absent", socialAccount: "Absent" }]);
+      }).pipe(Effect.provide(layer));
+    }),
   );
 });
