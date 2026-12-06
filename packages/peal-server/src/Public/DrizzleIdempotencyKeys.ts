@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
-import { and, eq, inArray, lte, or, sql } from "drizzle-orm";
+import { and, eq, inArray, lte, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
@@ -137,10 +137,7 @@ export const DrizzleIdempotencyKeys = <E, R>(url: Effect.Effect<Redacted.Redacte
                   status: "completed",
                   expiresAt: sql`GREATEST(${idempotencyKeys.expiresAt}, excluded.expires_at)`,
                 },
-                setWhere: or(
-                  lte(idempotencyKeys.expiresAt, now),
-                  eq(idempotencyKeys.requestHash, requestHash),
-                ),
+                setWhere: sql`${lte(idempotencyKeys.expiresAt, now)} OR ${eq(idempotencyKeys.requestHash, requestHash)}`,
               }),
           ).pipe(Effect.asVoid),
         release: (scopeKey, token) =>
