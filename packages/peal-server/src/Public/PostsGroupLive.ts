@@ -47,7 +47,7 @@ import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
 import { Approvals } from "peal-domain-publishing/Approval/ChooseApprovals.command";
 import { RequestId } from "peal-domain-publishing/Approval/Request.id";
 import { LiveMetadata } from "peal-domain-publishing/Change/Change";
-import { ImportId, ImportKey } from "peal-domain-publishing/Import/Import.id";
+import { ImportId, importIdOf, ImportKey } from "peal-domain-publishing/Import/Import.id";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import { Content } from "peal-domain-publishing/Post/Content";
 import { type PostState } from "peal-domain-publishing/Post/PostState";
@@ -497,7 +497,11 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           );
           const content = yield* contentOf(resolved);
           const targets = yield* destinationsOf(payload.targets, keys.idOf);
-          const exists = { PostExists: IdempotencyKeyReused, DuplicateSocialAccount };
+          const exists = {
+            PostExists: IdempotencyKeyReused,
+            CommandIdReused: IdempotencyKeyReused,
+            DuplicateSocialAccount,
+          };
           if (payload.recycling !== undefined && payload.schedule === undefined) {
             return yield* PostNotRecyclable.make({ postId, reason: "draft" });
           }
@@ -598,6 +602,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
                 .pipe(
                   answer({
                     RecyclingRuleExists: () => IdempotencyKeyReused.make({}),
+                    CommandIdReused: IdempotencyKeyReused,
                     PostNotFound: () => PostNotRecyclable.make({ postId, reason: "draft" }),
                     PostNotRecyclable,
                     RecyclingPlatformNotSupported,
@@ -741,6 +746,8 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
                     })),
                   }),
                 ImportKeyReused,
+                CommandIdReused: () =>
+                  ImportKeyReused.make({ importId: importIdOf(workspaceId, importKey) }),
               }),
             );
           return {
@@ -837,6 +844,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
                   InvalidTransition,
                   DuplicateSocialAccount,
                   DuplicatePost,
+                  CommandIdReused: IdempotencyKeyReused,
                   ...scheduling,
                 }),
               );
@@ -885,6 +893,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
                   InvalidTransition,
                   DuplicateSocialAccount,
                   DuplicatePost,
+                  CommandIdReused: IdempotencyKeyReused,
                   ...scheduling,
                 }),
               );
@@ -896,6 +905,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
               PostNotFound,
               InvalidTransition,
               DuplicateSocialAccount,
+              CommandIdReused: IdempotencyKeyReused,
               ContentRejected: scheduling.ContentRejected,
             }),
           );
@@ -905,7 +915,13 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "delete",
         Effect.fn(function* ({ headers, params, request }) {
-          const { options } = yield* prepare(request, headers, "posts.delete", params);
+          const { options } = yield* prepare(
+            request,
+            headers,
+            "posts.delete",
+            params,
+            params.postId,
+          );
           yield* publishing
             .DeletePost({ postId: PostId.make(params.postId) }, options)
             .pipe(answer({ PostNotFound, InvalidTransition, CallInFlight }));
@@ -924,7 +940,13 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           const postId = PostId.make(keys.idOf("post"));
           yield* publishing
             .CopyPost({ postId, fromPostId: PostId.make(params.postId), workspaceId }, options)
-            .pipe(answer({ PostNotFound, PostExists: IdempotencyKeyReused }));
+            .pipe(
+              answer({
+                PostNotFound,
+                PostExists: IdempotencyKeyReused,
+                CommandIdReused: IdempotencyKeyReused,
+              }),
+            );
           return yield* read(postId, request.headers, answers).pipe(
             Effect.catchTag("PostNotFound", Effect.die),
           );
@@ -933,10 +955,16 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "schedule",
         Effect.fn(function* ({ headers, params, payload, request }) {
-          const { workspaceId, options } = yield* prepare(request, headers, "posts.schedule", {
-            params,
-            payload,
-          });
+          const { workspaceId, options } = yield* prepare(
+            request,
+            headers,
+            "posts.schedule",
+            {
+              params,
+              payload,
+            },
+            params.postId,
+          );
           const defaultQueueId =
             payload.schedule.type === "nextSlot" && payload.schedule.queueId === undefined
               ? yield* defaultQueueOf(workspaceId, request.headers, answers)
@@ -954,7 +982,13 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "send",
         Effect.fn(function* ({ headers, params, request }) {
-          const { workspaceId, options } = yield* prepare(request, headers, "posts.send", params);
+          const { workspaceId, options } = yield* prepare(
+            request,
+            headers,
+            "posts.send",
+            params,
+            params.postId,
+          );
           const { when, queueId } = yield* whenOf({ type: "now" });
           yield* publishing
             .SchedulePost(
@@ -968,7 +1002,13 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "unschedule",
         Effect.fn(function* ({ headers, params, request }) {
-          const { options } = yield* prepare(request, headers, "posts.unschedule", params);
+          const { options } = yield* prepare(
+            request,
+            headers,
+            "posts.unschedule",
+            params,
+            params.postId,
+          );
           yield* publishing
             .UnschedulePost({ postId: PostId.make(params.postId) }, options)
             .pipe(answer({ PostNotFound, InvalidTransition }));
@@ -978,7 +1018,13 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "cancel",
         Effect.fn(function* ({ headers, params, request }) {
-          const { options } = yield* prepare(request, headers, "posts.cancel", params);
+          const { options } = yield* prepare(
+            request,
+            headers,
+            "posts.cancel",
+            params,
+            params.postId,
+          );
           yield* publishing
             .CancelPost({ postId: PostId.make(params.postId) }, options)
             .pipe(answer({ PostNotFound, InvalidTransition }));
@@ -988,10 +1034,16 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "tag",
         Effect.fn(function* ({ headers, params, payload, request }) {
-          const { workspaceId, options } = yield* prepare(request, headers, "posts.tag", {
-            params,
-            payload,
-          });
+          const { workspaceId, options } = yield* prepare(
+            request,
+            headers,
+            "posts.tag",
+            {
+              params,
+              payload,
+            },
+            params.postId,
+          );
           const receipt = yield* publishing
             .TagPost(
               {
@@ -1018,7 +1070,13 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "retry",
         Effect.fn(function* ({ headers, params, request }) {
-          const { options } = yield* prepare(request, headers, "posts.retry", params);
+          const { options } = yield* prepare(
+            request,
+            headers,
+            "posts.retry",
+            params,
+            params.postId,
+          );
           yield* publishing
             .RetryPost({ postId: PostId.make(params.postId) }, options)
             .pipe(answer({ PostNotFound, InvalidTransition }));
@@ -1028,7 +1086,13 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "retryTarget",
         Effect.fn(function* ({ headers, params, request }) {
-          const { options } = yield* prepare(request, headers, "posts.retryTarget", params);
+          const { options } = yield* prepare(
+            request,
+            headers,
+            "posts.retryTarget",
+            params,
+            `${params.postId}:${params.targetId}`,
+          );
           yield* publishing
             .RetryTarget(
               { postId: PostId.make(params.postId), targetId: PostTargetId.make(params.targetId) },
@@ -1041,10 +1105,16 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "confirmTarget",
         Effect.fn(function* ({ headers, params, payload, request }) {
-          const { options } = yield* prepare(request, headers, "posts.confirmTarget", {
-            params,
-            payload,
-          });
+          const { options } = yield* prepare(
+            request,
+            headers,
+            "posts.confirmTarget",
+            {
+              params,
+              payload,
+            },
+            `${params.postId}:${params.targetId}`,
+          );
           yield* publishing
             .ConfirmTarget(
               {
@@ -1063,7 +1133,13 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "dropTarget",
         Effect.fn(function* ({ headers, params, request }) {
-          const { options } = yield* prepare(request, headers, "posts.dropTarget", params);
+          const { options } = yield* prepare(
+            request,
+            headers,
+            "posts.dropTarget",
+            params,
+            `${params.postId}:${params.targetId}`,
+          );
           yield* publishing
             .DropTarget(
               { postId: PostId.make(params.postId), targetId: PostTargetId.make(params.targetId) },
@@ -1076,10 +1152,16 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "editLive",
         Effect.fn(function* ({ headers, params, payload, request }) {
-          const { workspaceId, options } = yield* prepare(request, headers, "posts.editLive", {
-            params,
-            payload,
-          });
+          const { workspaceId, options } = yield* prepare(
+            request,
+            headers,
+            "posts.editLive",
+            {
+              params,
+              payload,
+            },
+            `${params.postId}:${params.targetId}`,
+          );
           yield* publishing
             .EditTarget(
               {
@@ -1105,7 +1187,13 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "unpublish",
         Effect.fn(function* ({ headers, params, request }) {
-          const { options } = yield* prepare(request, headers, "posts.unpublish", params);
+          const { options } = yield* prepare(
+            request,
+            headers,
+            "posts.unpublish",
+            params,
+            `${params.postId}:${params.targetId}`,
+          );
           yield* publishing
             .UnpublishTarget(
               { postId: PostId.make(params.postId), targetId: PostTargetId.make(params.targetId) },
@@ -1118,7 +1206,13 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "pinTarget",
         Effect.fn(function* ({ headers, params, request }) {
-          const { options } = yield* prepare(request, headers, "posts.pinTarget", params);
+          const { options } = yield* prepare(
+            request,
+            headers,
+            "posts.pinTarget",
+            params,
+            `${params.postId}:${params.targetId}`,
+          );
           yield* publishing
             .PinTarget(
               { postId: PostId.make(params.postId), targetId: PostTargetId.make(params.targetId) },
@@ -1131,7 +1225,13 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "unpinTarget",
         Effect.fn(function* ({ headers, params, request }) {
-          const { options } = yield* prepare(request, headers, "posts.unpinTarget", params);
+          const { options } = yield* prepare(
+            request,
+            headers,
+            "posts.unpinTarget",
+            params,
+            `${params.postId}:${params.targetId}`,
+          );
           yield* publishing
             .UnpinTarget(
               { postId: PostId.make(params.postId), targetId: PostTargetId.make(params.targetId) },
@@ -1144,10 +1244,16 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "setCommentsEnabled",
         Effect.fn(function* ({ headers, params, payload, request }) {
-          const { options } = yield* prepare(request, headers, "posts.setCommentsEnabled", {
-            params,
-            payload,
-          });
+          const { options } = yield* prepare(
+            request,
+            headers,
+            "posts.setCommentsEnabled",
+            {
+              params,
+              payload,
+            },
+            `${params.postId}:${params.targetId}`,
+          );
           yield* publishing
             .SetCommentsEnabled(
               {
@@ -1164,10 +1270,16 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "updateTargetMetadata",
         Effect.fn(function* ({ headers, params, payload, request }) {
-          const { options } = yield* prepare(request, headers, "posts.updateTargetMetadata", {
-            params,
-            payload,
-          });
+          const { options } = yield* prepare(
+            request,
+            headers,
+            "posts.updateTargetMetadata",
+            {
+              params,
+              payload,
+            },
+            `${params.postId}:${params.targetId}`,
+          );
           const metadata = yield* decodeWith(LiveMetadata, ["body"])(payload);
           yield* publishing
             .UpdateTargetMetadata(
@@ -1185,10 +1297,16 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "approve",
         Effect.fn(function* ({ headers, params, payload, request }) {
-          const { options } = yield* prepare(request, headers, "posts.approve", {
-            params,
-            payload,
-          });
+          const { options } = yield* prepare(
+            request,
+            headers,
+            "posts.approve",
+            {
+              params,
+              payload,
+            },
+            params.postId,
+          );
           yield* publishing
             .ApprovePost(
               {
@@ -1205,7 +1323,13 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "reject",
         Effect.fn(function* ({ headers, params, payload, request }) {
-          const { options } = yield* prepare(request, headers, "posts.reject", { params, payload });
+          const { options } = yield* prepare(
+            request,
+            headers,
+            "posts.reject",
+            { params, payload },
+            params.postId,
+          );
           yield* publishing
             .RejectPost(
               {

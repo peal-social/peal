@@ -157,6 +157,7 @@ import { fillMediaFiles } from "./Platforms/MediaFiles.ts";
 import { PlatformHttpLive } from "./Platforms/PlatformHttp.ts";
 import type { ProductAnalytics } from "./ProductAnalytics/ProductAnalytics.ts";
 import { adsAnswers, mediaAnswers, postAnswers, socialAccountAnswers } from "./Public/Answering.ts";
+import { IdempotencyKeys, MemoryIdempotencyKeys } from "./Public/Idempotency.ts";
 import { MemoryRateWindows, RateWindows } from "./Public/RateLimit.ts";
 import { MemoryWorkspaceLimits, WorkspaceLimits } from "./Public/WorkspaceLimits.ts";
 import {
@@ -269,6 +270,7 @@ export type Stores =
   | LegalStores
   | KeyRows
   | RateWindows
+  | IdempotencyKeys
   | WorkspaceLimits;
 
 /**
@@ -807,6 +809,8 @@ export const hostPeal = <RP = never, RS = never>(
     assistant.making,
     // The public API's rate limit counts in the stores' windows.
     onlyThe(RateWindows, shared),
+    // The public API's idempotency key payload fingerprints.
+    onlyThe(IdempotencyKeys, shared),
     // The limits staff set for one workspace, which the rate limit and the staff's page read.
     onlyThe(WorkspaceLimits, shared),
     // Publishing's post index, so analytics' public routes can filter posts by tags without needing post:read.
@@ -936,6 +940,7 @@ export const MemoryStores = Layer.mergeAll(
   LegalMemoryStores,
   MemoryKeyRows,
   MemoryRateWindows,
+  MemoryIdempotencyKeys,
   MemoryWorkspaceLimits,
 );
 

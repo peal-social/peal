@@ -14,6 +14,7 @@ import { LegalDrizzleStores } from "./Legal/Stores.ts";
 import { DrizzleAssetIndex } from "./Media/DrizzleAssetIndex.ts";
 import { migrate } from "./Migrations.ts";
 import { DrizzleNoticeIndex } from "./Notifications/DrizzleNoticeIndex.ts";
+import { DrizzleIdempotencyKeys } from "./Public/DrizzleIdempotencyKeys.ts";
 import { DrizzleRateWindows } from "./Public/DrizzleRateWindows.ts";
 import { DrizzleWorkspaceLimits } from "./Public/DrizzleWorkspaceLimits.ts";
 import { DrizzleClaimLedger, DrizzlePostIndex } from "./Publishing/DrizzleStores.ts";
@@ -66,5 +67,6 @@ export const DrizzleStores = Layer.mergeAll(
   LegalDrizzleStores(indexDatabaseUrl),
   DrizzleKeyRows(indexDatabaseUrl),
   DrizzleRateWindows(indexDatabaseUrl),
+  DrizzleIdempotencyKeys(indexDatabaseUrl),
   DrizzleWorkspaceLimits(indexDatabaseUrl),
 ).pipe(Layer.provideMerge(indexDatabaseUrl.pipe(migrate, Effect.orDie, Layer.effectDiscard)));

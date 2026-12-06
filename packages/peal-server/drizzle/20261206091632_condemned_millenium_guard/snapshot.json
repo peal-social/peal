@@ -1,0 +1,178 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "518847b7-1ea0-4004-b4e8-05789c8821d5",
+  "prevIds": [
+    "bb0c8259-1c5a-4d14-b665-f1a6e07795d0"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "api",
+        "idempotency_keys"
+      ],
+      "writes": [
+        "s|tbl|api.idempotency_keys",
+        "n|tbl|api.idempotency_keys",
+        "e|tbl|api.idempotency_keys",
+        "n|rel|api.idempotency_keys",
+        "n|type|api.idempotency_keys",
+        "n|rel|api.idempotency_keys_pkey"
+      ],
+      "reads": [
+        "n|sch|api"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "api",
+        "idempotency_keys",
+        "idempotency_keys_expires_at"
+      ],
+      "writes": [
+        "s|idx|api.idempotency_keys_expires_at",
+        "n|idx|api.idempotency_keys_expires_at",
+        "e|idx|api.idempotency_keys_expires_at",
+        "n|rel|api.idempotency_keys_expires_at"
+      ],
+      "reads": [
+        "n|tbl|api.idempotency_keys",
+        "n|sch|api",
+        "n|col|api.idempotency_keys.expires_at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "api",
+        "name": "idempotency_keys",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "api",
+        "table": "idempotency_keys",
+        "name": "scope_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "api",
+        "table": "idempotency_keys",
+        "name": "request_hash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "api",
+        "table": "idempotency_keys",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "api",
+        "table": "idempotency_keys",
+        "name": "claim_token",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "api",
+        "table": "idempotency_keys",
+        "name": "expires_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "api",
+        "table": "idempotency_keys",
+        "name": "idempotency_keys_expires_at",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "expires_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "api",
+        "table": "idempotency_keys",
+        "name": "idempotency_keys_pkey",
+        "columns": [
+          "scope_key"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

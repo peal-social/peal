@@ -14,6 +14,7 @@ import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalA
 import type { Actor } from "peal-domain-shared/Actor";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Authenticator } from "../Auth/Authenticator.ts";
+import { IdempotencyKeys, withIdempotencyGuard } from "./Idempotency.ts";
 import { WorkspaceLimits } from "./WorkspaceLimits.ts";
 
 /**
@@ -195,6 +196,7 @@ export const RateLimitLive = Layer.effect(
   Effect.gen(function* () {
     const authenticator = yield* Authenticator;
     const counter = yield* RateCounter;
+    const idempotencyKeys = yield* IdempotencyKeys;
     return (httpEffect) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest;
@@ -203,11 +205,21 @@ export const RateLimitLive = Layer.effect(
           .pipe(Effect.option);
         if (actor._tag === "None") return yield* httpEffect;
         const standing = yield* counter.count(actor.value);
-        if (Option.isNone(standing)) return yield* httpEffect;
-        const { limit, count, reset } = standing.value;
-        if (count > limit) return yield* RateLimited.make({ limit, retryAfterSeconds: reset });
-        const response = yield* httpEffect;
-        return HttpServerResponse.setHeaders(response, standingHeaders(standing.value));
+        if (Option.isSome(standing) && standing.value.count > standing.value.limit) {
+          return yield* RateLimited.make({
+            limit: standing.value.limit,
+            retryAfterSeconds: standing.value.reset,
+          });
+        }
+        const response = yield* withIdempotencyGuard(
+          idempotencyKeys,
+          actor.value,
+          request,
+          httpEffect,
+        );
+        return Option.isSome(standing)
+          ? HttpServerResponse.setHeaders(response, standingHeaders(standing.value))
+          : response;
       });
   }),
 ).pipe(Layer.provide(RateCounterLive));

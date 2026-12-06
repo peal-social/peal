@@ -32,3 +32,23 @@ export const workspaceLimits = apiSchema.table("workspace_limits", {
   setBy: text("set_by").notNull(),
   setAt: timestamp("set_at", { withTimezone: true, mode: "date" }).notNull(),
 });
+
+/**
+ * Request payload fingerprints recorded per workspace, method, path and
+ * `Idempotency-Key` for mutating public API requests. Kept for 30 days
+ * (matching `@alchemy.run/domain`'s receipt retention) so reusing a key with
+ * a different request payload is refused (`409 IdempotencyKeyReused`) across
+ * aggregates, decisions, and store-backed mutations, while identical retries
+ * proceed idempotently.
+ */
+export const idempotencyKeys = apiSchema.table(
+  "idempotency_keys",
+  {
+    scopeKey: text("scope_key").primaryKey(),
+    requestHash: text("request_hash").notNull(),
+    status: text("status").notNull(),
+    claimToken: text("claim_token").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (table) => [index("idempotency_keys_expires_at").on(table.expiresAt)],
+);

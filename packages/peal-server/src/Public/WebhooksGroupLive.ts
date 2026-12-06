@@ -343,6 +343,7 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
                   WebhookNotEnabled.make({ webhookId: rejection.endpointId }),
                 TooManySends: TooManyWebhookTests,
                 EventTaken: IdempotencyKeyReused,
+                CommandIdReused: IdempotencyKeyReused,
               }),
             );
           return { eventId };

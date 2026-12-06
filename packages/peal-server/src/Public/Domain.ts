@@ -157,7 +157,7 @@ const digest = (...parts: ReadonlyArray<string>): string =>
   createHash("sha256").update(parts.join("\u0000")).digest("hex");
 
 /** A JSON text of a value with its keys sorted, so two equal requests read the same. */
-const canonical = (value: unknown): string =>
+export const canonical = (value: unknown): string =>
   JSON.stringify(value, (_, inner: unknown) =>
     inner !== null && typeof inner === "object" && !Array.isArray(inner)
       ? Object.fromEntries(Object.entries(inner).toSorted(([a], [b]) => a.localeCompare(b)))
@@ -168,9 +168,11 @@ const canonical = (value: unknown): string =>
  * What an `Idempotency-Key` gives a request that changes something:
  *
  * - `commandId`, the id the model keeps the command's receipt under (30
- *   days): the same key with the same request is the same command, which
- *   answers the first receipt and applies once; with another request it is
- *   another command.
+ *   days): drawn from the workspace, operation, optional target entity
+ *   (`within`) and key — never the request payload — so retrying with the
+ *   same payload replays the stored receipt, while reusing the key with a
+ *   different payload hits the same `commandId` and is rejected as
+ *   `CommandIdReused` (answered `409 IdempotencyKeyReused`).
  * - `idOf(kind)`, the id of what the request creates: drawn from the key,
  *   so the same key with another request names the same thing, which the
  *   model refuses as existing (answered `IdempotencyKeyReused`). Without a
@@ -186,13 +188,17 @@ export const idempotency = (
   workspaceId: string,
   operation: string,
   key: string | undefined,
-  request: unknown,
+  _request: unknown,
   within?: string,
 ): { readonly commandId: string | undefined; readonly idOf: (kind: string) => string } => ({
   commandId:
     key === undefined
       ? undefined
-      : `api-${digest(workspaceId, operation, key, canonical(request))}`,
+      : `api-${
+          within === undefined
+            ? digest(workspaceId, operation, key)
+            : digest(workspaceId, operation, within, key)
+        }`,
   idOf: (kind) =>
     key === undefined
       ? randomUUID()
