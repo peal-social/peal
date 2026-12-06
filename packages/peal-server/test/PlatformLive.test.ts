@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { RuntimeContext } from "alchemy";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -27,10 +28,8 @@ const targetId = PostTargetId.make("target-synthetic");
 const startedAt = DateTime.makeUnsafe("2026-12-06T10:00:00Z");
 
 const grant: Grant = {
+  socialAccountId,
   secret: { accessToken: "synthetic-token", refreshToken: null },
-  platformAccountId: "synthetic-platform-account",
-  scopes: [],
-  oauthAppId: null,
 };
 
 const postWith = (opts: {
@@ -99,7 +98,7 @@ const harness = (opts: {
           permalink: null,
         };
       }),
-    resume: () => Effect.succeed({ _tag: "Unknown" as const, reason: "interrupted" as const }),
+    resume: () => Effect.succeed({ _tag: "Unknown" as const, reason: "noResponse" as const }),
     edit: (call) =>
       Effect.sync(() => {
         editCalls += 1;
@@ -121,7 +120,9 @@ const harness = (opts: {
     fill: () => Effect.void,
   });
 
-  const layer = PlatformLive.pipe(Layer.provide(Layer.mergeAll(calls, reader, NoShortener)));
+  const layer = PlatformLive.pipe(
+    Layer.provide(Layer.mergeAll(calls, reader, NoShortener, RuntimeContext.phantom)),
+  );
 
   return {
     layer,
@@ -181,7 +182,9 @@ describe("PlatformLive authoritative PostSnapshot reads (C-07)", () => {
           })
           .pipe(Effect.flip);
         assert.strictEqual(refusal._tag, "PlatformUnavailable");
-        assert.strictEqual(refusal.code, "notSent");
+        if (refusal._tag === "PlatformUnavailable") {
+          assert.strictEqual(refusal.code, "notSent");
+        }
         assert.strictEqual(counts().publishCalls, 0);
       }),
   );

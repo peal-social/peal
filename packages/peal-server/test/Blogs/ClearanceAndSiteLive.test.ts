@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { RuntimeContext } from "alchemy";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
@@ -159,7 +160,7 @@ describe("Blogs ClearanceLive per-attempt hold isolation (C-07)", () => {
         } as unknown as Parameters<typeof middleware>[1];
 
         // Attempt 1: ClearanceLive holds asset A, then ScheduleArticle rejects -> rollback releases A
-        const attempt1 = yield* Effect.scoped(
+        const attempt1: unknown = yield* Effect.scoped(
           middleware(Effect.fail("ScheduleRejected" as const) as never, options),
         ).pipe(Effect.flip);
         assert.strictEqual(attempt1, "ScheduleRejected");
@@ -201,7 +202,7 @@ describe("Blogs SiteLive authoritative ArticleSnapshot reads (C-07)", () => {
       platform: "wordpress",
       secret: { accessToken: "synthetic-token", refreshToken: null },
       files: {
-        get: () => Effect.succeed(null),
+        get: () => Effect.succeedNone,
         put: () => Effect.void,
       },
     };
@@ -218,8 +219,8 @@ describe("Blogs SiteLive authoritative ArticleSnapshot reads (C-07)", () => {
             found: false,
           };
         }),
-      resume: () => Effect.succeed({ _tag: "NotFound" as const }),
-      find: () => Effect.succeed({ _tag: "NotFound" as const }),
+      resume: () => Effect.succeed({ _tag: "Unknown" as const, reason: "noResponse" as const }),
+      find: () => Effect.succeed({ _tag: "Absent" as const }),
       update: (call) =>
         Effect.sync(() => {
           updatedTitle = call.content?.title ?? null;
@@ -238,7 +239,7 @@ describe("Blogs SiteLive authoritative ArticleSnapshot reads (C-07)", () => {
     });
 
     return {
-      layer: SiteLive.pipe(Layer.provide(Layer.merge(gate, reader))),
+      layer: SiteLive.pipe(Layer.provide(Layer.mergeAll(gate, reader, RuntimeContext.phantom))),
       seen: () => ({ publishedTitle, publishedScheduledAt, updatedTitle }),
     };
   };
