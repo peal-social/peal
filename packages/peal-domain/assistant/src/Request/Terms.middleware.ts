@@ -15,10 +15,10 @@ import { CurrentTerms } from "./CurrentTerms.context.ts";
  *    `Off`.
  * 3. A customer billed per use is `Metered`: claim one unit of
  *    `assistantRequests` (text) or `assistantImages` (images) with billing's
- *    `ClaimUsage`, its command id `request:<requestId>`, and provide the
- *    answer. If the command is then refused and the claim was new
- *    (`fresh`), give it back with `ReturnUsage` under the same id: a
- *    refused request holds nothing.
+ *    `ClaimUsage` under a fresh per-attempt command id, and provide the
+ *    answer. If the command is then refused, give that attempt's claim back
+ *    with `ReturnUsage` under its own return id: a refused attempt holds
+ *    nothing and never blocks a retry or settlement of the request.
  * 4. Otherwise `Daily`, with the plan's limit, or the server's
  *    `PEAL_AI_DAILY_REQUESTS` (100) where nothing bills.
  *

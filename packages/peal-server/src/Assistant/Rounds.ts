@@ -187,14 +187,23 @@ export const RoundsLive = Layer.effect(
         }
         const member = actor.value;
         const assistant = yield* internalAs(member);
-        const requestId = RequestId.make(yield* randomUuid);
         const ask = (poolId: WorkspaceId, day: string) =>
-          assistant.OpenRequest(
-            { requestId, workspaceId: member.workspaceId, poolId, day: day as never, use: "text" },
-            { commandId: `open:${requestId}`, consistency: "strong" },
-          );
+          Effect.gen(function* () {
+            const requestId = RequestId.make(yield* randomUuid);
+            const reply = yield* assistant.OpenRequest(
+              {
+                requestId,
+                workspaceId: member.workspaceId,
+                poolId,
+                day: day as never,
+                use: "text",
+              },
+              { commandId: `open:${requestId}`, consistency: "strong" },
+            );
+            return { requestId, reply };
+          });
         const today = calendarDayOf(yield* DateTime.now);
-        const reply = yield* ask(member.workspaceId, today).pipe(
+        const { requestId, reply } = yield* ask(member.workspaceId, today).pipe(
           Effect.catchTag("Outdated", ({ poolId, day }) => ask(poolId, day)),
           Effect.catch((rejection: { readonly _tag: string }) =>
             Effect.flatMap(owners.refuse(key, { ...rejection, _tag: rejection._tag }), () =>

@@ -45,13 +45,14 @@ export const StandingLive = Layer.effect(
 );
 
 /**
- * The assistant's `Allowance` external system, over billing's meters: a
- * metered request's claim (`request:<id>`, made by `TermsLive`) given back
- * (`ReturnUsage`) or forgiven (`ForgiveUsage`), each under a command id
- * derived from the claim's, so asking twice changes billing once. The
- * customer is the workspace's payer now, and the month this one: a
- * request that opened just before a month ended settles on the next
- * month's book.
+ * The assistant's `Allowance` external system, over billing's meters: an
+ * opened metered request's claim (claimed per attempt by `TermsLive`) given
+ * back (`ReturnUsage`) or forgiven (`ForgiveUsage`), each under a command id
+ * derived from `request:<id>` (`${args.claimId}:return` /
+ * `${args.claimId}:forgive`), so asking twice changes billing once and never
+ * collides with a refused attempt's rollback. The customer is the
+ * workspace's payer now, and the month this one: a request that opened just
+ * before a month ended settles on the next month's book.
  */
 export const AllowanceLive = Allowance.toLayer(
   Effect.gen(function* () {

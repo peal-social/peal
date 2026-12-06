@@ -15,6 +15,7 @@ import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalA
 import { monthOf } from "peal-domain-billing/Period/Period.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { type PayerClients, payerOf } from "../Billing/Payers.ts";
+import { randomUuid } from "../RandomIds.ts";
 import { ChoicesReader } from "./ChoicesReader.ts";
 import { ServerModels } from "./ServerModels.ts";
 
@@ -40,10 +41,13 @@ const meterOf = (use: Use) =>
  *    with the plan's `assistantRequests` a day.
  * 5. Every other customer (no payment method, per-account pricing, a
  *    payment failing): `Metered`. One unit of the use's meter is claimed
- *    with `ClaimUsage` under `request:<requestId>` before the decision, and
- *    given back with `ReturnUsage` under the same id when the command is
- *    then refused (but for `RequestExists`, whose claim is the open
- *    request's).
+ *    with `ClaimUsage` under a fresh per-attempt id
+ *    (`request:<requestId>:<attemptId>`) before the decision, and given
+ *    back with `ReturnUsage` under `<claimId>:return` whenever the attempt
+ *    fails (including `Outdated`, `Busy`, `ProviderChanged`, and
+ *    `RequestExists`), so a retry never replays a returned claim receipt
+ *    and never collides with `Settling`'s `request:<requestId>:return` or
+ *    `request:<requestId>:forgive`.
  *
  * It never refuses: what it found is the decision's to judge.
  */
@@ -100,7 +104,7 @@ export const TermsLive = Layer.effect(
           meter: meterOf(use),
           units: 1,
         };
-        const claimId = claimIdOf(requestId);
+        const claimId = `${claimIdOf(requestId)}:${yield* randomUuid}`;
         const claim = yield* billing.ClaimUsage(book, { commandId: claimId }).pipe(
           Effect.as({ _tag: "Granted" as const, fresh: true }),
           Effect.catchTag("LimitReached", ({ reason }) =>
@@ -124,15 +128,9 @@ export const TermsLive = Layer.effect(
         const { terms, claim } = yield* termsOf(requestId, workspaceId, use);
         const exit = yield* Effect.exit(Effect.provideService(effect, CurrentTerms, terms));
         if (Exit.isFailure(exit) && Option.isSome(claim)) {
-          const failure = Exit.findErrorOption(exit);
-          const opened =
-            Option.isSome(failure) &&
-            (failure.value as { readonly _tag?: string })._tag === "RequestExists";
-          if (!opened) {
-            yield* billing
-              .ReturnUsage(claim.value.book, { commandId: `${claim.value.claimId}:return` })
-              .pipe(Effect.orDie, Effect.provide(context));
-          }
+          yield* billing
+            .ReturnUsage(claim.value.book, { commandId: `${claim.value.claimId}:return` })
+            .pipe(Effect.orDie, Effect.provide(context));
         }
         return yield* exit;
       });
