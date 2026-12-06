@@ -201,42 +201,27 @@ const revokeApplication = Effect.gen(function* () {
   const consent = (yield* consentsOf(userId)).find(({ id }) => id === params["consentId"]);
   if (consent === undefined) return answer(404, { _tag: "ConsentNotFound" });
   const context = yield* authContext;
-  const sameGrant = [
+  const grantWhere = [
     { field: "userId", value: userId },
     { field: "clientId", value: consent.clientId },
+    { field: "referenceId", value: consent.referenceId ?? null },
   ];
-  const ofReference = (rows: ReadonlyArray<Record<string, unknown>>) =>
-    rows
-      .filter((row) => (row["referenceId"] ?? null) === (consent.referenceId ?? null))
-      .map((row) => String(row["id"]));
-  yield* Effect.promise(async () => {
-    const access = ofReference(
-      await context.adapter.findMany<Record<string, unknown>>({
-        model: "oauthAccessToken",
-        where: sameGrant,
-      }),
-    );
-    for (const id of access)
-      await context.adapter.delete({
-        model: "oauthAccessToken",
-        where: [{ field: "id", value: id }],
+  yield* Effect.promise(() =>
+    context.adapter.transaction(async (trx) => {
+      await trx.delete({
+        model: "oauthConsent",
+        where: [{ field: "id", value: consent.id }],
       });
-    const refresh = ofReference(
-      await context.adapter.findMany<Record<string, unknown>>({
-        model: "oauthRefreshToken",
-        where: sameGrant,
-      }),
-    );
-    for (const id of refresh)
-      await context.adapter.delete({
-        model: "oauthRefreshToken",
-        where: [{ field: "id", value: id }],
+      await trx.deleteMany({
+        model: "oauthAccessToken",
+        where: grantWhere,
       });
-    await context.adapter.delete({
-      model: "oauthConsent",
-      where: [{ field: "id", value: consent.id }],
-    });
-  });
+      await trx.deleteMany({
+        model: "oauthRefreshToken",
+        where: grantWhere,
+      });
+    }),
+  );
   return HttpServerResponse.empty({ status: 204 });
 });
 

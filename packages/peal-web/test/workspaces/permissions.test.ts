@@ -14,9 +14,18 @@ describe("the permissions the pages read", () => {
     const actingAs = permissionsFor("owner", true);
 
     expect(
-      ["inbox:read", "messages:read", "post:publish", "apiKey:read", "organization:delete"].filter(
-        (permission) => actingAs.includes(permission),
-      ),
+      [
+        "inbox:read",
+        "messages:read",
+        "post:publish",
+        "apiKey:read",
+        "invitation:create",
+        "invitation:cancel",
+        "member:update",
+        "member:delete",
+        "organization:update",
+        "organization:delete",
+      ].filter((permission) => actingAs.includes(permission)),
     ).toStrictEqual([]);
     expect(
       ["analytics:read", "post:read"].filter((permission) => !actingAs.includes(permission)),

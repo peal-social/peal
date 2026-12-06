@@ -15,7 +15,7 @@ import { MemoryAuthDatabase } from "../src/Auth/AuthDatabase.ts";
 import { servePeal } from "../src/Http.ts";
 import { outsideInMemory } from "../src/Outside.ts";
 import { hostPeal, MemoryStores } from "../src/PealLive.ts";
-import { browser, openWorkspace } from "./accounts.ts";
+import { browser, join, openWorkspace } from "./accounts.ts";
 import { unique } from "./stores/support.ts";
 import { actingAs, ports } from "./support.ts";
 
@@ -165,6 +165,79 @@ describe("partner accounts, served", () => {
           (yield* call(HttpClientRequest.get("/api/partner/workspaces"), bearer(reader))).status,
           401,
         );
+      }).pipe(Effect.provide(served())),
+  );
+
+  it.live(
+    "demoting a partner key's maker to viewer strips its partner workspace scopes immediately",
+    () =>
+      Effect.gen(function* () {
+        const home = `ws-${unique()}`;
+        const owner = yield* openWorkspace(home, `owner-${unique()}`);
+        const admin = yield* join(home, "admin", `admin-${unique()}`);
+        const access = yield* AccessApi.Client;
+        const ownerHeaders = Headers.fromInput(browser(owner, home));
+
+        const desk = yield* asStaff;
+        yield* desk.GrantPartner(
+          { workspaceId: WorkspaceId.make(home), name: "Demoted Co" },
+          { consistency: "strong" },
+        );
+
+        const issued = yield* issue(browser(admin, home), [
+          "workspaces:read",
+          "workspaces:write",
+          "workspaces:delete",
+        ]);
+        assert.strictEqual(issued.status, 201);
+        const key: string = issued.body.key;
+
+        const created = yield* call(
+          HttpClientRequest.post("/api/partner/workspaces").pipe(
+            HttpClientRequest.bodyJsonUnsafe({ name: "Customer Before Demotion" }),
+          ),
+          bearer(key),
+        );
+        assert.strictEqual(created.status, 201);
+        const customerId: string = created.body.id;
+
+        // Owner demotes the key's maker from admin to viewer: partner scopes must vanish.
+        yield* access.ChangeRole(
+          { workspaceId: WorkspaceId.make(home), userId: admin.userId, role: "viewer" },
+          { headers: ownerHeaders, consistency: "strong" },
+        );
+
+        const listRefused = yield* call(
+          HttpClientRequest.get("/api/partner/workspaces"),
+          bearer(key),
+        );
+        assert.strictEqual(listRefused.status, 403);
+        assert.deepStrictEqual(listRefused.body, {
+          _tag: "MissingScope",
+          scope: "workspaces:read",
+        });
+
+        const createRefused = yield* call(
+          HttpClientRequest.post("/api/partner/workspaces").pipe(
+            HttpClientRequest.bodyJsonUnsafe({ name: "Customer After Demotion" }),
+          ),
+          bearer(key),
+        );
+        assert.strictEqual(createRefused.status, 403);
+        assert.deepStrictEqual(createRefused.body, {
+          _tag: "MissingScope",
+          scope: "workspaces:write",
+        });
+
+        const deleteRefused = yield* call(
+          HttpClientRequest.delete(`/api/partner/workspaces/${customerId}`),
+          bearer(key),
+        );
+        assert.strictEqual(deleteRefused.status, 403);
+        assert.deepStrictEqual(deleteRefused.body, {
+          _tag: "MissingScope",
+          scope: "workspaces:delete",
+        });
       }).pipe(Effect.provide(served())),
   );
 });

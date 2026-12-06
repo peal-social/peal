@@ -1,4 +1,5 @@
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
@@ -34,7 +35,12 @@ export const MembershipsLive = Layer.effect(
         Effect.gen(function* () {
           const digest = yield* addresses.digestOf(email);
           const invitation = yield* access.Invitations.get(InvitationId.make(invitationId));
-          return invitation?._tag === "Pending" && invitation.addressDigest === digest;
+          const now = yield* DateTime.now;
+          return (
+            invitation?._tag === "Pending" &&
+            invitation.addressDigest === digest &&
+            DateTime.isGreaterThan(invitation.expiresAt, now)
+          );
         }).pipe(Effect.orElseSucceed(() => false)),
     };
   }),

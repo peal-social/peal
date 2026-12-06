@@ -8,6 +8,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { StaffApi as AccessStaffApi } from "peal-domain-access/StaffApi.api";
 import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
 import { MemberApi as AgentApi } from "peal-domain-agent/MemberApi.api";
 import { MemberApi as AssistantApi } from "peal-domain-assistant/MemberApi.api";
@@ -74,7 +75,11 @@ const actions = new Map<unknown, string>(
  * Api whose commands list `Audited` joins it. The legal officers' answers
  * are kept by the legal model itself, in its register of requests.
  */
-const staffAudited: ReadonlyArray<Domain.Api.Any> = [ShortLinksStaffApi, BillingStaffApi];
+const staffAudited: ReadonlyArray<Domain.Api.Any> = [
+  AccessStaffApi,
+  ShortLinksStaffApi,
+  BillingStaffApi,
+];
 
 const staffActions = new Map<unknown, string>(
   staffAudited.flatMap((api) =>

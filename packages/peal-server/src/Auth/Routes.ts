@@ -21,6 +21,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { InviteeAddresses } from "../Access/InviteeAddresses.ts";
 import { atSurface } from "../Public/Domain.ts";
 import { Auth, authBasePath } from "./Auth.ts";
+import { holdsStaffRole } from "./Authenticator.ts";
 import { providersOf } from "./AuthOptions.ts";
 import { trustedOriginsOf } from "./AuthSettings.ts";
 import { Impersonated } from "./Impersonated.ts";
@@ -200,7 +201,35 @@ const readerOf = Effect.gen(function* () {
       query: { disableCookieCache: true },
     }),
   ).pipe(Effect.orElseSucceed(() => null));
-  return Option.fromNullOr(session);
+  if (session === null) return Option.none();
+  const instance = yield* inAuth(auth.auth);
+  const context = yield* Effect.promise(() => instance.$context);
+  const now = DateTime.toDateUtc(yield* DateTime.now);
+  const active = (row: Record<string, unknown> | null) =>
+    row !== null &&
+    !(
+      row["banned"] === true &&
+      (row["banExpires"] === null ||
+        row["banExpires"] === undefined ||
+        (row["banExpires"] instanceof Date && row["banExpires"] > now))
+    );
+  const userRow = yield* Effect.promise(() =>
+    context.internalAdapter.findUserById(session.user.id),
+  );
+  if (!active(userRow as Record<string, unknown> | null)) return Option.none();
+  const impersonatedBy = session.session.impersonatedBy;
+  if (typeof impersonatedBy === "string" && impersonatedBy !== "") {
+    const staffRow = (yield* Effect.promise(() =>
+      context.internalAdapter.findUserById(impersonatedBy),
+    )) as Record<string, unknown> | null;
+    if (
+      !active(staffRow) ||
+      !holdsStaffRole(typeof staffRow?.["role"] === "string" ? staffRow["role"] : null)
+    ) {
+      return Option.none();
+    }
+  }
+  return Option.some(session);
 });
 
 /**

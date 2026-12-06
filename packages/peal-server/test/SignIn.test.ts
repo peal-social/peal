@@ -3,6 +3,7 @@ import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
 import { RuntimeContext } from "alchemy";
 import * as ConfigProvider from "effect/ConfigProvider";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Cookies from "effect/http/Cookies";
 import * as Headers from "effect/http/Headers";
@@ -10,14 +11,17 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
+import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { InvitationId } from "peal-domain-access/Invitation/Invitation.id";
 import { Invitee, inviteeSubject } from "peal-domain-access/Invitation/Invitee";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { InviteeAddresses, InviteeAddressesLive } from "../src/Access/InviteeAddresses.ts";
 import { Auth, AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { MemoryAuthDatabase } from "../src/Auth/AuthDatabase.ts";
 import { type AuthMessage, MemoryAuthMail, Outbox } from "../src/Auth/AuthMail.ts";
 import { disabledPaths } from "../src/Auth/AuthOptions.ts";
+import { Memberships, MembershipsLive } from "../src/Auth/Memberships.ts";
 import { servePeal } from "../src/Http.ts";
 import { outsideInMemory } from "../src/Outside.ts";
 import { hostPeal, MemoryStores } from "../src/PealLive.ts";
@@ -330,6 +334,48 @@ describe("sign-up by invitation", () => {
         assert.strictEqual(again.status, 200);
       }).pipe(Effect.provide(served({ PEAL_SIGN_UP: "invitation" }))),
   );
+
+  it.effect("an expired pending invitation is refused by the sign-up gate", () =>
+    Effect.gen(function* () {
+      const addresses = yield* InviteeAddresses;
+      const email = `expired-${unique()}@example.test`;
+      const digest = yield* addresses.digestOf(email);
+      const now = yield* DateTime.now;
+      const expiredId = InvitationId.make(`inv_${unique()}exp`);
+      const activeId = InvitationId.make(`inv_${unique()}act`);
+      const fakeAccess = Layer.succeed(AccessInternalApi.Client, {
+        Standing: { get: () => Effect.succeed(null) },
+        Invitations: {
+          get: (id: InvitationId) =>
+            Effect.succeed(
+              id === expiredId
+                ? {
+                    _tag: "Pending" as const,
+                    workspaceId: WorkspaceId.make("ws-1"),
+                    addressDigest: digest,
+                    role: "editor" as const,
+                    expiresAt: DateTime.subtract(now, { minutes: 1 }),
+                  }
+                : id === activeId
+                  ? {
+                      _tag: "Pending" as const,
+                      workspaceId: WorkspaceId.make("ws-1"),
+                      addressDigest: digest,
+                      role: "editor" as const,
+                      expiresAt: DateTime.add(now, { hours: 1 }),
+                    }
+                  : { _tag: "Unknown" as const },
+            ),
+        },
+      } as never);
+      const memberships = yield* Effect.provide(
+        Memberships,
+        MembershipsLive.pipe(Layer.provide(fakeAccess)),
+      );
+      assert.isFalse(yield* memberships.invited(email, expiredId));
+      assert.isTrue(yield* memberships.invited(email, activeId));
+    }).pipe(Effect.provide(InviteeAddressesLive(inMemorySecret))),
+  );
 });
 
 describe("the command line's sign-in and OAuth discovery", () => {
@@ -434,6 +480,105 @@ describe("the command line's sign-in and OAuth discovery", () => {
           resource,
         });
         assert.strictEqual(renewed.status, 200);
+      }).pipe(Effect.provide(served())),
+  );
+
+  it.live(
+    "an unbound OAuth token without workspace:* scope cannot enumerate workspaces or enter a workspace",
+    () =>
+      Effect.gen(function* () {
+        const workspace = `ws-${unique()}`;
+        const owner = yield* openWorkspace(workspace, `scope-${unique()}`);
+        const resource = "http://localhost:8787/api";
+        const auth = yield* Auth;
+        const instance = yield* auth.auth.pipe(
+          Effect.provide(RuntimeContext.phantom),
+          Effect.scoped,
+        );
+        const context = yield* Effect.promise(() => instance.$context);
+        const identityClientId = `identity-only-${unique()}`;
+        const now = new Date();
+        yield* Effect.promise(async () => {
+          await context.adapter.create({
+            model: "oauthClient",
+            data: {
+              clientId: identityClientId,
+              name: "Identity Only Client",
+              redirectUris: ["https://client.example/callback"],
+              grantTypes: ["urn:ietf:params:oauth:grant-type:device_code"],
+              tokenEndpointAuthMethod: "none",
+              scopes: ["openid", "email"],
+              skipConsent: true,
+              disabled: false,
+              createdAt: now,
+              updatedAt: now,
+            },
+          });
+          await context.adapter.create({
+            model: "oauthClientResource",
+            data: {
+              clientId: identityClientId,
+              resourceId: resource,
+              createdAt: now,
+            },
+          });
+        });
+        const issueDeviceToken = (clientId: string, scope: string) =>
+          Effect.gen(function* () {
+            const started = yield* postForm("/api/auth/device/code", {
+              client_id: clientId,
+              scope,
+              resource,
+            });
+            assert.strictEqual(started.status, 200, JSON.stringify(started.body));
+            yield* call(
+              HttpClientRequest.get(
+                `/api/auth/device?user_code=${encodeURIComponent(started.body.user_code)}`,
+              ),
+              { cookie: owner.cookie, origin },
+            );
+            const approved = yield* postJson(
+              "/api/auth/device/approve",
+              { userCode: started.body.user_code },
+              { cookie: owner.cookie },
+            );
+            assert.strictEqual(approved.status, 200, JSON.stringify(approved.body));
+            const tokens = yield* postForm("/api/auth/oauth2/token", {
+              grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+              device_code: started.body.device_code,
+              client_id: clientId,
+              resource,
+            });
+            assert.strictEqual(tokens.status, 200, JSON.stringify(tokens.body));
+            return String(tokens.body.access_token);
+          });
+
+        const identityOnly = yield* issueDeviceToken(identityClientId, "openid email");
+        const adsOnly = yield* issueDeviceToken("peal-cli", "workspace:ads");
+        const access = yield* AccessApi.Client;
+        for (const token of [identityOnly, adsOnly]) {
+          const refusedList = yield* access
+            .Workspaces({}, { headers: Headers.fromInput({ authorization: `Bearer ${token}` }) })
+            .pipe(Effect.flip);
+          assert.strictEqual(refusedList._tag, "Unauthorized");
+          assert.strictEqual(
+            (yield* call(HttpClientRequest.get("/api/v1/links/status"), {
+              authorization: `Bearer ${token}`,
+              "peal-workspace": workspace,
+            })).status,
+            401,
+          );
+        }
+
+        const workspaceReader = yield* issueDeviceToken("peal-cli", "workspace:read");
+        const listed = yield* access.Workspaces(
+          {},
+          { headers: Headers.fromInput({ authorization: `Bearer ${workspaceReader}` }) },
+        );
+        assert.deepStrictEqual(
+          listed.workspaces.map((w) => w.workspaceId),
+          [workspace],
+        );
       }).pipe(Effect.provide(served())),
   );
 

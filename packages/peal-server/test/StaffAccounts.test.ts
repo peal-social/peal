@@ -11,6 +11,8 @@ import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { WorkspaceName } from "peal-domain-access/Workspace/Slug.id";
+import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import { PostId } from "peal-domain-shared/Post.id";
 import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Auth, AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
@@ -374,12 +376,28 @@ describe("staff's actions on accounts", () => {
         assert.strictEqual(session.body.user.id, someone.userId);
         assert.strictEqual(session.body.session.impersonatedBy, desk.userId);
 
-        // What staff change as them is kept in the staff's log too, naming the account.
+        // organization:update is withheld while acting as someone; allowed draft work is kept in the staff's log too.
         const access = yield* AccessApi.Client;
-        yield* access.RenameWorkspace(
+        const renameRefused = yield* access
+          .RenameWorkspace(
+            {
+              workspaceId: WorkspaceId.make(workspace),
+              name: WorkspaceName.make("Renamed for them"),
+            },
+            {
+              headers: { cookie: acting, origin, [workspaceHeader]: workspace },
+              consistency: "strong",
+            },
+          )
+          .pipe(Effect.flip);
+        assert.strictEqual(renameRefused._tag, "MissingPermission");
+        const publishing = yield* PublishingApi.Client;
+        yield* publishing.CreatePost(
           {
+            postId: PostId.make(`post-${unique()}`),
             workspaceId: WorkspaceId.make(workspace),
-            name: WorkspaceName.make("Renamed for them"),
+            content: { parts: [{ text: "Drafted for them", media: [], delaySeconds: 0 }] },
+            targets: [],
           },
           {
             headers: { cookie: acting, origin, [workspaceHeader]: workspace },
@@ -404,11 +422,12 @@ describe("staff's actions on accounts", () => {
         });
         assert.strictEqual(back.body.user.id, desk.userId);
 
-        const entries = yield* logOf(desk, someone.userId, 3);
+        const entries = yield* logOf(desk, someone.userId, 4);
         assert.deepStrictEqual(
           entries.map(({ action, reason, staffId }) => ({ action, reason, staffId })),
           [
             { action: "accountsStaff.stopImpersonating", reason: null, staffId: desk.userId },
+            { action: "publishing.createPost", reason: null, staffId: desk.userId },
             { action: "access.renameWorkspace", reason: null, staffId: desk.userId },
             {
               action: "accountsStaff.impersonate",

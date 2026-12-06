@@ -17,10 +17,10 @@ export interface ServedApi {
 
 /**
  * The {@link Session} middleware over Better Auth: the {@link Authenticator}'s
- * verdict on every call, as the {@link CurrentActor}. A call is a read when
- * it is one of the `apis`' views or queries; anything else (a command, or a
- * call of an Api not listed) is judged as a change: a cookie then needs a
- * trusted origin and a session read fresh.
+ * verdict on every call, as the {@link CurrentActor}. Every session cookie is
+ * read fresh from storage. A call is a read when it is one of the `apis`'
+ * views or queries; anything else (a command, or a call of an Api not listed)
+ * is judged as a change: a cookie then needs a trusted origin.
  *
  * A live read (`watch`, `events`) is judged once, when its WebSocket
  * connects, and its verdict then holds for {@link liveVerdictMillis}: the

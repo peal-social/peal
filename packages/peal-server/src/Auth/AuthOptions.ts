@@ -12,6 +12,7 @@ import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import type { GenericOAuthConfig } from "better-auth/plugins/generic-oauth";
 import { jwt } from "better-auth/plugins/jwt";
 import { twoFactor } from "better-auth/plugins/two-factor";
+import * as Encoding from "effect/encoding/Base64Url";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import type { AuthMessage, Locale } from "./AuthMail.ts";
@@ -66,7 +67,6 @@ export const signUpInvitationHeader = "peal-invitation";
 /** The code a sign-up the server's mode refuses answers with. */
 export const signUpByInvitationCode = "SIGN_UP_BY_INVITATION";
 
-const fiveMinutes = 5 * 60;
 const fifteenMinutes = 15 * 60;
 const oneHour = 60 * 60;
 const oneDay = 24 * oneHour;
@@ -155,6 +155,112 @@ const decodeEmail = (body: unknown): string | undefined =>
   typeof (body as { email?: unknown }).email === "string"
     ? (body as { email: string }).email
     : undefined;
+
+const decodeRefreshGrantToken = (body: unknown): string | undefined =>
+  typeof body === "object" &&
+  body !== null &&
+  (body as { grant_type?: unknown }).grant_type === "refresh_token" &&
+  typeof (body as { refresh_token?: unknown }).refresh_token === "string"
+    ? (body as { refresh_token: string }).refresh_token
+    : undefined;
+
+const decodeReturnedRefreshToken = (returned: unknown): string | undefined =>
+  typeof returned === "object" &&
+  returned !== null &&
+  !(returned instanceof Error) &&
+  typeof (returned as { refresh_token?: unknown }).refresh_token === "string"
+    ? (returned as { refresh_token: string }).refresh_token
+    : undefined;
+
+const hashOAuthToken = async (token: string): Promise<string> => {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return Encoding.encode(new Uint8Array(hash));
+};
+
+const grantWhereOf = (userId: string, clientId: string, referenceId: string | null) => [
+  { field: "userId", value: userId },
+  { field: "clientId", value: clientId },
+  { field: "referenceId", value: referenceId },
+];
+
+const deleteGrantTokens = async (
+  adapter: GenericEndpointContext["context"]["adapter"],
+  userId: string,
+  clientId: string,
+  referenceId: string | null,
+) => {
+  const where = grantWhereOf(userId, clientId, referenceId);
+  await adapter.transaction(async (trx) => {
+    await trx.deleteMany({ model: "oauthAccessToken", where });
+    await trx.deleteMany({ model: "oauthRefreshToken", where });
+  });
+};
+
+const consentExists = async (
+  adapter: GenericEndpointContext["context"]["adapter"],
+  userId: string,
+  clientId: string,
+  referenceId: string | null,
+): Promise<boolean> => {
+  const consent = await adapter.findOne<Record<string, unknown>>({
+    model: "oauthConsent",
+    where: grantWhereOf(userId, clientId, referenceId),
+  });
+  return consent !== null;
+};
+
+const grantRevokedError = () =>
+  new APIError("BAD_REQUEST", {
+    error: "invalid_grant",
+    error_description: "grant revoked",
+  });
+
+/**
+ * Refuses a `refresh_token` grant whose application consent was revoked
+ * (before rotation starts) and deletes any orphaned tokens left for that
+ * grant. Trusted device-code grants (`peal-cli`) carry no consent row.
+ */
+const refuseRevokedRefreshToken = async (ctx: GenericEndpointContext): Promise<void> => {
+  if (ctx.path !== "/oauth2/token") return;
+  const presented = decodeRefreshGrantToken(ctx.body);
+  if (presented === undefined) return;
+  const row = await ctx.context.adapter.findOne<Record<string, unknown>>({
+    model: "oauthRefreshToken",
+    where: [{ field: "token", value: await hashOAuthToken(presented) }],
+  });
+  if (row === null) return;
+  const clientId = typeof row["clientId"] === "string" ? row["clientId"] : "";
+  const userId = typeof row["userId"] === "string" ? row["userId"] : "";
+  const referenceId = typeof row["referenceId"] === "string" ? row["referenceId"] : null;
+  if (clientId === "" || userId === "" || clientId === cliClientId) return;
+  if (await consentExists(ctx.context.adapter, userId, clientId, referenceId)) return;
+  await deleteGrantTokens(ctx.context.adapter, userId, clientId, referenceId);
+  throw grantRevokedError();
+};
+
+/**
+ * Closes the rotation-vs-revocation window: if an application consent was
+ * revoked while `/oauth2/token` was rotating its refresh token, the newly
+ * minted tokens are removed and the response is rejected with `invalid_grant`.
+ */
+const enforceConsentAfterRefresh = async (ctx: GenericEndpointContext): Promise<void> => {
+  if (ctx.path !== "/oauth2/token") return;
+  if (decodeRefreshGrantToken(ctx.body) === undefined) return;
+  const minted = decodeReturnedRefreshToken(ctx.context.returned);
+  if (minted === undefined) return;
+  const row = await ctx.context.adapter.findOne<Record<string, unknown>>({
+    model: "oauthRefreshToken",
+    where: [{ field: "token", value: await hashOAuthToken(minted) }],
+  });
+  if (row === null) throw grantRevokedError();
+  const clientId = typeof row["clientId"] === "string" ? row["clientId"] : "";
+  const userId = typeof row["userId"] === "string" ? row["userId"] : "";
+  const referenceId = typeof row["referenceId"] === "string" ? row["referenceId"] : null;
+  if (clientId === "" || userId === "" || clientId === cliClientId) return;
+  if (await consentExists(ctx.context.adapter, userId, clientId, referenceId)) return;
+  await deleteGrantTokens(ctx.context.adapter, userId, clientId, referenceId);
+  throw grantRevokedError();
+};
 
 /**
  * Refuses a password sign-up the server's mode does not admit, with 403
@@ -339,7 +445,7 @@ const oauthServer = (settings: AuthSettings, hooks: AuthHooks) =>
  *   signs in with, and self-registration for MCP clients where allowed.
  * - Google and one OpenID Connect provider, each when set; Turnstile on
  *   sign-up, sign-in and password resets when its key is set.
- * - Sessions last 30 days, renewed daily, cached in a cookie five minutes.
+ * - Sessions last 30 days, renewed daily, always validated against storage (no cookie cache).
  * - The routes' rate limits count in the secondary storage, by the
  *   client's address as `AUTH_IP_HEADERS` names it.
  */
@@ -427,6 +533,10 @@ export const authOptions = (settings: AuthSettings, hooks: AuthHooks) => {
       before: createAuthMiddleware(async (ctx) => {
         await refuseImpersonated(ctx);
         await refuseUnadmittedSignUps(ctx, settings, hooks);
+        await refuseRevokedRefreshToken(ctx);
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        await enforceConsentAfterRefresh(ctx);
       }),
     },
     // A provider's callback that fails before its state is read sends the
@@ -435,7 +545,7 @@ export const authOptions = (settings: AuthSettings, hooks: AuthHooks) => {
     session: {
       expiresIn: thirtyDays,
       updateAge: oneDay,
-      cookieCache: { enabled: true, maxAge: fiveMinutes },
+      cookieCache: { enabled: false },
       // Sessions are read from the secondary storage; the table keeps a copy
       // for the staff's and the person's lists of sessions.
       storeSessionInDatabase: true,

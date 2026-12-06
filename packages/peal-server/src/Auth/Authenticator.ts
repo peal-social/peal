@@ -6,7 +6,9 @@ import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import { managePartner, readPartner } from "peal-domain-access/Grants";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
+import type { PartnerScope } from "peal-domain-access/Partner/Scope";
 import type { Tenant } from "peal-domain-access/Partner/Tenancy.query";
 import type { Actor } from "peal-domain-shared/Actor";
 import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
@@ -23,6 +25,7 @@ import { trustedOriginsOf } from "./AuthSettings.ts";
 import { digestOf, isApiKey } from "./Keys.ts";
 import {
   apiResourceOf,
+  entersWorkspaces,
   grantedPermissions,
   issuerOf,
   mcpResourcesOf,
@@ -72,14 +75,14 @@ export class Authenticator extends Context.Service<
   Authenticator,
   {
     /**
-     * The actor behind a request's headers. `write` says the request changes
-     * something: a cookie then needs a trusted `Origin`, and its session is
-     * read from the database, never its five-minute cache. A cookie read
-     * that names an origin, or opens a WebSocket, needs a trusted one too. A workspace the
-     * request names that does not exist, or that the caller is not in, is
-     * WorkspaceNotFound either way; a member whose account lacks the second
-     * step the workspace (or, for staff, the server) requires is
-     * SecondStepRequired.
+     * The actor behind a request's headers. Every session cookie is read
+     * fresh from storage, never from a cookie cache. `write` says the
+     * request changes something: a cookie then needs a trusted `Origin`.
+     * A cookie read that names an origin, or opens a WebSocket, needs a
+     * trusted one too. A workspace the request names that does not exist,
+     * or that the caller is not in, is WorkspaceNotFound either way; a
+     * member whose account lacks the second step the workspace (or, for
+     * staff, the server) requires is SecondStepRequired.
      */
     readonly authenticate: (
       headers: Headers.Headers,
@@ -115,6 +118,13 @@ const decodeAccount = Schema.decodeUnknownEffect(Account);
 /** Whether an account's roles, as Better Auth stores them (comma-separated, `admin,legal`), make it staff. */
 export const holdsStaffRole = (roles: string | null | undefined) =>
   (roles ?? "").split(",").some((name) => name.trim() === staffRole);
+
+/** The permission a partner key's maker must still hold in the home workspace for each partner scope. */
+const partnerScopePermission = {
+  "workspaces:read": readPartner,
+  "workspaces:write": managePartner,
+  "workspaces:delete": managePartner,
+} as const satisfies Record<PartnerScope, string>;
 
 const banned = (account: Account, now: Date) =>
   account.banned === true &&
@@ -247,7 +257,7 @@ export const AuthenticatorLive = Layer.effect(
         keyId: bearer.keyId,
         partnerId: bearer.partnerId,
         makerId: bearer.makerId,
-        scopes: bearer.scopes,
+        scopes: bearer.scopes.filter((scope) => held.includes(partnerScopePermission[scope])),
         permissions: bearer.permissions.filter(
           (p) => held.includes(p) && !personOnlyPermissions.has(p),
         ),
@@ -299,6 +309,8 @@ export const AuthenticatorLive = Layer.effect(
       const claims = decodeClaims(payload);
       if (claims._tag === "None") return yield* refused;
       const { sub, azp, scope } = claims.value;
+      const scopes = (scope ?? "").split(" ").filter((s) => s !== "");
+      if (!entersWorkspaces(scopes)) return yield* refused;
       const bound = claims.value[workspaceClaim];
       const account = yield* standingAccount(sub);
       const via: Credential = { _tag: "OAuth", clientId: azp };
@@ -312,7 +324,7 @@ export const AuthenticatorLive = Layer.effect(
       const permissions = grantedPermissions(
         {
           clientId: azp,
-          scopes: (scope ?? "").split(" "),
+          scopes,
           workspaceId: bound === undefined ? undefined : WorkspaceId.make(bound),
         },
         workspaceId,
@@ -347,12 +359,17 @@ export const AuthenticatorLive = Layer.effect(
       const session = yield* inAuth(
         auth.api.getSession({
           headers: new globalThis.Headers(Object.entries(headers)),
-          query: { disableCookieCache: write },
+          query: { disableCookieCache: true },
         }),
       ).pipe(Effect.orDie);
       if (session === null) return yield* refused;
       const user = yield* standingAccount(session.user.id);
       const impersonatedBy = session.session.impersonatedBy;
+      if (impersonatedBy) {
+        const staff = yield* standingAccount(impersonatedBy);
+        if (!holdsStaffRole(staff.role)) return yield* refused;
+        if (auth.settings.staffTwoStep && staff.twoFactorEnabled !== true) return yield* secondStep;
+      }
       const secondFactor = user.twoFactorEnabled === true;
       const via: Credential = {
         _tag: "Session",

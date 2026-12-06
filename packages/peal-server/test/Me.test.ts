@@ -3,6 +3,7 @@ import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
 import { RuntimeContext } from "alchemy";
 import * as Effect from "effect/Effect";
+import * as Encoding from "effect/encoding/Base64Url";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
@@ -189,6 +190,159 @@ describe("the person's own routes", () => {
         }));
         assert.deepStrictEqual(
           [left.consents.length, left.refresh.length, left.access.length],
+          [0, 0, 0],
+        );
+      }).pipe(Effect.provide(served())),
+  );
+
+  it.live(
+    "revoking an application leaves no usable refresh token even when racing a concurrent refresh_token grant",
+    () =>
+      Effect.gen(function* () {
+        const person = yield* signUp(`apps-race-${unique()}`);
+        const now = new Date();
+        const later = new Date(now.getTime() + 3_600_000);
+        const rawRefresh = `synthetic-rt-${unique()}`;
+        const hashedRefresh = yield* Effect.promise(async () => {
+          const digest = await crypto.subtle.digest(
+            "SHA-256",
+            new TextEncoder().encode(rawRefresh),
+          );
+          return Encoding.encode(new Uint8Array(digest));
+        });
+        const clientId = `synthetic-app-${unique()}`;
+        const consentId = yield* withAdapter(async (context) => {
+          await context.adapter.create({
+            model: "oauthClient",
+            data: {
+              clientId,
+              name: "Synthetic OAuth App",
+              redirectUris: ["https://client.example/callback"],
+              grantTypes: ["authorization_code", "refresh_token"],
+              tokenEndpointAuthMethod: "none",
+              scopes: ["openid", "offline_access", "workspace:read"],
+              disabled: false,
+              createdAt: now,
+              updatedAt: now,
+            },
+          });
+          const consent = await context.adapter.create({
+            model: "oauthConsent",
+            data: {
+              clientId,
+              userId: person.userId,
+              referenceId: "ws-synthetic-race",
+              scopes: ["openid", "offline_access", "workspace:read"],
+              createdAt: now,
+              updatedAt: now,
+            },
+          });
+          await context.adapter.create({
+            model: "oauthRefreshToken",
+            data: {
+              token: hashedRefresh,
+              clientId,
+              userId: person.userId,
+              referenceId: "ws-synthetic-race",
+              scopes: ["openid", "offline_access", "workspace:read"],
+              resources: ["http://localhost:8787/api"],
+              createdAt: now,
+              expiresAt: later,
+            },
+          });
+          return String(consent.id);
+        });
+
+        // Race revokeApplication against a concurrent refresh_token rotation.
+        const [revoked, refreshed] = yield* Effect.all(
+          [
+            call(
+              HttpClientRequest.post(`/api/me/applications/${consentId}/revoke`),
+              browser(person),
+            ),
+            call(
+              HttpClientRequest.post("/api/auth/oauth2/token").pipe(
+                HttpClientRequest.bodyUrlParams({
+                  grant_type: "refresh_token",
+                  refresh_token: rawRefresh,
+                  client_id: clientId,
+                  resource: "http://localhost:8787/api",
+                }),
+              ),
+              {},
+            ),
+          ],
+          { concurrency: "unbounded" },
+        );
+        assert.strictEqual(revoked.status, 204);
+
+        // If a rotated refresh token was returned before revocation finished, presenting it now
+        // must fail and leave zero refresh tokens behind.
+        if (refreshed.status === 200 && typeof refreshed.body?.refresh_token === "string") {
+          const replay = yield* call(
+            HttpClientRequest.post("/api/auth/oauth2/token").pipe(
+              HttpClientRequest.bodyUrlParams({
+                grant_type: "refresh_token",
+                refresh_token: refreshed.body.refresh_token,
+                client_id: clientId,
+                resource: "http://localhost:8787/api",
+              }),
+            ),
+            {},
+          );
+          assert.strictEqual(replay.status, 400);
+        }
+
+        // Even an orphaned refresh token row inserted after consent deletion is rejected and purged.
+        const orphanRaw = `synthetic-orphan-${unique()}`;
+        const orphanHash = yield* Effect.promise(async () => {
+          const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(orphanRaw));
+          return Encoding.encode(new Uint8Array(digest));
+        });
+        yield* withAdapter((context) =>
+          context.adapter.create({
+            model: "oauthRefreshToken",
+            data: {
+              token: orphanHash,
+              clientId,
+              userId: person.userId,
+              referenceId: "ws-synthetic-race",
+              scopes: ["openid", "offline_access", "workspace:read"],
+              resources: ["http://localhost:8787/api"],
+              createdAt: now,
+              expiresAt: later,
+            },
+          }),
+        );
+        const orphanRefresh = yield* call(
+          HttpClientRequest.post("/api/auth/oauth2/token").pipe(
+            HttpClientRequest.bodyUrlParams({
+              grant_type: "refresh_token",
+              refresh_token: orphanRaw,
+              client_id: clientId,
+              resource: "http://localhost:8787/api",
+            }),
+          ),
+          {},
+        );
+        assert.strictEqual(orphanRefresh.status, 400);
+
+        const remaining = yield* withAdapter(async (context) => ({
+          consents: await context.adapter.findMany({
+            model: "oauthConsent",
+            where: [{ field: "userId", value: person.userId }],
+          }),
+          refresh: await context.adapter.findMany({
+            model: "oauthRefreshToken",
+            where: [{ field: "userId", value: person.userId }],
+          }),
+          access: await context.adapter.findMany({
+            model: "oauthAccessToken",
+            where: [{ field: "userId", value: person.userId }],
+          }),
+        }));
+        assert.deepStrictEqual(
+          [remaining.consents.length, remaining.refresh.length, remaining.access.length],
           [0, 0, 0],
         );
       }).pipe(Effect.provide(served())),

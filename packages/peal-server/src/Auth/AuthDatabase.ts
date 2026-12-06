@@ -1,6 +1,6 @@
-import type { Database } from "@alchemy.run/better-auth/Database";
-import { Drizzle } from "@alchemy.run/better-auth/Drizzle";
+import { Database, type DatabaseInput } from "@alchemy.run/better-auth/Database";
 import { Memory } from "@alchemy.run/better-auth/Memory";
+import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -43,7 +43,13 @@ export const PostgresAuthDatabase = <E, R>(url: Effect.Effect<Redacted.Redacted<
         (opened) => Effect.promise(() => opened.end()),
       );
       const db = drizzle({ client: pool, relations: schema.authRelations });
+      const database = Layer.sync(Database, () => ({
+        provider: "postgres" as const,
+        runtime: Effect.succeed(
+          drizzleAdapter(db, { provider: "pg", schema, transaction: true }) as DatabaseInput,
+        ),
+      }));
       // Its secondary storage (sessions, rate limits) on the same database, shared by every process.
-      return Layer.mergeAll(Drizzle(db, { provider: "pg", schema }), PostgresAuthStorage(url));
+      return Layer.mergeAll(database, PostgresAuthStorage(url));
     }),
   );

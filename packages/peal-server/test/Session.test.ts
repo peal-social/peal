@@ -8,6 +8,8 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import { InvitationId } from "peal-domain-access/Invitation/Invitation.id";
+import { Invitee, inviteeSubject } from "peal-domain-access/Invitation/Invitee";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { StaffApi as LegalStaffApi } from "peal-domain-legal/StaffApi.api";
 import { UserId } from "peal-domain-shared/User.id";
@@ -173,7 +175,7 @@ for (const [name, auth, available] of auths) {
       );
 
       it.live(
-        "a command reads its session fresh: signed out a moment ago, it changes nothing",
+        "a session is read fresh on every read and write: signed out a moment ago, it reads and changes nothing",
         () =>
           Effect.gen(function* () {
             const workspace = ws();
@@ -183,7 +185,13 @@ for (const [name, auth, available] of auths) {
               browser(owner),
             );
             assert.strictEqual(signedOut.status, 200);
+            assert.strictEqual((yield* status(browser(owner, workspace))).status, 401);
             assert.strictEqual((yield* choose(browser(owner, workspace))).status, 401);
+            const rpc = yield* AccessApi.Client;
+            const rpcRead = yield* rpc.Members.get(WorkspaceId.make(workspace), {
+              headers: Headers.fromInput(browser(owner, workspace)),
+            }).pipe(Effect.flip);
+            assert.strictEqual(rpcRead._tag, "Unauthorized");
           }).pipe(Effect.provide(served(auth()))),
       );
 
@@ -217,17 +225,19 @@ for (const [name, auth, available] of auths) {
       );
 
       it.live(
-        "staff acting as someone lose the withheld permissions: what the person may still do, no keys",
+        "staff acting as someone lose the withheld permissions: reads stay, mutations that outlive impersonation are refused",
         () =>
           Effect.gen(function* () {
             const workspace = ws();
             const owner = yield* openWorkspace(workspace, `owner-${unique()}`);
+            const member = yield* join(workspace, "editor", `editor-${unique()}`);
             const desk = yield* signUp(`staff-${unique()}`);
             yield* updateUser(desk.userId, { role: "admin" });
             const actingAsOwner = yield* impersonate(desk, owner.userId);
             const headers = { cookie: actingAsOwner, origin, "peal-workspace": workspace };
-            // organization:update stays theirs; apiKey:create is withheld.
-            assert.strictEqual((yield* choose(headers)).status, 200);
+            // Reads stay theirs; organization:update, apiKey:create, invitation:*, and member:* are withheld.
+            assert.strictEqual((yield* status(headers)).status, 200);
+            assert.strictEqual((yield* choose(headers)).status, 403);
             const keys = yield* call(
               HttpClientRequest.post("/api/keys").pipe(
                 HttpClientRequest.bodyJsonUnsafe({ name: "Script", permissions: ["post:read"] }),
@@ -239,6 +249,80 @@ for (const [name, auth, available] of auths) {
               _tag: "MissingPermission",
               permission: "apiKey:create",
             });
+            const rpc = yield* AccessApi.Client;
+            const rpcHeaders = Headers.fromInput(headers);
+            const invitationId = InvitationId.make(`inv_${unique()}${unique()}`);
+            const inviteRefused = yield* rpc
+              .Invite(
+                {
+                  workspaceId: WorkspaceId.make(workspace),
+                  invitationId,
+                  invitee: Invitee.plain(inviteeSubject(invitationId), "blocked@example.test"),
+                  role: "viewer",
+                },
+                { headers: rpcHeaders },
+              )
+              .pipe(Effect.flip);
+            assert.strictEqual(inviteRefused._tag, "MissingPermission");
+            const cancelRefused = yield* rpc
+              .CancelInvitation(
+                { workspaceId: WorkspaceId.make(workspace), invitationId },
+                { headers: rpcHeaders },
+              )
+              .pipe(Effect.flip);
+            assert.strictEqual(cancelRefused._tag, "MissingPermission");
+            const roleRefused = yield* rpc
+              .ChangeRole(
+                {
+                  workspaceId: WorkspaceId.make(workspace),
+                  userId: member.userId,
+                  role: "viewer",
+                },
+                { headers: rpcHeaders },
+              )
+              .pipe(Effect.flip);
+            assert.strictEqual(roleRefused._tag, "MissingPermission");
+            const removeRefused = yield* rpc
+              .RemoveMember(
+                { workspaceId: WorkspaceId.make(workspace), userId: member.userId },
+                { headers: rpcHeaders },
+              )
+              .pipe(Effect.flip);
+            assert.strictEqual(removeRefused._tag, "MissingPermission");
+          }).pipe(Effect.provide(served(auth()))),
+      );
+
+      it.live(
+        "an impersonation session stops at once when the impersonating staff member is banned or stripped of staff role",
+        () =>
+          Effect.gen(function* () {
+            const workspace = ws();
+            const owner = yield* openWorkspace(workspace, `owner-${unique()}`);
+            const bannedDesk = yield* signUp(`staff-ban-${unique()}`);
+            yield* updateUser(bannedDesk.userId, { role: "admin" });
+            const actingBanned = yield* impersonate(bannedDesk, owner.userId);
+            const bannedHeaders = { cookie: actingBanned, origin, "peal-workspace": workspace };
+            assert.strictEqual((yield* status(bannedHeaders)).status, 200);
+            yield* updateUser(bannedDesk.userId, { banned: true });
+            assert.strictEqual((yield* status(bannedHeaders)).status, 401);
+            assert.strictEqual(
+              (yield* call(HttpClientRequest.get("/api/invitations"), { cookie: actingBanned }))
+                .status,
+              401,
+            );
+
+            const demotedDesk = yield* signUp(`staff-demote-${unique()}`);
+            yield* updateUser(demotedDesk.userId, { role: "admin" });
+            const actingDemoted = yield* impersonate(demotedDesk, owner.userId);
+            const demotedHeaders = { cookie: actingDemoted, origin, "peal-workspace": workspace };
+            assert.strictEqual((yield* status(demotedHeaders)).status, 200);
+            yield* updateUser(demotedDesk.userId, { role: "user" });
+            assert.strictEqual((yield* status(demotedHeaders)).status, 401);
+            assert.strictEqual(
+              (yield* call(HttpClientRequest.get("/api/invitations"), { cookie: actingDemoted }))
+                .status,
+              401,
+            );
           }).pipe(Effect.provide(served(auth()))),
       );
 

@@ -9,6 +9,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpServer from "effect/http/HttpServer";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
+import { PartnerName } from "peal-domain-access/Partner/Details";
 import { StaffApi as AccessStaffApi } from "peal-domain-access/StaffApi.api";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -260,6 +261,39 @@ describe("the staff console's calls", () => {
         .Oversight({ workspaceId: workspace }, { headers: browser(owner) })
         .pipe(Effect.flip);
       assert.strictEqual(refused._tag, "StaffOnly");
+    }).pipe(Effect.scoped, Effect.provide(served())),
+  );
+
+  it.live("GrantPartner on Access.StaffApi is recorded in the staff audit log", () =>
+    Effect.gen(function* () {
+      const workspace = WorkspaceId.make(`ws-grant-${unique()}`);
+      yield* openWorkspace(workspace);
+      const desk = yield* staffMember;
+      const server = yield* HttpServer.HttpServer;
+      const port = server.address._tag === "UnixPathAddress" ? 0 : server.address.port;
+
+      const accessStaff = yield* AccessStaffApi.client.pipe(
+        Effect.provide(
+          Domain.protocolHttp(`http://127.0.0.1:${port}/api${rpcPaths["access-staff"]}`).pipe(
+            Layer.provide(FetchHttpClient.layer),
+          ),
+        ),
+      );
+      yield* accessStaff.GrantPartner(
+        { workspaceId: workspace, name: PartnerName.make("Audited Partner") },
+        { headers: asStaff(desk), consistency: "strong" },
+      );
+
+      const log = yield* until(
+        query("/staff/audit-logs/StaffEntries", { targetId: workspace }, readingAs(desk)),
+        (r) => r.status !== 200 || r.body.entries.length > 0,
+      );
+      assert.strictEqual(log.status, 200);
+      assert.deepInclude(log.body.entries[0], {
+        staffId: desk.userId,
+        action: "accessStaff.grantPartner",
+        result: "success",
+      });
     }).pipe(Effect.scoped, Effect.provide(served())),
   );
 });
