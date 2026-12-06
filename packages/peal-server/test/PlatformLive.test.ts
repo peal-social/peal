@@ -88,6 +88,12 @@ const harness = (opts: {
 
   const adapter: PlatformAdapter = {
     platform: "mastodon",
+    capabilities: { server: false, threads: true, maxMedia: 4, lookUp: false },
+    signIn: {
+      _tag: "Redirect",
+      start: () => Effect.die(new Error("unused in PlatformLive test")),
+      complete: () => Effect.die(new Error("unused in PlatformLive test")),
+    },
     publish: (call) =>
       Effect.sync(() => {
         publishCalls += 1;
@@ -156,7 +162,7 @@ describe("PlatformLive authoritative PostSnapshot reads (C-07)", () => {
         });
         assert.deepStrictEqual(outcome, { _tag: "Unknown", reason: "interrupted" });
         assert.strictEqual(counts().publishCalls, 0);
-      }),
+      }).pipe(Effect.provide(RuntimeContext.phantom)),
   );
 
   it.effect(
@@ -186,7 +192,7 @@ describe("PlatformLive authoritative PostSnapshot reads (C-07)", () => {
           assert.strictEqual(refusal.code, "notSent");
         }
         assert.strictEqual(counts().publishCalls, 0);
-      }),
+      }).pipe(Effect.provide(RuntimeContext.phantom)),
   );
 
   it.effect(
@@ -220,7 +226,7 @@ describe("PlatformLive authoritative PostSnapshot reads (C-07)", () => {
           parent: "remote-part-0",
           root: "remote-part-0",
         });
-      }),
+      }).pipe(Effect.provide(RuntimeContext.phantom)),
   );
 
   it.effect(
@@ -249,6 +255,6 @@ describe("PlatformLive authoritative PostSnapshot reads (C-07)", () => {
         });
         assert.strictEqual(counts().editCalls, 1);
         assert.strictEqual(counts().editedText, "Edited synthetic text");
-      }),
+      }).pipe(Effect.provide(RuntimeContext.phantom)),
   );
 });

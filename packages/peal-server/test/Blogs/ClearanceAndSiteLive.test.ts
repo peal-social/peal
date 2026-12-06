@@ -263,7 +263,7 @@ describe("Blogs SiteLive authoritative ArticleSnapshot reads (C-07)", () => {
         assert.strictEqual(outcome._tag, "Live");
         assert.strictEqual(seen().publishedTitle, "Immediate publish title");
         assert.deepStrictEqual(seen().publishedScheduledAt, scheduledAt);
-      }),
+      }).pipe(Effect.provide(RuntimeContext.phantom)),
   );
 
   it.effect(
@@ -282,6 +282,6 @@ describe("Blogs SiteLive authoritative ArticleSnapshot reads (C-07)", () => {
           change: 1,
         });
         assert.strictEqual(seen().updatedTitle, "Updated synthetic title");
-      }),
+      }).pipe(Effect.provide(RuntimeContext.phantom)),
   );
 });
