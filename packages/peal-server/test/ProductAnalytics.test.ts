@@ -127,6 +127,7 @@ describe("PostHogProductAnalytics", () => {
           workspace_id: workspaceId,
           $geoip_disable: true,
           environment: "test",
+          service: "peal-server",
         });
         const request = api.received.find((each) => each.path === "/i/v1/analytics/events");
         assert.strictEqual(request?.headers.authorization, "Bearer phc_synthetic");

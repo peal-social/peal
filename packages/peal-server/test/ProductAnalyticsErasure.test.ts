@@ -48,6 +48,7 @@ describe("ErasureLive product analytics wiring", () => {
         ProductAnalytics.of({
           enabled: true,
           capture: () => Effect.void,
+          identifyGroup: () => Effect.void,
           forget: (distinctIds) =>
             Effect.sync(() => {
               calls.push([...distinctIds]);
@@ -102,6 +103,7 @@ describe("ErasureLive product analytics wiring", () => {
         ProductAnalytics.of({
           enabled: true,
           capture: () => Effect.void,
+          identifyGroup: () => Effect.void,
           forget: (distinctIds) =>
             Effect.sync(() => {
               calls.push([...distinctIds]);
@@ -157,6 +159,7 @@ describe("ErasureLive product analytics wiring", () => {
           ProductAnalytics.of({
             enabled: true,
             capture: () => Effect.void,
+            identifyGroup: () => Effect.void,
             forget: (distinctIds) =>
               Effect.sync(() => {
                 calls.push([...distinctIds]);

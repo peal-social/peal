@@ -60,6 +60,8 @@ const unbound = new Set([
   "STRIPE_API_URL",
   // A fake X in the tests.
   "X_API_URL",
+  // Per-process telemetry service name set by Telemetry / container definitions, never shared across processes.
+  "OTEL_SERVICE_NAME",
 ]);
 
 describe("the settings a stage binds", () => {

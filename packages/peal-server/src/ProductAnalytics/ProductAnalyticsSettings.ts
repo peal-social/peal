@@ -27,6 +27,8 @@ export interface ProductAnalyticsSettings {
   readonly host: string;
   /** The `environment` property of every event. */
   readonly environment: string;
+  /** The `service` property of every event (defaults to `OTEL_SERVICE_NAME` or `peal-server`). */
+  readonly service?: string;
   readonly erasure: Option.Option<Erasure>;
   /** Users and workspaces nothing is ever sent about, by id. */
   readonly excluded: ReadonlySet<string>;
@@ -147,6 +149,9 @@ export const ProductAnalyticsSettings: Config.Config<Option.Option<ProductAnalyt
           Config.all({
             host: host("PEAL_POSTHOG_HOST", defaultHost),
             environment,
+            service: optional("OTEL_SERVICE_NAME").pipe(
+              Config.map((value) => Option.getOrElse(value, () => "peal-server")),
+            ),
             erasure,
             excluded,
           }).pipe(

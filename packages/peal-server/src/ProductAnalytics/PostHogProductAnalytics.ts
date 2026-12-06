@@ -15,10 +15,22 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { type CapturedEvent, captureBatch } from "./Capture.ts";
+import {
+  CurrentCorrelation,
+  currentTraceId,
+  deterministicEventUuid,
+  recordCorrelationStatus,
+} from "./Correlation.ts";
 import { type ErasureOutcome, ProductAnalytics } from "./ProductAnalytics.ts";
 import { ProductAnalyticsErasureFailed } from "./ProductAnalyticsErasureFailed.ts";
 import type { ProductAnalyticsSettings } from "./ProductAnalyticsSettings.ts";
-import { ProductEvent } from "./ProductEvent.ts";
+import {
+  billingAccountSubject,
+  GroupIdentifyEvent,
+  ProductAnalyticsToken,
+  ProductEvent,
+  workspaceSubject,
+} from "./ProductEvent.ts";
 
 /** Events waiting to be sent at most: past it, an event is dropped. */
 export const queueCapacity = 5000;
@@ -66,8 +78,10 @@ const count = (outcome: EventOutcome, amount = 1) =>
     : Metric.update(Metric.withAttributes(productAnalyticsEvents, { outcome }), amount);
 
 const decodeEvent = Schema.decodeUnknownOption(ProductEvent);
+const decodeGroupIdentify = Schema.decodeUnknownOption(GroupIdentifyEvent);
+const decodeToken = Schema.decodeUnknownOption(ProductAnalyticsToken);
 
-const bareId = (id: string) => id.replace(/^workspace:/u, "");
+const bareId = (id: string) => id.replace(/^(?:workspace|billing_account):/u, "");
 
 const normalizeIds = (distinctIds: ReadonlyArray<string>): ReadonlyArray<string> =>
   distinctIds.flatMap((id) => {
@@ -82,7 +96,9 @@ const workspaceOfCaptured = (event: CapturedEvent): string | undefined => {
     if (typeof workspace === "string") return workspace;
   }
   const workspaceId = event.properties["workspace_id"];
-  return typeof workspaceId === "string" ? workspaceId : undefined;
+  if (typeof workspaceId === "string") return workspaceId;
+  const groupKey = event.properties["$group_key"];
+  return typeof groupKey === "string" ? groupKey : undefined;
 };
 
 // A request to PostHog is not Peal's to trace: no span of Peal's trace and
@@ -98,10 +114,10 @@ const untraced = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
  * events go in batches on capture v1 (`captureBatch`), persons are deleted
  * with `personsBulkDeleteCreate`. `capture` checks and queues (at most
  * `queueCapacity`, then drops); one fiber sends what waits, `maxBatch` at a
- * time, pausing `sendPause` after each request. Nothing is sent twice: a
- * failed request is counted and logged, and its events are gone. When the
- * layer closes, what waits is sent within `shutdownTimeout` and the rest
- * counted dropped.
+ * time, pausing `sendPause` after each request. Deterministic `uuid` values
+ * derived from `eventId` ensure retried policies and webhook redeliveries
+ * deduplicate at PostHog. When the layer closes, what waits is sent within
+ * `shutdownTimeout` and the rest counted dropped.
  */
 export const PostHogProductAnalytics = (
   settings: ProductAnalyticsSettings,
@@ -120,6 +136,10 @@ export const PostHogProductAnalytics = (
       const posting = yield* Semaphore.make(1);
       // Taken from the queue and not yet answered: dropped if the server stops meanwhile.
       const inFlight = yield* Ref.make(0);
+      const service = Option.getOrElse(
+        decodeToken(settings.service ?? "peal-server"),
+        () => "peal-server",
+      );
 
       const isLeftOut = (
         distinctId: string,
@@ -137,8 +157,11 @@ export const PostHogProductAnalytics = (
         );
       };
 
-      const leftOutEvent = (event: ProductEvent, gone: ReadonlySet<string>) =>
-        isLeftOut(event.distinctId, event.groups?.workspace, gone);
+      const leftOutEvent = (
+        distinctId: string,
+        workspaceId: string | undefined,
+        gone: ReadonlySet<string>,
+      ) => isLeftOut(distinctId, workspaceId, gone);
 
       const leftOutCaptured = (event: CapturedEvent, gone: ReadonlySet<string>) =>
         isLeftOut(event.distinct_id, workspaceOfCaptured(event), gone);
@@ -243,31 +266,144 @@ export const PostHogProductAnalytics = (
             });
           }
           const event = decoded.value;
-          if (leftOutEvent(event, yield* Ref.get(forgotten))) return yield* count("skipped");
+          const correlation = yield* CurrentCorrelation;
+          const spanTraceId = yield* currentTraceId;
+          const workspaceGroup =
+            event.groups?.workspace ??
+            Option.getOrUndefined(
+              correlation.workspaceId === undefined
+                ? Option.none()
+                : decodeToken(correlation.workspaceId),
+            );
+          const billingAccountGroup =
+            event.groups?.billing_account ??
+            Option.getOrUndefined(
+              correlation.billingAccountId === undefined
+                ? Option.none()
+                : decodeToken(correlation.billingAccountId),
+            );
+          const resolvedGroups =
+            workspaceGroup === undefined && billingAccountGroup === undefined
+              ? undefined
+              : {
+                  ...(workspaceGroup === undefined ? {} : { workspace: workspaceGroup }),
+                  ...(billingAccountGroup === undefined
+                    ? {}
+                    : { billing_account: billingAccountGroup }),
+                };
+
+          if (leftOutEvent(event.distinctId, workspaceGroup, yield* Ref.get(forgotten))) {
+            return yield* count("skipped");
+          }
+
+          const traceId = event.traceId ?? Option.getOrUndefined(spanTraceId);
+          const sessionId = event.sessionId ?? correlation.sessionId;
+          const commandId =
+            event.commandId ??
+            Option.getOrUndefined(
+              correlation.commandId === undefined
+                ? Option.none()
+                : decodeToken(correlation.commandId),
+            );
+          const surface = event.surface ?? correlation.surface;
+          const plan =
+            event.properties["plan"] ??
+            Option.getOrUndefined(
+              correlation.plan === undefined ? Option.none() : decodeToken(correlation.plan),
+            );
+
+          if (traceId === undefined) {
+            yield* recordCorrelationStatus("missing_trace");
+          } else if (event.distinctId.startsWith("workspace:") && workspaceGroup === undefined) {
+            yield* recordCorrelationStatus("missing_workspace");
+          } else {
+            yield* recordCorrelationStatus("complete");
+          }
+
           const timestamp = yield* now;
-          const uuid = randomUUID();
+          const uuid =
+            event.eventId === undefined ? randomUUID() : deterministicEventUuid(event.eventId);
+
           const outcome = yield* stateLock.withPermits(1)(
             Effect.gen(function* () {
-              if (leftOutEvent(event, yield* Ref.get(forgotten))) return "skipped" as const;
+              if (leftOutEvent(event.distinctId, workspaceGroup, yield* Ref.get(forgotten))) {
+                return "skipped" as const;
+              }
               const queued = yield* Queue.offer(queue, {
                 event: event.name,
                 distinct_id: event.distinctId,
                 properties: {
                   ...event.properties,
-                  ...(event.groups === undefined
+                  ...(resolvedGroups === undefined
                     ? {}
                     : {
-                        $groups: event.groups,
+                        $groups: resolvedGroups,
                         // Beside the groups, for a project without group analytics.
-                        ...(event.groups.workspace === undefined
+                        ...(resolvedGroups.workspace === undefined
                           ? {}
-                          : { workspace_id: event.groups.workspace }),
-                        ...(event.groups.billing_account === undefined
+                          : { workspace_id: resolvedGroups.workspace }),
+                        ...(resolvedGroups.billing_account === undefined
                           ? {}
-                          : { billing_account_id: event.groups.billing_account }),
+                          : { billing_account_id: resolvedGroups.billing_account }),
                       }),
+                  ...(sessionId === undefined ? {} : { $session_id: sessionId }),
+                  ...(traceId === undefined ? {} : { trace_id: traceId }),
+                  ...(commandId === undefined ? {} : { command_id: commandId }),
+                  ...(surface === undefined ? {} : { surface }),
+                  ...(plan === undefined ? {} : { plan }),
                   $geoip_disable: true,
                   environment: settings.environment,
+                  service,
+                },
+                timestamp,
+                uuid,
+              });
+              return queued ? ("queued" as const) : ("dropped" as const);
+            }),
+          );
+          yield* count(outcome);
+        }).pipe(Effect.catchCause((cause) => Effect.logWarning("Product analytics failed", cause)));
+
+      const identifyGroup = (input: unknown) =>
+        Effect.gen(function* () {
+          const decoded = decodeGroupIdentify(input);
+          if (Option.isNone(decoded)) {
+            yield* count("invalid");
+            return yield* warn("Left out a group identify event that may not leave", {
+              "peal.product_analytics.event": "$groupidentify",
+            });
+          }
+          const event = decoded.value;
+          const distinctId =
+            event.groupType === "workspace"
+              ? workspaceSubject(event.groupKey)
+              : billingAccountSubject(event.groupKey);
+          if (leftOutEvent(distinctId, event.groupKey, yield* Ref.get(forgotten))) {
+            return yield* count("skipped");
+          }
+          const spanTraceId = yield* currentTraceId;
+          const traceId = event.traceId ?? Option.getOrUndefined(spanTraceId);
+          const timestamp = yield* now;
+          const uuid =
+            event.eventId === undefined
+              ? randomUUID()
+              : deterministicEventUuid(`group:${event.groupType}:${event.eventId}`);
+          const outcome = yield* stateLock.withPermits(1)(
+            Effect.gen(function* () {
+              if (leftOutEvent(distinctId, event.groupKey, yield* Ref.get(forgotten))) {
+                return "skipped" as const;
+              }
+              const queued = yield* Queue.offer(queue, {
+                event: "$groupidentify",
+                distinct_id: distinctId,
+                properties: {
+                  $group_type: event.groupType,
+                  $group_key: event.groupKey,
+                  $group_set: event.properties,
+                  ...(traceId === undefined ? {} : { trace_id: traceId }),
+                  $geoip_disable: true,
+                  environment: settings.environment,
+                  service,
                 },
                 timestamp,
                 uuid,
@@ -341,6 +477,6 @@ export const PostHogProductAnalytics = (
           return "deleted" satisfies ErasureOutcome as ErasureOutcome;
         });
 
-      return ProductAnalytics.of({ enabled: true, capture, forget });
+      return ProductAnalytics.of({ enabled: true, capture, identifyGroup, forget });
     }),
   );

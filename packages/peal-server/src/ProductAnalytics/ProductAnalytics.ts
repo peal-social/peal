@@ -15,11 +15,12 @@ export type ErasureOutcome =
 /**
  * Product analytics: what the server calls when something worth counting
  * happens. `capture` takes an event of unknown shape and checks it against
- * `ProductEvent` (ids, enums, counts and flags only); an event that does
- * not pass is counted and left out, logged by its name alone. It never
- * fails, never dies and never waits on the network: events are queued and
- * sent in batches. Nothing is sent about an excluded user or workspace, nor
- * about one forgotten in this process.
+ * `ProductEvent` (ids, enums, counts and flags only); `identifyGroup` takes
+ * a non-PII `GroupIdentifyEvent` for `workspace` or `billing_account` group
+ * profiles. An event that does not pass is counted and left out, logged by
+ * its name alone. Neither ever fails, dies, or waits on the network: events
+ * are queued and sent in batches. Nothing is sent about an excluded user or
+ * workspace, nor about one forgotten in this process.
  *
  * `forget` is an erasure's: nothing more is sent about these distinct ids,
  * what waits of them is dropped, and they are deleted at the provider with
@@ -30,6 +31,7 @@ export class ProductAnalytics extends Context.Service<
   {
     readonly enabled: boolean;
     readonly capture: (event: unknown) => Effect.Effect<void>;
+    readonly identifyGroup: (event: unknown) => Effect.Effect<void>;
     readonly forget: (
       distinctIds: ReadonlyArray<string>,
     ) => Effect.Effect<ErasureOutcome, ProductAnalyticsErasureFailed>;
@@ -41,6 +43,7 @@ export class ProductAnalytics extends Context.Service<
     ProductAnalytics.of({
       enabled: false,
       capture: () => Effect.void,
+      identifyGroup: () => Effect.void,
       forget: () => Effect.succeed("none"),
     }),
   );

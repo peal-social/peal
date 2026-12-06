@@ -1,4 +1,5 @@
 import * as Clock from "effect/Clock";
+import type * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -13,6 +14,7 @@ import {
   clientAddressOf,
   clientAddressSettings,
 } from "./ClientAddress.ts";
+import { parsePostHogSessionId } from "./ProductAnalytics/Correlation.ts";
 
 // What the web app reports of an error it ran into (`POST
 // /api/client-errors`, peal-web's `#errors/client-error.ts`): logged once,
@@ -137,7 +139,7 @@ const annotateIf =
     value === null ? self : self.pipe(Effect.annotateLogs(name, value));
 
 /** One error-level line per report, with OpenTelemetry's attribute names where it has them. */
-const logOf = (report: ClientErrorReport) =>
+const logOf = (report: ClientErrorReport, sessionId: string | null) =>
   Effect.logError("The web app reported an error").pipe(
     Effect.annotateLogs({
       "event.name": "peal.client_error",
@@ -150,6 +152,7 @@ const logOf = (report: ClientErrorReport) =>
     annotateIf("exception.stacktrace", report.stack),
     annotateIf("http.route", report.route),
     annotateIf("peal.client_error.trace_id", report.traceId ?? null),
+    annotateIf("posthog.session_id", sessionId),
     annotateIf("user_agent.original", report.userAgent),
   );
 
@@ -190,42 +193,44 @@ const addressOf = (
   Option.getOrElse(request.remoteAddress, () => "unknown");
 
 /** `POST /api/client-errors`: 204 once logged and counted; 413, 429 or 400 otherwise, the drop counted. */
-export const ClientErrorRoutes = Layer.unwrap(
-  Effect.gen(function* () {
-    const settings = yield* clientAddressSettings;
-    const admitted = admittedIn(new Map());
-    return HttpRouter.add(
-      "POST",
-      "/api/client-errors",
-      Effect.gen(function* () {
-        const request = yield* HttpServerRequest;
-        if (!admitted(addressOf(request, settings), yield* Clock.currentTimeMillis)) {
-          yield* drop("rateLimited");
-          return HttpServerResponse.jsonUnsafe(
-            { code: "too_many_requests" },
-            { status: 429, headers: { "retry-after": "60" } },
-          );
-        }
-        const length = Number(request.headers["content-length"]);
-        if (Number.isFinite(length) && length > maxClientErrorBytes) {
-          yield* drop("tooLarge");
-          return refused(413, "payload_too_large");
-        }
-        const text = yield* request.text.pipe(Effect.orElseSucceed(() => ""));
-        if (new TextEncoder().encode(text).byteLength > maxClientErrorBytes) {
-          yield* drop("tooLarge");
-          return refused(413, "payload_too_large");
-        }
-        const report = decodeReport(text);
-        if (Option.isNone(report)) {
-          yield* drop("invalid");
-          return refused(400, "bad_request");
-        }
-        const kept = redacted(report.value);
-        yield* logOf(kept);
-        yield* Metric.update(Metric.withAttributes(clientErrors, { kind: kept.kind }), 1);
-        return HttpServerResponse.empty({ status: 204 });
-      }),
-    );
-  }),
-);
+export const ClientErrorRoutes: Layer.Layer<never, Config.ConfigError, HttpRouter.HttpRouter> =
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const settings = yield* clientAddressSettings;
+      const admitted = admittedIn(new Map());
+      return HttpRouter.add(
+        "POST",
+        "/api/client-errors",
+        Effect.gen(function* () {
+          const request = yield* HttpServerRequest;
+          if (!admitted(addressOf(request, settings), yield* Clock.currentTimeMillis)) {
+            yield* drop("rateLimited");
+            return HttpServerResponse.jsonUnsafe(
+              { code: "too_many_requests" },
+              { status: 429, headers: { "retry-after": "60" } },
+            );
+          }
+          const length = Number(request.headers["content-length"]);
+          if (Number.isFinite(length) && length > maxClientErrorBytes) {
+            yield* drop("tooLarge");
+            return refused(413, "payload_too_large");
+          }
+          const text = yield* request.text.pipe(Effect.orElseSucceed(() => ""));
+          if (new TextEncoder().encode(text).byteLength > maxClientErrorBytes) {
+            yield* drop("tooLarge");
+            return refused(413, "payload_too_large");
+          }
+          const report = decodeReport(text);
+          if (Option.isNone(report)) {
+            yield* drop("invalid");
+            return refused(400, "bad_request");
+          }
+          const kept = redacted(report.value);
+          const sessionId = Option.getOrNull(parsePostHogSessionId(request.headers));
+          yield* logOf(kept, sessionId);
+          yield* Metric.update(Metric.withAttributes(clientErrors, { kind: kept.kind }), 1);
+          return HttpServerResponse.empty({ status: 204 });
+        }),
+      );
+    }),
+  );

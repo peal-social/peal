@@ -47,7 +47,7 @@ import { eraseWorkspace as eraseBilling } from "../Billing/Erasure.ts";
 import { eraseArticles } from "../Blogs/Cleanup.ts";
 import { legalRetention } from "../Legal/Journaling.ts";
 import { ProductAnalytics } from "../ProductAnalytics/ProductAnalytics.ts";
-import { workspaceSubject } from "../ProductAnalytics/ProductEvent.ts";
+import { billingAccountSubject, workspaceSubject } from "../ProductAnalytics/ProductEvent.ts";
 
 const done: Outcome = "done";
 const wait: Outcome = "wait";
@@ -226,7 +226,11 @@ export const erasureCalls = Effect.gen(function* () {
         return done;
       case "analytics":
         yield* eraseAnalytics(workspaceId);
-        yield* forgetAnalytics([workspaceId, workspaceSubject(workspaceId)]);
+        yield* forgetAnalytics([
+          workspaceId,
+          workspaceSubject(workspaceId),
+          billingAccountSubject(workspaceId),
+        ]);
         return done;
       case "notifications":
         yield* notifications.EraseWorkspace({ workspaceId }, { commandId: id }).pipe(Effect.orDie);
