@@ -1,11 +1,13 @@
-import { Option, Schema, Stream } from "effect";
+import { Match, Option, Schema, Stream } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Plus, Trash2 } from "lucide";
 import { ArticleId } from "peal-domain-blogs/Article/Article.id";
 import { Body } from "peal-domain-blogs/Article/Body";
+import type { Block, Inline, ListItem, Mark } from "peal-domain-blogs/Article/Body";
 import type { Content } from "peal-domain-blogs/Article/Content";
+import type { ArticleState } from "peal-domain-blogs/Article/State";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
@@ -325,6 +327,93 @@ const bodyFromHtml = (html: string): Body => {
   );
 };
 
+const htmlEscapes = new Map([
+  ['"', "&quot;"],
+  ["&", "&amp;"],
+  ["'", "&#039;"],
+  ["<", "&lt;"],
+  [">", "&gt;"],
+]);
+
+const escapeHtml = (text: string): string =>
+  text.replaceAll(/["&'<>]/gu, (character) => htmlEscapes.get(character) ?? character);
+
+const markOrder: readonly Mark["type"][] = ["link", "bold", "italic", "strike", "code"];
+
+const wrapMark: (mark: Mark) => (html: string) => string = Match.type<Mark>().pipe(
+  Match.discriminatorsExhaustive("type")({
+    bold: () => (html: string) => `<strong>${html}</strong>`,
+    code: () => (html: string) => `<code>${html}</code>`,
+    italic: () => (html: string) => `<em>${html}</em>`,
+    link:
+      ({ attrs }) =>
+      (html: string) =>
+        `<a href="${escapeHtml(attrs.href)}">${html}</a>`,
+    strike: () => (html: string) => `<s>${html}</s>`,
+  }),
+);
+
+const inlineToHtml = (node: Inline): string => {
+  if (node.type === "hardBreak") {
+    return "<br>";
+  }
+
+  const marks = (node.marks ?? []).toSorted(
+    (left, right) => markOrder.indexOf(right.type) - markOrder.indexOf(left.type),
+  );
+
+  let html = escapeHtml(node.text);
+
+  for (const mark of marks) {
+    html = wrapMark(mark)(html);
+  }
+
+  return html;
+};
+
+const inlinesToHtml = (content: readonly Inline[] | undefined): string =>
+  (content ?? []).map(inlineToHtml).join("");
+
+const blockToHtml = (block: Block): string => {
+  const children = (blocks: readonly Block[]) => blocks.map(blockToHtml).join("");
+  const items = (list: readonly ListItem[]) =>
+    list.map((item) => `<li>${children(item.content)}</li>`).join("");
+
+  return Match.value(block).pipe(
+    Match.discriminatorsExhaustive("type")({
+      blockquote: ({ content }) => `<blockquote>${children(content)}</blockquote>`,
+      bulletList: ({ content }) => `<ul>${items(content)}</ul>`,
+      codeBlock: ({ content }) =>
+        `<pre><code>${(content ?? []).map(({ text }) => escapeHtml(text)).join("")}</code></pre>`,
+      heading: ({ attrs, content }) =>
+        `<h${attrs.level}>${inlinesToHtml(content)}</h${attrs.level}>`,
+      horizontalRule: () => "<hr>",
+      image: () => "",
+      orderedList: ({ attrs, content }) => {
+        const start = attrs?.start ?? 1;
+
+        return start === 1
+          ? `<ol>${items(content)}</ol>`
+          : `<ol start="${start}">${items(content)}</ol>`;
+      },
+      paragraph: ({ content }) => `<p>${inlinesToHtml(content)}</p>`,
+    }),
+  );
+};
+
+const bodyToHtml = (body: Body): string =>
+  body.content
+    .map(blockToHtml)
+    .filter((html) => html !== "")
+    .join("");
+
+const loadedArticleOf = (
+  details: AsyncResult.AsyncResult<{ readonly state: Option.Option<ArticleState> }, unknown>,
+) =>
+  Option.flatMap(AsyncResult.value(details), (snapshot) =>
+    Option.filter(snapshot.state, (s) => s._tag === "Created"),
+  );
+
 const articleContentOf = (title: string, html: string): Content => ({
   body: bodyFromHtml(html),
   categories: [],
@@ -335,20 +424,29 @@ const articleContentOf = (title: string, html: string): Content => ({
   title: title.trim(),
 });
 
+const editedContentOf = (
+  existing: Content,
+  title: string | null,
+  html: string | null,
+): Content => ({
+  ...existing,
+  body: html === null ? existing.body : bodyFromHtml(html),
+  title: (title ?? existing.title).trim(),
+});
+
 export const ArticleEditorPage = Html.component({
   message: ArticleMsg,
   model: Schema.Struct({
-    dirty: Schema.Boolean,
     failure: Schema.NullOr(
       Schema.Struct({
         action: ArticleAction,
         error: ArticleCommandError,
       }),
     ),
-    html: Schema.String,
+    html: Schema.NullOr(Schema.String),
     pendingArticleId: Schema.NullOr(Schema.String),
     submitting: Schema.Boolean,
-    title: Schema.String,
+    title: Schema.NullOr(Schema.String),
   }),
   name: "ArticleEditorPage",
   props: Schema.Struct({
@@ -366,21 +464,18 @@ export const ArticleEditorPage = Html.component({
   },
 }).make({
   init: () => ({
-    dirty: false,
     failure: null,
-    html: "",
+    html: null,
     pendingArticleId: null,
     submitting: false,
-    title: "",
+    title: null,
   }),
   subscriptions: ({ props, queries }) => {
     if (props.articleId === null) {
       return [];
     }
 
-    const loadedArticle = Option.flatMap(AsyncResult.value(queries.details), (snapshot) =>
-      Option.filter(snapshot.state, (s) => s._tag === "Created"),
-    );
+    const loadedArticle = loadedArticleOf(queries.details);
 
     if (Option.isNone(loadedArticle) || loadedArticle.value.socialAccountId === props.channelId) {
       return [];
@@ -400,7 +495,7 @@ export const ArticleEditorPage = Html.component({
         BlogsUI.CreateArticle.make({
           input: {
             articleId: ArticleId.make(articleId),
-            content: articleContentOf($.model.title, $.model.html),
+            content: articleContentOf($.model.title ?? "", $.model.html ?? ""),
             socialAccountId: SocialAccountId.make($.props.channelId),
             workspaceId: WorkspaceId.make($.props.workspaceId),
           },
@@ -429,8 +524,14 @@ export const ArticleEditorPage = Html.component({
 
       return $.run(Router.replace(AppRoute, target).pipe(Command.asNoop));
     },
-    ChangedHtml: ($, { html }) => $.evolve({ dirty: true, failure: null, html }),
-    ChangedTitle: ($, { value }) => $.evolve({ dirty: true, failure: null, title: value }),
+    ChangedHtml: ($, { html }) =>
+      $.props.articleId !== null && $.queries.details.pipe(loadedArticleOf, Option.isNone)
+        ? $.model
+        : $.evolve({ failure: null, html }),
+    ChangedTitle: ($, { value }) =>
+      $.props.articleId !== null && $.queries.details.pipe(loadedArticleOf, Option.isNone)
+        ? $.model
+        : $.evolve({ failure: null, title: value }),
     ClickedDelete: ($) =>
       $.props.articleId === null || $.model.submitting
         ? $.model
@@ -475,7 +576,7 @@ export const ArticleEditorPage = Html.component({
             commandId,
             input: {
               articleId: ArticleId.make(articleId),
-              content: articleContentOf($.model.title, $.model.html),
+              content: articleContentOf($.model.title ?? "", $.model.html ?? ""),
               socialAccountId: SocialAccountId.make($.props.channelId),
               workspaceId: WorkspaceId.make($.props.workspaceId),
             },
@@ -489,6 +590,12 @@ export const ArticleEditorPage = Html.component({
       }
 
       if (action === "edit" && $.props.articleId !== null) {
+        const loadedArticle = loadedArticleOf($.queries.details);
+
+        if (Option.isNone(loadedArticle)) {
+          return $.model;
+        }
+
         const articleId = $.props.articleId;
 
         return $.evolve({ failure: null, submitting: true }).run(
@@ -496,7 +603,7 @@ export const ArticleEditorPage = Html.component({
             commandId,
             input: {
               articleId: ArticleId.make(articleId),
-              content: articleContentOf($.model.title, $.model.html),
+              content: editedContentOf(loadedArticle.value.content, $.model.title, $.model.html),
             },
           }).pipe(
             Command.match({
@@ -526,13 +633,19 @@ export const ArticleEditorPage = Html.component({
         );
       }
 
+      const loadedArticle = loadedArticleOf($.queries.details);
+
+      if (Option.isNone(loadedArticle)) {
+        return $.model;
+      }
+
       const articleId = $.props.articleId;
 
       return $.evolve({ failure: null, submitting: true }).run(
         BlogsUI.EditArticle.make({
           input: {
             articleId: ArticleId.make(articleId),
-            content: articleContentOf($.model.title, $.model.html),
+            content: editedContentOf(loadedArticle.value.content, $.model.title, $.model.html),
           },
         }).pipe(
           Command.match({
@@ -577,13 +690,22 @@ export const ArticleEditorPage = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
     const readFailure = readFailureOf(h.queries.details);
-
-    const loadedArticle = Option.flatMap(AsyncResult.value(h.queries.details), (snapshot) =>
-      Option.filter(snapshot.state, (s) => s._tag === "Created"),
-    );
+    const loadedArticle = loadedArticleOf(h.queries.details);
+    const loadingExisting = h.props.articleId !== null && Option.isNone(loadedArticle);
 
     const displayedTitle =
-      model.dirty || Option.isNone(loadedArticle) ? model.title : loadedArticle.value.content.title;
+      model.title ??
+      Option.match(loadedArticle, {
+        onNone: () => "",
+        onSome: (article) => article.content.title,
+      });
+
+    const displayedHtml =
+      model.html ??
+      Option.match(loadedArticle, {
+        onNone: () => "",
+        onSome: (article) => bodyToHtml(article.content.body),
+      });
 
     return h.div.class("mx-auto flex max-w-3xl flex-col gap-4 p-6").children(
       h.props.articleId !== null &&
@@ -625,6 +747,7 @@ export const ArticleEditorPage = Html.component({
           .class(labelClasses)
           .children(tr.t("Articles.editor.title")),
         uiInput(h, {
+          disabled: loadingExisting,
           id: "article-title",
           onUpdate: (value) => ArticleMsg.ChangedTitle({ value }),
           type: "text",
@@ -632,8 +755,8 @@ export const ArticleEditorPage = Html.component({
         }),
       ),
       PealTiptap(h)
-        .initialHtml(model.html)
-        .editable(true)
+        .initialHtml(displayedHtml)
+        .editable(!loadingExisting)
         .on("content-change", ({ html }) => ArticleMsg.ChangedHtml({ html })),
       h.div.class("flex items-center justify-between gap-2 pt-2").children(
         h.props.articleId !== null &&
@@ -643,7 +766,7 @@ export const ArticleEditorPage = Html.component({
             variant: "destructive",
           }).children(icon(h, Trash2, "size-3.5"), tr.t("Articles.editor.delete")),
         uiButton(h, {
-          disabled: model.submitting,
+          disabled: model.submitting || loadingExisting,
           onPress: ArticleMsg.ClickedSave(),
         }).children(tr.t("Articles.editor.save")),
       ),

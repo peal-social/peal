@@ -105,30 +105,31 @@ export const uploadFile = Effect.fn("uploadFile")(function* uploadFile(
       ),
     );
 
-  const sendAndCheck = Effect.gen(function* sendAndCheck() {
-    yield* Option.match(slicesOf(prepared.upload, file.size), {
-      onNone: () => Effect.fail(UploadFailed.make({ reason: "unexpected" })),
-      onSome: (slices) =>
-        Effect.forEach(slices, send, {
-          concurrency: partConcurrency,
-          discard: true,
-        }).pipe(Effect.mapError(transferFailure)),
-    });
-
-    events.onCompleting();
-
-    // The API checks a few files at once: past them it answers busy, the
-    // file uploaded, and completing again later checks it.
-    return yield* api.complete(mediaId).pipe(Effect.retry(completeRetrySchedule));
+  const sendBytes = Option.match(slicesOf(prepared.upload, file.size), {
+    onNone: () => Effect.fail(UploadFailed.make({ reason: "unexpected" })),
+    onSome: (slices) =>
+      Effect.forEach(slices, send, {
+        concurrency: partConcurrency,
+        discard: true,
+      }).pipe(Effect.mapError(transferFailure)),
   });
 
-  // Once the media exists, an upload that does not end with it uploaded
-  // deletes it, while sending or while the API checks the file: nothing is
-  // left pending or rejected, and trying again starts afresh. A file the
-  // API was too busy to check is uploaded, and stays.
-  return yield* sendAndCheck.pipe(
+  // Once the media exists, any error or cancellation while sending bytes
+  // deletes it so nothing is left pending and trying again starts afresh.
+  yield* sendBytes.pipe(Effect.onError(() => api.discard(mediaId)));
+
+  events.onCompleting();
+
+  // The API checks a few files at once: past them it answers busy, the file
+  // uploaded, and completing again later checks it. A dropped connection
+  // (`network`, e.g. `UnknownOutcome`) during completion may mean the server
+  // already completed the upload, so retry it and never delete the asset.
+  return yield* api.complete(mediaId).pipe(
+    Effect.retry(completeRetrySchedule),
     Effect.onError((cause) =>
-      Cause.findErrorOption(cause).pipe(Option.exists((failure) => failure.reason === "busy"))
+      Cause.findErrorOption(cause).pipe(
+        Option.exists((failure) => failure.reason === "busy" || failure.reason === "network"),
+      )
         ? Effect.void
         : api.discard(mediaId),
     ),

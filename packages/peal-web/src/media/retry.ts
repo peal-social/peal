@@ -33,8 +33,9 @@ export const maxCompleteAttempts = 6;
 
 /**
  * The wait before completing an upload again while the API checks as many
- * files as it may (`busy`): 2 seconds, then twice as long each time, up to
- * 16 seconds, give or take a fifth, so files dropped together finish one
+ * files as it may (`busy`) or the connection drops (`network`, e.g.
+ * `UnknownOutcome`): 2 seconds, then twice as long each time, up to 16
+ * seconds, give or take a fifth, so files dropped together finish one
  * after the other.
  */
 export const completeRetrySchedule = Schedule.min([
@@ -44,7 +45,7 @@ export const completeRetrySchedule = Schedule.min([
   Schedule.jittered,
   Schedule.upTo({ times: maxCompleteAttempts - 1 }),
   Schedule.setInputType<UploadFailed>(),
-  Schedule.while(({ input }) => input.reason === "busy"),
+  Schedule.while(({ input }) => input.reason === "busy" || input.reason === "network"),
 );
 
 /** A request to the store, tried again while it may still work. */

@@ -165,7 +165,7 @@ const listening = Effect.gen(function* listening() {
 const indices = (from: number, to: number) =>
   Array.from({ length: to - from }, (_, index) => (from + index) % 251);
 
-describe(uploadFile, () => {
+describe("uploadFile", () => {
   it.effect("sends a small file in one request, then completes it", () =>
     Effect.gen(function* oneRequest() {
       const store = yield* fakes(single);
@@ -294,6 +294,57 @@ describe(uploadFile, () => {
         assert.deepStrictEqual(
           yield* givenUp.pipe(Fiber.join, Effect.flip),
           UploadFailed.make({ reason: "busy" }),
+        );
+        assert.deepStrictEqual(yield* Ref.get(store.discarded), []);
+      }),
+  );
+
+  it.effect(
+    "retries completion on dropped connection and never deletes a possibly completed file",
+    () =>
+      Effect.gen(function* unknownOutcomeOnComplete() {
+        const store = yield* fakes(single);
+        const { events } = yield* listening;
+        const asked = yield* Ref.make(0);
+
+        const recovering: UploadApi = {
+          ...store.api,
+          complete: (id) =>
+            Ref.updateAndGet(asked, (count) => count + 1).pipe(
+              Effect.flatMap((count) =>
+                count <= 2
+                  ? Effect.fail(UploadFailed.make({ reason: "network" }))
+                  : store.api.complete(id),
+              ),
+            ),
+        };
+
+        const recovered = yield* uploadFile(recovering, fileOf(4), {
+          altText: "",
+          events,
+        }).pipe(Effect.provideService(Transfer, store.transfer), Effect.forkChild);
+
+        yield* TestClock.adjust("1 minute");
+
+        assert.deepStrictEqual(yield* Fiber.join(recovered), ready);
+        assert.strictEqual(yield* Ref.get(asked), 3);
+        assert.deepStrictEqual(yield* Ref.get(store.discarded), []);
+
+        const alwaysDropped: UploadApi = {
+          ...store.api,
+          complete: () => Effect.fail(UploadFailed.make({ reason: "network" })),
+        };
+
+        const givenUp = yield* uploadFile(alwaysDropped, fileOf(4), {
+          altText: "",
+          events,
+        }).pipe(Effect.provideService(Transfer, store.transfer), Effect.forkChild);
+
+        yield* TestClock.adjust("10 minutes");
+
+        assert.deepStrictEqual(
+          yield* givenUp.pipe(Fiber.join, Effect.flip),
+          UploadFailed.make({ reason: "network" }),
         );
         assert.deepStrictEqual(yield* Ref.get(store.discarded), []);
       }),

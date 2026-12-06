@@ -15,9 +15,12 @@ type Client = (typeof MediaApi.Client)["Service"];
 
 const PlainTagSchema = Schema.Literals([
   "AssetExpired",
+  "Busy",
   "MissingPermission",
   "NotSignedIn",
   "PersonRequired",
+  "RateLimited",
+  "RpcClientError",
   "SecondStepRequired",
   "Unauthorized",
   "UnknownOutcome",
@@ -26,12 +29,15 @@ const PlainTagSchema = Schema.Literals([
 ]);
 
 // The refusals that need nothing more than their reason, by tag: the
-// media model's, the session's, and a call whose answer was lost.
+// media model's, the session's, rate limiting, and a call whose answer was lost.
 const reasons = {
   AssetExpired: "linkExpired",
+  Busy: "busy",
   MissingPermission: "forbidden",
   NotSignedIn: "signedOut",
   PersonRequired: "forbidden",
+  RateLimited: "busy",
+  RpcClientError: "network",
   SecondStepRequired: "forbidden",
   Unauthorized: "signedOut",
   UnknownOutcome: "network",
@@ -112,6 +118,7 @@ const settled = (details: {
 export const uploadApiOf = (client: Client, workspaceId: string): UploadApi => {
   const options = inWorkspace(workspaceId);
   const workspace = WorkspaceId.make(workspaceId);
+  const completeCommandIds = new Map<string, string>();
 
   const read = (assetId: MediaAssetId) =>
     client.Details.get(assetId, options).pipe(Effect.mapError(failureOf));
@@ -120,9 +127,17 @@ export const uploadApiOf = (client: Client, workspaceId: string): UploadApi => {
     complete: (mediaId) =>
       Effect.gen(function* complete() {
         const assetId = MediaAssetId.make(mediaId);
+        const commandId = completeCommandIds.get(mediaId) ?? globalThis.crypto.randomUUID();
 
-        yield* sendOnce((commandId) =>
-          client.CompleteUpload({ assetId, workspaceId: workspace }, { ...options, commandId }),
+        completeCommandIds.set(mediaId, commandId);
+
+        yield* sendOnce(
+          (id) =>
+            client.CompleteUpload(
+              { assetId, workspaceId: workspace },
+              { ...options, commandId: id },
+            ),
+          commandId,
         ).pipe(Effect.mapError(failureOf));
 
         const details = yield* read(assetId).pipe(
@@ -135,6 +150,8 @@ export const uploadApiOf = (client: Client, workspaceId: string): UploadApi => {
         );
 
         if (details?.status === "rejected") {
+          completeCommandIds.delete(mediaId);
+
           return yield* UploadFailed.make({
             reason: details.rejection === "sizeMismatch" ? "rejectedSize" : "rejectedType",
           });
@@ -147,8 +164,12 @@ export const uploadApiOf = (client: Client, workspaceId: string): UploadApi => {
           details.kind === null ||
           details.createdAt === null
         ) {
+          completeCommandIds.delete(mediaId);
+
           return yield* UploadFailed.make({ reason: "unexpected" });
         }
+
+        completeCommandIds.delete(mediaId);
 
         return withDetails(
           {
@@ -227,12 +248,15 @@ export const uploadApiOf = (client: Client, workspaceId: string): UploadApi => {
           upload: target,
         };
       }),
-    discard: (mediaId) =>
-      sendOnce((commandId) =>
+    discard: (mediaId) => {
+      completeCommandIds.delete(mediaId);
+
+      return sendOnce((commandId) =>
         client.DeleteAsset(
           { assetId: MediaAssetId.make(mediaId), workspaceId: workspace },
           { ...options, commandId },
         ),
-      ).pipe(Effect.ignore),
+      ).pipe(Effect.ignore);
+    },
   };
 };
