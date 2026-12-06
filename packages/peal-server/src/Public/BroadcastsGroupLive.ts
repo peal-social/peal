@@ -441,6 +441,9 @@ export const BroadcastsGroupLive = HttpApiBuilder.group(PublicApi, "broadcasts",
           if (Option.isNone(result)) {
             return yield* BroadcastNotFound.make({ broadcastId: params.broadcastId });
           }
+          if (result.value.status === "cancelled") {
+            return yield* BroadcastNotSendable.make({ reason: "cancelled" });
+          }
           return broadcastOf(result.value);
         }),
       )
@@ -463,11 +466,16 @@ export const BroadcastsGroupLive = HttpApiBuilder.group(PublicApi, "broadcasts",
           }
           const now = yield* DateTime.now;
           const updated = yield* store.setStatus(workspaceId, broadcastId, "scheduled", {
+            expectedStatuses: ["draft", "scheduled"],
             scheduledAt: payload.scheduledAt,
             at: now,
           });
           if (Option.isNone(updated)) {
-            return yield* BroadcastNotFound.make({ broadcastId: params.broadcastId });
+            const latest = yield* store.get(workspaceId, broadcastId);
+            if (Option.isNone(latest)) {
+              return yield* BroadcastNotFound.make({ broadcastId: params.broadcastId });
+            }
+            return yield* BroadcastNotSendable.make({ reason: latest.value.status });
           }
           return broadcastOf(updated.value);
         }),
@@ -491,11 +499,16 @@ export const BroadcastsGroupLive = HttpApiBuilder.group(PublicApi, "broadcasts",
           }
           const now = yield* DateTime.now;
           const updated = yield* store.setStatus(workspaceId, broadcastId, "cancelled", {
+            expectedStatuses: ["draft", "scheduled"],
             scheduledAt: null,
             at: now,
           });
           if (Option.isNone(updated)) {
-            return yield* BroadcastNotFound.make({ broadcastId: params.broadcastId });
+            const latest = yield* store.get(workspaceId, broadcastId);
+            if (Option.isNone(latest)) {
+              return yield* BroadcastNotFound.make({ broadcastId: params.broadcastId });
+            }
+            return yield* BroadcastNotCancellable.make({ status: latest.value.status });
           }
           return broadcastOf(updated.value);
         }),

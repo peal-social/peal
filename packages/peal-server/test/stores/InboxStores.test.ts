@@ -1011,6 +1011,95 @@ for (const [name, stores, available] of implementations) {
               const dueNow = yield* store.dueScheduled(at("2026-12-05T11:01:00Z"), 10);
               assert.isTrue(dueNow.some((b) => b.broadcastId === otherBcId));
 
+              // Atomic broadcast claim, heartbeat, CAS status guard, and stale lease recovery
+              const claimed = yield* store.claimBroadcast(
+                id.ws,
+                otherBcId,
+                at("2026-12-05T11:01:00Z"),
+              );
+              assert.isTrue(Option.isSome(claimed));
+              assert.strictEqual(Option.getOrThrow(claimed).status, "sending");
+              // Second claim on already-sending broadcast fails atomically
+              assert.isTrue(
+                Option.isNone(
+                  yield* store.claimBroadcast(id.ws, otherBcId, at("2026-12-05T11:01:01Z")),
+                ),
+              );
+              // Heartbeat advances updatedAt while sending
+              assert.strictEqual(
+                yield* store.heartbeatSending(id.ws, otherBcId, at("2026-12-05T11:03:00Z")),
+                true,
+              );
+              // Not stale at 11:05 when cutoff is 11:00
+              const staleEarly = yield* store.staleSending(at("2026-12-05T11:00:00Z"), 10);
+              assert.isFalse(staleEarly.some((b) => b.broadcastId === otherBcId));
+              // Stale when cutoff is 11:04 (>= updatedAt 11:03)
+              const staleLate = yield* store.staleSending(at("2026-12-05T11:04:00Z"), 10);
+              assert.isTrue(staleLate.some((b) => b.broadcastId === otherBcId));
+              // Atomic stale reclaim succeeds once; second concurrent reclaim fails
+              const reclaimed1 = yield* store.claimStaleBroadcast(
+                id.ws,
+                otherBcId,
+                at("2026-12-05T11:04:00Z"),
+                at("2026-12-05T11:09:00Z"),
+              );
+              assert.isTrue(Option.isSome(reclaimed1));
+              const reclaimed2 = yield* store.claimStaleBroadcast(
+                id.ws,
+                otherBcId,
+                at("2026-12-05T11:04:00Z"),
+                at("2026-12-05T11:09:00Z"),
+              );
+              assert.isTrue(Option.isNone(reclaimed2));
+
+              // Fail stale sending recipient and verify settleRecipient cannot overwrite it
+              const contactC = ContactId.make(`cnt-${unique()}`);
+              yield* store.addRecipients(
+                id.ws,
+                otherBcId,
+                [{ contactId: contactC, platformUserId: "tg-c" }],
+                at("2026-12-05T11:01:00Z"),
+              );
+              assert.strictEqual(
+                yield* store.claimRecipient(otherBcId, contactC, at("2026-12-05T11:02:00Z")),
+                true,
+              );
+              const failedCount = yield* store.failStaleRecipients(
+                at("2026-12-05T11:04:00Z"),
+                "interrupted",
+                at("2026-12-05T11:09:00Z"),
+                otherBcId,
+              );
+              assert.strictEqual(failedCount, 1);
+              yield* store.settleRecipient(otherBcId, contactC, {
+                status: "sent",
+                platformMessageId: "late-zombie-msg",
+                at: at("2026-12-05T11:10:00Z"),
+              });
+              const afterZombie = Option.getOrThrow(yield* store.get(id.ws, otherBcId));
+              assert.strictEqual(afterZombie.counts.failed, 1);
+              assert.strictEqual(afterZombie.counts.sent, 0);
+
+              // Cancel broadcast and verify CAS finalization cannot overwrite "cancelled"
+              yield* store.setStatus(id.ws, otherBcId, "cancelled", {
+                scheduledAt: null,
+                at: at("2026-12-05T11:11:00Z"),
+              });
+              assert.strictEqual(
+                yield* store.heartbeatSending(id.ws, otherBcId, at("2026-12-05T11:11:01Z")),
+                false,
+              );
+              const blockedOverwrite = yield* store.setStatus(id.ws, otherBcId, "completed", {
+                expectedStatuses: ["sending"],
+                completedAt: at("2026-12-05T11:11:02Z"),
+                at: at("2026-12-05T11:11:02Z"),
+              });
+              assert.isTrue(Option.isNone(blockedOverwrite));
+              assert.strictEqual(
+                Option.getOrThrow(yield* store.get(id.ws, otherBcId)).status,
+                "cancelled",
+              );
+
               // Workspace erasure wipes all broadcasts and recipients
               yield* store.removeWorkspace(id.ws);
               const afterErase = yield* store.page(id.ws, {}, first(10));

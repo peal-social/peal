@@ -2718,11 +2718,91 @@ export const DrizzleBroadcastStore = <E, R>(url: Effect.Effect<Redacted.Redacted
                 and(
                   eq(broadcastRecipients.broadcastId, broadcastId),
                   eq(broadcastRecipients.contactId, contactId),
+                  eq(broadcastRecipients.status, "sending"),
                 ),
               ),
           ).pipe(Effect.asVoid),
+        failStaleRecipients: (staleBefore, reason, at, broadcastId) =>
+          run(
+            db
+              .update(broadcastRecipients)
+              .set({
+                status: "failed",
+                failureReason: reason,
+                updatedAt: dateOf(at),
+              })
+              .where(
+                and(
+                  ...(broadcastId === undefined
+                    ? []
+                    : [eq(broadcastRecipients.broadcastId, broadcastId)]),
+                  eq(broadcastRecipients.status, "sending"),
+                  lte(broadcastRecipients.updatedAt, dateOf(staleBefore)),
+                ),
+              )
+              .returning({ id: broadcastRecipients.contactId }),
+          ).pipe(Effect.map((rows) => rows.length)),
+        claimBroadcast: (workspaceId, broadcastId, at) =>
+          Effect.gen(function* () {
+            const atDate = dateOf(at);
+            const updated = yield* run(
+              db
+                .update(broadcasts)
+                .set({
+                  status: "sending",
+                  startedAt: sql`coalesce(${broadcasts.startedAt}, ${atDate})`,
+                  updatedAt: atDate,
+                })
+                .where(
+                  and(
+                    eq(broadcasts.workspaceId, workspaceId),
+                    eq(broadcasts.broadcastId, broadcastId),
+                    inArray(broadcasts.status, ["draft", "scheduled"]),
+                  ),
+                )
+                .returning(),
+            );
+            const hydrated = yield* hydrateBroadcasts(updated);
+            return Option.fromUndefinedOr(hydrated[0]);
+          }),
+        claimStaleBroadcast: (workspaceId, broadcastId, staleBefore, at) =>
+          Effect.gen(function* () {
+            const updated = yield* run(
+              db
+                .update(broadcasts)
+                .set({ updatedAt: dateOf(at) })
+                .where(
+                  and(
+                    eq(broadcasts.workspaceId, workspaceId),
+                    eq(broadcasts.broadcastId, broadcastId),
+                    eq(broadcasts.status, "sending"),
+                    lte(broadcasts.updatedAt, dateOf(staleBefore)),
+                  ),
+                )
+                .returning(),
+            );
+            const hydrated = yield* hydrateBroadcasts(updated);
+            return Option.fromUndefinedOr(hydrated[0]);
+          }),
+        heartbeatSending: (workspaceId, broadcastId, at) =>
+          run(
+            db
+              .update(broadcasts)
+              .set({ updatedAt: dateOf(at) })
+              .where(
+                and(
+                  eq(broadcasts.workspaceId, workspaceId),
+                  eq(broadcasts.broadcastId, broadcastId),
+                  eq(broadcasts.status, "sending"),
+                ),
+              )
+              .returning({ id: broadcasts.broadcastId }),
+          ).pipe(Effect.map((rows) => rows.length > 0)),
         setStatus: (workspaceId, broadcastId, status, fields) =>
           Effect.gen(function* () {
+            if (fields.expectedStatuses !== undefined && fields.expectedStatuses.length === 0) {
+              return Option.none();
+            }
             const updated = yield* run(
               db
                 .update(broadcasts)
@@ -2749,6 +2829,9 @@ export const DrizzleBroadcastStore = <E, R>(url: Effect.Effect<Redacted.Redacted
                   and(
                     eq(broadcasts.workspaceId, workspaceId),
                     eq(broadcasts.broadcastId, broadcastId),
+                    ...(fields.expectedStatuses === undefined
+                      ? []
+                      : [inArray(broadcasts.status, [...fields.expectedStatuses])]),
                   ),
                 )
                 .returning(),
@@ -2768,6 +2851,20 @@ export const DrizzleBroadcastStore = <E, R>(url: Effect.Effect<Redacted.Redacted
                 ),
               )
               .orderBy(broadcasts.scheduledAt)
+              .limit(limit),
+          ).pipe(Effect.flatMap(hydrateBroadcasts)),
+        staleSending: (staleBefore, limit) =>
+          run(
+            db
+              .select()
+              .from(broadcasts)
+              .where(
+                and(
+                  eq(broadcasts.status, "sending"),
+                  lte(broadcasts.updatedAt, dateOf(staleBefore)),
+                ),
+              )
+              .orderBy(broadcasts.updatedAt)
               .limit(limit),
           ).pipe(Effect.flatMap(hydrateBroadcasts)),
         forgetSocialAccount: (socialAccountId) =>

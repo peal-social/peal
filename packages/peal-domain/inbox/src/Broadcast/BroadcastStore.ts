@@ -160,6 +160,7 @@ export class BroadcastStore extends Context.Service<
       contactId: ContactId,
       at: DateTime.Utc,
     ) => Effect.Effect<boolean>;
+    /** Settles a `sending` recipient to its terminal outcome (`sent`, `failed`, or `skipped`). */
     readonly settleRecipient: (
       broadcastId: BroadcastId,
       contactId: ContactId,
@@ -171,11 +172,45 @@ export class BroadcastStore extends Context.Service<
             readonly at: DateTime.Utc;
           },
     ) => Effect.Effect<void>;
+    /**
+     * Settles recipients stranded in `sending` with `updatedAt <= staleBefore` to `failed`
+     * so crash recovery never strands them or blindly double-messages a contact.
+     */
+    readonly failStaleRecipients: (
+      staleBefore: DateTime.Utc,
+      reason: string,
+      at: DateTime.Utc,
+      broadcastId?: BroadcastId,
+    ) => Effect.Effect<number>;
+    /** Atomically claims a `draft` or `scheduled` broadcast by moving it to `sending`. */
+    readonly claimBroadcast: (
+      workspaceId: WorkspaceId,
+      broadcastId: BroadcastId,
+      at: DateTime.Utc,
+    ) => Effect.Effect<Option.Option<BroadcastFact>>;
+    /** Atomically renews the lease on a stale `sending` broadcast (`updatedAt <= staleBefore`). */
+    readonly claimStaleBroadcast: (
+      workspaceId: WorkspaceId,
+      broadcastId: BroadcastId,
+      staleBefore: DateTime.Utc,
+      at: DateTime.Utc,
+    ) => Effect.Effect<Option.Option<BroadcastFact>>;
+    /** Refreshes `updatedAt` while the broadcast is still `sending`. Returns `false` if cancelled/settled/deleted. */
+    readonly heartbeatSending: (
+      workspaceId: WorkspaceId,
+      broadcastId: BroadcastId,
+      at: DateTime.Utc,
+    ) => Effect.Effect<boolean>;
+    /**
+     * Updates broadcast status, optionally guarded by an atomic CAS (`expectedStatuses`).
+     * Returns `None` when the broadcast does not exist or its current status is not in `expectedStatuses`.
+     */
     readonly setStatus: (
       workspaceId: WorkspaceId,
       broadcastId: BroadcastId,
       status: BroadcastStatus,
       fields: {
+        readonly expectedStatuses?: ReadonlyArray<BroadcastStatus>;
         readonly scheduledAt?: DateTime.Utc | null;
         readonly startedAt?: DateTime.Utc | null;
         readonly completedAt?: DateTime.Utc | null;
@@ -185,6 +220,11 @@ export class BroadcastStore extends Context.Service<
     /** Returns scheduled broadcasts whose `scheduledAt <= before`. */
     readonly dueScheduled: (
       before: DateTime.Utc,
+      limit: number,
+    ) => Effect.Effect<ReadonlyArray<BroadcastFact>>;
+    /** Returns `sending` broadcasts whose `updatedAt <= staleBefore`. */
+    readonly staleSending: (
+      staleBefore: DateTime.Utc,
       limit: number,
     ) => Effect.Effect<ReadonlyArray<BroadcastFact>>;
     readonly forgetSocialAccount: (socialAccountId: SocialAccountId) => Effect.Effect<void>;
@@ -362,7 +402,7 @@ export const memoryBroadcastStore = (
       Effect.sync(() => {
         const key = recipientKey(broadcastId, contactId);
         const found = state.recipients.get(key);
-        if (found === undefined) return;
+        if (found === undefined || found.status !== "sending") return;
         if (outcome.status === "sent") {
           state.recipients.set(key, {
             ...found,
@@ -381,10 +421,84 @@ export const memoryBroadcastStore = (
           });
         }
       }),
+    failStaleRecipients: (staleBefore, reason, at, broadcastId) =>
+      Effect.sync(() => {
+        const cutoff = DateTime.toEpochMillis(staleBefore);
+        let settled = 0;
+        for (const [key, r] of state.recipients) {
+          if (broadcastId !== undefined && r.broadcastId !== broadcastId) continue;
+          if (r.status !== "sending") continue;
+          if (DateTime.toEpochMillis(r.updatedAt) > cutoff) continue;
+          state.recipients.set(key, {
+            ...r,
+            status: "failed",
+            failureReason: reason,
+            updatedAt: at,
+          });
+          settled += 1;
+        }
+        return settled;
+      }),
+    claimBroadcast: (workspaceId, broadcastId, at) =>
+      Effect.sync(() => {
+        const found = state.broadcasts.get(broadcastId);
+        if (
+          found === undefined ||
+          found.workspaceId !== workspaceId ||
+          (found.status !== "draft" && found.status !== "scheduled")
+        ) {
+          return Option.none();
+        }
+        const updated: Omit<BroadcastFact, "counts"> = {
+          ...found,
+          status: "sending",
+          startedAt: found.startedAt ?? at,
+          updatedAt: at,
+        };
+        state.broadcasts.set(broadcastId, updated);
+        return Option.some(withCounts(updated));
+      }),
+    claimStaleBroadcast: (workspaceId, broadcastId, staleBefore, at) =>
+      Effect.sync(() => {
+        const found = state.broadcasts.get(broadcastId);
+        if (
+          found === undefined ||
+          found.workspaceId !== workspaceId ||
+          found.status !== "sending" ||
+          DateTime.toEpochMillis(found.updatedAt) > DateTime.toEpochMillis(staleBefore)
+        ) {
+          return Option.none();
+        }
+        const updated: Omit<BroadcastFact, "counts"> = {
+          ...found,
+          updatedAt: at,
+        };
+        state.broadcasts.set(broadcastId, updated);
+        return Option.some(withCounts(updated));
+      }),
+    heartbeatSending: (workspaceId, broadcastId, at) =>
+      Effect.sync(() => {
+        const found = state.broadcasts.get(broadcastId);
+        if (
+          found === undefined ||
+          found.workspaceId !== workspaceId ||
+          found.status !== "sending"
+        ) {
+          return false;
+        }
+        state.broadcasts.set(broadcastId, { ...found, updatedAt: at });
+        return true;
+      }),
     setStatus: (workspaceId, broadcastId, status, fields) =>
       Effect.sync(() => {
         const found = state.broadcasts.get(broadcastId);
         if (found === undefined || found.workspaceId !== workspaceId) return Option.none();
+        if (
+          fields.expectedStatuses !== undefined &&
+          !fields.expectedStatuses.includes(found.status)
+        ) {
+          return Option.none();
+        }
         const updated: Omit<BroadcastFact, "counts"> = {
           ...found,
           status,
@@ -409,6 +523,18 @@ export const memoryBroadcastStore = (
             (a, b) =>
               DateTime.toEpochMillis(a.scheduledAt!) - DateTime.toEpochMillis(b.scheduledAt!),
           )
+          .slice(0, limit)
+          .map(withCounts),
+      ),
+    staleSending: (staleBefore, limit) =>
+      Effect.sync(() =>
+        [...state.broadcasts.values()]
+          .filter(
+            (b) =>
+              b.status === "sending" &&
+              DateTime.toEpochMillis(b.updatedAt) <= DateTime.toEpochMillis(staleBefore),
+          )
+          .sort((a, b) => DateTime.toEpochMillis(a.updatedAt) - DateTime.toEpochMillis(b.updatedAt))
           .slice(0, limit)
           .map(withCounts),
       ),
