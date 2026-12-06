@@ -11,12 +11,13 @@ import { Fingerprints } from "../src/Duplicates/Fingerprints.aggregate.ts";
 import { PostCreated } from "../src/Post/CreatePost.command.ts";
 import { Post } from "../src/Post/Post.aggregate.ts";
 import { ApprovalRequested, PostScheduled } from "../src/Post/SchedulePost.command.ts";
+import { PostUnscheduled, UnschedulePost } from "../src/Post/UnschedulePost.command.ts";
 import { QueueCreated } from "../src/Queue/CreateQueue.command.ts";
 import { SlotFreed } from "../src/Queue/FreeSlot.command.ts";
 import { Queue, reshufflePlan } from "../src/Queue/Queue.aggregate.ts";
 import { QueueHasNoRoom } from "../src/Queue/QueueHasNoRoom.rejection.ts";
 import { QueueNotFound } from "../src/Queue/QueueNotFound.rejection.ts";
-import { QueueReshuffled, ReshuffleQueue } from "../src/Queue/ReshuffleQueue.command.ts";
+import { PutBack, QueueReshuffled, ReshuffleQueue } from "../src/Queue/ReshuffleQueue.command.ts";
 import { stillPlanned } from "../src/Queue/Reshuffling.policy.ts";
 import { QueueId, slotIdOf } from "../src/Queue/Slot.id.ts";
 import { SlotHeld } from "../src/Queue/SlotHeld.event.ts";
@@ -228,32 +229,147 @@ describe("reshuffling a queue", () => {
     },
   );
 
-  it.effect("a post that changed since the plan is left alone and gets its old time back", () =>
+  it.effect(
+    "a draft post that changed since the plan frees the new slot and does not re-occupy its old slot",
+    () =>
+      story(
+        Story.clock("2026-11-30T09:00:00Z"),
+        // Back to draft, its slot not yet freed.
+        Story.given(Post.ref(first), createdPost(first)),
+        Story.given(
+          queue,
+          opened(),
+          SlotHeld.make({ postId: first, at: at("2026-12-07T09:00:00Z") }),
+        ),
+        as(scheduler),
+        Story.when(ReshuffleQueue.make({ queueId })),
+        Story.then(
+          queue,
+          QueueReshuffled.make({
+            moves: [move(first, "2026-12-07T09:00:00Z", "2026-12-02T09:00:00Z")],
+            by,
+          }),
+        ),
+        Story.replied({ moved: 1 }),
+        Story.then(queue, SlotFreed.make({ postId: first, at: at("2026-12-02T09:00:00Z") })),
+        Story.then(Post.ref(first)),
+        Story.state(queue, (state) => state._tag === "Kept" && state.held.length === 0),
+      ),
+  );
+
+  it.effect(
+    "a post unscheduled concurrently after QueueReshuffled occupies neither the new nor the old slot after PutBack",
+    () =>
+      story(
+        Story.clock("2026-11-30T09:00:00Z"),
+        // QueueReshuffled already moved post-1 from 2026-12-07 (T3) -> 2026-12-02 (T2),
+        // while Post(post-1) still thinks it holds T3.
+        Story.given(Post.ref(first), createdPost(first), onQueue("2026-12-07T09:00:00Z")),
+        Story.given(
+          queue,
+          opened(),
+          SlotHeld.make({ postId: first, at: at("2026-12-07T09:00:00Z") }),
+          QueueReshuffled.make({
+            moves: [move(first, "2026-12-07T09:00:00Z", "2026-12-02T09:00:00Z")],
+            by,
+          }),
+        ),
+        as(scheduler),
+        // Concurrent UnschedulePost frees T3 (a no-op on Queue because post-1 is at T2).
+        Story.when(UnschedulePost.make({ postId: first })),
+        Story.then(
+          Post.ref(first),
+          PostUnscheduled.make({
+            revision: 2,
+            freed: { slot: slotIdOf(queueId, at("2026-12-07T09:00:00Z")), month: december },
+          }),
+        ),
+        Story.call(Allowance.release, { claimId: "post-1@2026-12" }),
+        Story.succeed(Allowance.release, undefined),
+        Story.then(queue),
+        // PuttingBack runs after MovePost saw post-1 is Draft: frees T2 and does NOT re-hold T3.
+        Story.when(
+          PutBack.make({
+            queueId,
+            moves: [move(first, "2026-12-07T09:00:00Z", "2026-12-02T09:00:00Z")],
+          }),
+        ),
+        Story.then(queue, SlotFreed.make({ postId: first, at: at("2026-12-02T09:00:00Z") })),
+        Story.state(queue, (state) => state._tag === "Kept" && state.held.length === 0),
+      ),
+  );
+
+  it.effect(
+    "when a reshuffle's month is refused and a later post is already Draft, PutBack restores only the still-scheduled post",
+    () =>
+      story(
+        Story.clock("2026-11-23T09:00:00Z"),
+        Story.given(Post.ref(first), createdPost(first), onQueue("2026-12-02T09:00:00Z")),
+        // second is already Draft while its old slot 2026-12-09 was still in Queue.held.
+        Story.given(Post.ref(second), createdPost(second)),
+        Story.given(
+          queue,
+          opened(wednesdays),
+          SlotHeld.make({ postId: first, at: at("2026-12-02T09:00:00Z") }),
+          SlotHeld.make({ postId: second, at: at("2026-12-09T09:00:00Z") }),
+        ),
+        as(scheduler),
+        Story.when(ReshuffleQueue.make({ queueId })),
+        Story.then(
+          queue,
+          QueueReshuffled.make({
+            moves: [
+              move(first, "2026-12-02T09:00:00Z", "2026-11-25T09:00:00Z"),
+              move(second, "2026-12-09T09:00:00Z", "2026-12-02T09:00:00Z"),
+            ],
+            by,
+          }),
+        ),
+        Story.call(Allowance.claim, { claimId: "post-1@2026-11", month: november }),
+        Story.succeed(Allowance.claim, { _tag: "Refused", month: november, reason: "monthFull" }),
+        Story.then(
+          queue,
+          SlotFreed.make({ postId: first, at: at("2026-11-25T09:00:00Z") }),
+          SlotFreed.make({ postId: second, at: at("2026-12-02T09:00:00Z") }),
+          SlotHeld.make({ postId: first, at: at("2026-12-02T09:00:00Z") }),
+        ),
+        Story.state(
+          queue,
+          (state) =>
+            state._tag === "Kept" &&
+            state.held.length === 1 &&
+            holds(state, first, "2026-12-02T09:00:00Z"),
+        ),
+      ),
+  );
+
+  it.effect("PutBack keeps the new slot when the post already moved onto it concurrently", () =>
     story(
       Story.clock("2026-11-30T09:00:00Z"),
-      // Back to draft, its slot not yet freed.
-      Story.given(Post.ref(first), createdPost(first)),
+      Story.given(Post.ref(first), createdPost(first), onQueue("2026-12-02T09:00:00Z")),
       Story.given(
         queue,
         opened(),
         SlotHeld.make({ postId: first, at: at("2026-12-07T09:00:00Z") }),
-      ),
-      as(scheduler),
-      Story.when(ReshuffleQueue.make({ queueId })),
-      Story.then(
-        queue,
         QueueReshuffled.make({
           moves: [move(first, "2026-12-07T09:00:00Z", "2026-12-02T09:00:00Z")],
           by,
         }),
       ),
-      Story.replied({ moved: 1 }),
-      Story.then(
-        queue,
-        SlotFreed.make({ postId: first, at: at("2026-12-02T09:00:00Z") }),
-        SlotHeld.make({ postId: first, at: at("2026-12-07T09:00:00Z") }),
+      Story.when(
+        PutBack.make({
+          queueId,
+          moves: [move(first, "2026-12-07T09:00:00Z", "2026-12-02T09:00:00Z")],
+        }),
       ),
-      Story.then(Post.ref(first)),
+      Story.then(queue),
+      Story.state(
+        queue,
+        (state) =>
+          state._tag === "Kept" &&
+          state.held.length === 1 &&
+          holds(state, first, "2026-12-02T09:00:00Z"),
+      ),
     ),
   );
 

@@ -15,14 +15,10 @@ import { InvalidTransition } from "./InvalidTransition.rejection.ts";
 import { place, queueAsked, standingOf } from "./Placement.ts";
 import { Post } from "./Post.aggregate.ts";
 import { PostNotFound } from "./PostNotFound.rejection.ts";
-import type { Written } from "./PostState.ts";
+import { assetsOf, holdsFiles } from "./PostState.ts";
 import { RevisePost } from "./RevisePost.command.ts";
 import { DuplicatePost } from "./SendPost.command.ts";
 import { type Destination, type Target, targetScheduleOf } from "./Target.ts";
-
-/** Whether the post holds its files now: it has a time, or waits for an approval. */
-const holdsFiles = (post: Written): boolean =>
-  post.status._tag === "Scheduled" || post.status._tag === "PendingApproval";
 
 /**
  * Change a post and give it its time, as one decision across the post, the
@@ -100,9 +96,7 @@ export class Revising extends Domain.Decision(RevisePost, {
       }
     }
     const shown = new Set(namedBy(cmd.content, cmd.targets).assetIds);
-    const released = holdsFiles(s)
-      ? namedBy(s.content, s.targets).assetIds.filter((id) => !shown.has(id))
-      : [];
+    const released = holdsFiles(s) ? assetsOf(s).filter((id) => !shown.has(id)) : [];
     const kept = new Set<string>(cmd.targets.map((target: Destination) => target.socialAccountId));
     const left = holdsFiles(s)
       ? s.targets

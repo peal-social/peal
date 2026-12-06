@@ -7,6 +7,7 @@ import { PostRejected } from "../Approval/RejectPost.command.ts";
 import { nothingFreed } from "../Post/Freed.ts";
 import { standingOf } from "../Post/Placement.ts";
 import { freedBy, Post } from "../Post/Post.aggregate.ts";
+import { assetsOf } from "../Post/PostState.ts";
 import { isPast } from "../Schedule/Schedule.ts";
 import { DecideThroughLink } from "./DecideThroughLink.command.ts";
 import { DecidedThroughLink, Link } from "./Link.aggregate.ts";
@@ -57,6 +58,7 @@ export class VisitorDeciding extends Domain.Decision(DecideThroughLink, {
       const claim = yield* AllowanceClaim;
       if (!late && (claim._tag === "Refused" || claim.month !== pending.month))
         return yield* WorkspaceOverPlan.make();
+      const released = late ? assetsOf(written) : [];
       return [
         post.record(
           PostApproved.make({
@@ -66,6 +68,7 @@ export class VisitorDeciding extends Domain.Decision(DecideThroughLink, {
             late,
             revision,
             freed: late ? freedBy(written) : nothingFreed,
+            ...(released.length > 0 ? { released } : {}),
           }),
         ),
         link.record(
@@ -93,9 +96,16 @@ export class VisitorDeciding extends Domain.Decision(DecideThroughLink, {
         name: visit.name,
       },
     );
+    const released = assetsOf(written);
     return [
       post.record(
-        PostRejected.make({ requestId: pending.requestId, by, revision, freed: freedBy(written) }),
+        PostRejected.make({
+          requestId: pending.requestId,
+          by,
+          revision,
+          freed: freedBy(written),
+          ...(released.length > 0 ? { released } : {}),
+        }),
       ),
       link.record(
         DecidedThroughLink.make({

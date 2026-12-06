@@ -1,5 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
@@ -22,7 +24,10 @@ export class LastTargetLeft extends Domain.Rejection(
  * of their own there goes with it. The post goes out on its other social accounts,
  * and its result counts the dropped one for nothing.
  */
-export class TargetDropped extends Domain.Event("TargetDropped", { targetId: PostTargetId }) {}
+export class TargetDropped extends Domain.Event("TargetDropped", {
+  targetId: PostTargetId,
+  released: MediaAssetId.pipe(Schema.Array, Schema.optionalKey),
+}) {}
 
 /** Take one social account off a post that waits for its time or for an approval. */
 export class DropTarget extends Domain.Command(

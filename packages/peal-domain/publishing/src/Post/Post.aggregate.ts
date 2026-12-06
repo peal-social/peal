@@ -69,7 +69,7 @@ import {
 import { LeaveOutRest } from "./LeaveOutRest.command.ts";
 import { PostFinished } from "./PostFinished.event.ts";
 import { PostNotFound } from "./PostNotFound.rejection.ts";
-import { applyAll, fold, liveFold, PostState, type Written } from "./PostState.ts";
+import { applyAll, assetsOf, fold, liveFold, PostState, type Written } from "./PostState.ts";
 import { RetryPost } from "./RetryPost.command.ts";
 import { RetryTarget, TargetNotFound, TargetRetried } from "./RetryTarget.command.ts";
 import { ApprovalRequested, PlanLimitReached, PostScheduled } from "./SchedulePost.command.ts";
@@ -136,7 +136,16 @@ const settling = (
   const done =
     (s.status._tag === "Publishing" || s.status._tag === "Finished") &&
     targets.every((each) => isSettled(each));
-  return done ? [settled, PostFinished.make({ result: resultOf(targets) })] : [settled];
+  const released = s.status._tag === "Publishing" ? assetsOf(s) : [];
+  return done
+    ? [
+        settled,
+        PostFinished.make({
+          result: resultOf(targets),
+          ...(released.length > 0 ? { released } : {}),
+        }),
+      ]
+    : [settled];
 };
 
 export { startsOnce } from "./Journal.ts";
@@ -264,7 +273,14 @@ export class Post extends Domain.Aggregate(
         } else {
           yield* memberOf(post, schedulePosts);
         }
-        return [PostUnscheduled.make({ revision: post.revision + 1, freed: freedBy(post) })];
+        const released = assetsOf(post);
+        return [
+          PostUnscheduled.make({
+            revision: post.revision + 1,
+            freed: freedBy(post),
+            ...(released.length > 0 ? { released } : {}),
+          }),
+        ];
       }),
       CancelPost: Effect.fn(function* (s, cmd, { now }) {
         const post = found(s, cmd.postId);
@@ -272,9 +288,17 @@ export class Post extends Domain.Aggregate(
         yield* memberOf(post, post.status._tag === "Draft" ? updatePosts : schedulePosts);
         switch (post.status._tag) {
           case "Draft":
-          case "Scheduled":
-          case "PendingApproval":
             return [PostCancelled.make({ freed: freedBy(post) })];
+          case "Scheduled":
+          case "PendingApproval": {
+            const released = assetsOf(post);
+            return [
+              PostCancelled.make({
+                freed: freedBy(post),
+                ...(released.length > 0 ? { released } : {}),
+              }),
+            ];
+          }
           case "Publishing": {
             const pending = post.targets.filter((target) => target.status._tag === "Pending");
             const sending = post.targets.some(
@@ -292,8 +316,15 @@ export class Post extends Domain.Aggregate(
             const events = [cancelled, ...settled] as const;
             const after = applyAll(post, events, now);
             const targets = after._tag === "Created" ? after.targets : [];
+            const released = assetsOf(post);
             return pending.length > 0 && targets.every(isSettled)
-              ? [...events, PostFinished.make({ result: resultOf(targets) })]
+              ? [
+                  ...events,
+                  PostFinished.make({
+                    result: resultOf(targets),
+                    ...(released.length > 0 ? { released } : {}),
+                  }),
+                ]
               : [...events];
           }
           default:
@@ -317,12 +348,13 @@ export class Post extends Domain.Aggregate(
           case "Draft":
           case "Cancelled":
             return [PostDeleted.make()];
-          case "Publishing":
+          case "Publishing": {
             // Only waiting (between parts, before another try): it goes, and
             // its sending finds it gone at its next step.
-            return post.targets.some(hasCallInFlight)
-              ? yield* CallInFlight.make()
-              : [PostDeleted.make()];
+            if (post.targets.some(hasCallInFlight)) return yield* CallInFlight.make();
+            const released = assetsOf(post);
+            return [PostDeleted.make(released.length > 0 ? { released } : {})];
+          }
           case "Finished":
             // A change of a live post with a call in flight may have reached the platform.
             return post.targets.some((target) => hasChangeCallInFlight(target.change))
@@ -353,8 +385,15 @@ export class Post extends Domain.Aggregate(
         );
         // Non-staggered full transition: preserve exact single-event emission.
         if (s.status._tag === "Scheduled" && due.length === pending.length) {
-          if (missed.length === pending.length)
-            return [PostMissed.make({ revision: cmd.revision })];
+          if (missed.length === pending.length) {
+            const released = assetsOf(s);
+            return [
+              PostMissed.make({
+                revision: cmd.revision,
+                ...(released.length > 0 ? { released } : {}),
+              }),
+            ];
+          }
           if (ready.length === pending.length)
             return [PublishingStarted.make({ revision: cmd.revision })];
         }
@@ -379,7 +418,13 @@ export class Post extends Domain.Aggregate(
           const after = applyAll(s, events, now);
           const targets = after._tag === "Created" ? after.targets : [];
           if (targets.every(isSettled)) {
-            events.push(PostFinished.make({ result: resultOf(targets) }));
+            const released = assetsOf(s);
+            events.push(
+              PostFinished.make({
+                result: resultOf(targets),
+                ...(released.length > 0 ? { released } : {}),
+              }),
+            );
           }
         }
         return events;
@@ -567,6 +612,7 @@ export class Post extends Domain.Aggregate(
         if (!late && claim.month !== pending.month) {
           return yield* PlanLimitReached.make({ month: pending.month, reason: "monthFull" });
         }
+        const released = late ? assetsOf(post) : [];
         return [
           PostApproved.make({
             requestId: pending.requestId,
@@ -575,6 +621,7 @@ export class Post extends Domain.Aggregate(
             late,
             revision: post.revision + 1,
             freed: late ? freedBy(post) : nothingFreed,
+            ...(released.length > 0 ? { released } : {}),
           }),
         ];
       }),
@@ -664,7 +711,7 @@ export class Post extends Domain.Aggregate(
           ),
         ];
       }),
-      DropTarget: Effect.fn(function* (s, cmd) {
+      DropTarget: Effect.fn(function* (s, cmd, { now }) {
         const post = found(s, cmd.postId);
         if (post._tag !== "Created") return yield* post;
         yield* memberOf(post, schedulePosts);
@@ -679,7 +726,16 @@ export class Post extends Domain.Aggregate(
           (each) => each.targetId !== target.targetId && each.status._tag === "Pending",
         );
         if (others.length === 0) return yield* LastTargetLeft.make();
-        return [TargetDropped.make({ targetId: target.targetId })];
+        const dropped = TargetDropped.make({ targetId: target.targetId });
+        const after = applyAll(post, [dropped], now);
+        const kept = after._tag === "Created" ? new Set(assetsOf(after)) : new Set<string>();
+        const released = assetsOf(post).filter((id) => !kept.has(id));
+        return [
+          TargetDropped.make({
+            targetId: target.targetId,
+            ...(released.length > 0 ? { released } : {}),
+          }),
+        ];
       }),
       LeaveOutRest: Effect.fn(function* (s, cmd, { now }) {
         const post = found(s, cmd.postId);
@@ -737,12 +793,14 @@ export class Post extends Domain.Aggregate(
         ) {
           return yield* ApprovalChanged.make();
         }
+        const released = assetsOf(post);
         return [
           PostRejected.make({
             requestId: pending.requestId,
             by: actor.userId,
             revision: post.revision + 1,
             freed: freedBy(post),
+            ...(released.length > 0 ? { released } : {}),
             ...(cmd.comment === undefined ? {} : { comment: cmd.comment.trim() }),
           }),
         ];

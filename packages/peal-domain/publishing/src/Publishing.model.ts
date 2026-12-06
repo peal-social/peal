@@ -100,6 +100,7 @@ import { ChangingQueue } from "./Queue/ChangingQueue.decision.ts";
 import { CreatingQueue } from "./Queue/CreatingQueue.decision.ts";
 import { DropQueue } from "./Queue/DropQueue.rewrite.ts";
 import { Moving } from "./Queue/Moving.decision.ts";
+import { PuttingBack } from "./Queue/PuttingBack.decision.ts";
 import { Queue } from "./Queue/Queue.aggregate.ts";
 import { Reshuffling, ReshufflingLive } from "./Queue/Reshuffling.policy.ts";
 import { QueueTidying, QueueTidyingLive } from "./Queue/Tidying.policy.ts";
@@ -210,6 +211,7 @@ export class Publishing extends Domain.Model(
     decisions: [
       Creating,
       Moving,
+      PuttingBack,
       ClaimingItem,
       Scheduling,
       Revising,

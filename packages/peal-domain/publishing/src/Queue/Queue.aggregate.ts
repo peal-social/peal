@@ -17,7 +17,7 @@ import { FreeSlot, SlotFreed } from "./FreeSlot.command.ts";
 import { QueueHasNoRoom } from "./QueueHasNoRoom.rejection.ts";
 import { QueueNotFound } from "./QueueNotFound.rejection.ts";
 import { QueueRemoved, RemoveQueue } from "./RemoveQueue.command.ts";
-import { type Move, PutBack, QueueReshuffled, ReshuffleQueue } from "./ReshuffleQueue.command.ts";
+import { type Move, QueueReshuffled, ReshuffleQueue } from "./ReshuffleQueue.command.ts";
 import { instantOfSlot, QueueId, queueOfSlot } from "./Slot.id.ts";
 import { SlotHeld } from "./SlotHeld.event.ts";
 
@@ -263,7 +263,7 @@ export class Queue extends Domain.Aggregate(
     state: QueueState,
     initial: { _tag: "Absent" },
     events: [QueueCreated, QueueChanged, SlotHeld],
-    commands: [RemoveQueue, FreeSlot, ReshuffleQueue, PutBack],
+    commands: [RemoveQueue, FreeSlot, ReshuffleQueue],
     keyOf: (command) => ("queueId" in command ? command.queueId : queueOfSlot(command.slotId)),
     decide: {
       RemoveQueue: Effect.fn(function* (s, cmd) {
@@ -290,20 +290,6 @@ export class Queue extends Domain.Aggregate(
           }),
         ];
       }),
-      PutBack: (s, cmd) => {
-        if (s._tag !== "Kept") return [];
-        // Every new time first, so an old time another of these posts was given is free again.
-        const freed = cmd.moves.filter((move) => holderOf(s, move.to) === move.postId);
-        const isFreed = (at: DateTime.Utc) =>
-          freed.some((move) => DateTime.Equivalence(move.to, at));
-        const held = cmd.moves.filter(
-          (move) => holderOf(s, move.from) === undefined || isFreed(move.from),
-        );
-        return [
-          ...freed.map((move) => SlotFreed.make({ postId: move.postId, at: move.to })),
-          ...held.map((move) => SlotHeld.make({ postId: move.postId, at: move.from })),
-        ];
-      },
     },
     evolve: {
       QueueCreated: (s, e) => queueFold.QueueCreated(s, e),

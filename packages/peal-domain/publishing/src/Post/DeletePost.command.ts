@@ -1,5 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PostId } from "peal-domain-shared/Post.id";
 import { Session } from "peal-domain-shared/Session.middleware";
@@ -22,7 +24,9 @@ export class CallInFlight extends Domain.Rejection(
  * A deadline or a step of its sending that comes later finds it gone and
  * does nothing.
  */
-export class PostDeleted extends Domain.Event("PostDeleted", {}) {}
+export class PostDeleted extends Domain.Event("PostDeleted", {
+  released: MediaAssetId.pipe(Schema.Array, Schema.optionalKey),
+}) {}
 
 /** Delete a post from Peal. */
 export class DeletePost extends Domain.Command(

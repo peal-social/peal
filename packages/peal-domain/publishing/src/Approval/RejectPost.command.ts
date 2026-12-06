@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PostId } from "peal-domain-shared/Post.id";
 import { Session } from "peal-domain-shared/Session.middleware";
@@ -20,6 +21,7 @@ export class PostRejected extends Domain.Event("PostRejected", {
   by: UserId,
   revision: Schema.Int,
   freed: Freed,
+  released: MediaAssetId.pipe(Schema.Array, Schema.optionalKey),
   // What the reviewer asks to change, as they wrote it: plain text.
   comment: Schema.optionalKey(Schema.String),
 }) {}

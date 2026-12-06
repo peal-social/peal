@@ -4,9 +4,12 @@ import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import { Allowance, claimIdOf } from "../Allowance/Allowance.external.ts";
 import { AllowanceClaim } from "../Allowance/Claim.context.ts";
+import { Post } from "../Post/Post.aggregate.ts";
+import { heldMonthOf } from "../Post/PostState.ts";
 import { type Month, monthOf } from "../Schedule/Schedule.ts";
 import { MovePost } from "./MovePost.command.ts";
 import { Moving } from "./Moving.decision.ts";
+import { PuttingBack } from "./PuttingBack.decision.ts";
 import { holderOf, type Kept, Queue } from "./Queue.aggregate.ts";
 import { type Move, PutBack, QueueReshuffled } from "./ReshuffleQueue.command.ts";
 import type { QueueId } from "./Slot.id.ts";
@@ -68,7 +71,9 @@ export class Reshuffling extends Domain.Policy(
 export const ReshufflingLive = Reshuffling.toLayer(
   Effect.gen(function* () {
     const queues = yield* Queue;
+    const posts = yield* Post;
     const moving = yield* Moving;
+    const puttingBack = yield* PuttingBack;
     const allowance = yield* Allowance;
     return Effect.fn(function* ({ source, event, envelope }) {
       const queue = yield* queues.get(source);
@@ -102,8 +107,10 @@ export const ReshufflingLive = Reshuffling.toLayer(
       const staying = new Set(stayingFrom(plan, stop));
       const giveBack = Effect.fn(function* (move: Move) {
         const claim = claimOf(move);
-        if (claim !== undefined && granted.get(move)?.fresh === true)
-          yield* allowance.release(claim);
+        if (claim !== undefined && granted.get(move)?.fresh === true) {
+          const post = yield* posts.get(Post.ref(move.postId));
+          if (heldMonthOf(post) !== claim.month) yield* allowance.release(claim);
+        }
       });
       for (const move of staying) yield* giveBack(move);
 
@@ -129,7 +136,7 @@ export const ReshufflingLive = Reshuffling.toLayer(
       }
 
       const back = plan.filter((move) => staying.has(move));
-      if (back.length > 0) yield* queues.send(PutBack.make({ queueId, moves: back }));
+      if (back.length > 0) yield* puttingBack.send(PutBack.make({ queueId, moves: back }));
     });
   }),
 );

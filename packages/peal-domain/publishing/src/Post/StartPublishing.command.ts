@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { PostFinished } from "./PostFinished.event.ts";
@@ -22,6 +23,7 @@ export class PublishingStarted extends Domain.Event("PublishingStarted", {
 export class PostMissed extends Domain.Event("PostMissed", {
   revision: Schema.Int,
   targetIds: PostTargetId.pipe(Schema.Array, Schema.optionalKey),
+  released: MediaAssetId.pipe(Schema.Array, Schema.optionalKey),
 }) {}
 
 /**

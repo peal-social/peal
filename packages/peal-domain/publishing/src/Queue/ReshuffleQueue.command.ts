@@ -56,11 +56,12 @@ export class ReshuffleQueue extends Domain.Command(
 
 /**
  * Give back to the posts of a reshuffle that could not move them (a month
- * was refused, or they changed since) the times they held before it, all
- * at once: each new time a post holds is freed first, then each old time
- * is held again if no other post holds it, or only a post of these whose
- * new time this is. So posts given back in any order each get their own.
- * Sent by `Reshuffling`; safe to send twice.
+ * was refused, or they changed since) the times they still hold, all at
+ * once: each new time the queue holds for a post that did not move onto it
+ * is freed first, then each old time is held again only if its post still
+ * holds that old slot and no other post holds it, or only a post of these
+ * whose new time this is. Decided across the queue and those posts by
+ * `PuttingBack`, sent by `Reshuffling`; safe to send twice.
  */
 export class PutBack extends Domain.Command(
   "PutBack",

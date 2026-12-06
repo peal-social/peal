@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PostId } from "peal-domain-shared/Post.id";
 import { Session } from "peal-domain-shared/Session.middleware";
@@ -16,6 +17,7 @@ import { Standing } from "./Standing.ts";
 export class PostUnscheduled extends Domain.Event("PostUnscheduled", {
   revision: Schema.Int,
   freed: Freed,
+  released: MediaAssetId.pipe(Schema.Array, Schema.optionalKey),
 }) {}
 
 /** Take a post that waits for its time, or for an approval, back to draft. */

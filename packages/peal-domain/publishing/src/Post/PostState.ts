@@ -1,5 +1,6 @@
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
+import type { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
@@ -23,6 +24,7 @@ import type { ChangeCallStarted } from "../Change/StartChangeCall.command.ts";
 import type { HoldTaken } from "../Change/TakeHold.command.ts";
 import type { ChangeRequested } from "../Change/UnpublishTarget.command.ts";
 import { SlotId } from "../Queue/Slot.id.ts";
+import { namedBy } from "../Rules/Check.ts";
 import { Month, Schedule } from "../Schedule/Schedule.ts";
 import type { CallDispatched } from "../Send/DispatchCall.command.ts";
 import type { CallEnded } from "../Send/EndCall.command.ts";
@@ -41,6 +43,7 @@ import type { ApprovalRequested, PostScheduled } from "./SchedulePost.command.ts
 import type { PostMissed, PublishingStarted } from "./StartPublishing.command.ts";
 import {
   type Destination,
+  isDropped,
   isSettled,
   resultOf,
   type Settlement,
@@ -162,6 +165,24 @@ export const heldSlotOf = (post: PostState): SlotId | null =>
   (post.status._tag === "Scheduled" || post.status._tag === "PendingApproval")
     ? post.status.slot
     : null;
+
+/** Whether a post currently needs its files held: scheduled, waiting for approval, or publishing. */
+export const holdsFiles = (post: PostState): boolean =>
+  post._tag === "Created" &&
+  (post.status._tag === "Scheduled" ||
+    post.status._tag === "PendingApproval" ||
+    post.status._tag === "Publishing");
+
+/** The files a post currently shows on its non-dropped targets (and their options). */
+export const assetsOf = (post: Written): ReadonlyArray<MediaAssetId> =>
+  namedBy(
+    post.content,
+    post.targets.filter((target) => !isDropped(target)),
+  ).assetIds;
+
+/** The files a post currently holds, empty when it is not holding files. */
+export const heldAssetsOf = (post: PostState): ReadonlySet<MediaAssetId> =>
+  post._tag === "Created" && holdsFiles(post) ? new Set(assetsOf(post)) : new Set();
 
 // Folding the post's events. The aggregate and its views share these, so
 // what members read is what the post decides on. Each covers every state
