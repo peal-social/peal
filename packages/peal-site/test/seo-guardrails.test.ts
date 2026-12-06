@@ -52,6 +52,55 @@ const scanDirectory = (dir: string, acc: string[]): void => {
   }
 };
 
+const extractVisibleText = (html: string): string => {
+  const lower = html.toLowerCase();
+  let output = "";
+  let index = 0;
+
+  while (index < html.length) {
+    if (lower.startsWith("<script", index)) {
+      const end = lower.indexOf("</script", index);
+
+      if (end === -1) {
+        break;
+      }
+
+      const close = html.indexOf(">", end);
+
+      index = close === -1 ? html.length : close + 1;
+      output += " ";
+      continue;
+    }
+
+    if (lower.startsWith("<style", index)) {
+      const end = lower.indexOf("</style", index);
+
+      if (end === -1) {
+        break;
+      }
+
+      const close = html.indexOf(">", end);
+
+      index = close === -1 ? html.length : close + 1;
+      output += " ";
+      continue;
+    }
+
+    if (html[index] === "<") {
+      const close = html.indexOf(">", index);
+
+      index = close === -1 ? html.length : close + 1;
+      output += " ";
+      continue;
+    }
+
+    output += html[index] ?? "";
+    index += 1;
+  }
+
+  return output.replaceAll(/\s+/gu, " ").trim();
+};
+
 describe("peal-site CI SEO and AEO guardrails", () => {
   it("keeps peal.social indexable and robots.txt open to search and AI bots", () => {
     const robots = readFileSync(
@@ -119,13 +168,7 @@ describe("peal-site CI SEO and AEO guardrails", () => {
       }
 
       const html = readFileSync(fullPath, "utf-8");
-
-      const plainText = html
-        .replaceAll(/<script[\s\S]*?<\/script>/gu, " ")
-        .replaceAll(/<style[\s\S]*?<\/style>/gu, " ")
-        .replaceAll(/<[^>]+>/gu, " ")
-        .replaceAll(/\s+/gu, " ")
-        .trim();
+      const plainText = extractVisibleText(html);
 
       if (!html.includes('rel="canonical"')) {
         missingChecks.push(`${relPath}: missing canonical`);
