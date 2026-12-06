@@ -12,7 +12,6 @@ import {
   cancelInvitations,
   deleteMembers,
   deleteWorkspace,
-  inviteMembers,
   manageOwners,
   secureWorkspace,
   updateMembers,
@@ -20,24 +19,13 @@ import {
 } from "../Grants.ts";
 import { AcceptInvitation, InvitationAccepted } from "../Invitation/AcceptInvitation.command.ts";
 import { AddressDigest } from "../Invitation/AddressDigest.id.ts";
-import { Addressee } from "../Invitation/Addressee.context.ts";
 import { Allowance } from "../Invitation/Allowance.context.ts";
 import { CancelInvitation } from "../Invitation/CancelInvitation.command.ts";
 import { ExpireInvitation, InvitationExpired } from "../Invitation/ExpireInvitation.command.ts";
 import { InvitationId } from "../Invitation/Invitation.id.ts";
 import { InvitationNotFound } from "../Invitation/InvitationNotFound.rejection.ts";
-import {
-  InvitationCancelled,
-  InvitationSent,
-  InvitationTaken,
-  Invite,
-  invitationDays,
-  NoRoom,
-  pendingLimit,
-  TooManyInvitations,
-} from "../Invitation/Invite.command.ts";
-import { Invitee, inviteeSubject } from "../Invitation/Invitee.ts";
-import { WrongInvitee } from "../Invitation/WrongInvitee.rejection.ts";
+import { InvitationCancelled, InvitationSent, NoRoom } from "../Invitation/Invite.command.ts";
+import { Invitee } from "../Invitation/Invitee.ts";
 import { CustomerWorkspaceCreated } from "../Partner/AddCustomer.command.ts";
 import { AddMember, AlreadyMember, MemberAdded } from "./AddMember.command.ts";
 import { ChangeRole, RoleChanged } from "./ChangeRole.command.ts";
@@ -118,12 +106,6 @@ const keepsAnOwner = (s: WorkspaceState, from: Role, to: Role | null) =>
 const active = (s: WorkspaceState) =>
   s._tag === "Active" ? Effect.succeed(s) : Effect.fail(WorkspaceNotFound.make());
 
-/** The invitations still pending at `now`. */
-const pendingAt = (w: Active, now: DateTime.Utc) =>
-  Object.entries(w.invitations).filter(([, invitation]) =>
-    DateTime.isGreaterThan(invitation.expiresAt, now),
-  );
-
 /**
  * One workspace: its name and slug, its members each in one role, its
  * pending invitations, and whether it requires two-step verification of
@@ -143,13 +125,12 @@ export class Workspace extends Domain.Aggregate(
       RemoveMember,
       RequireTwoStep,
       RenameWorkspace,
-      Invite,
       CancelInvitation,
       AcceptInvitation,
       ExpireInvitation,
       DeleteWorkspace,
     ],
-    events: [WorkspaceCreated, SlugChanged, CustomerWorkspaceCreated],
+    events: [WorkspaceCreated, SlugChanged, CustomerWorkspaceCreated, InvitationSent],
     keyOf: (command) => command.workspaceId,
     decide: {
       AddMember: Effect.fn(function* (s, cmd) {
@@ -196,42 +177,6 @@ export class Workspace extends Domain.Aggregate(
         yield* memberWith(updateWorkspace, cmd.workspaceId);
         const w = yield* active(s);
         return w.name === cmd.name ? [] : [WorkspaceRenamed.make({ name: cmd.name })];
-      }),
-      Invite: Effect.fn(function* (s, cmd, { now }) {
-        const inviter = yield* memberWith(inviteMembers, cmd.workspaceId);
-        if (cmd.role === "owner") yield* memberWith(manageOwners, cmd.workspaceId);
-        const w = yield* active(s);
-        if (w.invitations[cmd.invitationId] !== undefined) return yield* InvitationTaken.make();
-        // The address is sealed under this invitation's own key, so its end
-        // forgets it; the server gave its digest from the plain address.
-        const { digest } = yield* Addressee;
-        if (digest === null || cmd.invitee.subject !== inviteeSubject(cmd.invitationId))
-          return yield* WrongInvitee.make();
-        const pending = pendingAt(w, now);
-        // A newer invitation to the same address replaces the pending one.
-        const replaced = pending
-          .filter(([, invitation]) => invitation.addressDigest === digest)
-          .map(([id]) => id);
-        const others = pending.length - replaced.length;
-        if (others >= pendingLimit) return yield* TooManyInvitations.make({ limit: pendingLimit });
-        const { members: allowed } = yield* Allowance;
-        if (allowed !== null && Object.keys(w.members).length + others + 1 > allowed) {
-          return yield* NoRoom.make({ allowed });
-        }
-        return [
-          ...replaced.map((id) =>
-            InvitationCancelled.make({ invitationId: id as typeof cmd.invitationId }),
-          ),
-          InvitationSent.make({
-            invitationId: cmd.invitationId,
-            invitee: cmd.invitee,
-            addressDigest: digest,
-            role: cmd.role,
-            invitedBy: inviter.userId,
-            expiresAt: DateTime.add(now, { days: invitationDays }),
-            workspaceName: w.name,
-          }),
-        ];
       }),
       CancelInvitation: Effect.fn(function* (s, cmd) {
         yield* memberWith(cancelInvitations, cmd.workspaceId);
@@ -363,10 +308,6 @@ export class Workspace extends Domain.Aggregate(
       RemoveMember: (s) => ({ members: membersOf(s) }),
       RequireTwoStep: (s) => ({ required: s._tag === "Active" && s.twoStepRequired }),
       RenameWorkspace: (s) => ({ name: s._tag === "Active" ? s.name : "" }),
-      Invite: (_, events) => {
-        const sent = events.find((e): e is InvitationSent => e._tag === "InvitationSent");
-        return { invitationId: sent!.invitationId, expiresAt: sent!.expiresAt };
-      },
       AcceptInvitation: (s) => ({ members: membersOf(s) }),
       DeleteWorkspace: (s) => ({ deleted: s._tag === "Deleted" }),
     },

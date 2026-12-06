@@ -4,6 +4,7 @@ import { Account } from "./Account/Account.aggregate.ts";
 import { Closing, ClosingLive } from "./Account/Closing.policy.ts";
 import { Closure, ClosureLive } from "./Account/Closure.view.ts";
 import { ForgetAccount, ForgetAccountLive } from "./Account/ForgetAccount.saga.ts";
+import { InvitationClaim } from "./Invitation/InvitationClaim.aggregate.ts";
 import { Invitations } from "./Invitation/Invitations.view.ts";
 import { InvitationsFor } from "./Invitation/InvitationsFor.view.ts";
 import { Inviting, InvitingLive } from "./Invitation/Inviting.policy.ts";
@@ -12,6 +13,7 @@ import {
   PendingInvitations,
   PendingInvitationsLive,
 } from "./Invitation/PendingInvitations.query.ts";
+import { Sending } from "./Invitation/Sending.decision.ts";
 import { Bearer } from "./Key/Bearer.view.ts";
 import { Digest } from "./Key/Digest.aggregate.ts";
 import { DropDigest } from "./Key/DropDigest.rewrite.ts";
@@ -57,8 +59,18 @@ import { WorkspacesOf, WorkspacesOfLive } from "./Workspace/WorkspacesOf.query.t
 export class Access extends Domain.Model(
   "Access",
   {
-    aggregates: [Workspace, SlugClaim, IdClaim, Key, Digest, Account, Partner, PartnerKey],
-    decisions: [Founding, Reslugging, Issuance, Onboarding, PartnerKeyIssuance],
+    aggregates: [
+      Workspace,
+      SlugClaim,
+      IdClaim,
+      InvitationClaim,
+      Key,
+      Digest,
+      Account,
+      Partner,
+      PartnerKey,
+    ],
+    decisions: [Founding, Reslugging, Sending, Issuance, Onboarding, PartnerKeyIssuance],
     views: [
       Members,
       Standing,

@@ -69,6 +69,9 @@ export class InvitationCancelled extends Domain.Event("InvitationCancelled", {
   invitationId: InvitationId,
 }) {}
 
+/** An invitation's id was claimed, so no workspace — this one or another — may draw it again. */
+export class InvitationClaimed extends Domain.Event("InvitationClaimed", {}) {}
+
 /**
  * Invite someone to the workspace by their address, in one role, for seven
  * days. Needs invitation:create; inviting an owner needs owner:manage. The
@@ -83,7 +86,7 @@ export class Invite extends Domain.Command(
   {
     middleware: [Session, Audited, Room, Addressing],
     input: { workspaceId: WorkspaceId, invitationId: InvitationId, invitee: Invitee, role: Role },
-    events: [InvitationSent, InvitationCancelled],
+    events: [InvitationSent, InvitationCancelled, InvitationClaimed],
     rejects: [
       MissingPermission,
       WorkspaceNotFound,

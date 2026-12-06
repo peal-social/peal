@@ -22,12 +22,14 @@ import { Allowance } from "../src/Invitation/Allowance.context.ts";
 import { CancelInvitation } from "../src/Invitation/CancelInvitation.command.ts";
 import { InvitationExpired } from "../src/Invitation/ExpireInvitation.command.ts";
 import { InvitationId } from "../src/Invitation/Invitation.id.ts";
+import { InvitationClaim } from "../src/Invitation/InvitationClaim.aggregate.ts";
 import { InvitationMail } from "../src/Invitation/InvitationMail.external.ts";
 import { InvitationNotFound } from "../src/Invitation/InvitationNotFound.rejection.ts";
 import { Invitations } from "../src/Invitation/Invitations.view.ts";
 import { InvitationsFor } from "../src/Invitation/InvitationsFor.view.ts";
 import {
   InvitationCancelled,
+  InvitationClaimed,
   InvitationSent,
   InvitationTaken,
   Invite,
@@ -41,9 +43,13 @@ import { Key } from "../src/Key/Key.aggregate.ts";
 import { KeyNotFound } from "../src/Key/KeyNotFound.rejection.ts";
 import { RetireKey } from "../src/Key/RetireKey.command.ts";
 import { KeyRevoked } from "../src/Key/RevokeKey.command.ts";
-import { AlreadyMember } from "../src/Workspace/AddMember.command.ts";
+import { AlreadyMember, MemberAdded } from "../src/Workspace/AddMember.command.ts";
 import { ChangeSlug, SlugChanged } from "../src/Workspace/ChangeSlug.command.ts";
-import { SlugClaimed, SlugTaken } from "../src/Workspace/CreateWorkspace.command.ts";
+import {
+  SlugClaimed,
+  SlugTaken,
+  WorkspaceCreated,
+} from "../src/Workspace/CreateWorkspace.command.ts";
 import { DeleteWorkspace, WorkspaceDeleted } from "../src/Workspace/DeleteWorkspace.command.ts";
 import { Members } from "../src/Workspace/Members.view.ts";
 import { RenameWorkspace, WorkspaceRenamed } from "../src/Workspace/RenameWorkspace.command.ts";
@@ -217,6 +223,7 @@ describe("inviting", () => {
           }),
         ),
         Story.then(workspace, sent({ email: "NewComer@Example.test" })),
+        Story.then(InvitationClaim.ref(inv), InvitationClaimed.make()),
         Story.replied({ invitationId: inv, expiresAt: inDays(7) }),
         Story.call(InvitationMail.send, {
           invitationId: inv,
@@ -366,6 +373,7 @@ describe("inviting", () => {
             workspaceName: "Studio",
           }),
         ),
+        Story.then(InvitationClaim.ref(inv2), InvitationClaimed.make()),
         Story.replied({ invitationId: inv2, expiresAt: inDays(7) }),
         Story.call(InvitationMail.send, { invitationId: inv2 }),
         Story.succeed(InvitationMail.send, undefined),
@@ -404,6 +412,111 @@ describe("inviting", () => {
   );
 
   it.effect(
+    "another workspace cannot claim, overwrite, or shred an invitation id already used by this workspace",
+    () => {
+      const { shreds, story } = noting();
+      const otherWorkspace = Workspace.ref(otherWs);
+      return story(
+        Story.given(workspace, ...team),
+        Story.given(
+          otherWorkspace,
+          WorkspaceCreated.make({ owner, name: "Other Studio", slug: otherSlug }),
+          MemberAdded.make({ userId: admin, role: "admin" }),
+        ),
+        Story.clock(at),
+        allowing(null),
+        acting(as("admin", admin, undefined, ws)),
+        addressed(newcomerDigest),
+        Story.when(
+          Invite.make({
+            workspaceId: ws,
+            invitationId: inv,
+            invitee: plainFor(inv, address),
+            role: "editor",
+          }),
+        ),
+        Story.then(workspace, sent()),
+        Story.then(InvitationClaim.ref(inv), InvitationClaimed.make()),
+        Story.call(InvitationMail.send, { invitationId: inv }),
+        Story.succeed(InvitationMail.send, undefined),
+        acting(as("admin", admin, undefined, otherWs)),
+        addressed(otherDigest),
+        Story.when(
+          Invite.make({
+            workspaceId: otherWs,
+            invitationId: inv,
+            invitee: plainFor(inv, "other@example.test"),
+            role: "viewer",
+          }),
+        ),
+        Story.rejected(InvitationTaken.make()),
+        Story.then(otherWorkspace),
+        Story.when(CancelInvitation.make({ workspaceId: otherWs, invitationId: inv })),
+        Story.rejected(InvitationNotFound.make()),
+        Story.view(Invitations, inv, {
+          _tag: "Pending",
+          workspaceId: ws,
+          addressDigest: newcomerDigest,
+          role: "editor",
+        }),
+        acting(as("admin", admin, undefined, ws)),
+        Story.query(
+          PendingInvitations,
+          { workspaceId: ws },
+          {
+            invitations: [
+              {
+                invitationId: inv,
+                email: address,
+                role: "editor",
+                invitedBy: admin,
+                expiresAt: inDays(7),
+              },
+            ],
+          },
+        ),
+      ).pipe(Effect.andThen(shreds([], [inv])));
+    },
+  );
+
+  it.effect("a cancelled invitation id cannot be reused in the same workspace", () =>
+    story(
+      Story.given(workspace, ...team),
+      Story.clock(at),
+      acting(as("admin", admin)),
+      allowing(null),
+      addressed(),
+      Story.when(
+        Invite.make({
+          workspaceId: ws,
+          invitationId: inv,
+          invitee: plainFor(inv, address),
+          role: "editor",
+        }),
+      ),
+      Story.then(workspace, sent()),
+      Story.then(InvitationClaim.ref(inv), InvitationClaimed.make()),
+      Story.call(InvitationMail.send, { invitationId: inv }),
+      Story.succeed(InvitationMail.send, undefined),
+      Story.when(CancelInvitation.make({ workspaceId: ws, invitationId: inv })),
+      Story.then(workspace, InvitationCancelled.make({ invitationId: inv })),
+      Story.view(Invitations, inv, { _tag: "Closed" }),
+      addressed(otherDigest),
+      Story.when(
+        Invite.make({
+          workspaceId: ws,
+          invitationId: inv,
+          invitee: plainFor(inv, "other@example.test"),
+          role: "viewer",
+        }),
+      ),
+      Story.rejected(InvitationTaken.make()),
+      Story.then(workspace),
+      Story.view(Invitations, inv, { _tag: "Closed" }),
+    ),
+  );
+
+  it.effect(
     "an admin cancels a pending invitation, whose key is shredded; an unknown one is not found",
     () => {
       const { shreds, story } = noting();
@@ -438,6 +551,7 @@ describe("inviting", () => {
           }),
         ),
         Story.then(workspace, sent()),
+        Story.then(InvitationClaim.ref(inv), InvitationClaimed.make()),
         Story.call(InvitationMail.send, { invitationId: inv }),
         Story.succeed(InvitationMail.send, undefined),
         Story.advance("6 days"),
