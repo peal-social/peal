@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { memberWith } from "peal-domain-shared/Permission";
 import { CurrentAllowance } from "../Storage/CurrentAllowance.context.ts";
 import { Storage } from "../Storage/Storage.aggregate.ts";
@@ -25,14 +26,18 @@ import { altTextOf, fileNameOf, maxAltTextLength } from "./Text.ts";
  * Declare a file and take its room together: the file is recorded pending
  * and the workspace's storage counts its declared size, or neither happens.
  * Two uploads that race for the last room read the same storage, and one
- * of them is refused. The bucket refuses bytes of another size than the
- * signed one, so the declared size is what is stored.
+ * of them is refused. An erased workspace's storage accepts no new uploads.
+ * The bucket refuses bytes of another size than the signed one, so the
+ * declared size is what is stored.
  */
 export class Creation extends Domain.Decision(CreateUpload, {
   reads: { asset: Asset, storage: Storage },
   keyOf: (cmd: CreateUpload) => ({ asset: cmd.assetId, storage: cmd.workspaceId }),
   decide: Effect.fn(function* ({ asset, storage }, cmd, { now }) {
     yield* memberWith("media:upload", cmd.workspaceId);
+    if (storage.state.erased) {
+      return yield* MissingPermission.make({ permission: "media:upload" });
+    }
     if (!isKeySafe(cmd.assetId)) return yield* InvalidAssetId.make({ assetId: cmd.assetId });
     if (asset.state._tag !== "Absent") return yield* AssetExists.make({ assetId: cmd.assetId });
     const contentType = contentTypeOf(cmd.contentType);
@@ -84,5 +89,7 @@ export class Creation extends Domain.Decision(CreateUpload, {
       events.length === 0 ||
       after.storage.used ===
         before.storage.used + (after.asset._tag === "Pending" ? after.asset.facts.byteSize : 0),
+    /** An erased workspace takes no new files. */
+    ErasedTakesNothing: ({ before, events }) => !before.storage.erased || events.length === 0,
   },
 }) {}

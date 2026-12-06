@@ -387,7 +387,7 @@ describe("the upload window", () => {
   );
 
   it.effect(
-    "a file being checked when it closes expires too, and the late answer records nothing",
+    "a file being checked when it closes expires too, and the late answer records nothing and removes any found object",
     () =>
       story(
         Story.clock(at),
@@ -412,7 +412,67 @@ describe("the upload window", () => {
         Story.then(storage, RoomReleased.make({ assetId: a1, bytes: 1000, usedAfter: 0 })),
         Story.succeed(Bucket.inspect, { _tag: "Found", byteSize: 1000, contentType: "image/png" }),
         Story.then(asset1),
+        Story.call(Bucket.remove, { key }),
+        Story.succeed(Bucket.remove, undefined),
       ),
+  );
+
+  it.effect(
+    "a multipart upload that expires while Arrival is joining parts clears the key after Arrival finishes so no object is orphaned",
+    () => {
+      const video = 20 * mebibyte;
+      const videoKey = keyFor(a1, "video/mp4");
+      return story(
+        Story.clock(at),
+        as(),
+        allowing(null),
+        Story.when(create({ contentType: "video/mp4", byteSize: video })),
+        Story.then(asset1, created({ contentType: "video/mp4", byteSize: video })),
+        Story.then(storage, roomTaken(video)),
+        Story.call(Bucket.open, { key: videoKey }),
+        Story.succeed(Bucket.open, { uploadId: "upload-1" }),
+        Story.then(asset1, PartsOpened.make({ uploadId: "upload-1" })),
+        Story.when(complete()),
+        Story.then(
+          asset1,
+          UploadFinished.make({
+            key: videoKey,
+            contentType: "video/mp4",
+            byteSize: video,
+            parts: { uploadId: "upload-1", partSize: 8 * mebibyte },
+          }),
+        ),
+        Story.call(Bucket.inspect, {
+          key: videoKey,
+          parts: { uploadId: "upload-1", partSize: 8 * mebibyte },
+        }),
+        Story.clock(windowEnd),
+        Story.then(
+          asset1,
+          UploadExpired.make({
+            workspaceId: ws,
+            key: videoKey,
+            uploadId: "upload-1",
+            released: video,
+          }),
+        ),
+        Story.call(Bucket.abort, { key: videoKey, uploadId: "upload-1" }),
+        Story.succeed(Bucket.abort, undefined),
+        Story.call(Bucket.remove, { key: videoKey }),
+        Story.succeed(Bucket.remove, undefined),
+        Story.then(storage, RoomReleased.make({ assetId: a1, bytes: video, usedAfter: 0 })),
+        Story.succeed(Bucket.inspect, {
+          _tag: "Found",
+          byteSize: video,
+          contentType: "video/mp4",
+        }),
+        Story.then(asset1),
+        Story.call(Bucket.abort, { key: videoKey, uploadId: "upload-1" }),
+        Story.succeed(Bucket.abort, undefined),
+        Story.call(Bucket.remove, { key: videoKey }),
+        Story.succeed(Bucket.remove, undefined),
+      );
+    },
   );
 
   it.effect("an expired upload in parts is aborted before its key is cleared", () => {

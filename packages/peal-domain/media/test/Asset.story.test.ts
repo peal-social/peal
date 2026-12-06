@@ -5,6 +5,7 @@ import { MissingPermission } from "peal-domain-shared/MissingPermission.rejectio
 import { AltTextTooLong } from "../src/Asset/AltTextTooLong.rejection.ts";
 import { AssetNotFound } from "../src/Asset/AssetNotFound.rejection.ts";
 import { CloseUpload, UploadWindowClosed } from "../src/Asset/CloseUpload.command.ts";
+import { CompleteUpload, UploadFinished } from "../src/Asset/CompleteUpload.command.ts";
 import { AssetDeleted, DeleteAsset, InUse } from "../src/Asset/DeleteAsset.command.ts";
 import { Delivery } from "../src/Asset/Delivery.query.ts";
 import { AssetDescribed, DescribeAsset } from "../src/Asset/DescribeAsset.command.ts";
@@ -192,6 +193,66 @@ describe("deleting", () => {
         Story.then(asset1),
         Story.call(Bucket.abort, { key: videoKey, uploadId: "upload-late" }),
         Story.succeed(Bucket.abort, undefined),
+      );
+    },
+  );
+
+  it.effect(
+    "a file deleted while Arrival is joining parts clears the key after Arrival finishes",
+    () => {
+      const video = 20 * mebibyte;
+      const videoKey = keyFor(a1, "video/mp4");
+      return story(
+        Story.clock(at),
+        as(),
+        allowing(null),
+        Story.when(create({ contentType: "video/mp4", byteSize: video })),
+        Story.then(asset1, created({ contentType: "video/mp4", byteSize: video })),
+        Story.then(storage, roomTaken(video)),
+        Story.call(Bucket.open, { key: videoKey }),
+        Story.succeed(Bucket.open, { uploadId: "upload-1" }),
+        Story.then(asset1, PartsOpened.make({ uploadId: "upload-1" })),
+        Story.when(CompleteUpload.make({ assetId: a1, workspaceId: ws })),
+        Story.then(
+          asset1,
+          UploadFinished.make({
+            key: videoKey,
+            contentType: "video/mp4",
+            byteSize: video,
+            parts: { uploadId: "upload-1", partSize: 8 * mebibyte },
+          }),
+        ),
+        Story.call(Bucket.inspect, {
+          key: videoKey,
+          parts: { uploadId: "upload-1", partSize: 8 * mebibyte },
+        }),
+        Story.when(remove()),
+        Story.then(
+          asset1,
+          AssetDeleted.make({
+            workspaceId: ws,
+            key: videoKey,
+            uploadId: "upload-1",
+            released: video,
+          }),
+        ),
+        Story.call(Bucket.abort, { key: videoKey, uploadId: "upload-1" }),
+        Story.succeed(Bucket.abort, undefined),
+        Story.call(Bucket.remove, { key: videoKey }),
+        Story.succeed(Bucket.remove, undefined),
+        Story.call(Attachments.forget, { assetId: a1 }),
+        Story.succeed(Attachments.forget, undefined),
+        Story.then(storage, RoomReleased.make({ assetId: a1, bytes: video, usedAfter: 0 })),
+        Story.succeed(Bucket.inspect, {
+          _tag: "Found",
+          byteSize: video,
+          contentType: "video/mp4",
+        }),
+        Story.then(asset1),
+        Story.call(Bucket.abort, { key: videoKey, uploadId: "upload-1" }),
+        Story.succeed(Bucket.abort, undefined),
+        Story.call(Bucket.remove, { key: videoKey }),
+        Story.succeed(Bucket.remove, undefined),
       );
     },
   );

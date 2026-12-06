@@ -23,7 +23,7 @@ export class Storage extends Domain.Aggregate(
     keyOf: (command) => command.workspaceId,
     decide: {
       ReleaseRoom: (s, cmd) =>
-        cmd.bytes <= 0
+        s.erased || cmd.bytes <= 0
           ? []
           : [
               RoomReleased.make({
@@ -41,6 +41,7 @@ export class Storage extends Domain.Aggregate(
     },
     invariants: {
       NeverNegative: (s) => s.used >= 0,
+      ErasedHoldsNothing: (s) => !s.erased || s.used === 0,
     },
   },
   { description: "What one workspace's files count against its storage." },
