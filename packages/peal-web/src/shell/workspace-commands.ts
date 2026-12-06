@@ -35,7 +35,6 @@ import {
   goViewKeys,
   newPostKey,
   shortcutSheetKey,
-  shortcutSheetShiftedKey,
 } from "#shell/keys.ts";
 import { pageLinksOf } from "#shell/navigation.ts";
 import type { Page } from "#shell/navigation.ts";
@@ -170,11 +169,6 @@ export const workspaceKeymapBindings = ({
     },
     {
       ...parseCombo(shortcutSheetKey),
-      id: "shortcuts",
-      scope: "global",
-    },
-    {
-      ...parseCombo(shortcutSheetShiftedKey),
       id: "shortcuts",
       scope: "global",
     },

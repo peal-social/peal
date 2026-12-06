@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto";
 import type * as Domain from "@alchemy.run/domain";
 import * as Context from "effect/Context";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -400,7 +400,7 @@ export const memoryContactStore = (
               updatedAt: interactedAt,
             });
           } else {
-            const contactId = ContactId.make(`cnt_${randomUUID()}`);
+            const contactId = ContactId.make(`cnt_${SecureRandom.uuidV4Unsafe()}`);
             state.contacts.set(contactId, {
               contactId,
               workspaceId,

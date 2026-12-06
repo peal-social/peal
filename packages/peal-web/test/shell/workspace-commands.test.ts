@@ -1,3 +1,5 @@
+import * as HtmlSubscription from "effect/ui/html/HtmlSubscription";
+import { buildKeySequences } from "peal-ui/effect/keyboard/keymap-provider";
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "#i18n/translator.ts";
 import {
@@ -55,6 +57,9 @@ describe("workspace-commands (KeymapProvider + uiCommand + uiShortcutSheet parit
 
     expect(viewerBindings.some((b) => b.id === "new-post")).toBe(false);
     expect(viewerBindings.some((b) => b.id === "agent")).toBe(false);
+
+    // Must never contain shadowed/unreachable rows when passed to HtmlSubscription.keySequences.
+    expect(() => HtmlSubscription.keySequences(buildKeySequences(ownerBindings))).not.toThrow();
   });
 
   it("builds localized EN & FR command items including nested sub-pages", () => {
