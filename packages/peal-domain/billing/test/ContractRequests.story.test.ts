@@ -45,6 +45,7 @@ import { CreditProblem } from "../src/CreditProblem/CreditProblem.aggregate.ts";
 import { CreditProblemRecorded } from "../src/CreditProblem/RecordCreditProblem.command.ts";
 import { CurrentTerms } from "../src/CurrentTerms.context.ts";
 import { BillingOff } from "../src/Customer/BillingOff.rejection.ts";
+import { Customer } from "../src/Customer/Customer.aggregate.ts";
 import {
   CustomerOpened,
   WorkspaceAdded,
@@ -56,6 +57,8 @@ import {
   metered,
   payer,
   payerWorkspace,
+  second,
+  secondWorkspace,
   story,
   subscription,
   told,
@@ -170,7 +173,7 @@ describe("cancelling in a member's session", () => {
         Story.call(Contracts.cancelAt, {
           subscriptionId: "sub_synthetic_1",
           at: null,
-          idempotencyKey: "contract-req-synthetic-1-cancel",
+          idempotencyKey: "contract-req-synthetic-1-sub_synthetic_1-period-end-cancel",
         }),
         Story.succeed(Contracts.cancelAt, {}),
         Story.then(
@@ -227,7 +230,10 @@ describe("cancelling in a member's session", () => {
       Story.call(Contracts.describe, { subscriptionId: "sub_synthetic_1" }),
       Story.succeed(Contracts.describe, facts()),
       Story.then(request, decided({ ending: "onDate", endsAt: at("2027-02-15T00:00:00Z") })),
-      Story.call(Contracts.cancelAt, { at: at("2027-02-15T00:00:00Z") }),
+      Story.call(Contracts.cancelAt, {
+        at: at("2027-02-15T00:00:00Z"),
+        idempotencyKey: "contract-req-synthetic-1-sub_synthetic_1-1802649600-cancel",
+      }),
       Story.succeed(Contracts.cancelAt, {}),
       Story.then(
         request,
@@ -254,7 +260,7 @@ describe("cancelling in a member's session", () => {
       Story.call(Contracts.end, {
         subscriptionId: "sub_synthetic_1",
         invoiceNow: false,
-        idempotencyKey: "contract-req-synthetic-1-end",
+        idempotencyKey: "contract-req-synthetic-1-sub_synthetic_1-no-invoice-end",
       }),
       Story.succeed(Contracts.end, {}),
       Story.then(
@@ -327,6 +333,100 @@ describe("cancelling in a member's session", () => {
         assert.strictEqual(v.requests[requestId]?.waiting, "staff"),
       ),
     ),
+  );
+
+  it.effect(
+    "staff re-tying a refused request to another customer uses a distinct idempotency key, while replaying the same decision reuses the same key",
+    () => {
+      const otherCustomer = Customer.ref(second);
+      return story(
+        ...subscribed(),
+        Story.given(
+          otherCustomer,
+          CustomerOpened.make(),
+          WorkspaceAdded.make({ workspaceId: second }),
+          subscription("active", "payAsYouGo", "sub_synthetic_2", "2026-11-01T00:00:00Z"),
+        ),
+        Story.given(secondWorkspace, WorkspaceBilled.make({ customerId: second })),
+        ...member_,
+        Story.when(CancelContract.make({ requestId, customerId: payer, desiredAt: null })),
+        Story.then(request, received()),
+        Story.call(Contracts.describe, { subscriptionId: "sub_synthetic_1" }),
+        Story.succeed(Contracts.describe, facts()),
+        Story.then(request, decided()),
+        Story.call(Contracts.cancelAt, {
+          subscriptionId: "sub_synthetic_1",
+          at: null,
+          idempotencyKey: "contract-req-synthetic-1-sub_synthetic_1-period-end-cancel",
+        }),
+        Story.fail(Contracts.cancelAt, ContractRefused.make({ code: "resource_missing" })),
+        Story.then(request, RequestLeftToStaff.make({ why: "providerRefused", customerId: payer })),
+        // Re-applying to the same customer replays the exact decision under the identical key.
+        Story.provide(CurrentActor, staff("staff-1")),
+        Story.when(
+          ApplyRequest.make({ requestId, customerId: payer, reason: "Retry same subscription" }),
+        ),
+        Story.then(
+          request,
+          RequestTied.make({
+            customerId: payer,
+            kind: "cancellation",
+            receivedAt: at("2026-11-20T10:00:00Z"),
+            by: "staff",
+            staffId: "staff-1",
+            reason: "Retry same subscription",
+          }),
+        ),
+        Story.call(Contracts.describe, { subscriptionId: "sub_synthetic_1" }),
+        Story.succeed(Contracts.describe, facts()),
+        Story.then(request, decided()),
+        Story.call(Contracts.cancelAt, {
+          subscriptionId: "sub_synthetic_1",
+          at: null,
+          idempotencyKey: "contract-req-synthetic-1-sub_synthetic_1-period-end-cancel",
+        }),
+        Story.fail(Contracts.cancelAt, ContractRefused.make({ code: "resource_missing" })),
+        Story.then(request, RequestLeftToStaff.make({ why: "providerRefused", customerId: payer })),
+        // Re-tying to a different customer decides anew and uses a distinct key for the new subscription.
+        Story.when(
+          ApplyRequest.make({
+            requestId,
+            customerId: second,
+            reason: "Tied to the workspace with the active subscription",
+          }),
+        ),
+        Story.then(
+          request,
+          RequestTied.make({
+            customerId: second,
+            kind: "cancellation",
+            receivedAt: at("2026-11-20T10:00:00Z"),
+            by: "staff",
+            staffId: "staff-1",
+            reason: "Tied to the workspace with the active subscription",
+          }),
+        ),
+        Story.call(Contracts.describe, { subscriptionId: "sub_synthetic_2" }),
+        Story.succeed(Contracts.describe, facts()),
+        Story.then(request, decided({ customerId: second, subscriptionId: "sub_synthetic_2" })),
+        Story.call(Contracts.cancelAt, {
+          subscriptionId: "sub_synthetic_2",
+          at: null,
+          idempotencyKey: "contract-req-synthetic-1-sub_synthetic_2-period-end-cancel",
+        }),
+        Story.succeed(Contracts.cancelAt, {}),
+        Story.then(
+          request,
+          RequestApplied.make({
+            customerId: second,
+            kind: "cancellation",
+            plan: "payAsYouGo",
+            effectiveAt: at("2026-12-01T00:00:00Z"),
+            refunded: null,
+          }),
+        ),
+      );
+    },
   );
 
   it.effect("the same request sent again records nothing and answers the same", () =>
@@ -428,7 +528,7 @@ describe("withdrawing in a member's session", () => {
         Story.succeed(Contracts.credit, { credited: 2_500 }),
         Story.call(Contracts.end, {
           invoiceNow: false,
-          idempotencyKey: "contract-req-synthetic-1-end",
+          idempotencyKey: "contract-req-synthetic-1-sub_synthetic_1-no-invoice-end",
         }),
         Story.succeed(Contracts.end, {}),
         Story.then(

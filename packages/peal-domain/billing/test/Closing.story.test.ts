@@ -7,6 +7,7 @@ import { CloseCustomer, CustomerClosed } from "../src/Customer/CloseCustomer.com
 import { NotBillingWorkspace } from "../src/Customer/NotBillingWorkspace.rejection.ts";
 import { PlaceOrder } from "../src/Customer/PlaceOrder.command.ts";
 import { FirstInvoicePaid } from "../src/Customer/RecordPayment.command.ts";
+import { RecordSubscription } from "../src/Customer/RecordSubscription.command.ts";
 import { Payments } from "../src/Payments.external.ts";
 import { ClaimUsage, PeriodOpened } from "../src/Period/ClaimUsage.command.ts";
 import { LimitReached } from "../src/Period/LimitReached.rejection.ts";
@@ -18,6 +19,7 @@ import {
   WorkspaceBilled,
 } from "../src/Workspace/AddWorkspace.command.ts";
 import {
+  at,
   book,
   customer,
   metered,
@@ -186,5 +188,107 @@ describe("closing a customer", () => {
 
   it.effect("a customer never opened records nothing", () =>
     story(Story.when(CloseCustomer.make({ customerId: payer })), Story.then(customer)),
+  );
+
+  it.effect(
+    "a billable subscription arriving after the customer closed is ended at the provider once, and its cancellation does not loop",
+    () =>
+      story(
+        ...enrolled,
+        Story.clock("2026-11-20T10:00:00Z"),
+        Story.when(CloseCustomer.make({ customerId: payer })),
+        Story.then(customer, CustomerClosed.make({ subscriptions: [] })),
+        // A checkout that finished during erasure arrives after CloseCustomer.
+        Story.when(
+          RecordSubscription.make({
+            customerId: payer,
+            subscriptionId: "sub_synthetic_late",
+            plan: "payAsYouGo",
+            status: "active",
+            occurredAt: at("2026-11-20T10:00:05Z"),
+            providerCustomerId: "cus_synthetic_1",
+            startedAt: at("2026-11-20T10:00:05Z"),
+          }),
+        ),
+        Story.then(
+          customer,
+          subscription("active", "payAsYouGo", "sub_synthetic_late", "2026-11-20T10:00:05Z"),
+          CustomerClosed.make({ subscriptions: ["sub_synthetic_late"] }),
+        ),
+        Story.call(Payments.endSubscription, {
+          subscriptionId: "sub_synthetic_late",
+          idempotencyKey: "close-sub_synthetic_late",
+        }),
+        Story.succeed(Payments.endSubscription, {}),
+        // Another update while still billable does not trigger a second close.
+        Story.when(
+          RecordSubscription.make({
+            customerId: payer,
+            subscriptionId: "sub_synthetic_late",
+            plan: "payAsYouGo",
+            status: "past_due",
+            occurredAt: at("2026-11-20T10:00:30Z"),
+            providerCustomerId: "cus_synthetic_1",
+            startedAt: at("2026-11-20T10:00:30Z"),
+          }),
+        ),
+        Story.then(
+          customer,
+          subscription("past_due", "payAsYouGo", "sub_synthetic_late", "2026-11-20T10:00:30Z"),
+        ),
+        // The provider's cancellation webhook comes back: recorded without ending again.
+        Story.when(
+          RecordSubscription.make({
+            customerId: payer,
+            subscriptionId: "sub_synthetic_late",
+            plan: "payAsYouGo",
+            status: "canceled",
+            occurredAt: at("2026-11-20T10:01:00Z"),
+            providerCustomerId: "cus_synthetic_1",
+            startedAt: at("2026-11-20T10:01:00Z"),
+          }),
+        ),
+        Story.then(
+          customer,
+          subscription("canceled", "payAsYouGo", "sub_synthetic_late", "2026-11-20T10:01:00Z"),
+        ),
+        // An incomplete subscription does not trigger ending until it becomes billable.
+        Story.when(
+          RecordSubscription.make({
+            customerId: payer,
+            subscriptionId: "sub_synthetic_late_2",
+            plan: "payAsYouGo",
+            status: "incomplete",
+            occurredAt: at("2026-11-20T10:02:00Z"),
+            providerCustomerId: "cus_synthetic_1",
+            startedAt: at("2026-11-20T10:02:00Z"),
+          }),
+        ),
+        Story.then(
+          customer,
+          subscription("incomplete", "payAsYouGo", "sub_synthetic_late_2", "2026-11-20T10:02:00Z"),
+        ),
+        Story.when(
+          RecordSubscription.make({
+            customerId: payer,
+            subscriptionId: "sub_synthetic_late_2",
+            plan: "payAsYouGo",
+            status: "active",
+            occurredAt: at("2026-11-20T10:02:05Z"),
+            providerCustomerId: "cus_synthetic_1",
+            startedAt: at("2026-11-20T10:02:05Z"),
+          }),
+        ),
+        Story.then(
+          customer,
+          subscription("active", "payAsYouGo", "sub_synthetic_late_2", "2026-11-20T10:02:05Z"),
+          CustomerClosed.make({ subscriptions: ["sub_synthetic_late_2"] }),
+        ),
+        Story.call(Payments.endSubscription, {
+          subscriptionId: "sub_synthetic_late_2",
+          idempotencyKey: "close-sub_synthetic_late_2",
+        }),
+        Story.succeed(Payments.endSubscription, {}),
+      ),
   );
 });

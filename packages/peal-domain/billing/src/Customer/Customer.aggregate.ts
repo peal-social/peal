@@ -69,11 +69,11 @@ const withSubscription = (s: CustomerState, e: SubscriptionChanged): CustomerSta
   providerCustomerId: s.providerCustomerId ?? e.providerCustomerId,
 });
 
-/** What a subscription event changes: the subscription, and a second per-social-account one found beside the first. */
+/** What a subscription event changes: the subscription, and either a closed-customer ending or a second per-social-account one found beside the first. */
 const subscriptionChanges = (
   s: CustomerState,
   cmd: RecordSubscription,
-): ReadonlyArray<SubscriptionChanged | DuplicateSubscriptionFound> => {
+): ReadonlyArray<SubscriptionChanged | DuplicateSubscriptionFound | CustomerClosed> => {
   const held = s.subscriptions[cmd.subscriptionId];
   const plan = cmd.plan ?? held?.plan;
   // A price this server never listed, for a subscription it never
@@ -88,6 +88,13 @@ const subscriptionChanges = (
     providerCustomerId: cmd.providerCustomerId,
     startedAt: cmd.startedAt,
   });
+  if (!s.opened) {
+    // A closed customer takes no new billable subscription: end it at the provider at once,
+    // unless it was already billable (and therefore already told to end when closing).
+    return billsAt(cmd.status) && (held === undefined || !billsAt(held.status))
+      ? [changed, CustomerClosed.make({ subscriptions: [cmd.subscriptionId] })]
+      : [changed];
+  }
   if (plan !== "payAsYouGo" || !billsAt(cmd.status)) return [changed];
   const live = Object.entries(withSubscription(s, changed).subscriptions)
     .filter(([, sub]) => sub.plan === "payAsYouGo" && billsAt(sub.status))
@@ -141,7 +148,7 @@ export class Customer extends Domain.Aggregate(
       RecordSubscription: (s, cmd, { now }) => {
         const changes = subscriptionChanges(s, cmd);
         const changed = changes[0];
-        if (changed?._tag !== "SubscriptionChanged") return changes;
+        if (!s.opened || changed?._tag !== "SubscriptionChanged") return changes;
         // Once per-social-account pricing bills, the day's account-days held so far are billed too.
         const after = withSubscription(s, changed);
         const peak = peakOf(after, cmd.customerId, dayOf(now), after.places.length);

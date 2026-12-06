@@ -112,7 +112,10 @@ describe("the contract functions, hosted", () => {
           );
           assert.strictEqual(view?.requests[requestId]?.status, "applied");
           assert.deepStrictEqual(calls, [
-            { operation: "cancelAt", key: `contract-${requestId}-cancel` },
+            {
+              operation: "cancelAt",
+              key: `contract-${requestId}-sub_synthetic_contract-period-end-cancel`,
+            },
           ]);
         }),
       );
@@ -168,7 +171,12 @@ describe("the contract functions, hosted", () => {
           );
           assert.strictEqual(done?.phase, "applied");
           // Per-social-account pricing: ended at once, its usage invoiced, nothing paid ahead refunded.
-          assert.deepStrictEqual(calls, [{ operation: "end", key: `contract-${requestId}-end` }]);
+          assert.deepStrictEqual(calls, [
+            {
+              operation: "end",
+              key: `contract-${requestId}-sub_synthetic_contract-invoice-end`,
+            },
+          ]);
           yield* eventually(
             Effect.sync(() => acknowledged.length),
             (count) => count > 1,

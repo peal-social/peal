@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { PaidPlan } from "../Plan.ts";
+import { CustomerClosed } from "./CloseCustomer.command.ts";
 import { PeakRaised } from "./StartDay.command.ts";
 import { SubscriptionStatus } from "./Subscription.ts";
 
@@ -48,7 +49,7 @@ export class RecordSubscription extends Domain.Command(
       providerCustomerId: Schema.NonEmptyString,
       startedAt: Schema.NullOr(Schema.DateTimeUtc),
     },
-    events: [SubscriptionChanged, DuplicateSubscriptionFound, PeakRaised],
+    events: [SubscriptionChanged, DuplicateSubscriptionFound, PeakRaised, CustomerClosed],
   },
   {
     description:
