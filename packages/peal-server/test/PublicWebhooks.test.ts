@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -18,11 +19,33 @@ import { ports } from "./support.ts";
 // an endpoint and keep its secret, verify a test delivery, rotate, turn it
 // off, delete it), and the refusals it meets. Synthetic ids only.
 
+// Pins Clock wall-time inside the current UTC hour so the 30/hour webhook test
+// budget cannot split across an hour rollover (:59:59 -> :00:00) while keeping
+// live sleeps for HTTP and delivery polling.
+const fixedHourClock = Layer.effect(
+  Clock.Clock,
+  Effect.gen(function* () {
+    const live = yield* Clock.Clock;
+    const pinnedMs = Math.floor(live.currentTimeMillisUnsafe() / 3_600_000) * 3_600_000 + 1_800_000;
+    const pinnedNs = BigInt(pinnedMs) * 1_000_000n;
+    return {
+      currentTimeMillisUnsafe: () => pinnedMs,
+      currentTimeMillis: Effect.succeed(pinnedMs),
+      currentTimeNanosUnsafe: () => pinnedNs,
+      currentTimeNanos: Effect.succeed(pinnedNs),
+      monotonicTimeNanosUnsafe: () => live.monotonicTimeNanosUnsafe(),
+      monotonicTimeNanos: live.monotonicTimeNanos,
+      sleep: (duration) => live.sleep(duration),
+    };
+  }),
+);
+
 const served = () => {
   const host = pealInMemory();
   return servePeal(host).pipe(
     Layer.provideMerge(NodeHttpServer.layerTest),
     Layer.provideMerge(Layer.mergeAll(host.clients, ports([]))),
+    Layer.provide(fixedHourClock),
   );
 };
 

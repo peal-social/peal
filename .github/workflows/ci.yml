@@ -509,14 +509,14 @@ jobs:
       - if: steps.plan.outputs.test_docs == 'true'
         run: bun scripts/ci-budget.ts --job="test-docs" --budget=35 -- bun nx run peal-docs:test
 
-  # SMT solver proofs (*.prove.test.ts), split across 2 parallel shards.
+  # SMT solver proofs (*.prove.test.ts), split across 3 parallel shards.
   # Nightly runs also enable PEAL_PROVE_SLOW=1 (billing's forgiveness proof).
   test-prove:
     name: test prove (${{ matrix.shard }})
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1/2", "2/2"]
+        shard: ["1/3", "2/3", "3/3"]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -610,25 +610,31 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: chromium 1/3
+          - part: chromium 1/4
             artifact: chromium-1
             browser: chromium
             target: e2e
-            shard: 1/3
+            shard: 1/4
             # One job saves the caches on main, under keys the others would
             # only collide with.
             save: true
-          - part: chromium 2/3
+          - part: chromium 2/4
             artifact: chromium-2
             browser: chromium
             target: e2e
-            shard: 2/3
+            shard: 2/4
             save: false
-          - part: chromium 3/3
+          - part: chromium 3/4
             artifact: chromium-3
             browser: chromium
             target: e2e
-            shard: 3/3
+            shard: 3/4
+            save: false
+          - part: chromium 4/4
+            artifact: chromium-4
+            browser: chromium
+            target: e2e
+            shard: 4/4
             save: false
     runs-on: ubuntu-latest
     timeout-minutes: 25

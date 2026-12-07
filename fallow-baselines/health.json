@@ -1722,11 +1722,6 @@
         "count": 1
       }
     },
-    "packages/peal-e2e/tests/site-measurement.e2e.ts": {
-      "file_lines_moderate": {
-        "count": 1
-      }
-    },
     "packages/peal-emails/previews/_support/samples.ts": {
       "file_lines_moderate": {
         "count": 1
@@ -7763,11 +7758,6 @@
       }
     },
     "packages/peal-domain/webhooks/test/Log.story.test.ts\u0000<file>": {
-      "file_lines_moderate": {
-        "count": 1
-      }
-    },
-    "packages/peal-e2e/tests/site-measurement.e2e.ts\u0000<file>": {
       "file_lines_moderate": {
         "count": 1
       }
