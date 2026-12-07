@@ -42,6 +42,7 @@ import { generateTraceparent, rememberTraceId } from "#errors/trace-context.ts";
 import { namedSession, sessionHeader } from "#measurement/session-header.ts";
 import { browserTransfer, Transfer } from "#media/transfer.ts";
 import { uploadApiOf } from "#media/upload-api.ts";
+import { UploadFailed } from "#media/upload-failed.ts";
 import { uploadFile } from "#media/upload-file.ts";
 
 const viewIdle = { idleTimeToLive: "30 seconds" } as const;
@@ -767,6 +768,30 @@ export class CheckExistingWorkspaceCommand extends Command.Service<CheckExisting
   );
 }
 
+const runMediaUpload = (
+  client: (typeof MediaApi.Client)["Service"],
+  args: {
+    readonly altText?: string | undefined;
+    readonly file: File;
+    readonly workspaceId: string;
+  },
+) =>
+  Effect.gen(function* runUploadEffect() {
+    const transfer = Option.getOrElse(yield* Effect.serviceOption(Transfer), () => browserTransfer);
+
+    return yield* uploadFile(uploadApiOf(client, args.workspaceId), args.file, {
+      altText: args.altText ?? "",
+      events: {
+        onCompleting: () => {},
+        onPrepared: () => {},
+        onProgress: () => {},
+      },
+    }).pipe(
+      Effect.provideService(Transfer, transfer),
+      Effect.map((media) => ({ assetId: media.id })),
+    );
+  });
+
 /** Uploads a browser `File` into the workspace's media library via the shared `MediaApi.Client`. */
 export class UploadMediaFileCommand extends Command.Service<UploadMediaFileCommand>()(
   "peal/UploadMediaFile",
@@ -784,18 +809,34 @@ export class UploadMediaFileCommand extends Command.Service<UploadMediaFileComma
       const client = yield* MediaApi.Client;
 
       return ({ file, workspaceId }) =>
-        uploadFile(uploadApiOf(client, workspaceId), file, {
-          altText: "",
-          events: {
-            onCompleting: () => {},
-            onPrepared: () => {},
-            onProgress: () => {},
-          },
-        }).pipe(
-          Effect.provideService(Transfer, browserTransfer),
-          Effect.map((media) => ({ assetId: media.id })),
-          Effect.mapError((err) => err.reason),
-        );
+        runMediaUpload(client, { file, workspaceId }).pipe(Effect.mapError((err) => err.reason));
+    }),
+  );
+}
+
+/**
+ * Structured media upload command for the Media Library: supports optional
+ * alt-text carryover on retry and preserves typed `UploadFailed` (`reason` +
+ * byte/length `limit`) for localized error rendering.
+ */
+export class UploadMediaAssetCommand extends Command.Service<UploadMediaAssetCommand>()(
+  "peal/UploadMediaAsset",
+  {
+    args: Schema.Struct({
+      altText: Schema.optionalKey(Schema.String),
+      file: Schema.instanceOf(File),
+      workspaceId: Schema.String,
+    }),
+    error: UploadFailed,
+    success: Schema.Struct({ assetId: Schema.String }),
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* uploadMediaAssetLayer() {
+      const client = yield* MediaApi.Client;
+
+      return ({ altText, file, workspaceId }) =>
+        runMediaUpload(client, { altText, file, workspaceId });
     }),
   );
 }
@@ -829,7 +870,11 @@ const BaseDomainUILayers = Layer.mergeAll(
 
 /** All 24 Domain EffectUI layers (17 Member/Visitor + 7 Staff) + derived domain commands. */
 export const AllDomainUILayers = Layer.provideMerge(
-  Layer.mergeAll(CheckExistingWorkspaceCommand.layer, UploadMediaFileCommand.layer),
+  Layer.mergeAll(
+    CheckExistingWorkspaceCommand.layer,
+    UploadMediaFileCommand.layer,
+    UploadMediaAssetCommand.layer,
+  ),
   BaseDomainUILayers,
 );
 
