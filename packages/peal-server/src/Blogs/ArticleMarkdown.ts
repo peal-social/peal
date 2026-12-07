@@ -57,14 +57,42 @@ const foremEscapes = new Map([
 
 const wordJoiner = "\u2060";
 
-// An image's alt text is read as plain text by the reader, not as Markdown,
-// so only what would end the image's `![\u2026]` brackets is escaped: a newline
-// (made a space), a bracket, and the backslashes that would escape one.
-const altText = (text: string): string =>
-  text
-    .replaceAll(/\r\n?|\n/gu, " ")
-    .replaceAll(/(\\*)(?=[[\]]|$)/gu, "$1$1")
-    .replaceAll(/[[\]]/gu, (character) => `\\${character}`);
+// The brackets of a text that no other closes or opens.
+const unmatchedBrackets = (text: string): ReadonlySet<number> => {
+  const open: Array<number> = [];
+  const unmatched = new Set<number>();
+
+  for (const { 0: bracket, index } of text.matchAll(/[[\]]/gu)) {
+    if (bracket === "[") open.push(index);
+    else if (open.pop() === undefined) unmatched.add(index);
+  }
+
+  for (const index of open) unmatched.add(index);
+  return unmatched;
+};
+
+// An image's alt text on DEV. Redcarpet copies the text between the
+// image's brackets into `alt` as written, without reading it as Markdown,
+// and counts the brackets inside to find the closing one; CommonMark reads
+// it as Markdown, so Hashnode's is escaped as any text. Only what would end
+// the image is escaped: a newline is made a space, an odd run of
+// backslashes before a bracket or the end gets one more, so it escapes
+// nothing, and an unmatched bracket is escaped. Each `{` is still written
+// as Liquid's own text: Liquid runs over the attributes too.
+const foremAltText = (text: string): string => {
+  const flat = text.replaceAll(/\r\n?|\n/gu, " ");
+  const unmatched = unmatchedBrackets(flat);
+
+  return flat
+    .replaceAll(
+      /(\\*)([[\]]|$)/gu,
+      (_, backslashes: string, bracket: string, offset: number) =>
+        `${backslashes}${backslashes.length % 2 === 0 ? "" : "\\"}${
+          unmatched.has(offset + backslashes.length) ? "\\" : ""
+        }${bracket}`,
+    )
+    .replaceAll("{", "{{ '{' }}");
+};
 
 /** Text as the dialect's Markdown shows it, and nothing else. */
 export const escapeMarkdown = (text: string, dialect: MarkdownDialect = "commonmark"): string => {
@@ -378,7 +406,9 @@ const blockMarkdown = (block: Block, images: ImageAddresses, dialect: MarkdownDi
       image: ({ attrs }) => {
         const source = images.get(attrs.assetId);
 
-        return source === undefined ? "" : `![${altText(attrs.alt)}](${destination(source)})`;
+        const alt = dialect === "forem" ? foremAltText(attrs.alt) : escapeMarkdown(attrs.alt);
+
+        return source === undefined ? "" : `![${alt}](${destination(source)})`;
       },
       orderedList: ({ attrs, content }) => {
         const start = attrs?.start ?? 1;
