@@ -27,15 +27,49 @@ const href = appUrl === undefined || appUrl === "" ? undefined : `${appUrl}${fre
 }
 
 <script>
-  // A reader who picks a language in one code sample sees it first in every
-  // sample after, on this page and the next ones. Blume already syncs the
-  // tabs of one page; this keeps the choice in the browser across pages.
-  // Only TypeScript (the SDK) and curl are remembered: "CLI" is also a tab of
-  // the guides' "Web app / CLI" groups, which should open on the app.
+  // A reader who picks an API client tab in one code sample sees it first in
+  // every API sample after, on this page and the next ones. Blume already syncs
+  // tabs within a page; this persists the preference across page navigations
+  // while honoring `syncKey` so API samples never clobber guide UI tabs
+  // (e.g. `Web app / CLI` groups).
   const STORAGE_KEY = "peal-docs-code-language";
-  const LANGUAGES = new Set(["TypeScript", "curl"]);
+  const PERSISTED_KEYS = new Set(["", "api-client"]);
 
-  type BlumeTabs = HTMLElement & { activateByTitle: (title: string, sync: boolean) => void };
+  // Canonical preference key -> ordered tab title aliases accepted across pages.
+  const TAB_ALIASES = new Map<string, readonly string[]>([
+    ["cli", ["CLI"]],
+    ["curl", ["cURL", "curl"]],
+    ["mcp", ["MCP"]],
+    ["typescript", ["TypeScript SDK", "TypeScript"]],
+  ]);
+
+  type BlumeTabs = HTMLElement & {
+    activateByTitle: (title: string, sync: boolean) => void;
+  };
+
+  const canonicalOf = (title: string): string | undefined => {
+    const trimmed = title.trim();
+
+    if (trimmed === "MCP" || trimmed.startsWith("MCP (")) {
+      return "mcp";
+    }
+
+    for (const [key, aliases] of TAB_ALIASES) {
+      if (aliases.includes(trimmed)) {
+        return key;
+      }
+    }
+
+    return undefined;
+  };
+
+  const isGuideSurfaceGroup = (tabs: HTMLElement): boolean => {
+    const labels = [...tabs.querySelectorAll('[role="tab"]')].map((tab) =>
+      tab.textContent?.trim() ?? ""
+    );
+
+    return labels.some((text) => text === "Web app" || text === "Application web");
+  };
 
   const read = (): string | undefined => {
     try {
@@ -49,41 +83,78 @@ const href = appUrl === undefined || appUrl === "" ? undefined : `${appUrl}${fre
     // SAFETY: Blume's tabs (blume/components/content/Tabs.astro) dispatch
     // this event only as a CustomEvent whose detail is { key?, title? }.
     const { detail } = event as CustomEvent<{ key?: string; title?: string }>;
+    const syncKey = detail?.key ?? "";
 
-    if (detail?.title === undefined || !LANGUAGES.has(detail.title) || (detail.key ?? "") !== "") {
+    if (detail?.title === undefined || !PERSISTED_KEYS.has(syncKey)) {
+      return;
+    }
+
+    const {target} = event;
+
+    if (target instanceof HTMLElement && isGuideSurfaceGroup(target)) {
+      return;
+    }
+
+    const canonical = canonicalOf(detail.title);
+
+    if (canonical === undefined) {
       return;
     }
 
     try {
-      localStorage.setItem(STORAGE_KEY, detail.title);
+      localStorage.setItem(STORAGE_KEY, canonical);
     } catch {
       // Storage refused (private window): the choice lasts for this page only.
     }
   });
 
-  // Switches every group that has a tab with this title, and answers how many.
-  const activate = (title: string): number => {
-    const groups = [...document.querySelectorAll<BlumeTabs>("blume-tabs")].filter((tabs) =>
-      [...tabs.querySelectorAll('[role="tab"]')].some((tab) => tab.textContent?.trim() === title)
-    );
+  // Switches every compatible group that has a tab matching the preferred client.
+  const activate = (preferred: string): number => {
+    const canonical = canonicalOf(preferred) ?? preferred;
+    const aliases = TAB_ALIASES.get(canonical);
 
-    for (const tabs of groups) {
-      tabs.activateByTitle(title, false);
+    if (aliases === undefined) {
+      return 0;
     }
 
-    return groups.length;
+    let switched = 0;
+
+    for (const tabs of document.querySelectorAll<BlumeTabs>("blume-tabs")) {
+      const syncKey = tabs.dataset.syncKey ?? "";
+
+      if (!PERSISTED_KEYS.has(syncKey) || isGuideSurfaceGroup(tabs)) {
+        continue;
+      }
+
+      const tabTitles = [...tabs.querySelectorAll('[role="tab"]')].map(
+        (tab) => tab.textContent?.trim() ?? ""
+      );
+
+      const match =
+        aliases.find((alias) => tabTitles.includes(alias)) ??
+        (canonical === "mcp"
+          ? tabTitles.find((label) => label.startsWith("MCP ("))
+          : undefined);
+
+      if (match !== undefined) {
+        tabs.activateByTitle(match, false);
+        switched += 1;
+      }
+    }
+
+    return switched;
   };
 
   const restore = () => {
-    const title = read();
+    const stored = read();
 
-    if (title === undefined || !LANGUAGES.has(title)) {
+    if (stored === undefined) {
       return;
     }
 
     customElements
       .whenDefined("blume-tabs")
-      .then(() => activate(title))
+      .then(() => activate(stored))
       .catch(() => {
         // The tabs never loaded: there is nothing to switch.
       });

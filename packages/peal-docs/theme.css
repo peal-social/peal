@@ -1,6 +1,7 @@
 /* The docs in Peal's design (DESIGN.md): peal-ui's dual-theme tokens, the same
    file the web app, site, and blog read, mapped onto Blume's variables. Blume
-   puts this file last in its cascade and toggles `.dark` on <html>. */
+   puts this file last in its cascade and toggles `data-theme="dark"` on <html>.
+   Zero raw hex literals live here — every color comes from tokens.css. */
 @import "peal-ui/styles/tokens.css";
 
 :root,
@@ -11,14 +12,32 @@
   --blume-muted: var(--muted);
   --blume-muted-foreground: var(--muted-foreground);
   --blume-border: var(--border);
-  --blume-accent: var(--brand);
-  --blume-accent-foreground: #ffffff;
+  /* Luminance-tuned brand ink (7.0:1 light, 8.4:1 dark) keeps links, active
+     navigation markers, and inline accents WCAG 2.1 AA in both themes. */
+  --blume-accent: var(--brand-text);
+  --blume-accent-foreground: var(--field-foreground);
+  --blume-action: var(--primary);
+  --blume-action-foreground: var(--primary-foreground);
   --blume-code-background: var(--code-background);
+  --blume-code-highlight: var(--brand-tint);
+  --blume-code-highlight-border: var(--brand);
+  --blume-code-add: var(--success-tint);
+  --blume-code-add-border: var(--success);
+  --blume-code-remove: var(--destructive-tint);
+  --blume-code-remove-border: var(--destructive);
+  --blume-code-error: var(--destructive-tint);
+  --blume-code-error-border: var(--destructive);
+  --blume-code-warning: var(--warning-tint);
+  --blume-code-warning-border: var(--warning);
+  --blume-code-word: var(--brand-tint);
+  --blume-code-word-border: var(--brand-focus);
   --blume-radius: var(--radius);
+  --blume-content-width: 46rem;
 }
 
 /* Match Peal's Geist optical typography across every surface: cv01/ss03
-   glyphs, headings capped at 600 weight with tight negative tracking. */
+   glyphs, headings capped at 600 weight with tight negative tracking, and
+   tabular numerals in tables, timestamps, and keycaps. */
 html {
   font-feature-settings: "cv01", "ss03";
   -webkit-font-smoothing: antialiased;
@@ -31,14 +50,146 @@ article :is(h1, h2, h3, h4) {
   letter-spacing: -0.02em;
 }
 
-/* Ensure callout body text clears WCAG 2.1 AA (>= 4.5:1) on tinted callout
-   surfaces in both light and dark modes (4.48:1 -> 6.8:1 in light mode). */
-[data-blume-callout] {
-  color: var(--ink-subtle);
-  border-width: var(--hairline-width);
+main h1,
+article h1 {
+  letter-spacing: -0.025em;
 }
 
-/* Sub-pixel hairlines and focus ring alignment on Blume chrome. */
+main :is(h3, h4),
+article :is(h3, h4) {
+  letter-spacing: -0.015em;
+}
+
+table,
+time,
+kbd {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Solid primary brand badges and step markers keep Peal's fixed brand blue
+   anchor with crisp white text (5.2:1 in both themes). */
+:root[data-theme="dark"] [data-blume-step-marker],
+[data-blume-step-marker] {
+  background-color: var(--brand);
+  color: var(--field-foreground);
+}
+
+/* Surface-1 cards with 12px radius, hairline border, and subtle top-edge
+   highlight in dark mode (--shadow-card). */
+[data-blume-card] {
+  border-radius: calc(var(--radius) + 4px);
+  border-color: var(--hairline-panel);
+  background-color: var(--surface-1);
+  box-shadow: var(--shadow-card);
+  transition:
+    border-color var(--speed-quick) var(--ease-out-quad),
+    background-color var(--speed-quick) var(--ease-out-quad);
+}
+
+a[data-blume-card]:hover {
+  border-color: var(--brand-focus);
+  background-color: var(--surface-1);
+}
+
+/* Calibrated semantic callouts: Peal's tinted surfaces and AA-verified ink in
+   both light and dark themes. */
+[data-blume-callout] {
+  border-radius: calc(var(--radius) + 4px);
+  border-width: 1px;
+  color: var(--ink-subtle);
+}
+
+[data-blume-callout="info"],
+[data-blume-callout="tip"] {
+  border-color: color-mix(in oklab, var(--brand) 28%, var(--border));
+  background-color: var(--brand-tint);
+}
+
+[data-blume-callout="info"] > span:first-child,
+[data-blume-callout="tip"] > span:first-child {
+  color: var(--brand-text);
+}
+
+[data-blume-callout="success"] {
+  border-color: color-mix(in oklab, var(--success) 32%, var(--border));
+  background-color: var(--success-tint);
+}
+
+[data-blume-callout="success"] > span:first-child {
+  color: var(--success-text);
+}
+
+[data-blume-callout="warning"] {
+  border-color: color-mix(in oklab, var(--warning) 36%, var(--border));
+  background-color: var(--warning-tint);
+}
+
+[data-blume-callout="warning"] > span:first-child {
+  color: var(--warning-text);
+}
+
+[data-blume-callout="danger"] {
+  border-color: color-mix(in oklab, var(--destructive) 32%, var(--border));
+  background-color: var(--destructive-tint);
+}
+
+[data-blume-callout="danger"] > span:first-child {
+  color: var(--destructive-text);
+}
+
+[data-blume-callout="note"] {
+  border-color: var(--hairline-panel);
+  background-color: var(--surface-2);
+}
+
+[data-blume-callout="note"] > span:first-child {
+  color: var(--ink-subtle);
+}
+
+/* Code blocks and tabbed CodeGroup surfaces: 12px frame, Surface-1 chrome,
+   and 6px tab triggers matching peal-ui's CodeBlockIsland. */
+pre.astro-code,
+pre.shiki {
+  border-radius: calc(var(--radius) + 4px);
+  border-color: var(--hairline-panel);
+  background-color: var(--code-background) !important;
+}
+
+blume-tabs {
+  --blume-tabs-radius: calc(var(--radius) + 4px);
+}
+
+blume-tabs [role="tablist"] {
+  border-color: var(--hairline-panel);
+  background-color: var(--surface-1);
+}
+
+blume-tabs [role="tab"] {
+  border-radius: calc(var(--radius) - 2px);
+  color: var(--muted-foreground);
+  transition:
+    color var(--speed-quick) var(--ease-out-quad),
+    background-color var(--speed-quick) var(--ease-out-quad);
+}
+
+blume-tabs [role="tab"][aria-selected="true"] {
+  background-color: var(--surface-2);
+  color: var(--foreground);
+}
+
+/* Tables: quiet Surface-2 headers and tertiary hairlines. */
+article table thead th {
+  background-color: var(--surface-2);
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+article table :is(th, td) {
+  border-color: var(--hairline-tertiary);
+}
+
+/* Sub-pixel hairlines, elevated overlay surfaces, and focus ring alignment on
+   Blume chrome. */
 header,
 nav[aria-label],
 [data-blume-menu],
@@ -46,8 +197,66 @@ details[data-blume-dropdown] > div {
   border-color: var(--hairline-panel);
 }
 
+[data-blume-menu],
+details[data-blume-dropdown] > div {
+  background-color: var(--surface-4);
+  box-shadow: var(--shadow-overlay);
+}
+
 :focus-visible {
-  outline: 1px solid var(--brand-focus);
+  outline: 2px solid var(--brand-focus);
+  outline-offset: 2px;
+}
+
+/* Mermaid diagrams rendered inside <blume-mermaid>: styled with Peal surface,
+   hairline, ink, and brand tokens so both light and dark modes match DESIGN.md. */
+blume-mermaid {
+  border: 1px solid var(--hairline-panel);
+  border-radius: var(--radius-frame);
+  background-color: var(--surface-1);
+  padding: 1.25rem;
+  box-shadow: var(--shadow-card);
+}
+
+blume-mermaid svg {
+  font-family: var(--blume-font-body) !important;
+}
+
+blume-mermaid svg .node :is(rect, circle, ellipse, polygon, path) {
+  fill: var(--surface-2) !important;
+  stroke: var(--hairline-strong) !important;
+  stroke-width: 1px !important;
+}
+
+blume-mermaid svg .cluster rect {
+  fill: var(--background) !important;
+  stroke: var(--border) !important;
+  rx: 8px;
+}
+
+blume-mermaid svg :is(.nodeLabel, .label, .edgeLabel, .cluster-label, text) {
+  color: var(--foreground) !important;
+  fill: var(--foreground) !important;
+}
+
+blume-mermaid svg .edgeLabel rect {
+  fill: var(--surface-1) !important;
+}
+
+blume-mermaid
+  svg
+  :is(.edgePath .path, .flowchart-link, .messageLine0, .messageLine1) {
+  stroke: var(--brand-text) !important;
+}
+
+blume-mermaid svg marker path {
+  fill: var(--brand-text) !important;
+  stroke: var(--brand-text) !important;
+}
+
+blume-mermaid svg .actor {
+  fill: var(--surface-2) !important;
+  stroke: var(--hairline-strong) !important;
 }
 
 /* Blume sets an accordion's body outside the prose styles (not-prose),
@@ -69,4 +278,11 @@ details > div > ol {
 
 details > div > :is(ul, ol) > li + li {
   margin-top: 0.375rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-blume-card],
+  blume-tabs [role="tab"] {
+    transition: none;
+  }
 }

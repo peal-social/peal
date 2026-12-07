@@ -1,14 +1,29 @@
 import { defineConfig } from "blume";
+import type { ComponentMarkdown } from "blume";
 import { anthropic } from "blume/ai";
 import { turnstile } from "blume/captcha";
 import { node } from "blume/deploy";
 import { memory } from "blume/ratelimit";
 import { openapi } from "blume/reference";
+import { Option, Schema } from "effect";
 
+import { pealDarkCodeTheme, pealLightCodeTheme } from "./code-theme.ts";
+import { diagramMarkdown } from "./components/diagram-data.ts";
 import { platformVariables } from "./platform-variables.ts";
 import { pricingVariables } from "./pricing-variables.ts";
 import { redirects } from "./redirects.ts";
 import { retentionVariables } from "./retention-variables.ts";
+
+const DiagramPropsSchema = Schema.Struct({
+  caption: Schema.optional(Schema.String),
+  title: Schema.optional(Schema.String),
+  variant: Schema.optional(Schema.String),
+});
+
+const decodeDiagramProps = Schema.decodeUnknownOption(DiagramPropsSchema);
+
+const serializeDiagram: ComponentMarkdown = ({ props }) =>
+  diagramMarkdown(Option.getOrElse(decodeDiagramProps(props), () => ({})));
 
 // Values that differ per deployment come from the environment, so the same
 // sources build anyone's copy of the docs. Each is optional: an unset or empty
@@ -83,6 +98,9 @@ export default defineConfig({
         "Peal is an open-source social media scheduling platform: teams write a post once, schedule it across platforms and see how it performs. It can be self-hosted with Postgres and an S3-compatible store. The API reference lists every HTTP endpoint.",
       enabled: true,
     },
+    markdownComponents: {
+      Diagram: serializeDiagram,
+    },
   },
   ai: { assistant: assistant() },
   deployment: deployment(),
@@ -97,6 +115,15 @@ export default defineConfig({
       { code: "en", label: "English" },
       { code: "fr", label: "Français" },
     ],
+  },
+  // Peal's dual-theme Shiki syntax palette driven by `--code-*` variables.
+  markdown: {
+    code: {
+      theme: {
+        dark: pealDarkCodeTheme,
+        light: pealLightCodeTheme,
+      },
+    },
   },
   // The mark shows beside the title. Blume finds the favicon and the Apple
   // touch icon in public/ by their file names.
@@ -163,6 +190,13 @@ export default defineConfig({
   // which the docs' measurement counts. Never the query's text: its length
   // alone, here as a second guard after the measurement's own allowlist.
   search: { analytics: { queries: false } },
+  seo: {
+    rss: {
+      enabled: true,
+      limit: 50,
+      types: ["changelog"],
+    },
+  },
   reference: [
     // Written by `nx run peal-contract:generate`, which every docs target
     // depends on, so the reference always matches the contract. The overlay

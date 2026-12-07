@@ -9,4 +9,7 @@ export default defineComponents({
     Footer: "./components/footer.astro",
     Sidebar: "./components/sidebar.astro",
   },
+  mdx: {
+    Diagram: "./components/diagram.astro",
+  },
 });

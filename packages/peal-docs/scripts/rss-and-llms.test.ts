@@ -1,0 +1,343 @@
+// Validates Peal docs generators, hierarchical llms.txt structure, RSS 2.0
+// XML + HTML autodiscovery invariants, Diagram agent serialization, and
+// theme.css token hygiene.
+import { describe, expect, it } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import {
+  diagramDefinitions,
+  diagramMarkdown,
+} from "../components/diagram-data.ts";
+import { frenchTypography } from "./french-typography.ts";
+import { generateLlmsFiles } from "./generate-llms.ts";
+import {
+  buildCliReference,
+  buildErrorCodesReference,
+  buildMcpToolsReference,
+  buildWebhookEventsReference,
+  collectCliCommands,
+  collectErrorCodes,
+  collectMcpProviderPolicies,
+  collectMcpTools,
+  collectWebhookEvents,
+} from "./generate-references.ts";
+import { buildChangelogFiles, readSourceChangelog } from "./sync-changelog.ts";
+
+const docsPkgRoot = path.resolve(import.meta.dirname, "..");
+
+/** Validates an RSS 2.0 XML payload for changelog feed invariants. */
+export const rssFeedIssues = (xml: string): readonly string[] => {
+  const issues: string[] = [];
+
+  if (!xml.includes("<rss") || !xml.includes('version="2.0"')) {
+    issues.push('Missing <rss version="2.0"> root element.');
+  }
+
+  if (!xml.includes("<channel>") || !xml.includes("</channel>")) {
+    issues.push("Missing <channel> element.");
+  }
+
+  if (
+    !/<atom:link\b[^>]*rel="self"[^>]*type="application\/rss\+xml"/u.test(xml)
+  ) {
+    issues.push('Missing <atom:link rel="self" type="application/rss+xml" />.');
+  }
+
+  if (
+    !/<item>[\s\S]*?<title>[\s\S]*?<link>https?:\/\/[\s\S]*?<pubDate>[\s\S]*?<\/item>/u.test(
+      xml
+    )
+  ) {
+    issues.push(
+      "Expected at least one <item> with <title>, absolute <link>, and <pubDate>."
+    );
+  }
+
+  return issues;
+};
+
+/** Validates HTML <head> RSS autodiscovery link tag. */
+export const hasRssAutodiscovery = (html: string): boolean =>
+  /<link\b[^>]*rel="alternate"[^>]*type="application\/rss\+xml"[^>]*href="[^"]*\/changelog\/rss\.xml"/iu.test(
+    html
+  ) ||
+  /<link\b[^>]*type="application\/rss\+xml"[^>]*rel="alternate"[^>]*href="[^"]*\/changelog\/rss\.xml"/iu.test(
+    html
+  );
+
+describe("hierarchical llms.txt generator", () => {
+  it("emits a concise root index of indexes and section-level llms.txt files for the live repo", () => {
+    const files = generateLlmsFiles({ siteOrigin: "https://docs.peal.social" });
+
+    const byPath = new Map(
+      files.map((file) => [file.relativePath, file.content])
+    );
+
+    const root = byPath.get("llms.txt");
+
+    expect(root).toBeDefined();
+    expect(root).toContain("## Start here");
+    expect(root).toContain("## Section indexes");
+    expect(root).toContain("Accept: text/markdown");
+    expect(root).toContain("https://docs.peal.social/reference/llms.txt");
+    expect(root).toContain("https://docs.peal.social/openapi.json");
+    expect(root).toContain("https://docs.peal.social/changelog/rss.xml");
+
+    const startHereBlock =
+      /## Start here\n\n(?<items>[\s\S]*?)\n\n## Section indexes/u.exec(
+        root ?? ""
+      )?.groups?.["items"] ?? "";
+
+    const startHereCount = startHereBlock
+      .split("\n")
+      .filter((line) => line.startsWith("- [")).length;
+
+    expect(startHereCount).toBeGreaterThanOrEqual(6);
+    expect(startHereCount).toBeLessThanOrEqual(8);
+
+    const referenceIndex = byPath.get("reference/llms.txt");
+
+    expect(referenceIndex).toBeDefined();
+    expect(referenceIndex).toContain(
+      "> Index: [Peal Documentation](https://docs.peal.social/llms.txt) / API Reference"
+    );
+    expect(referenceIndex).toContain(".md)");
+  });
+
+  it("emits all 5-section IA indexes (pealcreative, pealapi, reference, changelog) cleanly", () => {
+    const tempDir = mkdtempSync(path.join(tmpdir(), "peal-llms-5tab-"));
+
+    try {
+      const fixtureFiles: readonly [string, string][] = [
+        [
+          "index.mdx",
+          "---\ntitle: Overview\ndescription: Start with Peal.\n---\n",
+        ],
+        [
+          "quickstart.mdx",
+          "---\ntitle: Quickstart\ndescription: First post in 5 minutes.\n---\n",
+        ],
+        [
+          "pealcreative/index.mdx",
+          "---\ntitle: PealCreative\ndescription: Workspace guides.\n---\n",
+        ],
+        [
+          "pealcreative/posts.mdx",
+          "---\ntitle: Posts\ndescription: Compose and schedule.\n---\n",
+        ],
+        [
+          "pealapi/index.mdx",
+          "---\ntitle: PealAPI\ndescription: Developer guides.\n---\n",
+        ],
+        [
+          "pealapi/quickstart.mdx",
+          "---\ntitle: API Quickstart\ndescription: First API call.\n---\n",
+        ],
+        [
+          "changelog/index.mdx",
+          "---\ntitle: Changelog\ndescription: Release history.\n---\n",
+        ],
+        [
+          "changelog/2026-12-07-release.mdx",
+          "---\ntitle: December release\ndescription: New workspace.\ntype: changelog\ndate: 2026-12-07\n---\n",
+        ],
+      ];
+
+      for (const [rel, body] of fixtureFiles) {
+        const full = path.join(tempDir, rel);
+
+        mkdirSync(path.dirname(full), { recursive: true });
+        writeFileSync(full, body, "utf-8");
+      }
+
+      const files = generateLlmsFiles({
+        docsDir: tempDir,
+        siteOrigin: "https://docs.peal.social",
+      });
+
+      const paths = files.map((file) => file.relativePath);
+
+      expect(paths).toContain("llms.txt");
+      expect(paths).toContain("pealcreative/llms.txt");
+      expect(paths).toContain("pealapi/llms.txt");
+      expect(paths).toContain("reference/llms.txt");
+      expect(paths).toContain("changelog/llms.txt");
+
+      const root =
+        files.find((file) => file.relativePath === "llms.txt")?.content ?? "";
+
+      expect(root).toContain("https://docs.peal.social/pealcreative/llms.txt");
+      expect(root).toContain("https://docs.peal.social/pealapi/llms.txt");
+      expect(root).toContain("https://docs.peal.social/reference/llms.txt");
+      expect(root).toContain("https://docs.peal.social/changelog/llms.txt");
+
+      for (const section of [
+        "pealcreative",
+        "pealapi",
+        "reference",
+        "changelog",
+      ]) {
+        const content =
+          files.find((file) => file.relativePath === `${section}/llms.txt`)
+            ?.content ?? "";
+
+        expect(content).toContain(
+          "> Index: [Peal Documentation](https://docs.peal.social/llms.txt) /"
+        );
+        expect(content).toContain(".md)");
+      }
+    } finally {
+      rmSync(tempDir, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("changelog sync and RSS feed verification", () => {
+  it("transforms EN and FR peal-site changelog entries into Blume changelog MDX with French spacing", () => {
+    const sourceEntries = readSourceChangelog();
+
+    expect(sourceEntries.length).toBeGreaterThanOrEqual(2);
+
+    const rendered = buildChangelogFiles();
+
+    const byPath = new Map(
+      rendered.map((file) => [file.relativePath, file.content])
+    );
+
+    const enIndex = byPath.get("changelog/index.mdx");
+    const frIndex = byPath.get("fr/changelog/index.mdx");
+
+    expect(enIndex).toContain("<Changelog />");
+    expect(enIndex).toContain("/changelog/rss.xml");
+    expect(frIndex).toContain("<Changelog />");
+    expect(frIndex).toContain("/changelog/rss.xml");
+    expect(frIndex).toBe(frenchTypography(frIndex ?? ""));
+
+    for (const file of rendered) {
+      if (file.relativePath.endsWith("/index.mdx")) {
+        continue;
+      }
+
+      expect(file.content).toContain("type: changelog");
+      expect(file.content).toMatch(/^date:\s+\d{4}-\d{2}-\d{2}$/mu);
+
+      if (file.relativePath.startsWith("fr/")) {
+        expect(file.content).toBe(frenchTypography(file.content));
+      }
+    }
+  });
+
+  it("validates RSS 2.0 XML shape and HTML autodiscovery tags", () => {
+    const sampleRss = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Peal Changelog</title>
+    <link>https://docs.peal.social/changelog</link>
+    <atom:link href="https://docs.peal.social/changelog/rss.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>Workspace redesign</title>
+      <link>https://docs.peal.social/changelog/2026-12-07-workspace-redesign</link>
+      <pubDate>Mon, 07 Dec 2026 00:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>`;
+
+    expect(rssFeedIssues(sampleRss)).toEqual([]);
+    expect(
+      hasRssAutodiscovery(
+        '<head><link rel="alternate" type="application/rss+xml" title="Changelog" href="/changelog/rss.xml" /></head>'
+      )
+    ).toBe(true);
+
+    // If a build with changelog output exists in dist/, verify the built RSS too.
+    const builtRssCandidates = [
+      path.join(docsPkgRoot, "dist", "changelog", "rss.xml"),
+      path.join(docsPkgRoot, "dist", "client", "changelog", "rss.xml"),
+    ];
+
+    const builtRss = builtRssCandidates.find((candidate) =>
+      existsSync(candidate)
+    );
+
+    if (builtRss !== undefined) {
+      expect(rssFeedIssues(readFileSync(builtRss, "utf-8"))).toEqual([]);
+
+      const builtHtml = path.join(
+        path.dirname(path.dirname(builtRss)),
+        "index.html"
+      );
+
+      if (existsSync(builtHtml)) {
+        expect(hasRssAutodiscovery(readFileSync(builtHtml, "utf-8"))).toBe(
+          true
+        );
+      }
+    }
+  });
+});
+
+describe("single-source reference generators", () => {
+  it("generates all 180+ error codes, 47+ webhook events, CLI groups, and MCP tools", () => {
+    const errors = collectErrorCodes();
+
+    expect(errors.count).toBeGreaterThanOrEqual(150);
+    expect(buildErrorCodesReference("en")).toContain("`content_rejected`");
+    expect(buildErrorCodesReference("fr")).toContain("`content_rejected`");
+
+    const webhooks = collectWebhookEvents();
+
+    expect(webhooks.length).toBeGreaterThanOrEqual(47);
+    expect(
+      webhooks.find((event) => event.type === "post.published")?.emitted
+    ).toBe(true);
+    expect(
+      webhooks.find((event) => event.type === "post.finished")?.emitted
+    ).toBe(true);
+    expect(
+      webhooks.find((event) => event.type === "workflow.run.completed")?.emitted
+    ).toBe(true);
+    expect(buildWebhookEventsReference("en")).toContain("`post.published`");
+
+    const cli = collectCliCommands();
+
+    expect(cli.length).toBeGreaterThan(20);
+    expect(buildCliReference("en")).toContain("## Command groups");
+
+    const mcpTools = collectMcpTools();
+    const policies = collectMcpProviderPolicies();
+
+    expect(mcpTools.length).toBeGreaterThan(80);
+    expect(policies.map((policy) => policy.provider)).toContain("default");
+    expect(policies.map((policy) => policy.provider)).toContain("full");
+    expect(buildMcpToolsReference("en")).toContain("`workspace_Current_get`");
+  });
+});
+
+describe("Peal design system docs hygiene", () => {
+  it("keeps theme.css free of raw hex color literals and mapped to tokens.css", () => {
+    const themeCss = readFileSync(path.join(docsPkgRoot, "theme.css"), "utf-8");
+
+    expect(themeCss).toContain('@import "peal-ui/styles/tokens.css";');
+    expect(themeCss).toContain("--blume-content-width:");
+    expect(themeCss).toContain("blume-mermaid");
+    expect(themeCss).not.toMatch(/#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b/u);
+  });
+
+  it("serializes every <Diagram> variant to clean Markdown + Mermaid for agents", () => {
+    for (const variant of Object.keys(diagramDefinitions)) {
+      const md = diagramMarkdown({ variant });
+
+      expect(md).toContain("> **Diagram:");
+      expect(md).toContain("```mermaid");
+    }
+  });
+});

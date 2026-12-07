@@ -1,12 +1,27 @@
 // The docs assistant's rate limit counts readers by the address serve.ts
 // puts in X-Forwarded-For. One IPv6 network (a /64) is one reader there,
 // as anyone holding it can pick any address in it for every question.
-import { readFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { docsLinkHeaderOf, readerAddressOf } from "../config/docs/serve.ts";
+import {
+  docsLinkHeaderOf,
+  markdownPathFor,
+  markdownTokenEstimate,
+  negotiateMarkdownRequest,
+  prefersMarkdown,
+  readerAddressOf,
+  resolveMarkdownFile,
+} from "../config/docs/serve.ts";
 
 describe("config/docs/serve.ts runtime dependencies", () => {
   it("imports only Node built-in modules (node:*)", () => {
@@ -96,5 +111,118 @@ describe("the docs' Node server", () => {
   it("omits rel=alternate on non-HTML asset and machine-readable routes", () => {
     expect(docsLinkHeaderOf("/llms.txt")).not.toContain('rel="alternate"');
     expect(docsLinkHeaderOf("/_astro/app.js")).not.toContain('rel="alternate"');
+  });
+
+  it.each([
+    ["text/markdown", true],
+    ["text/x-markdown", true],
+    ["text/markdown, text/html", true],
+    ["text/markdown;q=0.9, text/html;q=0.8", true],
+    ["text/markdown;q=0.8, text/html;q=0.8", true],
+    ["text/html, text/markdown;q=0.9", false],
+    ["text/markdown;q=0", false],
+    ["text/html, */*;q=0.8", false],
+    [undefined, false],
+  ])("evaluates Accept=%j as prefersMarkdown=%s", (accept, expected) => {
+    expect(prefersMarkdown(accept)).toBe(expected);
+  });
+
+  it.each([
+    ["/", "/index.md"],
+    ["/pealapi/quickstart", "/pealapi/quickstart.md"],
+    ["/pealapi/quickstart/?tab=cli", "/pealapi/quickstart.md"],
+    ["/_astro/app.js", undefined],
+    ["/api/chat", undefined],
+    ["/.well-known/api-catalog", undefined],
+    ["/llms.txt", undefined],
+    ["/../secrets", undefined],
+    ["/%2e%2e/secrets", undefined],
+  ])("maps %s to Markdown path %j", (url, expected) => {
+    expect(markdownPathFor(url)).toBe(expected);
+  });
+
+  it("rewrites matching requests to .md with Vary, Content-Type, and X-Markdown-Tokens", () => {
+    const tempClient = mkdtempSync(path.join(tmpdir(), "peal-docs-md-"));
+
+    try {
+      mkdirSync(path.join(tempClient, "pealapi"), { recursive: true });
+      writeFileSync(
+        path.join(tempClient, "pealapi", "quickstart.md"),
+        "# API Quickstart\n\nHello Peal.\n",
+        "utf-8"
+      );
+
+      expect(
+        resolveMarkdownFile(tempClient, "/../etc/passwd.md")
+      ).toBeUndefined();
+
+      const headers = new Map<string, string>();
+
+      const req = {
+        headers: { accept: "text/markdown, text/html;q=0.9" },
+        method: "GET",
+        url: "/pealapi/quickstart?lang=ts",
+      };
+
+      const res = {
+        setHeader: (
+          name: string,
+          value: string | number | readonly string[]
+        ) => {
+          headers.set(name.toLowerCase(), String(value));
+        },
+      };
+
+      expect(negotiateMarkdownRequest(req, res, tempClient)).toBeTruthy();
+      expect(req.url).toBe("/pealapi/quickstart.md?lang=ts");
+      expect(Object.fromEntries(headers)).toStrictEqual({
+        "content-type": "text/markdown; charset=utf-8",
+        vary: "Accept",
+        "x-markdown-tokens": String(
+          markdownTokenEstimate("# API Quickstart\n\nHello Peal.\n".length)
+        ),
+      });
+    } finally {
+      rmSync(tempClient, { force: true, recursive: true });
+    }
+  });
+
+  it("leaves standard browser HTML requests untouched while setting Vary: Accept", () => {
+    const tempClient = mkdtempSync(path.join(tmpdir(), "peal-docs-html-"));
+
+    try {
+      mkdirSync(path.join(tempClient, "pealapi"), { recursive: true });
+      writeFileSync(
+        path.join(tempClient, "pealapi", "quickstart.md"),
+        "# API Quickstart\n",
+        "utf-8"
+      );
+
+      const htmlHeaders = new Map<string, string>();
+
+      const htmlReq = {
+        headers: { accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
+        method: "GET",
+        url: "/pealapi/quickstart",
+      };
+
+      const htmlRes = {
+        setHeader: (
+          name: string,
+          value: string | number | readonly string[]
+        ) => {
+          htmlHeaders.set(name.toLowerCase(), String(value));
+        },
+      };
+
+      expect(
+        negotiateMarkdownRequest(htmlReq, htmlRes, tempClient)
+      ).toBeFalsy();
+      expect(htmlReq.url).toBe("/pealapi/quickstart");
+      expect(htmlHeaders.get("vary")).toBe("Accept");
+      expect(htmlHeaders.has("x-markdown-tokens")).toBeFalsy();
+    } finally {
+      rmSync(tempClient, { force: true, recursive: true });
+    }
   });
 });

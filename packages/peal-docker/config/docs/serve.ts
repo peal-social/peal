@@ -23,11 +23,17 @@
 //
 // Every HTML docs page announces its Markdown mirror, llms.txt, and
 // API catalog in HTTP Link headers so AI crawlers and developer tools can
-// discover machine-readable representations without parsing HTML.
+// discover machine-readable representations without parsing HTML. Requests
+// carrying `Accept: text/markdown` (with equal or higher quality than
+// `text/html`) are transparently negotiated to the matching `.md` file with
+// `Vary: Accept`, `Content-Type: text/markdown; charset=utf-8`, and
+// `X-Markdown-Tokens`.
 import { subscribe } from "node:diagnostics_channel";
+import { statSync } from "node:fs";
 import type { IncomingHttpHeaders } from "node:http";
 import { IncomingMessage, ServerResponse } from "node:http";
 import { isIPv4, isIPv6 } from "node:net";
+import path from "node:path";
 import process from "node:process";
 
 const docsSecret = process.env["DOCS_TURNSTILE_SECRET_KEY"]?.trim();
@@ -434,6 +440,192 @@ const recordDocsRequest = (
 };
 
 /**
+ * Parses an RFC 9110 `Accept` header and reports whether the caller prefers
+ * `text/markdown` (or `text/x-markdown`) at least as strongly as `text/html`.
+ */
+export const prefersMarkdown = (
+  accept: string | string[] | undefined
+): boolean => {
+  const header: string | undefined = Array.isArray(accept)
+    ? accept.join(",")
+    : accept;
+
+  if (header === undefined || header.trim() === "") {
+    return false;
+  }
+
+  let markdownQ = -1;
+  let htmlQ = 0;
+
+  for (const part of header.split(",")) {
+    const segments = part.trim().split(";");
+    const mediaType = (segments[0] ?? "").trim().toLowerCase();
+
+    if (
+      mediaType !== "text/markdown" &&
+      mediaType !== "text/x-markdown" &&
+      mediaType !== "text/html"
+    ) {
+      continue;
+    }
+
+    const qSegment = segments
+      .slice(1)
+      .map((segment) => segment.trim().toLowerCase())
+      .find((segment) => segment.startsWith("q="));
+
+    const parsedQ = qSegment === undefined ? 1 : Number(qSegment.slice(2));
+    const q = Number.isFinite(parsedQ) ? parsedQ : 1;
+
+    if (mediaType === "text/html") {
+      htmlQ = Math.max(htmlQ, q);
+    } else {
+      markdownQ = Math.max(markdownQ, q);
+    }
+  }
+
+  return markdownQ > 0 && markdownQ >= htmlQ;
+};
+
+/**
+ * Maps a negotiable docs request URL to its static `.md` mirror path, or
+ * returns `undefined` for non-page routes (assets, API routes, `.well-known`,
+ * files with extensions, or unsafe paths).
+ */
+export const markdownPathFor = (
+  rawUrl: string | undefined
+): string | undefined => {
+  const [rawPath = "/"] = (rawUrl ?? "/").split("?");
+  const [withoutHash = "/"] = rawPath.split("#");
+
+  let decoded: string;
+
+  try {
+    decoded = decodeURIComponent(withoutHash);
+  } catch {
+    return undefined;
+  }
+
+  if (
+    decoded.includes("\0") ||
+    decoded.includes("\\") ||
+    decoded.split("/").includes("..")
+  ) {
+    return undefined;
+  }
+
+  const cleaned = decoded.replace(/\/+$/u, "");
+
+  if (
+    cleaned.startsWith("/_astro") ||
+    cleaned.startsWith("/api/") ||
+    cleaned.startsWith("/.well-known/") ||
+    /\.[a-z0-9]+$/iu.test(cleaned)
+  ) {
+    return undefined;
+  }
+
+  return cleaned === "" ? "/index.md" : `${cleaned}.md`;
+};
+
+/** Estimates Markdown token count (~4 UTF-8 bytes per token). */
+export const markdownTokenEstimate = (bytes: number): number =>
+  Math.max(1, Math.ceil(Math.max(0, bytes) / 4));
+
+/**
+ * Resolves `mdPath` strictly inside `clientDir` and returns its file path and
+ * byte size when a regular file exists there.
+ */
+export const resolveMarkdownFile = (
+  clientDir: string,
+  mdPath: string
+): { readonly bytes: number; readonly filePath: string } | undefined => {
+  if (!mdPath.startsWith("/") || !mdPath.endsWith(".md")) {
+    return undefined;
+  }
+
+  const root = path.resolve(clientDir);
+  const candidate = path.resolve(root, mdPath.slice(1));
+
+  if (!candidate.startsWith(`${root}${path.sep}`)) {
+    return undefined;
+  }
+
+  try {
+    const stat = statSync(candidate);
+
+    return stat.isFile()
+      ? { bytes: stat.size, filePath: candidate }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const defaultDocsClientDir = (): string => {
+  const configured = process.env["DOCS_CLIENT_DIR"]?.trim();
+
+  return configured !== undefined && configured !== ""
+    ? path.resolve(configured)
+    : path.resolve(process.cwd(), "packages/peal-docs/dist/client");
+};
+
+export interface HeaderWriter {
+  readonly setHeader: (
+    name: string,
+    value: string | number | readonly string[]
+  ) => void;
+}
+
+/**
+ * Applies `Vary: Accept` on negotiable docs routes and rewrites `request.url`
+ * to its `.md` twin when the client prefers Markdown and a matching static
+ * `.md` file exists under `clientDir`.
+ */
+export const negotiateMarkdownRequest = (
+  request: Pick<IncomingMessage, "headers" | "method" | "url">,
+  response: HeaderWriter,
+  clientDir: string = defaultDocsClientDir()
+): boolean => {
+  const verb = (request.method ?? "GET").toUpperCase();
+
+  if (verb !== "GET" && verb !== "HEAD") {
+    return false;
+  }
+
+  const mdPath = markdownPathFor(request.url);
+
+  if (mdPath === undefined) {
+    return false;
+  }
+
+  response.setHeader("Vary", "Accept");
+
+  if (!prefersMarkdown(request.headers.accept)) {
+    return false;
+  }
+
+  const found = resolveMarkdownFile(clientDir, mdPath);
+
+  if (found === undefined) {
+    return false;
+  }
+
+  const rawUrl = request.url ?? "/";
+  const queryIndex = rawUrl.indexOf("?");
+  const query = queryIndex === -1 ? "" : rawUrl.slice(queryIndex);
+
+  request.url = `${encodeURI(mdPath)}${query}`;
+  response.setHeader("Content-Type", "text/markdown; charset=utf-8");
+  response.setHeader(
+    "X-Markdown-Tokens",
+    String(markdownTokenEstimate(found.bytes))
+  );
+
+  return true;
+};
+
+/**
  * Builds the HTTP Link header for a docs route: always links llms.txt and
  * the API catalog, and adds rel="alternate" type="text/markdown" for HTML
  * doc pages.
@@ -511,6 +703,10 @@ subscribe("http.server.request.start", (message) => {
   }
 
   if (response !== undefined) {
+    if (request !== undefined) {
+      negotiateMarkdownRequest(request, response);
+    }
+
     applyDocsResponseHeaders(request, response);
 
     if (request !== undefined && docsOtlpEndpoint() !== undefined) {

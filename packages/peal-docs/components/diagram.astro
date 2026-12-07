@@ -1,0 +1,325 @@
+---
+// Zero-JS SVG architectural diagram component styled strictly with Peal CSS
+// tokens from `peal-ui/styles/tokens.css`, adapting cleanly to light/dark
+// themes and mobile viewports. Paired with `diagramMarkdown` in
+// `blume.config.ts` (`agents.markdownComponents`) for `.md` / `llms-full.txt`.
+import { diagramDefinitions, isDiagramVariant } from './diagram-data.ts';
+import type { DiagramTone, DiagramVariant } from './diagram-data.ts';
+
+interface Props {
+  variant: DiagramVariant;
+  title?: string;
+  caption?: string;
+}
+
+const { caption, title, variant } = Astro.props;
+
+const resolvedVariant: DiagramVariant = isDiagramVariant(variant)
+  ? variant
+  : "platform-architecture";
+
+const definition = diagramDefinitions[resolvedVariant];
+const resolvedTitle = title ?? definition.defaultTitle;
+const resolvedCaption = caption ?? definition.defaultCaption;
+const titleId = `peal-diagram-title-${resolvedVariant}`;
+const descId = `peal-diagram-desc-${resolvedVariant}`;
+const markerId = `peal-diagram-arrow-${resolvedVariant}`;
+
+const toneClass = (tone: DiagramTone): string => `peal-diagram-tone-${tone}`;
+---
+
+<figure class="peal-diagram not-prose">
+  <div class="peal-diagram-header">
+    <span class="peal-diagram-eyebrow">DIAGRAM</span>
+    <span class="peal-diagram-title">{resolvedTitle}</span>
+  </div>
+  <div class="peal-diagram-stage">
+    <svg
+      aria-describedby={descId}
+      aria-labelledby={titleId}
+      class="peal-diagram-svg"
+      role="img"
+      viewBox={definition.viewBox}
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <title id={titleId}>{resolvedTitle}</title>
+      <desc id={descId}>{resolvedCaption}</desc>
+      <defs>
+        <marker
+          id={markerId}
+          markerHeight="7"
+          markerUnits="strokeWidth"
+          markerWidth="7"
+          orient="auto-start-reverse"
+          refX="6"
+          refY="3.5"
+          viewBox="0 0 7 7"
+        >
+          <path class="peal-diagram-arrow" d="M 0 0.5 L 6.5 3.5 L 0 6.5 z" />
+        </marker>
+      </defs>
+
+      {
+        definition.groups.map((group) => (
+          <g class="peal-diagram-group">
+            <rect
+              height={group.height}
+              rx="12"
+              width={group.width}
+              x={group.x}
+              y={group.y}
+            />
+            <text x={group.x + 12} y={group.y + 16}>
+              {group.label}
+            </text>
+          </g>
+        ))
+      }
+
+      {
+        definition.edges.map((edge) => (
+          <g
+            class:list={[
+              "peal-diagram-edge",
+              edge.tone === undefined ? undefined : toneClass(edge.tone),
+            ]}
+          >
+            <path
+              d={edge.d}
+              marker-end={`url(#${markerId})`}
+              stroke-dasharray={edge.dashed === true ? "4 4" : undefined}
+            />
+            {edge.label !== undefined &&
+              edge.labelX !== undefined &&
+              edge.labelY !== undefined && (
+                <text text-anchor="middle" x={edge.labelX} y={edge.labelY}>
+                  {edge.label}
+                </text>
+              )}
+          </g>
+        ))
+      }
+
+      {
+        definition.nodes.map((node) => {
+          const centerX = node.x + node.width / 2;
+          const hasEyebrow = node.eyebrow !== undefined;
+          const hasSublabel = node.sublabel !== undefined;
+          const labelY = hasEyebrow
+            ? node.y + (hasSublabel ? 38 : 44)
+            : node.y + (hasSublabel ? 24 : node.height / 2 + 5);
+          const subY = labelY + 17;
+
+          return (
+            <g class:list={["peal-diagram-node", toneClass(node.tone)]}>
+              <rect
+                height={node.height}
+                rx="10"
+                width={node.width}
+                x={node.x}
+                y={node.y}
+              />
+              {hasEyebrow && (
+                <text
+                  class="peal-diagram-node-eyebrow"
+                  text-anchor="middle"
+                  x={centerX}
+                  y={node.y + 19}
+                >
+                  {node.eyebrow}
+                </text>
+              )}
+              <text
+                class="peal-diagram-node-label"
+                text-anchor="middle"
+                x={centerX}
+                y={labelY}
+              >
+                {node.label}
+              </text>
+              {hasSublabel && (
+                <text
+                  class="peal-diagram-node-sublabel"
+                  text-anchor="middle"
+                  x={centerX}
+                  y={subY}
+                >
+                  {node.sublabel}
+                </text>
+              )}
+            </g>
+          );
+        })
+      }
+    </svg>
+  </div>
+  <figcaption class="peal-diagram-caption">{resolvedCaption}</figcaption>
+</figure>
+
+<style>
+  .peal-diagram {
+    margin-block: 1.5rem;
+    overflow: hidden;
+    border: 1px solid var(--hairline-panel);
+    border-radius: var(--radius-frame);
+    background-color: var(--surface-1);
+    box-shadow: var(--shadow-card);
+  }
+
+  .peal-diagram-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.625rem;
+    border-bottom: 1px solid var(--hairline-tertiary);
+    background-color: var(--surface-2);
+    padding: 0.625rem 1rem;
+  }
+
+  .peal-diagram-eyebrow {
+    font-family: var(--blume-font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    color: var(--brand-text);
+  }
+
+  .peal-diagram-title {
+    font-family: var(--blume-font-display);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--foreground);
+  }
+
+  .peal-diagram-stage {
+    overflow-x: auto;
+    padding: 1rem;
+    background-color: var(--surface-1);
+  }
+
+  .peal-diagram-svg {
+    display: block;
+    width: 100%;
+    min-width: 560px;
+    height: auto;
+    font-family: var(--blume-font-body);
+  }
+
+  .peal-diagram-group rect {
+    fill: var(--background);
+    stroke: var(--border);
+    stroke-width: 1;
+    stroke-dasharray: 4 3;
+  }
+
+  .peal-diagram-group text {
+    fill: var(--muted-foreground);
+    font-family: var(--blume-font-mono);
+    font-size: 9.5px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+  }
+
+  .peal-diagram-edge path {
+    fill: none;
+    stroke: var(--hairline-strong);
+    stroke-width: 1.5;
+  }
+
+  .peal-diagram-edge text {
+    fill: var(--muted-foreground);
+    font-family: var(--blume-font-mono);
+    font-size: 10px;
+  }
+
+  .peal-diagram-arrow {
+    fill: var(--hairline-strong);
+  }
+
+  .peal-diagram-edge.peal-diagram-tone-success path {
+    stroke: var(--success);
+  }
+
+  .peal-diagram-edge.peal-diagram-tone-warning path {
+    stroke: var(--warning);
+  }
+
+  .peal-diagram-edge.peal-diagram-tone-danger path {
+    stroke: var(--destructive);
+  }
+
+  .peal-diagram-node rect {
+    stroke-width: 1;
+  }
+
+  .peal-diagram-tone-neutral rect {
+    fill: var(--surface-2);
+    stroke: var(--border);
+  }
+
+  .peal-diagram-tone-brand rect {
+    fill: var(--brand-tint);
+    stroke: color-mix(in oklab, var(--brand) 38%, var(--border));
+  }
+
+  .peal-diagram-tone-success rect {
+    fill: var(--success-tint);
+    stroke: color-mix(in oklab, var(--success) 38%, var(--border));
+  }
+
+  .peal-diagram-tone-warning rect {
+    fill: var(--warning-tint);
+    stroke: color-mix(in oklab, var(--warning) 42%, var(--border));
+  }
+
+  .peal-diagram-tone-danger rect {
+    fill: var(--destructive-tint);
+    stroke: color-mix(in oklab, var(--destructive) 38%, var(--border));
+  }
+
+  .peal-diagram-node-eyebrow {
+    fill: var(--muted-foreground);
+    font-family: var(--blume-font-mono);
+    font-size: 9.5px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+  }
+
+  .peal-diagram-tone-brand .peal-diagram-node-eyebrow {
+    fill: var(--brand-text);
+  }
+
+  .peal-diagram-tone-success .peal-diagram-node-eyebrow {
+    fill: var(--success-text);
+  }
+
+  .peal-diagram-tone-warning .peal-diagram-node-eyebrow {
+    fill: var(--warning-text);
+  }
+
+  .peal-diagram-tone-danger .peal-diagram-node-eyebrow {
+    fill: var(--destructive-text);
+  }
+
+  .peal-diagram-node-label {
+    fill: var(--foreground);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .peal-diagram-node-sublabel {
+    fill: var(--ink-subtle);
+    font-size: 10.5px;
+    font-weight: 400;
+  }
+
+  .peal-diagram-caption {
+    border-top: 1px solid var(--hairline-tertiary);
+    padding: 0.625rem 1rem;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--muted-foreground);
+  }
+</style>
