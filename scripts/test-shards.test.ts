@@ -60,9 +60,9 @@ describe("test sharding", () => {
     const prove = allFiles.filter((file) => classifyTestFile(file) === "prove");
 
     const allShards = [
-      ...balanceShards(unit, 2, timings),
-      ...balanceShards(server, 4, timings),
-      ...balanceShards(prove, 2, timings),
+      ...balanceShards(unit, 3, timings),
+      ...balanceShards(server, 8, timings),
+      ...balanceShards(prove, 3, timings),
     ];
 
     expect(verifyShardCoverage(allFiles, allShards)).toEqual({

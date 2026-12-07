@@ -3,14 +3,16 @@
 // Oxlint with Effect's rules (oxlint.effect.config.ts) and native `bun fmt`
 // with Alchemy's settings (oxfmt.effect.config.ts).
 //
-// Oxlint runs in bounded-memory batches (`server`, `web`, `domain`, `stacks`)
-// instead of linting all 3,175 files in one tsgolint process (which peaked at
-// 9.4 GB RSS and hung runners). Pass `--batch=<name>` to run one batch in a
-// parallel CI shard, `--format-only` to format without linting, or
+// Oxlint runs in bounded-memory batches (`server`, `ui`, `web`, `domain`,
+// `stacks`) instead of linting all 3,175 files in one tsgolint process (which
+// peaked at 9.4 GB RSS and hung runners). Pass `--batch=<name>` to run one
+// batch in a parallel CI shard, `--projects=<csv>` to narrow a PR batch to the
+// affected package folders, `--format-only` to format without linting, or
 // `--skip-format` when formatting ran in its own step.
 import path from "node:path";
 
 import { alchemyPackages } from "../oxfmt.config.ts";
+import { loadWorkspaceGraph } from "./ci-plan.ts";
 
 const root = path.join(import.meta.dirname, "..");
 const bin = (name: string) => path.join(root, "node_modules", ".bin", name);
@@ -21,6 +23,10 @@ const skipFormat = process.argv.includes("--skip-format");
 const batchArg = process.argv
   .find((arg) => arg.startsWith("--batch="))
   ?.slice("--batch=".length);
+
+const projectsArg = process.argv
+  .find((arg) => arg.startsWith("--projects="))
+  ?.slice("--projects=".length);
 
 // `packages/peal-domain/**` → `packages/peal-domain`.
 const folders = alchemyPackages.map((pattern) =>
@@ -39,7 +45,8 @@ const batches = {
   stacks: folders.filter((folder) =>
     folder.startsWith("packages/peal-stacks/")
   ),
-  web: ["packages/peal-ui", "packages/peal-web"],
+  ui: ["packages/peal-ui"],
+  web: ["packages/peal-web"],
 } satisfies Readonly<Record<string, readonly string[]>>;
 
 const isBatchName = (value: string): value is keyof typeof batches =>
@@ -62,6 +69,89 @@ const run = (command: readonly string[]): boolean =>
     stdout: "inherit",
   }).exitCode === 0;
 
+/**
+ * Resolves `--projects=<csv>` to workspace root paths once before linting.
+ */
+const resolveAffectedRoots = async (
+  projectsCsv: string | undefined
+): Promise<readonly string[] | undefined> => {
+  if (projectsCsv === undefined || projectsCsv.trim() === "") {
+    return undefined;
+  }
+
+  const wanted = new Set(
+    projectsCsv
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter((entry) => entry !== "")
+  );
+
+  if (wanted.size === 0) {
+    return [];
+  }
+
+  const graph = await loadWorkspaceGraph();
+
+  return [...wanted].flatMap((name) => {
+    const projectRoot = graph.get(name)?.root;
+
+    return projectRoot === undefined ? [] : [projectRoot];
+  });
+};
+
+/**
+ * Narrows a batch's folders to only the affected workspace roots on PRs,
+ * expanding `packages/peal-domain` to individual affected domain packages so
+ * touching one domain package never lints all 18.
+ */
+const narrowTargets = (
+  batchFolders: readonly string[],
+  affectedRoots: readonly string[] | undefined
+): readonly string[] => {
+  if (affectedRoots === undefined) {
+    return batchFolders;
+  }
+
+  return [
+    ...new Set(
+      affectedRoots.filter((projectRoot) =>
+        batchFolders.some(
+          (folder) =>
+            projectRoot === folder || projectRoot.startsWith(`${folder}/`)
+        )
+      )
+    ),
+  ].toSorted();
+};
+
+const lintBatch = (
+  name: string,
+  affectedRoots: readonly string[] | undefined
+): boolean => {
+  if (!isBatchName(name)) {
+    process.stderr.write(
+      `Unknown lint-effect batch "${name}". Expected one of: ${Object.keys(batches).join(", ")}\n`
+    );
+
+    return false;
+  }
+
+  const targets = narrowTargets(batches[name], affectedRoots);
+
+  if (targets.length === 0) {
+    return true;
+  }
+
+  return run([
+    bin("oxlint"),
+    "-c",
+    "oxlint.effect.config.ts",
+    "--deny-warnings",
+    ...(fix ? ["--fix"] : []),
+    ...targets,
+  ]);
+};
+
 const formatted =
   skipFormat ||
   run([
@@ -78,6 +168,7 @@ if (formatOnly) {
 } else {
   // The Effect rules exist only in the patched Oxlint.
   const patched = run(["bun", "scripts/patch-typescript.ts", "--strict"]);
+  const affectedRoots = await resolveAffectedRoots(projectsArg);
 
   const selectedBatches =
     batchArg === undefined ? Object.keys(batches) : [batchArg];
@@ -85,35 +176,7 @@ if (formatOnly) {
   let linted = patched;
 
   for (const name of selectedBatches) {
-    if (!isBatchName(name)) {
-      process.stderr.write(
-        `Unknown lint-effect batch "${name}". Expected one of: ${Object.keys(batches).join(", ")}\n`
-      );
-      linted = false;
-      continue;
-    }
-
-    const batchFolders = batches[name];
-
-    // Run `peal-ui` and `peal-web` in separate bounded-memory oxlint invocations
-    // so tsgolint does not double-load overlapping workspace-symlinked projects.
-    const runs =
-      name === "web" ? batchFolders.map((folder) => [folder]) : [batchFolders];
-
-    const ok =
-      patched &&
-      runs.every((targets) =>
-        run([
-          bin("oxlint"),
-          "-c",
-          "oxlint.effect.config.ts",
-          "--deny-warnings",
-          ...(fix ? ["--fix"] : []),
-          ...targets,
-        ])
-      );
-
-    if (!ok) {
+    if (!lintBatch(name, affectedRoots)) {
       linted = false;
     }
   }

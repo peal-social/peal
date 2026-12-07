@@ -4152,8 +4152,7 @@
     "test-only-export:scripts/subtrees.ts:parseRemoteTagCommit",
     "test-only-export:scripts/subtrees.ts:parseSubtreeSplit",
     "test-only-export:scripts/subtrees.ts:pinnedVersion",
-    "test-only-export:scripts/subtrees.ts:subtrees",
-    "test-only-export:scripts/test-shards.ts:verifyShardCoverage"
+    "test-only-export:scripts/subtrees.ts:subtrees"
   ],
   "unprovided_injects": [],
   "unrendered_components": [],

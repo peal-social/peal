@@ -8,6 +8,7 @@ describe("hk-staged file routing", () => {
       "scripts/hk-staged.ts",
       "packages/peal-server/src/Dates.ts",
       "packages/peal-domain/shared/src/Workspace.id.ts",
+      "packages/peal-stacks/providers/package.json",
       "packages/peal-emails/src/assets.ts",
       "README.md",
     ]);

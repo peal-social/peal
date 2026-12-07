@@ -124,7 +124,7 @@ export const freePort = async (): Promise<number> => {
   return port;
 };
 
-/** Asks `ready` every second until it answers true, for three minutes at most. */
+/** Asks `ready` every 250ms until it answers true, for three minutes at most. */
 export const waitFor = async (
   what: string,
   ready: () => Promise<boolean>,
@@ -140,7 +140,7 @@ export const waitFor = async (
     throw new Error(`${what} was not ready within three minutes`);
   }
 
-  await sleep(1000);
+  await sleep(250);
   await waitFor(what, ready, deadline);
 };
 
@@ -218,7 +218,7 @@ export const createEnvironment = (run: string): E2eEnvironment => {
   let n8nStarted = false;
 
   const installPackage = (): void => {
-    spawnSync("npm", ["pack", "--pack-destination", scratch], {
+    spawnSync("bun", ["pm", "pack", "--destination", scratch], {
       cwd: nodeRoot,
       stdio: "ignore",
     });
@@ -226,7 +226,7 @@ export const createEnvironment = (run: string): E2eEnvironment => {
     const packed = readdirSync(scratch).find((file) => file.endsWith(".tgz"));
 
     if (packed === undefined) {
-      throw new Error("npm pack wrote no tarball");
+      throw new Error("bun pm pack wrote no tarball");
     }
 
     say(`Packed ${packed}`);

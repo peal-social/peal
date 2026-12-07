@@ -139,6 +139,10 @@ jobs:
             plan_key: lint_server
             budget: 60
             node: "false"
+          - part: effect-ui
+            plan_key: lint_ui
+            budget: 25
+            node: "false"
           - part: effect-web
             plan_key: lint_web
             budget: 50
@@ -186,14 +190,20 @@ jobs:
           '
       - if: steps.plan.outputs[matrix.plan_key] == 'true' && matrix.part != 'ultracite'
         env:
+          AFFECTED: ${{ steps.plan.outputs.affected }}
           BUDGET: ${{ matrix.budget }}
+          FULL: ${{ steps.plan.outputs.full }}
           PART: ${{ matrix.part }}
         run: |
           batch="${PART#effect-}"
+          projects_flag=""
+          if [ "$FULL" != "true" ] && [ -n "$AFFECTED" ]; then
+            projects_flag="--projects=$AFFECTED"
+          fi
           if [ "$batch" = "stacks" ]; then
-            bun scripts/ci-budget.ts --job="lint ($PART)" --budget="$BUDGET" -- sh -eu -c 'bun nx run peal-stacks-telemetry:typegen && bun scripts/lint-effect.ts --skip-format --batch=stacks'
+            bun scripts/ci-budget.ts --job="lint ($PART)" --budget="$BUDGET" -- sh -eu -c 'bun nx run peal-stacks-telemetry:typegen && exec bun scripts/lint-effect.ts --skip-format --batch=stacks "$@"' -- ${projects_flag:+"$projects_flag"}
           else
-            bun scripts/ci-budget.ts --job="lint ($PART)" --budget="$BUDGET" -- bun scripts/lint-effect.ts --skip-format --batch="$batch"
+            bun scripts/ci-budget.ts --job="lint ($PART)" --budget="$BUDGET" -- bun scripts/lint-effect.ts --skip-format --batch="$batch" ${projects_flag:+"$projects_flag"}
           fi
 
   # Typechecking across bounded-memory shards so heavy Effect projects
@@ -347,13 +357,13 @@ jobs:
           key: nx-${{ runner.os }}-build-${{ matrix.part }}-${{ github.sha }}
 
   # All non-server, non-prove workspace unit tests under `bun test --parallel
-  # --isolate --randomize`, balanced across 2 shards from recorded file times.
+  # --isolate --randomize`, balanced across 3 shards from recorded file times.
   test-unit:
     name: test unit (${{ matrix.shard }})
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1/2", "2/2"]
+        shard: ["1/3", "2/3", "3/3"]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -410,14 +420,14 @@ jobs:
           key: test-timings-${{ runner.os }}-unit-${{ matrix.shard }}-${{ github.sha }}
 
   # Server integration and Postgres store suites under `bun test --parallel
-  # --isolate --randomize`, balanced across 4 shards, each with its own
+  # --isolate --randomize`, balanced across 8 shards, each with its own
   # throwaway tmpfs Postgres 17 container (started only when server tests run).
   test-server:
     name: test server (${{ matrix.shard }})
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1/4", "2/4", "3/4", "4/4"]
+        shard: ["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -785,10 +795,15 @@ jobs:
 
   # The blog's production build under /blog, run against Postgres and
   # SeaweedFS on a database and bucket of its own, checked over HTTP
-  # (packages/peal-blog/test/smoke/smoke.ts). Starts in parallel (no `needs: plan`).
+  # (packages/peal-blog/test/smoke/smoke.ts). Starts Postgres and SeaweedFS
+  # directly before setup (overlapping image pull/init with node_modules
+  # restore and skipping Mailpit/stripe-mock that blog:smoke never reads).
   blog:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      POSTGRES_IMAGE: postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+      SEAWEEDFS_IMAGE: chrislusf/seaweedfs:4.54@sha256:4b42c212543a0acd4c0e675215ecdcaf62a186ef98def76c7e12701871222d15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -808,14 +823,43 @@ jobs:
           CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
           CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
       - if: steps.plan.outputs.blog == 'true'
+        name: Start Postgres and SeaweedFS
+        run: |
+          docker run -d --rm --name peal-dev-postgres \
+            --tmpfs /var/lib/postgresql:rw,size=512m \
+            -e POSTGRES_USER=peal \
+            -e POSTGRES_PASSWORD=peal \
+            -e POSTGRES_DB=peal \
+            -p 127.0.0.1:15432:5432 \
+            "$POSTGRES_IMAGE" \
+            postgres -c max_connections=400 -c fsync=off -c full_page_writes=off -c synchronous_commit=off &
+          docker run -d --rm --name peal-dev-seaweedfs \
+            -e AWS_ACCESS_KEY_ID=peal \
+            -e AWS_SECRET_ACCESS_KEY=peal-development-secret \
+            -p 127.0.0.1:18333:8333 \
+            -p 127.0.0.1:18888:8888 \
+            "$SEAWEEDFS_IMAGE" \
+            mini -dir=/data -bucket=peal-media -webdav=false -admin.ui=false -s3.port.iceberg=0 -s3.port.lance=0 &
+          wait
+      - if: steps.plan.outputs.blog == 'true'
         uses: ./.github/actions/setup
         with:
           bun: "false"
-      # Postgres and the blog's bucket: the development stack, an Alchemy
-      # stack on the runner's engine (packages/peal-stacks/dev), on the
-      # ports where the smoke test looks for them.
       - if: steps.plan.outputs.blog == 'true'
-        run: bun scripts/ci-budget.ts --job="blog" --budget=60 -- bash -euo pipefail -c 'bun nx run peal-stacks-dev:up && bun nx run peal-blog:smoke'
+        name: Wait for Postgres and SeaweedFS
+        run: |
+          for _ in $(seq 1 60); do
+            if docker exec peal-dev-postgres pg_isready -h 127.0.0.1 -U peal -d peal >/dev/null 2>&1 \
+              && curl --fail --silent --output /dev/null http://127.0.0.1:18333/healthz \
+              && curl --fail --silent --output /dev/null http://127.0.0.1:18888/buckets/peal-media/; then
+              exit 0
+            fi
+            sleep 0.25
+          done
+          echo "Postgres or SeaweedFS did not become ready" >&2
+          exit 1
+      - if: steps.plan.outputs.blog == 'true'
+        run: bun scripts/ci-budget.ts --job="blog" --budget=60 -- bun nx run peal-blog:smoke
 
   # The n8n node in a real n8n (n8nio/n8n, pinned by digest, in Docker),
   # against the server's local entry: packages/peal-n8n/e2e/n8n.mts.

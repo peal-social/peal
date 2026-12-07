@@ -4,7 +4,7 @@
   "projectType": "application",
   "targets": {
     "typecheck": {
-      "command": "tsc --noEmit",
+      "command": "bun check --no-script",
       "options": {
         "cwd": "{projectRoot}"
       }
