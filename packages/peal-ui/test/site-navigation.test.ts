@@ -2,9 +2,9 @@
 // docs have in every language, and the settings the build was given.
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { describe, expect, it } from "@effect/vitest";
 import { AdNetworkSchema } from "peal-contract/ad-network";
 import { ChannelPlatformSchema } from "peal-contract/platform";
-import { describe, expect, it } from "vitest";
 import type { SiteHeaderProps } from "../src/effect/site-types";
 import { defaultLocale, locales } from "../src/lib/site/locales";
 import type { Locale } from "../src/lib/site/locales";

@@ -157,7 +157,10 @@ jobs:
   # parallel with the heavier jobs, and report EVERY failure instead of
   # stopping on the first one: workflow syntax & security (actionlint, zizmor),
   # Linux CLI installer check, root script tests & PR release/contract guards,
-  # native `bun fmt` across all 4,015 files, typegen + n8n check, and Knip.
+  # native `bun fmt` across all 4,015 files, typegen + n8n check, and Fallow
+  # (dead code, rule packs, boundaries, duplication and complexity against
+  # its baselines; on pull requests, `fallow audit` and `fallow security` on
+  # the change, unless the owner labels it `fallow-accepted` for the audit).
   checks:
     needs: runner
     runs-on: ${{ needs.runner.outputs.linux }}
@@ -220,6 +223,7 @@ jobs:
         env:
           CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
           CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
+          FALLOW_AUDIT_ACCEPTED: ${{ contains(github.event.pull_request.labels.*.name, 'fallow-accepted') }}
           GH_TOKEN: ${{ github.token }}
         run: bun scripts/ci-budget.ts --job="checks" --budget=45 -- bun scripts/ci-checks.ts
 

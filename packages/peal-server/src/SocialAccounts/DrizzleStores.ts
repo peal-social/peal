@@ -1,4 +1,3 @@
-import * as SQL from "@alchemy.run/sql/Postgres";
 import { and, desc, eq, inArray, lte, ne, sql } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -6,7 +5,6 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import {
@@ -251,10 +249,7 @@ export const DrizzleTokenRows = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
   Layer.effect(
     TokenRows,
     Effect.gen(function* () {
-      const { db, run } = yield* sharedDrizzle(url);
-      const scope = yield* Effect.scope;
-      // A small pool of its own for the renewals' locks, each held by a transaction for one renewal.
-      const locks = yield* SQL.Postgres({ url, maxConnections: 4 });
+      const { db, run, exclusive } = yield* sharedDrizzle(url);
       const rowOf = (row: typeof tokens.$inferSelect) =>
         decodePlatform(row.platform).pipe(
           Effect.map((platform) => ({
@@ -324,22 +319,7 @@ export const DrizzleTokenRows = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
         // An advisory lock per account, held by a transaction around the effect and released at its end
         // (or when its connection drops): every runner on the database waits its turn.
         exclusive: <A, E>(accountId: SocialAccountId, effect: Effect.Effect<A, E>) =>
-          locks
-            .withTransaction(
-              locks`SELECT pg_advisory_xact_lock(hashtext(${`peal/token-renewal/${accountId}`}))`.pipe(
-                Effect.orDie,
-                Effect.andThen(Effect.result(effect)),
-              ),
-            )
-            .pipe(
-              Scope.provide(scope),
-              Effect.orDie,
-              Effect.flatMap((result) =>
-                result._tag === "Success"
-                  ? Effect.succeed(result.success)
-                  : Effect.fail(result.failure),
-              ),
-            ),
+          exclusive(sql`hashtext(${`peal/token-renewal/${accountId}`})`, effect),
       };
     }),
   );

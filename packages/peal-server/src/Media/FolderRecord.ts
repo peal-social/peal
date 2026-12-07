@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import * as SQL from "@alchemy.run/sql/Postgres";
+import { type SQL, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { sharedDrizzle } from "../SharedDrizzle.ts";
 
 /** This database as the bucket's folder knows it: its id, the epoch its owned sweeps reached, and whether it ever held the folder. */
 export interface FolderSelf {
@@ -60,8 +61,8 @@ const CursorRow = Schema.Struct({ cursor: Schema.NullOr(Schema.String) });
 const decodeCursor = Schema.decodeUnknownEffect(Schema.Array(CursorRow));
 
 /**
- * The record on Postgres, in the index's database, with Alchemy's Postgres
- * client (the pool opens on the first query, so a plan never connects).
+ * The record on Postgres, in the index's database, on the process's shared
+ * Drizzle pool (it opens on the first query, so a plan never connects).
  * The cluster comes from `pg_control_system()` and the timeline of the
  * current WAL file, which a promotion changes at once, where the control
  * file waits for a checkpoint.
@@ -70,9 +71,13 @@ export const postgresFolderRecord = <E, R>(url: Effect.Effect<Redacted.Redacted<
   Layer.effect(
     FolderRecord,
     Effect.gen(function* () {
-      const sql = yield* SQL.Postgres({ url });
+      const { db, run } = yield* sharedDrizzle(url);
+      const query = (statement: SQL) =>
+        run(db.execute(statement)).pipe(Effect.map((result) => result.rows));
       const rows = Effect.flatMap(
-        sql`SELECT id, epoch::text AS epoch, claimed_at IS NOT NULL AS claimed FROM media.folder WHERE singleton`,
+        query(
+          sql`SELECT id, epoch::text AS epoch, claimed_at IS NOT NULL AS claimed FROM media.folder WHERE singleton`,
+        ),
         decodeRows,
       );
       const peek = rows.pipe(
@@ -80,42 +85,43 @@ export const postgresFolderRecord = <E, R>(url: Effect.Effect<Redacted.Redacted<
         Effect.orDie,
       );
       const self = Effect.gen(function* () {
-        yield* sql`INSERT INTO media.folder (singleton, id, epoch, created_at) VALUES (true, ${randomUUID()}, 0, now()) ON CONFLICT (singleton) DO NOTHING`;
+        yield* query(
+          sql`INSERT INTO media.folder (singleton, id, epoch, created_at) VALUES (true, ${randomUUID()}, 0, now()) ON CONFLICT (singleton) DO NOTHING`,
+        );
         const found = (yield* rows)[0];
         return found ?? (yield* Effect.die(new Error("media.folder has no row")));
       }).pipe(Effect.orDie);
       return FolderRecord.of({
         self,
         peek,
-        cluster:
-          sql`SELECT (SELECT system_identifier::text FROM pg_control_system()) AS system, ('x' || substr(pg_walfile_name(pg_current_wal_lsn()), 1, 8))::bit(32)::int AS timeline`.pipe(
-            Effect.flatMap(decodeCluster),
-            Effect.flatMap((found) => Effect.fromOption(Option.fromUndefinedOr(found[0]))),
-            Effect.orDie,
-          ),
+        cluster: query(
+          sql`SELECT (SELECT system_identifier::text FROM pg_control_system()) AS system, ('x' || substr(pg_walfile_name(pg_current_wal_lsn()), 1, 8))::bit(32)::int AS timeline`,
+        ).pipe(
+          Effect.flatMap(decodeCluster),
+          Effect.flatMap((found) => Effect.fromOption(Option.fromUndefinedOr(found[0]))),
+          Effect.orDie,
+        ),
         advance: Effect.gen(function* () {
           yield* self;
-          const moved =
-            yield* sql`UPDATE media.folder SET epoch = epoch + 1 WHERE singleton RETURNING id, epoch::text AS epoch, claimed_at IS NOT NULL AS claimed`.pipe(
-              Effect.flatMap(decodeRows),
-            );
+          const moved = yield* query(
+            sql`UPDATE media.folder SET epoch = epoch + 1 WHERE singleton RETURNING id, epoch::text AS epoch, claimed_at IS NOT NULL AS claimed`,
+          ).pipe(Effect.flatMap(decodeRows));
           return moved[0]?.epoch ?? (yield* Effect.die(new Error("media.folder has no row")));
         }).pipe(Effect.orDie),
-        markClaimed:
-          sql`UPDATE media.folder SET claimed_at = now() WHERE singleton AND claimed_at IS NULL`.pipe(
-            Effect.asVoid,
-            Effect.orDie,
-          ),
-        orphanCursor: sql`SELECT orphan_cursor AS cursor FROM media.folder WHERE singleton`.pipe(
+        markClaimed: query(
+          sql`UPDATE media.folder SET claimed_at = now() WHERE singleton AND claimed_at IS NULL`,
+        ).pipe(Effect.asVoid, Effect.orDie),
+        orphanCursor: query(
+          sql`SELECT orphan_cursor AS cursor FROM media.folder WHERE singleton`,
+        ).pipe(
           Effect.flatMap(decodeCursor),
           Effect.map((found) => Option.fromNullishOr(found[0]?.cursor)),
           Effect.orDie,
         ),
         saveOrphanCursor: (after) =>
-          sql`UPDATE media.folder SET orphan_cursor = ${Option.getOrNull(after)} WHERE singleton`.pipe(
-            Effect.asVoid,
-            Effect.orDie,
-          ),
+          query(
+            sql`UPDATE media.folder SET orphan_cursor = ${Option.getOrNull(after)} WHERE singleton`,
+          ).pipe(Effect.asVoid, Effect.orDie),
       });
     }),
   );

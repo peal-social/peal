@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { servedByApi, serverPathOf } from "#server/handlers.ts";
 
 describe("server API forwarding", () => {

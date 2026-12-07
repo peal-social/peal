@@ -3,7 +3,7 @@
 // `INTERACTIONS.md`.
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { motionEasing, motionMs, workspaceGeometryPx } from "../src/lib/design-tokens.ts";
 
 const repoRoot = path.join(import.meta.dirname, "../../..");

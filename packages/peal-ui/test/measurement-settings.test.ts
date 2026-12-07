@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { measurementSettings } from "../src/lib/site/measurement/settings";
 
 const key = "phc_synthetic";

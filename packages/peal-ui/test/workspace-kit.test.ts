@@ -1,8 +1,8 @@
+import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { HtmlServer } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, Story, TestHost } from "effect/ui/testing";
-import { describe, expect, it } from "vitest";
 import { WorkspaceKitCases, WorkspaceKitShowcase } from "./workspace-kit.cases";
 
 describe("peal-ui workspace kit (Case, HtmlPlay, flush fuzzing, pure replay, SSR)", () => {

@@ -2,7 +2,7 @@
 // drawn: each must still be in the file it came from.
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import {
   googleBusinessProfilePaths,
   grokBotPaths,

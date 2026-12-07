@@ -63,7 +63,6 @@ const walkFiles = (
     ".local",
     ".next",
     ".repos",
-    ".trail",
     "dist",
     "node_modules",
     "out",

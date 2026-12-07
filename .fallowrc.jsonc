@@ -1,0 +1,364 @@
+// Fallow keeps slop out of Peal (https://fallow.tools/docs). Every rule is
+// an error: dead code, unused dependencies, import cycles, duplicated code,
+// complex functions, crossed package boundaries (`boundaries`) and the
+// Effect, Alchemy and distilled conventions in rule-packs/.
+//
+// Its plugins find most entry points themselves (Bun's tests, Astro, Vite,
+// Alchemy, Drizzle, n8n, k6, oxlint and .github's workflows). The rest are
+// named here and in fallow-plugins/: the files Blume, React Email and the e2e
+// runner load by convention, and the scripts that Nx targets run.
+//
+// `bun run check`, CI and the pre-push hook run `fallow`, which compares the
+// repository against fallow-baselines/: a finding a baseline does not list
+// fails, and so does a dead-code entry that no longer matches. Pull requests
+// also run `fallow audit` (the change: new findings, worse complexity, new
+// dependencies, a looser config) and `fallow security` (changed lines).
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  // Older releases do not read `baselines`.
+  "minimumVersion": "3.54.0",
+  // The findings that predate these rules. Clear them, then
+  // `bun run fallow:prune`. Never re-save one to let a new finding in.
+  "baselines": {
+    "deadCode": "fallow-baselines/dead-code.json",
+    "health": "fallow-baselines/health.json",
+    "dupes": "fallow-baselines/dupes.json",
+  },
+  "includeEntryExports": true,
+  "publicPackages": ["@peal-social/sdk", "@peal-social/n8n-nodes-peal"],
+  "plugins": ["fallow-plugins/"],
+  "failOnParseError": true,
+  // Every rule Fallow has, as an error. coverage-gaps (a runtime file no
+  // test imports) has no baseline, so the full run only reports the 328 old
+  // ones; `fallow audit` fails a pull request that adds one.
+  "rules": {
+    "unused-files": "error",
+    "unused-exports": "error",
+    "unused-types": "error",
+    "private-type-leaks": "error",
+    "deprecated-exports-in-use": "error",
+    "unused-dependencies": "error",
+    "unused-dev-dependencies": "error",
+    "unused-optional-dependencies": "error",
+    "unused-enum-members": "error",
+    "unused-class-members": "error",
+    "unused-namespace-members": "error",
+    "unused-protected-class-members": "error",
+    "namespace-escapes": "error",
+    "test-only-exports": "error",
+    "unused-store-members": "error",
+    "unprovided-injects": "error",
+    "unrendered-components": "error",
+    "unused-component-props": "error",
+    "absent-component-props": "error",
+    "constant-parameters": "error",
+    "unused-component-emits": "error",
+    "unused-component-inputs": "error",
+    "unused-component-outputs": "error",
+    "unused-svelte-events": "error",
+    "unused-effect-layers": "error",
+    "unused-tagged-errors": "error",
+    "unproduced-catch-tags": "error",
+    "unused-server-actions": "error",
+    "unused-load-data-keys": "error",
+    "prop-drilling": "error",
+    "thin-wrapper": "error",
+    "duplicate-prop-shape": "error",
+    "css-token-drift": "error",
+    "css-duplicate-block": "error",
+    "css-selector-complexity": "error",
+    "css-dead-surface": "error",
+    "css-broken-reference": "error",
+    "complexity-cyclomatic": "error",
+    "complexity-cognitive": "error",
+    "complexity-crap": "error",
+    "complexity-file-lines": "error",
+    "unresolved-imports": "error",
+    "unlisted-dependencies": "error",
+    "unlisted-binaries": "error",
+    "duplicate-exports": "error",
+    "duplicate-export-aliases": "error",
+    "type-only-dependencies": "error",
+    "test-only-dependencies": "error",
+    "dev-dependencies-in-production": "error",
+    "circular-dependencies": "error",
+    "re-export-cycle": "error",
+    "package-cycle": "error",
+    "boundary-violation": "error",
+    "coverage-gaps": "warn",
+    "feature-flags": "error",
+    "stale-suppressions": "error",
+    "require-suppression-reason": "error",
+    "unused-catalog-entries": "error",
+    "empty-catalog-groups": "error",
+    "unresolved-catalog-references": "error",
+    "unused-dependency-overrides": "error",
+    "misconfigured-dependency-overrides": "error",
+    "security-client-server-leak": "error",
+    "security-sink": "error",
+    "policy-violation": "error",
+    "invalid-client-export": "error",
+    "mixed-client-server-barrel": "error",
+    "misplaced-directive": "error",
+    "route-collision": "error",
+    "dynamic-segment-name-conflict": "error",
+    "weakened-tests": "error",
+    "added-suppression": "error",
+    "test-only-branch": "error",
+    "diverged-clone-sibling": "error",
+    "added-dependency": "error",
+    "introduced-clone-group": "error",
+  },
+  // Which package may import which. A file belongs to the first zone whose
+  // patterns match it, and imports inside one zone are always allowed.
+  "boundaries": {
+    "zones": [
+      // Each bounded context becomes its own zone (domain/access,
+      // domain/publishing, ...), so one context cannot import another; the
+      // shared kernel is domain/shared.
+      {
+        "name": "domain",
+        "patterns": [],
+        "autoDiscover": ["packages/peal-domain"],
+      },
+      { "name": "contract", "patterns": ["packages/peal-contract/**"] },
+      { "name": "ai", "patterns": ["packages/peal-ai/**"] },
+      { "name": "mcp", "patterns": ["packages/peal-mcp/**"] },
+      { "name": "cli", "patterns": ["packages/peal-cli/**"] },
+      { "name": "ui", "patterns": ["packages/peal-ui/**"] },
+      { "name": "web", "patterns": ["packages/peal-web/**"] },
+      { "name": "emails", "patterns": ["packages/peal-emails/**"] },
+      {
+        "name": "server",
+        "patterns": ["packages/peal-server/**"],
+        // What the stacks may build from: the Docker images and telemetry.
+        "publicFiles": [
+          "packages/peal-server/src/Docker/**",
+          "packages/peal-server/src/Telemetry.ts",
+        ],
+      },
+      { "name": "stacks", "patterns": ["packages/peal-stacks/**"] },
+      {
+        "name": "sites",
+        "patterns": [
+          "packages/peal-site/**",
+          "packages/peal-docs/**",
+          "packages/peal-blog/**",
+        ],
+      },
+      { "name": "sdk", "patterns": ["packages/peal-sdk/**"] },
+      { "name": "n8n", "patterns": ["packages/peal-n8n/**"] },
+      {
+        "name": "e2e",
+        "patterns": ["packages/peal-e2e/**", "packages/peal-n8n-e2e/**"],
+      },
+      { "name": "docker", "patterns": ["packages/peal-docker/**"] },
+      { "name": "skills", "patterns": ["packages/peal-skills/**"] },
+    ],
+    "rules": [
+      // The domain imports only effect and @alchemy.run/domain (the
+      // alchemy-domain skill), plus the shared kernel.
+      { "from": "domain/shared", "allow": [] },
+      { "from": "domain", "allow": ["domain/shared"] },
+      { "from": "contract", "allow": ["domain/shared"] },
+      { "from": "ai", "allow": ["domain", "domain/shared"] },
+      { "from": "mcp", "allow": ["domain", "domain/shared"] },
+      { "from": "cli", "allow": ["domain", "domain/shared"] },
+      { "from": "ui", "allow": ["contract"] },
+      { "from": "web", "allow": ["ui", "contract", "domain", "domain/shared"] },
+      { "from": "emails", "allow": [] },
+      {
+        "from": "server",
+        "allow": [
+          "domain",
+          "domain/shared",
+          "contract",
+          "ai",
+          "mcp",
+          "emails",
+          "cli",
+          "sdk",
+        ],
+      },
+      { "from": "stacks", "allow": ["server", "contract"] },
+      { "from": "sites", "allow": ["ui", "contract", "domain", "sdk"] },
+      // The published packages stand alone.
+      { "from": "sdk", "allow": [] },
+      { "from": "n8n", "allow": [] },
+      { "from": "e2e", "allow": ["domain", "domain/shared", "sdk"] },
+      { "from": "docker", "allow": [] },
+      { "from": "skills", "allow": [] },
+    ],
+    // Every package file sits in a zone; only the root's tooling may not.
+    "coverage": {
+      "requireAllFiles": true,
+      "allowUnmatched": ["scripts/**", "*.{ts,mts,js,mjs}"],
+    },
+  },
+  "rulePacks": [
+    "rule-packs/effect.jsonc",
+    "rule-packs/domain.jsonc",
+    "rule-packs/alchemy.jsonc",
+    "rule-packs/web.jsonc",
+    "rule-packs/repository.jsonc",
+  ],
+  "ignorePatterns": [
+    // The vendored upstream repositories (git subtrees; CI's sparse
+    // checkouts leave them out).
+    ".repos/**",
+    // The parked package, which no command runs.
+    "packages/peal-load/**",
+    // The declarations peal-sdk's build.ts writes, which import the sources
+    // by their .ts names.
+    "packages/peal-sdk/types/**",
+  ],
+  // Files that run in production but that no plugin finds.
+  "entry": [
+    // `node server/serve.ts` starts the blog's production build, and EmDash
+    // loads its live collections from src/live.config.ts.
+    "packages/peal-blog/server/serve.ts",
+    "packages/peal-blog/src/live.config.ts",
+    // Astro loads the blog's guard middleware by URL (astro.config.ts).
+    "packages/peal-blog/src/middleware/guard.ts",
+    // The web app's server and server-side entry, which the Vite build names.
+    "packages/peal-web/src/entry.server.ts",
+    "packages/peal-web/src/server.ts",
+  ],
+  // Tooling that does not ship. Nx targets written as a bare `command` (no
+  // `executor`) are not read by fallow's Nx plugin, so the scripts they run
+  // are listed here.
+  "supportEntry": [
+    "scripts/*.ts",
+    "packages/*/scripts/*.{ts,js}",
+    "packages/peal-stacks/*/scripts/*.ts",
+    // The n8n end-to-end run (`bun src/n8n.ts`).
+    "packages/peal-n8n-e2e/src/n8n.ts",
+    // The blog's smoke test, which project.json's `smoke` target runs.
+    "packages/peal-blog/test/smoke/*.ts",
+    // The media tests' clean-up after a live run.
+    "packages/peal-server/test/Media/empty-live-prefix.ts",
+    // Storybook-like cases the web app's workbench collects by glob.
+    "packages/peal-web/src/**/*.cases.ts",
+  ],
+  // Programs on the machine, not in node_modules: the media tests' ffmpeg
+  // and ffprobe, the TLS test's openssl, Proton Pass's command line.
+  "ignoreBinaries": ["ffmpeg", "ffprobe", "openssl", "pass-cli"],
+  "ignoreDependencies": [
+    // Effect's language service, which tsconfig.base.json names as a
+    // plugin and `effect-tsgo patch` (scripts/patch-typescript.ts) loads.
+    "@effect/language-service",
+  ],
+  // hey api writes the same client types into client/ and core/.
+  "ignoreExports": [
+    {
+      "file": "packages/peal-sdk/src/generated/client/types.gen.ts",
+      "exports": ["Client", "Config"],
+    },
+    {
+      "file": "packages/peal-sdk/src/generated/core/types.gen.ts",
+      "exports": ["Client", "Config"],
+    },
+  ],
+  "workspaces": {
+    "settings": {
+      "packages/peal-blog": {
+        // EmDash's S3 storage imports the presigner, which the blog must
+        // install; the fonts come from geist's files by path
+        // (peal-ui/src/lib/site/fonts.ts).
+        "ignoreDependencies": ["@aws-sdk/s3-request-presigner", "geist"],
+      },
+      "packages/peal-emails": {
+        // `email dev` (the React Email CLI) loads its preview UI from here.
+        "ignoreDependencies": ["@react-email/ui"],
+      },
+      "packages/peal-n8n": {
+        // The Release workflow runs n8n's scanner from node_modules/.bin,
+        // and n8n-workflow's declarations import `express`, whose types
+        // they need.
+        "ignoreDependencies": ["@n8n/scan-community-package", "@types/express"],
+      },
+      "packages/peal-site": {
+        // The fonts come from geist's files by path.
+        "ignoreDependencies": ["geist"],
+      },
+    },
+  },
+  // Weak mode, because semantic mode also matches Effect schemas that only
+  // share a shape. hey api's client is generated, so its duplication and
+  // complexity are not ours to fix.
+  "duplicates": {
+    "mode": "weak",
+    "near": true,
+    "ignore": ["packages/peal-sdk/src/generated/**"],
+  },
+  // A warning, or a function made more complex, fails the audit too.
+  "audit": { "gate": "new-only", "worsened": "error", "failOnWarnings": true },
+  // Every category, including the two Fallow leaves out by default.
+  "security": {
+    "categories": {
+      "include": [
+        "angular-trusted-html",
+        "cleartext-transport",
+        "code-injection",
+        "command-injection",
+        "dangerous-html",
+        "deprecated-cipher",
+        "dom-document-write",
+        "dynamic-module-load",
+        "dynamic-regex",
+        "electron-unsafe-webpreferences",
+        "hardcoded-secret",
+        "header-injection",
+        "insecure-cookie",
+        "insecure-randomness",
+        "insecure-temp-file",
+        "jquery-html",
+        "jwt-alg-none",
+        "jwt-verify-missing-algorithms",
+        "llm-call-injection",
+        "mass-assignment",
+        "mysql-multiple-statements",
+        "nextjs-open-redirect",
+        "nosql-injection",
+        "open-redirect",
+        "path-traversal",
+        "permissive-cors",
+        "postmessage-wildcard-origin",
+        "prototype-pollution",
+        "react-router-open-redirect",
+        "redos-regex",
+        "remix-open-redirect",
+        "resource-amplification",
+        "route-send-file",
+        "secret-pii-log",
+        "secret-to-network",
+        "sql-injection",
+        "ssrf",
+        "ssti",
+        "template-escape-bypass",
+        "tls-validation-disabled",
+        "unsafe-buffer-alloc",
+        "unsafe-deserialization",
+        "weak-crypto",
+        "webview-injection",
+        "world-writable-permission",
+        "xpath-injection",
+        "xxe",
+        "zip-slip",
+      ],
+    },
+  },
+  "health": {
+    "maxCyclomatic": 10,
+    "maxCognitive": 15,
+    "maxFileLines": 400,
+    "ignore": ["packages/peal-sdk/src/generated/**"],
+  },
+  "overrides": [
+    {
+      // hey api's client, as it writes it.
+      "files": ["packages/peal-sdk/src/generated/**"],
+      "rules": { "unused-exports": "off", "unused-types": "off" },
+    },
+  ],
+}

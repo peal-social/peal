@@ -1,0 +1,33 @@
+// Files Peal's own tooling loads by name or by convention, through a default
+// export that nothing imports.
+{
+  "name": "peal-tooling",
+  "detection": { "type": "fileExists", "pattern": "oxlint.config.ts" },
+  "configPatterns": [
+    // scripts/lint-effect.ts and the packages' check targets pass these to
+    // oxlint and oxfmt by name.
+    "oxfmt.config.ts",
+    "oxfmt.effect.config.ts",
+    "oxlint.effect.config.ts",
+    "packages/*/oxlint.config.{ts,mts}",
+    // oxlint.config.ts loads Peal's design rules as a JS plugin.
+    "scripts/oxlint-peal-design.ts",
+    // hey api's generator config, which peal-sdk's scripts/generate.ts loads.
+    "packages/peal-sdk/openapi-ts.config.ts",
+    // k6 runs each script's default export.
+    "packages/peal-server/scripts/*.k6.js",
+  ],
+  "usedExports": [
+    // Alchemy's command line loads each provider's contributions without a
+    // stack.
+    {
+      "pattern": "packages/peal-stacks/providers/src/*/Contributions.ts",
+      "exports": ["default"],
+    },
+    // Vite's server build loads the web app's server entry.
+    {
+      "pattern": "packages/peal-web/src/entry.server.ts",
+      "exports": ["default"],
+    },
+  ],
+}

@@ -3,7 +3,7 @@
 // WCAG AA (4.5:1 text, 3:1 focus rings) in light and dark mode.
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { designTokens } from "../src/lib/design-tokens.ts";
 
 const tokensFile = readFileSync(
