@@ -1,10 +1,63 @@
 import { Context, Effect, Layer, Option, Redacted, Schema } from "effect";
-import { HttpClient, HttpClientRequest } from "effect/http";
-import { authClient } from "#auth/client.ts";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import type { ConsentAnswer } from "#auth/consent-scopes.ts";
 import { confirmationResultOf } from "#auth/email-confirmation.ts";
 import type { ConfirmationResult } from "#auth/email-confirmation.ts";
 import { isOAuthRedirect } from "#auth/oauth-redirect.ts";
+
+const signedQueryParameterNameParam = "ba_param";
+
+const dangerousUrlSchemes: ReadonlySet<string> = new Set(["javascript:", "data:", "vbscript:"]);
+
+/**
+ * Extracts Better Auth's signed OAuth authorization query subset (`sig`,
+ * `ba_param`, and every parameter named in `ba_param`) from a page's URL search
+ * string so OAuth-resuming auth POSTs carry `oauth_query` over plain HTTP.
+ */
+export const buildSignedOAuthQuery = (search: string): string | undefined => {
+  const params = new URLSearchParams(search);
+
+  if (!params.has("sig")) {
+    return undefined;
+  }
+
+  const signedParameterNames = params.getAll(signedQueryParameterNameParam);
+
+  if (signedParameterNames.length === 0) {
+    return undefined;
+  }
+
+  const allowed = new Set(signedParameterNames);
+  const signedParams = new URLSearchParams();
+
+  for (const [key, value] of params.entries()) {
+    if (key === "sig" || key === signedQueryParameterNameParam || allowed.has(key)) {
+      signedParams.append(key, value);
+    }
+  }
+
+  const encoded = signedParams.toString();
+
+  return encoded === "" ? undefined : encoded;
+};
+
+/**
+ * Guards navigation targets returned by Better Auth's OAuth endpoints: blocks
+ * code-executing schemes (`javascript:`, `data:`, `vbscript:`) while allowing
+ * root-relative paths, `http:`/`https:`, and native app OAuth redirect URIs.
+ */
+export const isSafeRedirectUrl = (value: string): boolean => {
+  try {
+    const parsed = new URL(value);
+
+    return !dangerousUrlSchemes.has(parsed.protocol);
+  } catch {
+    return true;
+  }
+};
+
+const extractRedirectUrl = (raw: unknown): string | undefined =>
+  isOAuthRedirect(raw) && isSafeRedirectUrl(raw.url) ? raw.url : undefined;
 
 /** Typed failure returned by `AuthService` operations. */
 export class AuthError extends Schema.TaggedError<AuthError>()("AuthError", {
@@ -15,13 +68,19 @@ export class AuthError extends Schema.TaggedError<AuthError>()("AuthError", {
 
 export const SignInOutcomeSchema = Schema.Union([
   Schema.TaggedStruct("TwoFactorRequired", {}),
-  Schema.TaggedStruct("SignedIn", { userId: Schema.NullOr(Schema.String) }),
+  Schema.TaggedStruct("SignedIn", {
+    redirectUrl: Schema.optionalKey(Schema.String),
+    userId: Schema.NullOr(Schema.String),
+  }),
 ]);
 
 export type SignInOutcome = typeof SignInOutcomeSchema.Type;
 
 export const SignUpOutcomeSchema = Schema.Union([
-  Schema.TaggedStruct("SignedIn", { userId: Schema.NullOr(Schema.String) }),
+  Schema.TaggedStruct("SignedIn", {
+    redirectUrl: Schema.optionalKey(Schema.String),
+    userId: Schema.NullOr(Schema.String),
+  }),
   Schema.TaggedStruct("NeedsConfirmation", {}),
 ]);
 
@@ -56,6 +115,13 @@ export const TwoFactorEnrolledSchema = Schema.Struct({
 
 export type TwoFactorEnrolled = typeof TwoFactorEnrolledSchema.Type;
 
+const AuthErrorBodySchema = Schema.Struct({
+  code: Schema.optionalKey(Schema.String),
+  error: Schema.optionalKey(Schema.String),
+  error_description: Schema.optionalKey(Schema.String),
+  message: Schema.optionalKey(Schema.String),
+});
+
 const SignInDataSchema = Schema.Struct({
   twoFactorRedirect: Schema.optionalKey(Schema.Boolean),
   user: Schema.Struct({
@@ -70,31 +136,51 @@ const SignUpDataSchema = Schema.Struct({
   }).pipe(Schema.NullOr, Schema.optionalKey),
 });
 
+const TwoFactorEnableDataSchema = Schema.Struct({
+  backupCodes: Schema.Array(Schema.String),
+  totpURI: Schema.String,
+});
+
+const RawSessionItemSchema = Schema.Struct({
+  id: Schema.optionalKey(Schema.String),
+  token: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  userAgent: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+});
+
+const RawSessionListSchema = Schema.Array(RawSessionItemSchema);
+
 const OAuthContinueDataSchema = Schema.Struct({
   redirect_uri: Schema.optionalKey(Schema.String),
 });
 
+const decodeErrorBody = Schema.decodeUnknownOption(AuthErrorBodySchema);
 const decodeSignInData = Schema.decodeUnknownOption(SignInDataSchema);
 const decodeSignUpData = Schema.decodeUnknownOption(SignUpDataSchema);
+const decodeTwoFactorEnableData = Schema.decodeUnknownOption(TwoFactorEnableDataSchema);
+const decodeRawSessionList = Schema.decodeUnknownOption(RawSessionListSchema);
 const decodeOAuthContinueData = Schema.decodeUnknownOption(OAuthContinueDataSchema);
 
-const toAuthError = (
-  error:
-    | {
-        readonly code?: string | undefined;
-        readonly message?: string | undefined;
-        readonly status?: number | undefined;
-      }
-    | null
-    | undefined,
+const toAuthErrorFromResponse = (
+  body: unknown,
+  status: number,
   fallbackCode: string,
   fallbackMessage = fallbackCode,
-): AuthError =>
-  AuthError.make({
-    code: error?.code ?? error?.message ?? fallbackCode,
-    message: error?.message ?? error?.code ?? fallbackMessage,
-    ...(typeof error?.status === "number" ? { status: error.status } : {}),
+): AuthError => {
+  const parsed = Option.getOrUndefined(decodeErrorBody(body));
+  const code = parsed?.code ?? parsed?.error ?? parsed?.message ?? fallbackCode;
+  const message =
+    parsed?.message ??
+    parsed?.error_description ??
+    parsed?.code ??
+    parsed?.error ??
+    fallbackMessage;
+
+  return AuthError.make({
+    code,
+    message,
+    status,
   });
+};
 
 const fromUnknownCause = (cause: unknown, fallbackCode: string): AuthError =>
   AuthError.make({
@@ -104,6 +190,9 @@ const fromUnknownCause = (cause: unknown, fallbackCode: string): AuthError =>
 
 export interface AuthServiceShape {
   readonly acceptInvitation: (input: { readonly id: string }) => Effect.Effect<void, AuthError>;
+  readonly approveDevice: (input: {
+    readonly userCode: Redacted.Redacted<string>;
+  }) => Effect.Effect<void, AuthError>;
   readonly confirmEmail: (input: {
     readonly token: Redacted.Redacted<string>;
   }) => Effect.Effect<ConfirmationResult>;
@@ -116,7 +205,7 @@ export interface AuthServiceShape {
   readonly listSessions: Effect.Effect<AuthSessionsList, AuthError>;
   readonly oauth2Consent: (
     payload: ConsentAnswer | { readonly accept: false },
-  ) => Effect.Effect<{ readonly redirected: boolean }, AuthError>;
+  ) => Effect.Effect<{ readonly redirectUrl?: string; readonly redirected: boolean }, AuthError>;
   readonly oauth2Continue: (input: {
     readonly selected: boolean;
   }) => Effect.Effect<{ readonly redirectUri: string | null }, AuthError>;
@@ -149,7 +238,7 @@ export interface AuthServiceShape {
   readonly verifyTotp: (input: {
     readonly code: Redacted.Redacted<string>;
     readonly trustDevice?: boolean;
-  }) => Effect.Effect<{ readonly userId: string | null }, AuthError>;
+  }) => Effect.Effect<{ readonly redirectUrl?: string; readonly userId: string | null }, AuthError>;
 }
 
 const ssrUnavailable = AuthError.make({
@@ -159,6 +248,7 @@ const ssrUnavailable = AuthError.make({
 
 const defaultSsrService: AuthServiceShape = {
   acceptInvitation: () => Effect.fail(ssrUnavailable),
+  approveDevice: () => Effect.fail(ssrUnavailable),
   confirmEmail: () => Effect.succeed("failed"),
   disableTwoFactor: () => Effect.fail(ssrUnavailable),
   enableTwoFactor: () => Effect.fail(ssrUnavailable),
@@ -176,28 +266,79 @@ const defaultSsrService: AuthServiceShape = {
   verifyTotp: () => Effect.fail(ssrUnavailable),
 };
 
+const defaultReadSearch = (): string =>
+  globalThis.window === undefined ? "" : globalThis.window.location.search;
+
+export interface LiveAuthServiceOptions {
+  /** Reads the active page query string for signed OAuth continuation forwarding. */
+  readonly readSearch?: () => string;
+}
+
 /**
- * Typed Effect service encapsulating all Better Auth browser flows with strict
- * `Schema.Redacted` handling on passwords, TOTP/backup codes, tokens, and
- * session bearers.
+ * Typed Effect service calling the server's `@alchemy.run/better-auth` HTTP
+ * endpoints directly over Effect `HttpClient` + `Schema`, keeping passwords,
+ * TOTP/backup codes, tokens, and session bearers wrapped in `Schema.Redacted`.
  */
 export class AuthService extends Context.Service<AuthService, AuthServiceShape>()(
   "@peal/web/AuthService",
 ) {
-  /** Live browser layer backed by the React-free Better Auth client and Effect `HttpClient`. */
-  static readonly liveLayer = Layer.effect(
-    AuthService,
-    Effect.gen(function* makeLiveAuth() {
-      const http = yield* HttpClient.HttpClient;
+  /** Constructs a live Effect `HttpClient`-backed `AuthService` layer (injectable for tests). */
+  static readonly makeLive = (options: LiveAuthServiceOptions = {}) =>
+    Layer.effect(
+      AuthService,
+      Effect.gen(function* makeLiveAuth() {
+        const http = yield* HttpClient.HttpClient;
+        const readSearch = options.readSearch ?? defaultReadSearch;
 
-      return {
-        acceptInvitation: ({ id }) =>
-          http
-            .execute(HttpClientRequest.post(`/api/invitations/${encodeURIComponent(id)}/accept`))
-            .pipe(
-              Effect.mapError((cause) => fromUnknownCause(cause, "ACCEPT_FAILED")),
+        const executeJson = (
+          request: HttpClientRequest.HttpClientRequest,
+          fallbackCode: string,
+        ): Effect.Effect<
+          { readonly body: unknown; readonly ok: boolean; readonly status: number },
+          AuthError
+        > =>
+          http.execute(request).pipe(
+            Effect.provideService(FetchHttpClient.RequestInit, { credentials: "same-origin" }),
+            Effect.mapError((cause) => fromUnknownCause(cause, fallbackCode)),
+            Effect.flatMap((response) =>
+              response.json.pipe(
+                Effect.orElseSucceed(() => null),
+                Effect.map((body) => ({
+                  body,
+                  ok: response.status >= 200 && response.status < 300,
+                  status: response.status,
+                })),
+              ),
+            ),
+          );
+
+        const postAuth = (
+          path: string,
+          payload: Readonly<Record<string, unknown>>,
+          fallbackCode: string,
+          options?: { readonly withOAuthQuery?: boolean },
+        ) => {
+          const oauthQuery =
+            options?.withOAuthQuery === true ? buildSignedOAuthQuery(readSearch()) : undefined;
+          const body =
+            oauthQuery !== undefined && payload["oauth_query"] === undefined
+              ? { ...payload, oauth_query: oauthQuery }
+              : payload;
+
+          return executeJson(
+            HttpClientRequest.post(`/api/auth${path}`).pipe(HttpClientRequest.bodyJsonUnsafe(body)),
+            fallbackCode,
+          );
+        };
+
+        return {
+          acceptInvitation: ({ id }) =>
+            executeJson(
+              HttpClientRequest.post(`/api/invitations/${encodeURIComponent(id)}/accept`),
+              "ACCEPT_FAILED",
+            ).pipe(
               Effect.flatMap((res) =>
-                res.status >= 200 && res.status < 300
+                res.ok
                   ? Effect.void
                   : Effect.fail(
                       AuthError.make({
@@ -209,257 +350,316 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
               ),
             ),
 
-        confirmEmail: ({ token }) =>
-          Effect.tryPromise({
-            catch: () => "failed" as const,
-            try: async () => {
-              const res = await authClient.$fetch("/confirm-email", {
-                body: { token: Redacted.value(token) },
-                method: "POST",
-              });
-
-              return confirmationResultOf(res);
-            },
-          }).pipe(Effect.orElseSucceed((): ConfirmationResult => "failed")),
-
-        disableTwoFactor: ({ password }) =>
-          Effect.tryPromise({
-            catch: (cause) => fromUnknownCause(cause, "Failed"),
-            try: () =>
-              authClient.twoFactor.disable({
-                password: Redacted.value(password),
-              }),
-          }).pipe(
-            Effect.flatMap((res) =>
-              res.error ? Effect.fail(toAuthError(res.error, "Failed")) : Effect.void,
-            ),
-          ),
-
-        enableTwoFactor: ({ password }) =>
-          Effect.tryPromise({
-            catch: (cause) => fromUnknownCause(cause, "Failed"),
-            try: () =>
-              authClient.twoFactor.enable({
-                password: Redacted.value(password),
-              }),
-          }).pipe(
-            Effect.flatMap((res) => {
-              if (res.error || !res.data || !("totpURI" in res.data)) {
-                return Effect.fail(toAuthError(res.error, "Failed"));
-              }
-
-              return Effect.succeed({
-                backupCodes: res.data.backupCodes.map((code) => Redacted.make(code)),
-                totpUri: Redacted.make(res.data.totpURI),
-              });
-            }),
-          ),
-
-        listSessions: Effect.tryPromise({
-          catch: (cause) => fromUnknownCause(cause, "Failed"),
-          try: () => authClient.listSessions(),
-        }).pipe(
-          Effect.map((res) => {
-            if (res.error) {
-              const code = String(res.error.code ?? "").toUpperCase();
-              const fresh = !(
-                res.error.status === 403 ||
-                code.includes("FRESH") ||
-                String(res.error.message ?? "")
-                  .toLowerCase()
-                  .includes("fresh")
-              );
-
-              return { fresh, sessions: [] };
-            }
-
-            const sessions: AuthSessionItem[] = Array.isArray(res.data)
-              ? res.data.map((s) => ({
-                  id: String(s.id ?? ""),
-                  token: typeof s.token === "string" ? Redacted.make(s.token) : null,
-                  userAgent: typeof s.userAgent === "string" ? s.userAgent : null,
-                }))
-              : [];
-
-            return { fresh: true, sessions };
-          }),
-        ),
-
-        oauth2Consent: (payload) =>
-          Effect.tryPromise({
-            catch: (cause) => fromUnknownCause(cause, "OAUTH_CONSENT_FAILED"),
-            try: () => authClient.oauth2.consent(payload),
-          }).pipe(
-            Effect.flatMap((res) =>
-              res.error !== null && res.error !== undefined
-                ? Effect.fail(toAuthError(res.error, "OAUTH_CONSENT_FAILED"))
-                : Effect.succeed({ redirected: isOAuthRedirect(res.data) }),
-            ),
-          ),
-
-        oauth2Continue: ({ selected }) =>
-          Effect.tryPromise({
-            catch: (cause) => fromUnknownCause(cause, "OAUTH_CONTINUE_FAILED"),
-            try: () => authClient.oauth2.continue({ selected }),
-          }).pipe(
-            Effect.flatMap((res) => {
-              if (res.error !== null && res.error !== undefined) {
-                return Effect.fail(toAuthError(res.error, "OAUTH_CONTINUE_FAILED"));
-              }
-
-              const parsed = decodeOAuthContinueData(res.data);
-
-              return Effect.succeed({
-                redirectUri: Option.match(parsed, {
-                  onNone: () => null,
-                  onSome: (data) => data.redirect_uri ?? null,
-                }),
-              });
-            }),
-          ),
-
-        requestPasswordReset: ({ email, redirectTo }) =>
-          http
-            .execute(
-              HttpClientRequest.post("/api/auth/request-password-reset").pipe(
-                HttpClientRequest.bodyJsonUnsafe({ email, redirectTo }),
+          approveDevice: ({ userCode }) =>
+            postAuth(
+              "/device/approve",
+              { userCode: Redacted.value(userCode).trim() },
+              "DEVICE_FAILED",
+            ).pipe(
+              Effect.flatMap((res) =>
+                res.ok
+                  ? Effect.void
+                  : Effect.fail(toAuthErrorFromResponse(res.body, res.status, "DEVICE_FAILED")),
               ),
-            )
-            .pipe(
-              Effect.mapError((cause) => fromUnknownCause(cause, "RESET_REQUEST_FAILED")),
+            ),
+
+          confirmEmail: ({ token }) =>
+            postAuth("/confirm-email", { token: Redacted.value(token) }, "FAILED").pipe(
+              Effect.map((res) =>
+                confirmationResultOf(
+                  res.ok
+                    ? { data: res.body, error: null }
+                    : {
+                        data: null,
+                        error:
+                          typeof res.body === "object" && res.body !== null
+                            ? { ...res.body, status: res.status }
+                            : { status: res.status },
+                      },
+                ),
+              ),
+              Effect.orElseSucceed((): ConfirmationResult => "failed"),
+            ),
+
+          disableTwoFactor: ({ password }) =>
+            postAuth("/two-factor/disable", { password: Redacted.value(password) }, "Failed").pipe(
+              Effect.flatMap((res) =>
+                res.ok
+                  ? Effect.void
+                  : Effect.fail(toAuthErrorFromResponse(res.body, res.status, "Failed")),
+              ),
+            ),
+
+          enableTwoFactor: ({ password }) =>
+            postAuth("/two-factor/enable", { password: Redacted.value(password) }, "Failed").pipe(
+              Effect.flatMap((res) => {
+                if (!res.ok) {
+                  return Effect.fail(toAuthErrorFromResponse(res.body, res.status, "Failed"));
+                }
+
+                const parsed = Option.getOrUndefined(decodeTwoFactorEnableData(res.body));
+
+                if (parsed === undefined) {
+                  return Effect.fail(
+                    AuthError.make({
+                      code: "Failed",
+                      message: "Failed",
+                      status: res.status,
+                    }),
+                  );
+                }
+
+                return Effect.succeed({
+                  backupCodes: parsed.backupCodes.map((code) => Redacted.make(code)),
+                  totpUri: Redacted.make(parsed.totpURI),
+                });
+              }),
+            ),
+
+          listSessions: executeJson(
+            HttpClientRequest.get("/api/auth/list-sessions"),
+            "Failed",
+          ).pipe(
+            Effect.map((res) => {
+              if (!res.ok) {
+                const parsedError = Option.getOrUndefined(decodeErrorBody(res.body));
+                const code = String(parsedError?.code ?? "").toUpperCase();
+                const message = String(parsedError?.message ?? "").toLowerCase();
+                const fresh = !(
+                  res.status === 403 ||
+                  code.includes("FRESH") ||
+                  message.includes("fresh")
+                );
+
+                return { fresh, sessions: [] };
+              }
+
+              const parsedList = Option.getOrUndefined(decodeRawSessionList(res.body));
+              const sessions: AuthSessionItem[] =
+                parsedList === undefined
+                  ? []
+                  : parsedList.map((s) => ({
+                      id: s.id ?? "",
+                      token: typeof s.token === "string" ? Redacted.make(s.token) : null,
+                      userAgent: typeof s.userAgent === "string" ? s.userAgent : null,
+                    }));
+
+              return { fresh: true, sessions };
+            }),
+          ),
+
+          oauth2Consent: (payload) =>
+            postAuth(
+              "/oauth2/consent",
+              payload.accept
+                ? payload.scope === undefined
+                  ? { accept: true }
+                  : { accept: true, scope: payload.scope }
+                : { accept: false },
+              "OAUTH_CONSENT_FAILED",
+              { withOAuthQuery: true },
+            ).pipe(
+              Effect.flatMap((res) => {
+                if (!res.ok) {
+                  return Effect.fail(
+                    toAuthErrorFromResponse(res.body, res.status, "OAUTH_CONSENT_FAILED"),
+                  );
+                }
+
+                const redirectUrl = extractRedirectUrl(res.body);
+
+                return Effect.succeed(
+                  redirectUrl === undefined
+                    ? { redirected: false }
+                    : { redirectUrl, redirected: true },
+                );
+              }),
+            ),
+
+          oauth2Continue: ({ selected }) =>
+            postAuth("/oauth2/continue", { selected }, "OAUTH_CONTINUE_FAILED", {
+              withOAuthQuery: true,
+            }).pipe(
+              Effect.flatMap((res) => {
+                if (!res.ok) {
+                  return Effect.fail(
+                    toAuthErrorFromResponse(res.body, res.status, "OAUTH_CONTINUE_FAILED"),
+                  );
+                }
+
+                const directUrl = extractRedirectUrl(res.body);
+
+                if (directUrl !== undefined) {
+                  return Effect.succeed({ redirectUri: directUrl });
+                }
+
+                const parsed = decodeOAuthContinueData(res.body);
+
+                return Effect.succeed({
+                  redirectUri: Option.match(parsed, {
+                    onNone: () => null,
+                    onSome: (data) =>
+                      data.redirect_uri !== undefined && isSafeRedirectUrl(data.redirect_uri)
+                        ? data.redirect_uri
+                        : null,
+                  }),
+                });
+              }),
+            ),
+
+          requestPasswordReset: ({ email, redirectTo }) =>
+            postAuth("/request-password-reset", { email, redirectTo }, "RESET_REQUEST_FAILED").pipe(
               Effect.asVoid,
             ),
 
-        resetPassword: ({ newPassword, token }) =>
-          Effect.tryPromise({
-            catch: (cause) => fromUnknownCause(cause, "RESET_FAILED"),
-            try: () =>
-              authClient.resetPassword({
+          resetPassword: ({ newPassword, token }) =>
+            postAuth(
+              "/reset-password",
+              {
                 newPassword: Redacted.value(newPassword),
                 token: Redacted.value(token),
-              }),
-          }).pipe(
+              },
+              "RESET_FAILED",
+            ).pipe(
+              Effect.flatMap((res) =>
+                res.ok
+                  ? Effect.void
+                  : Effect.fail(toAuthErrorFromResponse(res.body, res.status, "RESET_FAILED")),
+              ),
+            ),
+
+          revokeOtherSessions: postAuth("/revoke-other-sessions", {}, "Failed").pipe(
             Effect.flatMap((res) =>
-              res.error ? Effect.fail(toAuthError(res.error, "RESET_FAILED")) : Effect.void,
+              res.ok
+                ? Effect.void
+                : Effect.fail(toAuthErrorFromResponse(res.body, res.status, "Failed")),
             ),
           ),
 
-        revokeOtherSessions: Effect.tryPromise({
-          catch: (cause) => fromUnknownCause(cause, "Failed"),
-          try: () => authClient.revokeOtherSessions(),
-        }).pipe(
-          Effect.flatMap((res) =>
-            res.error ? Effect.fail(toAuthError(res.error, "Failed")) : Effect.void,
-          ),
-        ),
-
-        revokeSession: ({ token }) =>
-          Effect.tryPromise({
-            catch: (cause) => fromUnknownCause(cause, "Failed"),
-            try: () => authClient.revokeSession({ token: Redacted.value(token) }),
-          }).pipe(
-            Effect.flatMap((res) =>
-              res.error ? Effect.fail(toAuthError(res.error, "Failed")) : Effect.void,
+          revokeSession: ({ token }) =>
+            postAuth("/revoke-session", { token: Redacted.value(token) }, "Failed").pipe(
+              Effect.flatMap((res) =>
+                res.ok
+                  ? Effect.void
+                  : Effect.fail(toAuthErrorFromResponse(res.body, res.status, "Failed")),
+              ),
             ),
-          ),
 
-        signInEmail: ({ email, password }) =>
-          Effect.tryPromise({
-            catch: () => AuthError.make({ code: "unexpected", message: "unexpected" }),
-            try: () =>
-              authClient.signIn.email({
+          signInEmail: ({ email, password }) =>
+            postAuth(
+              "/sign-in/email",
+              {
                 email,
                 password: Redacted.value(password),
+              },
+              "unexpected",
+              { withOAuthQuery: true },
+            ).pipe(
+              Effect.flatMap((res): Effect.Effect<SignInOutcome, AuthError> => {
+                if (!res.ok) {
+                  return Effect.fail(
+                    toAuthErrorFromResponse(res.body, res.status, "INVALID_EMAIL_OR_PASSWORD"),
+                  );
+                }
+
+                const data = Option.getOrUndefined(decodeSignInData(res.body));
+
+                if (data?.twoFactorRedirect === true) {
+                  return Effect.succeed({ _tag: "TwoFactorRequired" as const });
+                }
+
+                const redirectUrl = extractRedirectUrl(res.body);
+
+                return Effect.succeed({
+                  _tag: "SignedIn" as const,
+                  ...(redirectUrl === undefined ? {} : { redirectUrl }),
+                  userId: data?.user?.id ?? null,
+                });
               }),
-          }).pipe(
-            Effect.flatMap((res): Effect.Effect<SignInOutcome, AuthError> => {
-              if (res.error) {
-                return Effect.fail(toAuthError(res.error, "INVALID_EMAIL_OR_PASSWORD"));
-              }
+            ),
 
-              const data = Option.getOrUndefined(decodeSignInData(res.data));
+          signOut: postAuth("/sign-out", {}, "SIGN_OUT_FAILED").pipe(Effect.asVoid),
 
-              if (data?.twoFactorRedirect === true) {
-                return Effect.succeed({ _tag: "TwoFactorRequired" as const });
-              }
-
-              return Effect.succeed({
-                _tag: "SignedIn" as const,
-                userId: data?.user?.id ?? null,
-              });
-            }),
-          ),
-
-        signOut: Effect.tryPromise({
-          catch: (cause) => fromUnknownCause(cause, "SIGN_OUT_FAILED"),
-          try: () => authClient.signOut(),
-        }).pipe(Effect.asVoid),
-
-        signUpEmail: ({ callbackURL, email, name, password }) =>
-          Effect.tryPromise({
-            catch: () => AuthError.make({ code: "unexpected", message: "unexpected" }),
-            try: () =>
-              authClient.signUp.email({
+          signUpEmail: ({ callbackURL, email, name, password }) =>
+            postAuth(
+              "/sign-up/email",
+              {
                 callbackURL,
                 email,
                 name,
                 password: Redacted.value(password),
+              },
+              "unexpected",
+              { withOAuthQuery: true },
+            ).pipe(
+              Effect.flatMap((res): Effect.Effect<SignUpOutcome, AuthError> => {
+                if (!res.ok) {
+                  return Effect.fail(
+                    toAuthErrorFromResponse(res.body, res.status, "SIGN_UP_FAILED"),
+                  );
+                }
+
+                const data = Option.getOrUndefined(decodeSignUpData(res.body));
+                const redirectUrl = extractRedirectUrl(res.body);
+
+                if (
+                  redirectUrl !== undefined ||
+                  (data?.token !== undefined && data.token !== null && data.token !== "")
+                ) {
+                  return Effect.succeed({
+                    _tag: "SignedIn" as const,
+                    ...(redirectUrl === undefined ? {} : { redirectUrl }),
+                    userId: data?.user?.id ?? null,
+                  });
+                }
+
+                return Effect.succeed({ _tag: "NeedsConfirmation" as const });
               }),
-          }).pipe(
-            Effect.flatMap((res): Effect.Effect<SignUpOutcome, AuthError> => {
-              if (res.error) {
-                return Effect.fail(toAuthError(res.error, "SIGN_UP_FAILED"));
-              }
-
-              const data = Option.getOrUndefined(decodeSignUpData(res.data));
-
-              if (data?.token !== undefined && data.token !== null && data.token !== "") {
-                return Effect.succeed({
-                  _tag: "SignedIn" as const,
-                  userId: data.user?.id ?? null,
-                });
-              }
-
-              return Effect.succeed({ _tag: "NeedsConfirmation" as const });
-            }),
-          ),
-
-        updateLocale: ({ locale }) =>
-          Effect.tryPromise({
-            catch: (cause) => fromUnknownCause(cause, "UPDATE_USER_FAILED"),
-            try: () => authClient.updateUser({ locale }),
-          }).pipe(
-            Effect.flatMap((res) =>
-              res.error ? Effect.fail(toAuthError(res.error, "UPDATE_USER_FAILED")) : Effect.void,
             ),
-          ),
 
-        verifyTotp: ({ code, trustDevice }) =>
-          Effect.tryPromise({
-            catch: () =>
-              AuthError.make({
-                code: "INVALID_TWO_FACTOR_CODE",
-                message: "INVALID_TWO_FACTOR_CODE",
-              }),
-            try: () =>
-              authClient.twoFactor.verifyTotp({
+          updateLocale: ({ locale }) =>
+            postAuth("/update-user", { locale }, "UPDATE_USER_FAILED").pipe(
+              Effect.flatMap((res) =>
+                res.ok
+                  ? Effect.void
+                  : Effect.fail(
+                      toAuthErrorFromResponse(res.body, res.status, "UPDATE_USER_FAILED"),
+                    ),
+              ),
+            ),
+
+          verifyTotp: ({ code, trustDevice }) =>
+            postAuth(
+              "/two-factor/verify-totp",
+              {
                 code: Redacted.value(code).trim(),
                 ...(trustDevice === undefined ? {} : { trustDevice }),
+              },
+              "INVALID_TWO_FACTOR_CODE",
+              { withOAuthQuery: true },
+            ).pipe(
+              Effect.flatMap((res) => {
+                if (!res.ok) {
+                  return Effect.fail(
+                    toAuthErrorFromResponse(res.body, res.status, "INVALID_TWO_FACTOR_CODE"),
+                  );
+                }
+
+                const data = Option.getOrUndefined(decodeSignInData(res.body));
+                const redirectUrl = extractRedirectUrl(res.body);
+
+                return Effect.succeed({
+                  ...(redirectUrl === undefined ? {} : { redirectUrl }),
+                  userId: data?.user?.id ?? null,
+                });
               }),
-          }).pipe(
-            Effect.flatMap((res) => {
-              if (res.error) {
-                return Effect.fail(toAuthError(res.error, "INVALID_TWO_FACTOR_CODE"));
-              }
+            ),
+        };
+      }),
+    );
 
-              const data = Option.getOrUndefined(decodeSignInData(res.data));
-
-              return Effect.succeed({ userId: data?.user?.id ?? null });
-            }),
-          ),
-      };
-    }),
-  );
+  /** Live browser layer backed purely by Effect `HttpClient` against `/api/auth/*`. */
+  static readonly liveLayer = AuthService.makeLive();
 
   /** SSR-safe layer with zero browser globals or network side effects. */
   static readonly ssrLayer = Layer.succeed(AuthService, defaultSsrService);

@@ -57,7 +57,10 @@ export class AuthVerifyTotpCommand extends Command.Service<AuthVerifyTotpCommand
       trustDevice: Schema.optionalKey(Schema.Boolean),
     }),
     error: AuthError,
-    success: Schema.Struct({ userId: Schema.NullOr(Schema.String) }),
+    success: Schema.Struct({
+      redirectUrl: Schema.optionalKey(Schema.String),
+      userId: Schema.NullOr(Schema.String),
+    }),
   },
 ) {
   static readonly layer = this.toLayer(
@@ -173,6 +176,24 @@ export class AuthResetPasswordCommand extends Command.Service<AuthResetPasswordC
       const auth = yield* AuthService;
 
       return ({ newPassword, token }) => auth.resetPassword({ newPassword, token });
+    }),
+  );
+}
+
+/** Approves an RFC 8628 CLI device authorization code through Better Auth. */
+export class AuthApproveDeviceCommand extends Command.Service<AuthApproveDeviceCommand>()(
+  "peal/Auth/ApproveDevice",
+  {
+    args: Schema.Struct({ userCode: Schema.Redacted(Schema.String) }),
+    error: AuthError,
+    success: Schema.Void,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* layer() {
+      const auth = yield* AuthService;
+
+      return ({ userCode }) => auth.approveDevice({ userCode });
     }),
   );
 }
@@ -354,7 +375,10 @@ export class AuthOAuthConsentCommand extends Command.Service<AuthOAuthConsentCom
       scopes: Schema.Array(Schema.String),
     }),
     error: AuthError,
-    success: Schema.Struct({ redirected: Schema.Boolean }),
+    success: Schema.Struct({
+      redirectUrl: Schema.optionalKey(Schema.String),
+      redirected: Schema.Boolean,
+    }),
   },
 ) {
   static readonly layer = this.toLayer(
@@ -405,6 +429,7 @@ export const AuthCommandsLayer = Layer.mergeAll(
   AuthConfirmEmailCommand.layer,
   AuthRequestPasswordResetCommand.layer,
   AuthResetPasswordCommand.layer,
+  AuthApproveDeviceCommand.layer,
   AuthAcceptInvitationCommand.layer,
   AuthUpdateLocaleCommand.layer,
   AuthListSessionsCommand.layer,

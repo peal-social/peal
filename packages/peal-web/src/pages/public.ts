@@ -24,7 +24,11 @@ import { AllocateIdCommand } from "#api/entity-ids.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { loadAnew } from "#app-context.ts";
 import type { SessionUser } from "#app-context.ts";
-import { AuthOAuthConsentCommand, AuthOAuthContinueCommand } from "#auth/commands.ts";
+import {
+  AuthApproveDeviceCommand,
+  AuthOAuthConsentCommand,
+  AuthOAuthContinueCommand,
+} from "#auth/commands.ts";
 import { mayLeaveAdsOut, withoutPublishing } from "#auth/consent-scopes.ts";
 import { ReadRouterHashCommand } from "#browser/router-commands.ts";
 import { createTranslator } from "#i18n/translator.ts";
@@ -1065,28 +1069,6 @@ const DeviceMsg = UiSchema.TaggedEnum({
   Succeeded: {},
 });
 
-const approveDeviceCmd = Command.make(
-  "Device/Approve",
-  { args: Schema.Struct({ userCode: Schema.Redacted(Schema.String) }) },
-  ({ userCode }) =>
-    Effect.gen(function* approve() {
-      const client = yield* HttpClient.HttpClient;
-      const req = HttpClientRequest.post("/api/auth/device/approve").pipe(
-        HttpClientRequest.bodyJsonUnsafe({ userCode: Redacted.value(userCode).trim() }),
-      );
-      const res = yield* client.execute(req);
-
-      return res.status >= 200 && res.status < 300;
-    }).pipe(
-      Effect.provide(FetchHttpClient.layer),
-      Effect.match({
-        onFailure: () => DeviceMsg.Failed({ message: "DEVICE_FAILED" }),
-        onSuccess: (ok) =>
-          ok ? DeviceMsg.Succeeded() : DeviceMsg.Failed({ message: "DEVICE_FAILED" }),
-      }),
-    ),
-);
-
 export const DevicePage = Html.component({
   message: DeviceMsg,
   model: Schema.Struct({
@@ -1114,7 +1096,12 @@ export const DevicePage = Html.component({
       $.model.submitting
         ? $.model
         : $.evolve({ error: null, submitting: true }).run(
-            approveDeviceCmd.make({ userCode: $.model.code }),
+            AuthApproveDeviceCommand.make({ userCode: $.model.code }).pipe(
+              Command.match({
+                onFailure: (error) => DeviceMsg.Failed({ message: error.code }),
+                onSuccess: () => DeviceMsg.Succeeded(),
+              }),
+            ),
           ),
     Succeeded: ($) => $.evolve({ approved: true, submitting: false }),
   },
@@ -1287,7 +1274,7 @@ const OAuthConsentMsg = UiSchema.TaggedEnum({
   ClickedAllow: {},
   ClickedDeny: {},
   Failed: { message: Schema.String },
-  Succeeded: {},
+  Succeeded: { redirectUrl: Schema.optionalKey(Schema.String) },
   ToggledAds: {},
   ToggledPublishing: {},
 });
@@ -1341,7 +1328,8 @@ export const OAuthConsentPage = Html.component({
             }).pipe(
               Command.match({
                 onFailure: (error) => OAuthConsentMsg.Failed({ message: error.message }),
-                onSuccess: () => OAuthConsentMsg.Succeeded(),
+                onSuccess: ({ redirectUrl }) =>
+                  OAuthConsentMsg.Succeeded(redirectUrl === undefined ? {} : { redirectUrl }),
               }),
             ),
           ),
@@ -1358,12 +1346,19 @@ export const OAuthConsentPage = Html.component({
             }).pipe(
               Command.match({
                 onFailure: (error) => OAuthConsentMsg.Failed({ message: error.message }),
-                onSuccess: () => OAuthConsentMsg.Succeeded(),
+                onSuccess: ({ redirectUrl }) =>
+                  OAuthConsentMsg.Succeeded(redirectUrl === undefined ? {} : { redirectUrl }),
               }),
             ),
           ),
     Failed: ($, { message }) => $.evolve({ error: message, submitting: false }),
-    Succeeded: ($) => $.evolve({ completed: true, error: null, submitting: false }),
+    Succeeded: ($, { redirectUrl }) => {
+      const next = $.evolve({ completed: true, error: null, submitting: false });
+
+      return redirectUrl === undefined
+        ? next
+        : next.run(redirectOAuthCmd.make({ url: redirectUrl }).pipe(Command.asNoop));
+    },
     ToggledAds: ($) => $.evolve({ allowAds: !$.model.allowAds }),
     ToggledPublishing: ($) => $.evolve({ allowPublishing: !$.model.allowPublishing }),
   },

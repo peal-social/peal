@@ -16,12 +16,10 @@
   },
   "dependencies": {
     "@alchemy.run/domain": "2.0.0-beta.88",
-    "@better-auth/oauth-provider": "1.7.27",
     "@shotstack/schemas": "1.27.0",
     "@tiptap/core": "3.35.0",
     "@tiptap/pm": "3.35.0",
     "@tiptap/starter-kit": "3.35.0",
-    "better-auth": "1.7.27",
     "effect": "4.2.0",
     "emojibase-data": "18.0.0",
     "geist": "1.9.2",

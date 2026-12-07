@@ -37,7 +37,7 @@ const LoginMsg = UiSchema.TaggedEnum({
   ChangedPassword: { value: Schema.Redacted(Schema.String) },
   Failed: { message: Schema.String },
   NeedsTwoFactor: {},
-  SignedIn: {},
+  SignedIn: { redirectUrl: Schema.optionalKey(Schema.String) },
   Submitted: {},
   SubmittedTwoFactor: {},
   ToggledTrustDevice: { checked: Schema.Boolean },
@@ -80,11 +80,12 @@ export const LoginPage = Html.component({
         submitting: false,
       }),
     NeedsTwoFactor: ($) => $.evolve({ error: null, step: "twoFactor" as const, submitting: false }),
-    SignedIn: ($) => {
+    SignedIn: ($, { redirectUrl }) => {
       const safeNext = Option.getOrElse(nextPathOf($.props.next ?? undefined), () => "/");
+      const href = redirectUrl ?? localizePath(safeNext, $.props.locale);
 
       return $.evolve({ error: null, submitting: false }).run(
-        navigateAuthCmd.make({ href: localizePath(safeNext, $.props.locale) }).pipe(Command.asNoop),
+        navigateAuthCmd.make({ href }).pipe(Command.asNoop),
       );
     },
     Submitted: ($) =>
@@ -100,7 +101,11 @@ export const LoginPage = Html.component({
                 onSuccess: (outcome) =>
                   outcome._tag === "TwoFactorRequired"
                     ? LoginMsg.NeedsTwoFactor()
-                    : LoginMsg.SignedIn(),
+                    : LoginMsg.SignedIn(
+                        outcome.redirectUrl === undefined
+                          ? {}
+                          : { redirectUrl: outcome.redirectUrl },
+                      ),
               }),
             ),
           ),
@@ -115,7 +120,8 @@ export const LoginPage = Html.component({
             }).pipe(
               Command.match({
                 onFailure: (error) => LoginMsg.Failed({ message: error.code }),
-                onSuccess: () => LoginMsg.SignedIn(),
+                onSuccess: ({ redirectUrl }) =>
+                  LoginMsg.SignedIn(redirectUrl === undefined ? {} : { redirectUrl }),
               }),
             ),
           ),
@@ -255,7 +261,7 @@ const SignupMsg = UiSchema.TaggedEnum({
   ChangedPassword: { value: Schema.Redacted(Schema.String) },
   Failed: { message: Schema.String },
   NeedsConfirmation: {},
-  SignedIn: {},
+  SignedIn: { redirectUrl: Schema.optionalKey(Schema.String) },
   Submitted: {},
 });
 
@@ -291,11 +297,12 @@ export const SignupPage = Html.component({
     Failed: ($, { message }) =>
       $.evolve({ error: message === "" ? null : message, submitting: false }),
     NeedsConfirmation: ($) => $.evolve({ confirmedPrompt: true, error: null, submitting: false }),
-    SignedIn: ($) => {
+    SignedIn: ($, { redirectUrl }) => {
       const safeNext = Option.getOrElse(nextPathOf($.props.next ?? undefined), () => "/");
+      const href = redirectUrl ?? localizePath(safeNext, $.props.locale);
 
       return $.evolve({ error: null, submitting: false }).run(
-        navigateAuthCmd.make({ href: localizePath(safeNext, $.props.locale) }).pipe(Command.asNoop),
+        navigateAuthCmd.make({ href }).pipe(Command.asNoop),
       );
     },
     Submitted: ($) =>
@@ -313,7 +320,11 @@ export const SignupPage = Html.component({
                 onSuccess: (outcome) =>
                   outcome._tag === "NeedsConfirmation"
                     ? SignupMsg.NeedsConfirmation()
-                    : SignupMsg.SignedIn(),
+                    : SignupMsg.SignedIn(
+                        outcome.redirectUrl === undefined
+                          ? {}
+                          : { redirectUrl: outcome.redirectUrl },
+                      ),
               }),
             ),
           ),
