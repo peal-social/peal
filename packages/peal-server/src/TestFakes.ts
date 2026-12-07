@@ -1,4 +1,3 @@
-import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -20,6 +19,7 @@ import { FakeSite } from "./Blogs/FakeSite.ts";
 import { FakeInbox, plantComments } from "./Inbox/FakeInbox.ts";
 import { type JobName, jobs, runNow } from "./Jobs.ts";
 import { FakeReceivers } from "./Outbound/FakeReceivers.ts";
+import { guardTestRoutes } from "./TestRoutes.ts";
 
 const notFound = HttpServerResponse.empty({ status: 404 });
 const badRequest = HttpServerResponse.empty({ status: 400 });
@@ -54,9 +54,7 @@ const isJob = (name: string | undefined): name is JobName =>
  */
 export const TestFakeRoutes = Layer.unwrap(
   Effect.gen(function* () {
-    const on = (yield* Config.String("PEAL_TEST_ROUTES").pipe(Config.withDefault("off"))) === "on";
-    const guarded = <E, R>(handler: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>) =>
-      on ? handler : Effect.succeed(notFound);
+    const { guarded } = yield* guardTestRoutes;
     return Layer.mergeAll(
       HttpRouter.add(
         "POST",

@@ -49,7 +49,6 @@ const roots = [
   "packages/peal-load",
   "packages/peal-mcp",
   "packages/peal-n8n",
-  "packages/peal-n8n-e2e",
   "packages/peal-sdk",
   "packages/peal-server",
   "packages/peal-site",
@@ -109,7 +108,6 @@ describe("the CI plan", () => {
 
     expect(fromServer).toContain("peal-server");
     expect(fromServer).toContain("peal-e2e");
-    expect(fromServer).toContain("peal-n8n-e2e");
 
     const fromContract = affectedProjects(graph, [
       "packages/peal-contract/src/PostsGroup.ts",
@@ -118,7 +116,6 @@ describe("the CI plan", () => {
     expect(fromContract).toContain("peal-contract");
     expect(fromContract).toContain("peal-sdk");
     expect(fromContract).toContain("peal-n8n");
-    expect(fromContract).toContain("peal-n8n-e2e");
   });
 
   it("runs the end-to-end run for a change that reaches the pages it serves", () => {
@@ -126,14 +123,22 @@ describe("the CI plan", () => {
 
     // The run serves the web app's and the site's builds and the server's
     // local entry: peal-e2e names each as an implicit dependency.
-    for (const [project, file] of [
-      ["peal-site", "packages/peal-site/src/pages/index.astro"],
-      ["peal-web", "packages/peal-web/src/app/[locale]/login/page.tsx"],
-      ["peal-server", "packages/peal-server/src/Dev.ts"],
+    for (const [project, file, expected] of [
+      ["peal-site", "packages/peal-site/src/pages/index.astro", { e2e: true }],
+      [
+        "peal-web",
+        "packages/peal-web/src/app/[locale]/login/page.tsx",
+        { e2e: true },
+      ],
+      [
+        "peal-server",
+        "packages/peal-server/src/Dev.ts",
+        { e2e: true, n8n: true },
+      ],
     ] as const) {
       expect(
         plan({ affected: [project, "peal-e2e"], files: [file], roots })
-      ).toEqual({ ...none, e2e: true });
+      ).toEqual({ ...none, ...expected });
     }
   });
 
@@ -310,27 +315,34 @@ describe("the CI plan", () => {
     ).toEqual(["packages/peal-site-extra/file.ts"]);
   });
 
-  it("runs the n8n node's run in n8n whenever Nx finds peal-n8n-e2e affected", () => {
-    // peal-n8n-e2e names peal-n8n and peal-server as implicit dependencies,
-    // and peal-n8n names the contract.
+  it("runs the n8n node's run in n8n whenever peal-n8n or peal-server is affected", () => {
+    // peal-n8n names the contract as an implicit dependency, and the rule
+    // also runs the job when peal-server changes.
     expect(
       plan({
-        affected: ["peal-n8n", "peal-n8n-e2e"],
+        affected: ["peal-n8n"],
         files: ["packages/peal-n8n/nodes/Peal/hooks.ts"],
         roots,
       })
     ).toEqual({ ...none, n8n: true });
     expect(
       plan({
-        affected: ["peal-contract", "peal-n8n", "peal-n8n-e2e", "peal-sdk"],
+        affected: ["peal-contract", "peal-n8n", "peal-sdk"],
         files: ["packages/peal-contract/src/PostsGroup.ts"],
         roots,
       }).n8n
     ).toBe(true);
     expect(
       plan({
-        affected: ["peal-n8n-e2e"],
-        files: ["packages/peal-n8n-e2e/src/n8n.ts"],
+        affected: ["peal-n8n"],
+        files: ["packages/peal-n8n/e2e/n8n.mts"],
+        roots,
+      })
+    ).toEqual({ ...none, n8n: true });
+    expect(
+      plan({
+        affected: ["peal-server"],
+        files: ["packages/peal-server/src/TestRoutes.ts"],
         roots,
       })
     ).toEqual({ ...none, n8n: true });
@@ -473,6 +485,7 @@ describe("the n8n node's release", () => {
           files: [
             "bun.lock",
             "packages/peal-n8n/package.json",
+            "packages/peal-n8n/e2e/n8n.mts",
             "packages/peal-n8n/test/nodes.test.ts",
             "packages/peal-n8n/CHANGELOG.md",
             "packages/peal-n8n/AGENTS.md",
