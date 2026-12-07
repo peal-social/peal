@@ -177,7 +177,7 @@ const connectErrors = [
   PlatformUnreachable,
 ];
 const docs = OpenApi.annotations({
-  externalDocs: docsLink("/guides/channels", "Programmatic connect"),
+  externalDocs: docsLink("/pealcreative/channels", "Programmatic connect"),
 });
 
 export class ConnectGroup extends HttpApiGroup.make("connect")

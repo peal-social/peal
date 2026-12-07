@@ -87,10 +87,7 @@ const spendErrors = [
 ] as const;
 
 const docs = OpenApi.annotations({
-  externalDocs: docsLink(
-    "/developers/ads#leads-messaging-and-calls",
-    "Ads Leads, Messaging & Calls",
-  ),
+  externalDocs: docsLink("/pealapi/ads#targeting-and-audiences", "Ads Leads, Messaging & Calls"),
 });
 
 /**

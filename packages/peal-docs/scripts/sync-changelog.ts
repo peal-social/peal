@@ -128,6 +128,12 @@ export const readSourceChangelog = (
 };
 
 const renderEntryMdx = (entry: SourceChangelogEntry): string => {
+  // Blume serves one unified changelog RSS feed at `/changelog/rss.xml`.
+  const body = entry.body.replaceAll(
+    "(/fr/changelog/rss.xml)",
+    "(/changelog/rss.xml)"
+  );
+
   const raw = [
     "---",
     `title: ${quoteYaml(entry.title)}`,
@@ -138,7 +144,7 @@ const renderEntryMdx = (entry: SourceChangelogEntry): string => {
     `  category: ${quoteYaml(entry.category)}`,
     "---",
     "",
-    entry.body,
+    body,
     "",
   ].join("\n");
 

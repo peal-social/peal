@@ -473,7 +473,7 @@ export class ContactsGroup extends HttpApiGroup.make("contacts")
       title: "Contacts",
       description:
         "Manage cross-channel inbox contacts, audience tags, subscription consent (`isSubscribed`), linked identities, and per-contact custom field values.",
-      externalDocs: docsLink("/developers", "Contacts CRM API"),
+      externalDocs: docsLink("/pealapi/inbox#contacts-broadcasts", "Contacts CRM API"),
     }),
   ) {}
 
@@ -545,6 +545,6 @@ export class CustomFieldsGroup extends HttpApiGroup.make("customFields")
     OpenApi.annotations({
       title: "Custom Fields",
       description: "Define and manage typed custom fields for workspace CRM contacts.",
-      externalDocs: docsLink("/developers", "Custom fields API"),
+      externalDocs: docsLink("/pealapi/inbox#contacts-broadcasts", "Custom fields API"),
     }),
   ) {}

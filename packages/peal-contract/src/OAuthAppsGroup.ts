@@ -77,7 +77,7 @@ export const UpdateOAuthAppSchema = Schema.Struct({
 
 const oauthAppId = { oauthAppId: Schema.String };
 const docs = OpenApi.annotations({
-  externalDocs: docsLink("/guides/channels", "OAuth applications"),
+  externalDocs: docsLink("/pealcreative/channels", "OAuth applications"),
 });
 
 export class OAuthAppsGroup extends HttpApiGroup.make("oauthApps")

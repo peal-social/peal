@@ -765,7 +765,7 @@ const spendErrors = [
 ] as const;
 
 const adsDocs = OpenApi.annotations({
-  externalDocs: docsLink("/developers/ads#api", "Ads"),
+  externalDocs: docsLink("/pealapi/ads#api", "Ads"),
 });
 
 export class AdsGroup extends HttpApiGroup.make("ads")

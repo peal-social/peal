@@ -1,0 +1,589 @@
+# Peal Documentation — API Reference
+
+> Index: [Peal Documentation](https://docs.peal.social/llms.txt) / API Reference
+> Complete OpenAPI 3.1 HTTP endpoint reference grouped by resource tag. (418 endpoints across 44 resource groups.)
+
+- [API Reference overview](https://docs.peal.social/reference.md): Authentication, base URL, and resource directory.
+- [OpenAPI 3.1 specification](https://docs.peal.social/openapi.json): Machine-readable API contract.
+
+## workspace
+
+- [GET /api/v1/workspace](https://docs.peal.social/reference/workspace/workspace-get.md): Get the workspace
+- [GET /api/v1/members](https://docs.peal.social/reference/workspace/workspace-members.md): List the members
+
+## socialAccounts
+
+- [GET /api/v1/social-accounts](https://docs.peal.social/reference/social-accounts/social-accounts-list.md): List the social accounts
+- [GET /api/v1/social-accounts/health](https://docs.peal.social/reference/social-accounts/social-accounts-health-summary.md): Get health of all social accounts
+- [GET /api/v1/social-accounts/{socialAccountId}](https://docs.peal.social/reference/social-accounts/social-accounts-get.md): Get a social account
+- [PATCH /api/v1/social-accounts/{socialAccountId}](https://docs.peal.social/reference/social-accounts/social-accounts-rename.md): Rename a social account
+- [DELETE /api/v1/social-accounts/{socialAccountId}](https://docs.peal.social/reference/social-accounts/social-accounts-disconnect.md): Disconnect a social account
+- [POST /api/v1/social-accounts/{socialAccountId}/disable](https://docs.peal.social/reference/social-accounts/social-accounts-disable.md): Turn a social account off
+- [POST /api/v1/social-accounts/{socialAccountId}/enable](https://docs.peal.social/reference/social-accounts/social-accounts-enable.md): Turn a social account back on
+- [GET /api/v1/social-accounts/{socialAccountId}/health](https://docs.peal.social/reference/social-accounts/social-accounts-health.md): Get a social account's health
+- [GET /api/v1/social-accounts/{socialAccountId}/posts](https://docs.peal.social/reference/social-accounts/social-accounts-list-posts.md): List recent posts published on the platform
+- [GET /api/v1/social-accounts/{socialAccountId}/defaults](https://docs.peal.social/reference/social-accounts/social-accounts-get-defaults.md): Get a social account's default options
+- [PUT /api/v1/social-accounts/{socialAccountId}/defaults](https://docs.peal.social/reference/social-accounts/social-accounts-set-defaults.md): Set a social account's default options
+- [DELETE /api/v1/social-accounts/{socialAccountId}/defaults](https://docs.peal.social/reference/social-accounts/social-accounts-clear-defaults.md): Clear a social account's default options
+- [PUT /api/v1/social-accounts/{socialAccountId}/messages](https://docs.peal.social/reference/social-accounts/social-accounts-set-messages.md): Turn direct messages on or off for a social account
+
+## lookups
+
+- [GET /api/v1/social-accounts/{socialAccountId}/lookups](https://docs.peal.social/reference/lookups/lookups-list.md): List a social account's lookups
+- [GET /api/v1/social-accounts/{socialAccountId}/lookups/{name}](https://docs.peal.social/reference/lookups/lookups-run.md): Run a social account's lookup
+- [GET /api/v1/social-accounts/{socialAccountId}/tiktok-creator](https://docs.peal.social/reference/lookups/lookups-tiktok-creator.md): Read a TikTok creator's settings
+- [POST /api/v1/social-accounts/{socialAccountId}/youtube-playlists](https://docs.peal.social/reference/lookups/lookups-create-you-tube-playlist.md): Create a YouTube playlist
+- [POST /api/v1/social-accounts/{socialAccountId}/pinterest-boards](https://docs.peal.social/reference/lookups/lookups-create-pinterest-board.md): Create a Pinterest board
+
+## connect
+
+- [GET /api/v1/connect/platforms](https://docs.peal.social/reference/connect/connect-platforms.md): List connectable platforms and capabilities
+- [POST /api/v1/connect/{platform}](https://docs.peal.social/reference/connect/connect-start.md): Start a programmatic OAuth connection
+- [POST /api/v1/connect/{platform}/callback](https://docs.peal.social/reference/connect/connect-callback.md): Complete a programmatic OAuth callback
+- [POST /api/v1/connect/{platform}/accounts](https://docs.peal.social/reference/connect/connect-choose.md): Select accounts from a multi-account OAuth sign-in
+- [POST /api/v1/connect/{platform}/secret](https://docs.peal.social/reference/connect/connect-secret.md): Connect a secret-based platform account
+
+## oauthApps
+
+- [GET /api/v1/oauth-apps](https://docs.peal.social/reference/oauth-apps/oauth-apps-list.md): List custom OAuth applications
+- [POST /api/v1/oauth-apps](https://docs.peal.social/reference/oauth-apps/oauth-apps-create.md): Register a custom OAuth application
+- [GET /api/v1/oauth-apps/{oauthAppId}](https://docs.peal.social/reference/oauth-apps/oauth-apps-get.md): Get a custom OAuth application
+- [PATCH /api/v1/oauth-apps/{oauthAppId}](https://docs.peal.social/reference/oauth-apps/oauth-apps-update.md): Update a custom OAuth application
+- [DELETE /api/v1/oauth-apps/{oauthAppId}](https://docs.peal.social/reference/oauth-apps/oauth-apps-remove.md): Delete a custom OAuth application
+
+## connectLinks
+
+- [GET /api/v1/connect-links](https://docs.peal.social/reference/connect-links/connect-links-list.md): List the connect links
+- [POST /api/v1/connect-links](https://docs.peal.social/reference/connect-links/connect-links-create.md): Create a connect link
+- [GET /api/v1/connect-links/{connectLinkId}](https://docs.peal.social/reference/connect-links/connect-links-get.md): Get a connect link
+- [DELETE /api/v1/connect-links/{connectLinkId}](https://docs.peal.social/reference/connect-links/connect-links-revoke.md): Revoke a connect link
+
+## media
+
+- [GET /api/v1/media](https://docs.peal.social/reference/media/media-list.md): List the media
+- [POST /api/v1/media](https://docs.peal.social/reference/media/media-create.md): Create a file
+- [POST /api/v1/media/import](https://docs.peal.social/reference/media/media-import.md): Import a file from an address
+- [GET /api/v1/media/{mediaId}](https://docs.peal.social/reference/media/media-get.md): Get a file
+- [PATCH /api/v1/media/{mediaId}](https://docs.peal.social/reference/media/media-describe.md): Describe a file
+- [DELETE /api/v1/media/{mediaId}](https://docs.peal.social/reference/media/media-delete.md): Delete a file
+- [GET /api/v1/media/{mediaId}/upload](https://docs.peal.social/reference/media/media-upload.md): Sign a file's upload again
+- [POST /api/v1/media/{mediaId}/complete](https://docs.peal.social/reference/media/media-complete.md): Complete an upload
+- [POST /api/v1/media/{mediaId}/prepare](https://docs.peal.social/reference/media/media-prepare.md): Prepare a file for target platforms
+
+## posts
+
+- [GET /api/v1/posts](https://docs.peal.social/reference/posts/posts-list.md): List the posts
+- [POST /api/v1/posts](https://docs.peal.social/reference/posts/posts-create.md): Create a post
+- [POST /api/v1/posts/bulk-import](https://docs.peal.social/reference/posts/posts-bulk-import.md): Bulk import posts from CSV
+- [GET /api/v1/posts/bulk-import/{importId}](https://docs.peal.social/reference/posts/posts-get-bulk-import.md): Get bulk import progress
+- [GET /api/v1/posts/{postId}](https://docs.peal.social/reference/posts/posts-get.md): Get a post
+- [PUT /api/v1/posts/{postId}](https://docs.peal.social/reference/posts/posts-edit.md): Edit a post
+- [DELETE /api/v1/posts/{postId}](https://docs.peal.social/reference/posts/posts-delete.md): Delete a post
+- [POST /api/v1/posts/{postId}/copy](https://docs.peal.social/reference/posts/posts-copy.md): Copy a post
+- [POST /api/v1/posts/{postId}/schedule](https://docs.peal.social/reference/posts/posts-schedule.md): Schedule a post
+- [POST /api/v1/posts/{postId}/send](https://docs.peal.social/reference/posts/posts-send.md): Send a post now
+- [POST /api/v1/posts/{postId}/unschedule](https://docs.peal.social/reference/posts/posts-unschedule.md): Unschedule a post
+- [POST /api/v1/posts/{postId}/cancel](https://docs.peal.social/reference/posts/posts-cancel.md): Cancel a post
+- [GET /api/v1/posts/{postId}/tags](https://docs.peal.social/reference/posts/posts-tags.md): Get a post's tags
+- [PUT /api/v1/posts/{postId}/tags](https://docs.peal.social/reference/posts/posts-tag.md): Tag a post
+- [POST /api/v1/posts/{postId}/retry](https://docs.peal.social/reference/posts/posts-retry.md): Retry all retryable failed targets
+- [POST /api/v1/posts/{postId}/targets/{targetId}/retry](https://docs.peal.social/reference/posts/posts-retry-target.md): Retry a target
+- [POST /api/v1/posts/{postId}/targets/{targetId}/confirm](https://docs.peal.social/reference/posts/posts-confirm-target.md): Confirm a target
+- [DELETE /api/v1/posts/{postId}/targets/{targetId}](https://docs.peal.social/reference/posts/posts-drop-target.md): Take a social account off a post
+- [POST /api/v1/posts/{postId}/targets/{targetId}/edit](https://docs.peal.social/reference/posts/posts-edit-live.md): Edit a live post
+- [POST /api/v1/posts/{postId}/targets/{targetId}/unpublish](https://docs.peal.social/reference/posts/posts-unpublish.md): Delete a live post from a platform
+- [POST /api/v1/posts/{postId}/targets/{targetId}/pin](https://docs.peal.social/reference/posts/posts-pin-target.md): Pin a live post
+- [DELETE /api/v1/posts/{postId}/targets/{targetId}/pin](https://docs.peal.social/reference/posts/posts-unpin-target.md): Unpin a live post
+- [PUT /api/v1/posts/{postId}/targets/{targetId}/comments-enabled](https://docs.peal.social/reference/posts/posts-set-comments-enabled.md): Toggle comments on a live post
+- [PATCH /api/v1/posts/{postId}/targets/{targetId}/metadata](https://docs.peal.social/reference/posts/posts-update-target-metadata.md): Update live post metadata
+- [POST /api/v1/posts/{postId}/approve](https://docs.peal.social/reference/posts/posts-approve.md): Approve a post
+- [POST /api/v1/posts/{postId}/reject](https://docs.peal.social/reference/posts/posts-reject.md): Send a post back for changes
+
+## validate
+
+- [POST /api/v1/validate/post](https://docs.peal.social/reference/validate/validate-post.md): Validate a post
+- [POST /api/v1/validate/post-length](https://docs.peal.social/reference/validate/validate-post-length.md): Measure post length per platform
+- [POST /api/v1/validate/media](https://docs.peal.social/reference/validate/validate-media.md): Validate media fit per platform
+
+## approvals
+
+- [GET /api/v1/approval-settings](https://docs.peal.social/reference/approvals/approvals-get.md): Get the approval settings
+- [PUT /api/v1/approval-settings](https://docs.peal.social/reference/approvals/approvals-set.md): Set the approval settings
+
+## pendingApprovals
+
+- [GET /api/v1/approvals](https://docs.peal.social/reference/pending-approvals/pending-approvals-list.md): List the posts waiting for an approval
+
+## queues
+
+- [GET /api/v1/queues](https://docs.peal.social/reference/queues/queues-list.md): List the queues
+- [POST /api/v1/queues](https://docs.peal.social/reference/queues/queues-create.md): Create a queue
+- [GET /api/v1/queues/{queueId}](https://docs.peal.social/reference/queues/queues-get.md): Get a queue
+- [PUT /api/v1/queues/{queueId}](https://docs.peal.social/reference/queues/queues-replace.md): Replace a queue
+- [DELETE /api/v1/queues/{queueId}](https://docs.peal.social/reference/queues/queues-remove.md): Remove a queue
+- [GET /api/v1/queues/{queueId}/next-slot](https://docs.peal.social/reference/queues/queues-next-slot.md): Get a queue's next available slot
+- [GET /api/v1/queues/{queueId}/preview](https://docs.peal.social/reference/queues/queues-preview.md): Preview upcoming queue slots
+- [POST /api/v1/queues/{queueId}/reshuffle](https://docs.peal.social/reference/queues/queues-reshuffle.md): Reshuffle a queue
+
+## Recycling
+
+Evergreen recycling rules that repeat scheduled or published posts on a DST-safe wall-clock cadence with optional text variants and queue placement.
+
+- [GET /api/v1/recycling](https://docs.peal.social/reference/recycling/recycling-list.md): List recycling rules
+- [POST /api/v1/recycling](https://docs.peal.social/reference/recycling/recycling-create.md): Start evergreen recycling
+- [GET /api/v1/recycling/{ruleId}](https://docs.peal.social/reference/recycling/recycling-get.md): Get a recycling rule
+- [PUT /api/v1/recycling/{ruleId}](https://docs.peal.social/reference/recycling/recycling-update.md): Update a recycling rule
+- [POST /api/v1/recycling/{ruleId}/pause](https://docs.peal.social/reference/recycling/recycling-pause.md): Pause a recycling rule
+- [POST /api/v1/recycling/{ruleId}/resume](https://docs.peal.social/reference/recycling/recycling-resume.md): Resume a recycling rule
+- [POST /api/v1/recycling/{ruleId}/stop](https://docs.peal.social/reference/recycling/recycling-stop.md): Stop a recycling rule
+
+## Feeds
+
+Automated RSS, Atom, and JSON feeds that poll public HTTPS URLs and turn newly appearing items into drafts or queued posts.
+
+- [GET /api/v1/feeds](https://docs.peal.social/reference/feeds/feeds-list.md): List feeds
+- [POST /api/v1/feeds](https://docs.peal.social/reference/feeds/feeds-create.md): Follow a feed
+- [POST /api/v1/feeds/preview](https://docs.peal.social/reference/feeds/feeds-preview.md): Preview a feed
+- [GET /api/v1/feeds/{feedId}](https://docs.peal.social/reference/feeds/feeds-get.md): Get a feed
+- [PUT /api/v1/feeds/{feedId}](https://docs.peal.social/reference/feeds/feeds-update.md): Update a feed
+- [DELETE /api/v1/feeds/{feedId}](https://docs.peal.social/reference/feeds/feeds-delete.md): Remove a feed
+- [POST /api/v1/feeds/{feedId}/move](https://docs.peal.social/reference/feeds/feeds-move.md): Move a feed to a new address
+- [POST /api/v1/feeds/{feedId}/pause](https://docs.peal.social/reference/feeds/feeds-pause.md): Pause a feed
+- [POST /api/v1/feeds/{feedId}/resume](https://docs.peal.social/reference/feeds/feeds-resume.md): Resume a feed
+- [GET /api/v1/feeds/{feedId}/items](https://docs.peal.social/reference/feeds/feeds-items.md): List a feed's recent items
+
+## tags
+
+- [GET /api/v1/tags](https://docs.peal.social/reference/tags/tags-list.md): List the tags
+- [POST /api/v1/tags](https://docs.peal.social/reference/tags/tags-create.md): Create a tag
+- [GET /api/v1/tags/{tagId}](https://docs.peal.social/reference/tags/tags-get.md): Get a tag
+- [PUT /api/v1/tags/{tagId}](https://docs.peal.social/reference/tags/tags-replace.md): Replace a tag
+- [DELETE /api/v1/tags/{tagId}](https://docs.peal.social/reference/tags/tags-remove.md): Remove a tag
+
+## signatures
+
+- [GET /api/v1/signatures](https://docs.peal.social/reference/signatures/signatures-list.md): List the signatures
+- [POST /api/v1/signatures](https://docs.peal.social/reference/signatures/signatures-create.md): Create a signature
+- [GET /api/v1/signatures/{signatureId}](https://docs.peal.social/reference/signatures/signatures-get.md): Get a signature
+- [PUT /api/v1/signatures/{signatureId}](https://docs.peal.social/reference/signatures/signatures-replace.md): Replace a signature
+- [DELETE /api/v1/signatures/{signatureId}](https://docs.peal.social/reference/signatures/signatures-remove.md): Remove a signature
+
+## socialAccountSets
+
+- [GET /api/v1/social-account-sets](https://docs.peal.social/reference/social-account-sets/social-account-sets-list.md): List the social account sets
+- [POST /api/v1/social-account-sets](https://docs.peal.social/reference/social-account-sets/social-account-sets-create.md): Create a social account set
+- [GET /api/v1/social-account-sets/{socialAccountSetId}](https://docs.peal.social/reference/social-account-sets/social-account-sets-get.md): Get a social account set
+- [PUT /api/v1/social-account-sets/{socialAccountSetId}](https://docs.peal.social/reference/social-account-sets/social-account-sets-replace.md): Replace a social account set
+- [DELETE /api/v1/social-account-sets/{socialAccountSetId}](https://docs.peal.social/reference/social-account-sets/social-account-sets-remove.md): Remove a social account set
+
+## usage
+
+- [GET /api/v1/usage](https://docs.peal.social/reference/usage/usage-get.md): Get the usage and limits
+
+## links
+
+- [GET /api/v1/links/status](https://docs.peal.social/reference/links/links-status.md): Get the short links' status
+- [PUT /api/v1/links/settings](https://docs.peal.social/reference/links/links-set-default.md): Set the short links' default
+- [GET /api/v1/links](https://docs.peal.social/reference/links/links-list.md): List the short links
+- [GET /api/v1/links/{code}](https://docs.peal.social/reference/links/links-get.md): Get a short link
+
+## analytics
+
+- [GET /api/v1/analytics/export](https://docs.peal.social/reference/analytics/analytics-export.md): Export the analytics
+- [GET /api/v1/analytics/posts](https://docs.peal.social/reference/analytics/analytics-posts.md): List post analytics
+- [GET /api/v1/analytics/posts/{postId}/timeline](https://docs.peal.social/reference/analytics/analytics-post-timeline.md): Get a post's metric timeline
+- [GET /api/v1/analytics/dashboard](https://docs.peal.social/reference/analytics/analytics-dashboard.md): Get the analytics dashboard rollup
+- [GET /api/v1/analytics/daily-metrics](https://docs.peal.social/reference/analytics/analytics-daily-metrics.md): Get daily aggregated metrics
+- [GET /api/v1/analytics/best-time](https://docs.peal.social/reference/analytics/analytics-best-time.md): Get best times to post
+- [GET /api/v1/analytics/follower-stats](https://docs.peal.social/reference/analytics/analytics-follower-stats.md): Get follower statistics
+- [GET /api/v1/analytics/external-posts](https://docs.peal.social/reference/analytics/analytics-external-posts.md): List synced external posts
+- [POST /api/v1/analytics/posts/sync-external](https://docs.peal.social/reference/analytics/analytics-sync-external-posts.md): Sync external posts from connected platforms (live)
+- [GET /api/v1/analytics/delta](https://docs.peal.social/reference/analytics/analytics-delta.md): Incremental analytics delta sync
+- [GET /api/v1/analytics/content-decay](https://docs.peal.social/reference/analytics/analytics-content-decay.md): Get content performance decay curve
+- [GET /api/v1/analytics/posting-frequency](https://docs.peal.social/reference/analytics/analytics-posting-frequency.md): Get posting frequency vs engagement correlation
+- [GET /api/v1/analytics/platforms/instagram/{socialAccountId}/insights](https://docs.peal.social/reference/analytics/analytics-instagram-account-insights.md): Get Instagram account insights (live)
+- [GET /api/v1/analytics/platforms/instagram/{socialAccountId}/demographics](https://docs.peal.social/reference/analytics/analytics-instagram-demographics.md): Get Instagram audience demographics (live)
+- [GET /api/v1/analytics/platforms/instagram/{socialAccountId}/follower-history](https://docs.peal.social/reference/analytics/analytics-instagram-follower-history.md): Get Instagram follower history (live)
+- [GET /api/v1/analytics/platforms/instagram/{socialAccountId}/online-followers](https://docs.peal.social/reference/analytics/analytics-instagram-online-followers.md): Get Instagram online followers by hour (live)
+- [GET /api/v1/analytics/platforms/facebook/{socialAccountId}/insights](https://docs.peal.social/reference/analytics/analytics-facebook-page-insights.md): Get Facebook Page insights (live)
+- [GET /api/v1/analytics/platforms/facebook/{socialAccountId}/demographics](https://docs.peal.social/reference/analytics/analytics-facebook-page-demographics.md): Get Facebook Page audience demographics (live)
+- [GET /api/v1/analytics/platforms/facebook/{socialAccountId}/posts/{postId}/reactions](https://docs.peal.social/reference/analytics/analytics-facebook-post-reactions.md): Get Facebook post reactions breakdown (live)
+- [GET /api/v1/analytics/platforms/youtube/{socialAccountId}/insights](https://docs.peal.social/reference/analytics/analytics-youtube-channel-insights.md): Get YouTube channel insights (live)
+- [GET /api/v1/analytics/platforms/youtube/{socialAccountId}/daily-views](https://docs.peal.social/reference/analytics/analytics-youtube-daily-views.md): Get YouTube daily views series (live)
+- [GET /api/v1/analytics/platforms/youtube/{socialAccountId}/videos/{videoId}/retention](https://docs.peal.social/reference/analytics/analytics-youtube-video-retention.md): Get YouTube video audience retention curve (live)
+- [GET /api/v1/analytics/platforms/youtube/{socialAccountId}/demographics](https://docs.peal.social/reference/analytics/analytics-youtube-demographics.md): Get YouTube audience demographics (live)
+- [GET /api/v1/analytics/platforms/google-business/{socialAccountId}/performance](https://docs.peal.social/reference/analytics/analytics-google-business-performance.md): Get Google Business Profile performance metrics (live)
+- [GET /api/v1/analytics/platforms/google-business/{socialAccountId}/search-keywords](https://docs.peal.social/reference/analytics/analytics-google-business-search-keywords.md): Get Google Business Profile search keywords (live)
+- [GET /api/v1/analytics/platforms/tiktok/{socialAccountId}/insights](https://docs.peal.social/reference/analytics/analytics-tiktok-account-insights.md): Get TikTok account insights (live)
+- [GET /api/v1/analytics/platforms/tiktok/{socialAccountId}/demographics](https://docs.peal.social/reference/analytics/analytics-tiktok-demographics.md): Get TikTok follower demographics (live)
+- [GET /api/v1/analytics/platforms/linkedin/{socialAccountId}/insights](https://docs.peal.social/reference/analytics/analytics-linkedin-organization-insights.md): Get LinkedIn organization analytics (live)
+- [GET /api/v1/analytics/platforms/linkedin/{socialAccountId}/demographics](https://docs.peal.social/reference/analytics/analytics-linkedin-follower-demographics.md): Get LinkedIn follower demographics (live)
+- [GET /api/v1/analytics/platforms/linkedin/{socialAccountId}/posts/{postId}/reactions](https://docs.peal.social/reference/analytics/analytics-linkedin-post-reactions.md): Get LinkedIn post reactions breakdown (live)
+
+## Inbox Analytics
+
+Support-desk performance analytics over unified inbox activity (DMs, comments, reviews, mentions): daily volume, 7 × 24 activity heatmap, source breakdown, first-response and resolution SLAs, top accounts, and per-conversation metrics. Requires `inbox:read` (and `messages:read` for conversation-level details); reads never consume outbound message quota.
+
+- [GET /api/v1/analytics/inbox/volume](https://docs.peal.social/reference/inbox-analytics/inbox-analytics-volume.md): Daily inbox volume across DMs, comments, reviews, and mentions
+- [GET /api/v1/analytics/inbox/heatmap](https://docs.peal.social/reference/inbox-analytics/inbox-analytics-heatmap.md): 7 × 24 day-of-week by hour inbox activity heatmap
+- [GET /api/v1/analytics/inbox/source-breakdown](https://docs.peal.social/reference/inbox-analytics/inbox-analytics-source-breakdown.md): Inbox volume breakdown by channel kind and platform
+- [GET /api/v1/analytics/inbox/response-time](https://docs.peal.social/reference/inbox-analytics/inbox-analytics-response-time.md): Median, p95, and average first-response and resolution times
+- [GET /api/v1/analytics/inbox/top-accounts](https://docs.peal.social/reference/inbox-analytics/inbox-analytics-top-accounts.md): Social accounts ranked by total inbox activity volume
+- [GET /api/v1/analytics/inbox/conversations](https://docs.peal.social/reference/inbox-analytics/inbox-analytics-conversations.md): Paginated per-conversation inbox performance metrics
+- [GET /api/v1/analytics/inbox/conversations/{conversationId}](https://docs.peal.social/reference/inbox-analytics/inbox-analytics-conversation.md): Detailed performance metrics for one conversation
+
+## ads
+
+- [GET /api/v1/ads/networks](https://docs.peal.social/reference/ads/ads-list-networks.md): List the ad networks
+- [GET /api/v1/ads/accounts](https://docs.peal.social/reference/ads/ads-list-accounts.md): List the ad accounts
+- [GET /api/v1/ads/accounts/{adAccountId}](https://docs.peal.social/reference/ads/ads-get-account.md): Get an ad account
+- [DELETE /api/v1/ads/accounts/{adAccountId}](https://docs.peal.social/reference/ads/ads-disconnect-account.md): Disconnect an ad account
+- [PUT /api/v1/ads/accounts/{adAccountId}/spending](https://docs.peal.social/reference/ads/ads-allow-spending.md): Allow spending or change the monthly ceiling
+- [DELETE /api/v1/ads/accounts/{adAccountId}/spending](https://docs.peal.social/reference/ads/ads-stop-spending.md): Stop spending on an ad account
+- [POST /api/v1/ads/boost](https://docs.peal.social/reference/ads/ads-boost.md): Boost a published post
+- [GET /api/v1/ads/boosts](https://docs.peal.social/reference/ads/ads-list-boosts.md): List the boosts
+- [GET /api/v1/ads/boosts/{boostId}](https://docs.peal.social/reference/ads/ads-get-boost.md): Get a boost
+- [POST /api/v1/ads/boosts/{boostId}/pause](https://docs.peal.social/reference/ads/ads-pause-boost.md): Pause a running boost
+- [POST /api/v1/ads/boosts/{boostId}/resume](https://docs.peal.social/reference/ads/ads-resume-boost.md): Resume a paused boost
+- [POST /api/v1/ads/boosts/{boostId}/stop](https://docs.peal.social/reference/ads/ads-stop-boost.md): Stop a boost for good
+- [GET /api/v1/ads/campaigns](https://docs.peal.social/reference/ads/ads-list-campaigns.md): List an ad account's campaigns
+- [POST /api/v1/ads/campaigns](https://docs.peal.social/reference/ads/ads-create-campaign.md): Create a campaign
+- [GET /api/v1/ads/insights/accounts](https://docs.peal.social/reference/ads/ads-get-account-insights.md): Get account ad insights
+- [GET /api/v1/ads/insights/campaigns](https://docs.peal.social/reference/ads/ads-get-campaign-insights.md): Get campaign ad insights
+- [GET /api/v1/ads/insights/posts](https://docs.peal.social/reference/ads/ads-get-post-insights.md): Get paid insights for a post
+- [POST /api/v1/ads/create](https://docs.peal.social/reference/ads/ads-create-standalone-ad.md): Create a standalone ad
+- [POST /api/v1/ads/campaigns/bulk-status](https://docs.peal.social/reference/ads/ads-bulk-set-campaign-status.md): Bulk update campaign statuses
+- [GET /api/v1/ads/campaigns/{campaignId}](https://docs.peal.social/reference/ads/ads-get-campaign.md): Get a campaign
+- [PUT /api/v1/ads/campaigns/{campaignId}](https://docs.peal.social/reference/ads/ads-update-campaign.md): Update a campaign
+- [DELETE /api/v1/ads/campaigns/{campaignId}](https://docs.peal.social/reference/ads/ads-delete-campaign.md): Delete a campaign
+- [PUT /api/v1/ads/campaigns/{campaignId}/status](https://docs.peal.social/reference/ads/ads-set-campaign-status.md): Change a campaign's status
+- [POST /api/v1/ads/campaigns/{campaignId}/duplicate](https://docs.peal.social/reference/ads/ads-duplicate-campaign.md): Duplicate a campaign
+- [GET /api/v1/ads/tree](https://docs.peal.social/reference/ads/ads-get-ads-tree.md): Get unified campaign -> ad set -> ad tree
+- [GET /api/v1/ads/ad-sets](https://docs.peal.social/reference/ads/ads-list-ad-sets.md): List ad sets
+- [POST /api/v1/ads/ad-sets](https://docs.peal.social/reference/ads/ads-create-ad-set.md): Create an ad set
+- [GET /api/v1/ads/ad-sets/{adSetId}](https://docs.peal.social/reference/ads/ads-get-ad-set.md): Get an ad set
+- [PUT /api/v1/ads/ad-sets/{adSetId}](https://docs.peal.social/reference/ads/ads-update-ad-set.md): Update an ad set
+- [DELETE /api/v1/ads/ad-sets/{adSetId}](https://docs.peal.social/reference/ads/ads-delete-ad-set.md): Delete an ad set
+- [PUT /api/v1/ads/ad-sets/{adSetId}/status](https://docs.peal.social/reference/ads/ads-set-ad-set-status.md): Change an ad set's status
+- [POST /api/v1/ads/ad-sets/{adSetId}/duplicate](https://docs.peal.social/reference/ads/ads-duplicate-ad-set.md): Duplicate an ad set
+- [GET /api/v1/ads/alerts](https://docs.peal.social/reference/ads/ads-list-alerts.md): List ads alerts
+- [POST /api/v1/ads/alerts/{alertId}/dismiss](https://docs.peal.social/reference/ads/ads-dismiss-alert.md): Dismiss an ads alert
+- [GET /api/v1/ads](https://docs.peal.social/reference/ads/ads-list-ads.md): List ads
+- [GET /api/v1/ads/{adId}](https://docs.peal.social/reference/ads/ads-get-ad.md): Get an ad
+- [PUT /api/v1/ads/{adId}](https://docs.peal.social/reference/ads/ads-update-ad.md): Update an ad
+- [DELETE /api/v1/ads/{adId}](https://docs.peal.social/reference/ads/ads-delete-ad.md): Delete an ad
+- [PUT /api/v1/ads/{adId}/status](https://docs.peal.social/reference/ads/ads-set-ad-status.md): Change an ad's status
+- [POST /api/v1/ads/{adId}/duplicate](https://docs.peal.social/reference/ads/ads-duplicate-ad.md): Duplicate an ad
+- [GET /api/v1/ads/{adId}/review](https://docs.peal.social/reference/ads/ads-get-ad-review.md): Get an ad's review verdict
+
+## adsCreatives
+
+- [GET /api/v1/ads/campaigns/{campaignId}/analytics](https://docs.peal.social/reference/ads-creatives/ads-creatives-get-campaign-analytics.md): Get campaign granular analytics
+- [GET /api/v1/ads/creatives](https://docs.peal.social/reference/ads-creatives/ads-creatives-list-creatives.md): List ad creatives
+- [POST /api/v1/ads/creatives](https://docs.peal.social/reference/ads-creatives/ads-creatives-create-creative.md): Create an ad creative
+- [GET /api/v1/ads/creatives/{creativeId}](https://docs.peal.social/reference/ads-creatives/ads-creatives-get-creative.md): Get an ad creative
+- [PUT /api/v1/ads/creatives/{creativeId}](https://docs.peal.social/reference/ads-creatives/ads-creatives-update-creative.md): Update an ad creative
+- [DELETE /api/v1/ads/creatives/{creativeId}](https://docs.peal.social/reference/ads-creatives/ads-creatives-delete-creative.md): Delete an ad creative
+- [GET /api/v1/ads/images](https://docs.peal.social/reference/ads-creatives/ads-creatives-list-ad-images.md): List ad images
+- [POST /api/v1/ads/images](https://docs.peal.social/reference/ads-creatives/ads-creatives-upload-ad-image.md): Upload an ad image
+- [GET /api/v1/ads/videos](https://docs.peal.social/reference/ads-creatives/ads-creatives-list-ad-videos.md): List ad videos
+- [POST /api/v1/ads/videos](https://docs.peal.social/reference/ads-creatives/ads-creatives-upload-ad-video.md): Upload an ad video
+- [DELETE /api/v1/ads/videos/{videoId}](https://docs.peal.social/reference/ads-creatives/ads-creatives-delete-ad-video.md): Delete an ad video
+- [POST /api/v1/ads/preview](https://docs.peal.social/reference/ads-creatives/ads-creatives-generate-ad-preview.md): Generate an ad preview
+- [GET /api/v1/ads/performance](https://docs.peal.social/reference/ads-creatives/ads-creatives-get-ads-performance.md): Get ad account performance summary
+- [GET /api/v1/ads/timeline](https://docs.peal.social/reference/ads-creatives/ads-creatives-get-ads-timeline.md): Get ad performance timeline
+- [GET /api/v1/ads/insights](https://docs.peal.social/reference/ads-creatives/ads-creatives-query-ads-insights.md): Run a live ads insights query
+- [POST /api/v1/ads/reports](https://docs.peal.social/reference/ads-creatives/ads-creatives-create-ads-report.md): Create an asynchronous ads report
+- [GET /api/v1/ads/reports/{reportId}](https://docs.peal.social/reference/ads-creatives/ads-creatives-get-ads-report.md): Poll an asynchronous ads report
+- [GET /api/v1/ads/changes](https://docs.peal.social/reference/ads-creatives/ads-creatives-list-staged-changes.md): List staged ad changes
+- [POST /api/v1/ads/changes](https://docs.peal.social/reference/ads-creatives/ads-creatives-create-staged-change.md): Stage an ad change for review
+- [GET /api/v1/ads/changes/{changeId}](https://docs.peal.social/reference/ads-creatives/ads-creatives-get-staged-change.md): Get a staged ad change
+- [PATCH /api/v1/ads/changes/{changeId}](https://docs.peal.social/reference/ads-creatives/ads-creatives-update-staged-change.md): Edit a staged ad change
+- [DELETE /api/v1/ads/changes/{changeId}](https://docs.peal.social/reference/ads-creatives/ads-creatives-delete-staged-change.md): Delete a staged ad change
+- [POST /api/v1/ads/changes/{changeId}/confirm](https://docs.peal.social/reference/ads-creatives/ads-creatives-confirm-staged-change.md): Confirm and execute a staged ad change
+- [POST /api/v1/ads/changes/{changeId}/restage](https://docs.peal.social/reference/ads-creatives/ads-creatives-restage-change.md): Restage an ad change
+- [GET /api/v1/ads/{adId}/preview](https://docs.peal.social/reference/ads-creatives/ads-creatives-get-ad-preview.md): Get a preview of an existing ad
+- [GET /api/v1/ads/{adId}/analytics](https://docs.peal.social/reference/ads-creatives/ads-creatives-get-ad-analytics.md): Get ad granular analytics
+
+## adsTargeting
+
+- [GET /api/v1/ads/interests](https://docs.peal.social/reference/ads-targeting/ads-targeting-search-interests.md): Search targeting interests
+- [GET /api/v1/ads/targeting/search](https://docs.peal.social/reference/ads-targeting/ads-targeting-search-targeting.md): Search targeting options
+- [GET /api/v1/ads/targeting/browse](https://docs.peal.social/reference/ads-targeting/ads-targeting-browse-targeting.md): Browse targeting taxonomy
+- [POST /api/v1/ads/targeting/reach-estimate](https://docs.peal.social/reference/ads-targeting/ads-targeting-estimate-reach.md): Estimate audience reach
+- [POST /api/v1/ads/targeting/bid-pricing](https://docs.peal.social/reference/ads-targeting/ads-targeting-estimate-bid-pricing.md): Estimate suggested bid pricing
+- [GET /api/v1/ads/audiences](https://docs.peal.social/reference/ads-targeting/ads-targeting-list-audiences.md): List custom audiences
+- [POST /api/v1/ads/audiences](https://docs.peal.social/reference/ads-targeting/ads-targeting-create-audience.md): Create a custom audience
+- [GET /api/v1/ads/audiences/{audienceId}](https://docs.peal.social/reference/ads-targeting/ads-targeting-get-audience.md): Get a custom audience
+- [PUT /api/v1/ads/audiences/{audienceId}](https://docs.peal.social/reference/ads-targeting/ads-targeting-update-audience.md): Update a custom audience
+- [DELETE /api/v1/ads/audiences/{audienceId}](https://docs.peal.social/reference/ads-targeting/ads-targeting-delete-audience.md): Delete a custom audience
+- [POST /api/v1/ads/audiences/{audienceId}/users](https://docs.peal.social/reference/ads-targeting/ads-targeting-add-audience-users.md): Add users to a custom audience
+- [DELETE /api/v1/ads/audiences/{audienceId}/users](https://docs.peal.social/reference/ads-targeting/ads-targeting-remove-audience-users.md): Remove users from a custom audience
+- [POST /api/v1/ads/audiences/{audienceId}/companies](https://docs.peal.social/reference/ads-targeting/ads-targeting-add-audience-companies.md): Upload companies to a matched company audience
+- [GET /api/v1/ads/saved-audiences](https://docs.peal.social/reference/ads-targeting/ads-targeting-list-saved-audiences.md): List saved audiences
+
+## adsLeads
+
+- [GET /api/v1/ads/lead-forms](https://docs.peal.social/reference/ads-leads/ads-leads-list-lead-forms.md): List lead generation forms
+- [POST /api/v1/ads/lead-forms](https://docs.peal.social/reference/ads-leads/ads-leads-create-lead-form.md): Create a lead generation form
+- [GET /api/v1/ads/lead-forms/{formId}](https://docs.peal.social/reference/ads-leads/ads-leads-get-lead-form.md): Get a lead generation form
+- [DELETE /api/v1/ads/lead-forms/{formId}](https://docs.peal.social/reference/ads-leads/ads-leads-delete-lead-form.md): Delete or archive a lead generation form
+- [GET /api/v1/ads/lead-forms/{formId}/leads](https://docs.peal.social/reference/ads-leads/ads-leads-list-form-leads.md): List leads for a form
+- [POST /api/v1/ads/lead-forms/{formId}/test-leads](https://docs.peal.social/reference/ads-leads/ads-leads-create-test-lead.md): Create a synthetic test lead
+- [DELETE /api/v1/ads/lead-forms/{formId}/test-leads/{leadId}](https://docs.peal.social/reference/ads-leads/ads-leads-delete-test-lead.md): Delete a test lead
+- [GET /api/v1/ads/leads](https://docs.peal.social/reference/ads-leads/ads-leads-list-leads.md): List leads
+- [PATCH /api/v1/ads/leads/{leadId}](https://docs.peal.social/reference/ads-leads/ads-leads-update-lead.md): Update lead CRM metadata
+- [DELETE /api/v1/ads/leads/{leadId}](https://docs.peal.social/reference/ads-leads/ads-leads-delete-lead.md): Delete a lead
+- [POST /api/v1/ads/messaging](https://docs.peal.social/reference/ads-leads/ads-leads-create-messaging-ad.md): Create a Click-to-Message ad
+- [POST /api/v1/ads/call](https://docs.peal.social/reference/ads-leads/ads-leads-create-call-ad.md): Create a Click-to-Call ad
+- [GET /api/v1/ads/{adId}/tracking-tags](https://docs.peal.social/reference/ads-leads/ads-leads-get-ad-tracking-tags.md): Get tracking tags assigned to an ad
+- [PATCH /api/v1/ads/{adId}/tracking-tags](https://docs.peal.social/reference/ads-leads/ads-leads-update-ad-tracking-tags.md): Assign tracking tags to an ad
+
+## trackingTags
+
+- [GET /api/v1/social-accounts/{socialAccountId}/tracking-tags](https://docs.peal.social/reference/tracking-tags/tracking-tags-list-tracking-tags.md): List tracking tags for a social account
+- [POST /api/v1/social-accounts/{socialAccountId}/tracking-tags](https://docs.peal.social/reference/tracking-tags/tracking-tags-create-tracking-tag.md): Create a tracking tag
+- [PATCH /api/v1/social-accounts/{socialAccountId}/tracking-tags/{tagId}](https://docs.peal.social/reference/tracking-tags/tracking-tags-update-tracking-tag.md): Update a tracking tag
+- [GET /api/v1/social-accounts/{socialAccountId}/tracking-tags/{tagId}/diagnostics](https://docs.peal.social/reference/tracking-tags/tracking-tags-get-tracking-tag-diagnostics.md): Get tracking tag diagnostics
+- [GET /api/v1/social-accounts/{socialAccountId}/tracking-tags/{tagId}/stats](https://docs.peal.social/reference/tracking-tags/tracking-tags-get-tracking-tag-stats.md): Get tracking tag stats
+- [GET /api/v1/social-accounts/{socialAccountId}/tracking-tags/{tagId}/events](https://docs.peal.social/reference/tracking-tags/tracking-tags-get-tracking-tag-events.md): Get recent events on a tracking tag
+
+## conversionEvents
+
+- [POST /api/v1/events](https://docs.peal.social/reference/conversion-events/conversion-events-send-conversion-events.md): Send server-side conversion events
+
+## Comments
+
+Read commented posts (including posts published outside Peal and paid ads), inspect comment threads and nested replies, reply publicly or privately, moderate (hide/unhide/delete), archive, and settle unconfirmed deliveries across connected social networks.
+
+- [GET /api/v1/inbox/comments](https://docs.peal.social/reference/comments/comments-list.md): List commented posts
+- [GET /api/v1/inbox/comments/{postId}](https://docs.peal.social/reference/comments/comments-get.md): List comments on a post
+- [POST /api/v1/inbox/comments/{postId}](https://docs.peal.social/reference/comments/comments-reply.md): Reply to a comment or post a top-level comment
+- [POST /api/v1/inbox/comments/{postId}/{commentId}/hide](https://docs.peal.social/reference/comments/comments-hide.md): Hide a comment
+- [DELETE /api/v1/inbox/comments/{postId}/{commentId}/hide](https://docs.peal.social/reference/comments/comments-unhide.md): Unhide a comment
+- [DELETE /api/v1/inbox/comments/{postId}/{commentId}](https://docs.peal.social/reference/comments/comments-remove.md): Delete a comment
+- [POST /api/v1/inbox/comments/{postId}/{commentId}/like](https://docs.peal.social/reference/comments/comments-like.md): Like a comment
+- [DELETE /api/v1/inbox/comments/{postId}/{commentId}/like](https://docs.peal.social/reference/comments/comments-unlike.md): Unlike a comment
+- [POST /api/v1/inbox/comments/{postId}/{commentId}/pin](https://docs.peal.social/reference/comments/comments-pin.md): Pin a comment
+- [DELETE /api/v1/inbox/comments/{postId}/{commentId}/pin](https://docs.peal.social/reference/comments/comments-unpin.md): Unpin a comment
+- [POST /api/v1/inbox/comments/{postId}/{commentId}/moderation](https://docs.peal.social/reference/comments/comments-set-moderation-status.md): Set YouTube comment moderation status
+- [POST /api/v1/inbox/comments/{postId}/{commentId}/private-reply](https://docs.peal.social/reference/comments/comments-private-reply.md): Send a private reply to a comment author
+- [POST /api/v1/inbox/comments/{postId}/{commentId}/archive](https://docs.peal.social/reference/comments/comments-archive.md): Archive a comment
+- [DELETE /api/v1/inbox/comments/{postId}/{commentId}/archive](https://docs.peal.social/reference/comments/comments-reopen.md): Reopen an archived comment
+- [POST /api/v1/inbox/comments/{postId}/{commentId}/confirm](https://docs.peal.social/reference/comments/comments-confirm.md): Confirm an unconfirmed reply
+
+## Comment Automations
+
+Keyword-driven Comments-to-DM and public auto-reply rules, with execution logs, keyword miss samples, and short-link click tracking.
+
+- [GET /api/v1/comment-automations](https://docs.peal.social/reference/comment-automations/comment-automations-list.md): List comment automations
+- [POST /api/v1/comment-automations](https://docs.peal.social/reference/comment-automations/comment-automations-create.md): Create a comment automation
+- [GET /api/v1/comment-automations/{automationId}](https://docs.peal.social/reference/comment-automations/comment-automations-get.md): Get a comment automation
+- [PATCH /api/v1/comment-automations/{automationId}](https://docs.peal.social/reference/comment-automations/comment-automations-update.md): Update a comment automation
+- [DELETE /api/v1/comment-automations/{automationId}](https://docs.peal.social/reference/comment-automations/comment-automations-delete.md): Delete a comment automation
+- [POST /api/v1/comment-automations/{automationId}/pause](https://docs.peal.social/reference/comment-automations/comment-automations-pause.md): Pause a comment automation
+- [POST /api/v1/comment-automations/{automationId}/resume](https://docs.peal.social/reference/comment-automations/comment-automations-resume.md): Resume a comment automation
+- [GET /api/v1/comment-automations/{automationId}/logs](https://docs.peal.social/reference/comment-automations/comment-automations-logs.md): List comment automation logs and misses
+
+## Inbox posts
+
+React to posts (like / unlike) across connected social networks.
+
+- [POST /api/v1/inbox/posts/{postId}/like](https://docs.peal.social/reference/inbox-posts/inbox-posts-like.md): Like a post
+- [DELETE /api/v1/inbox/posts/{postId}/like](https://docs.peal.social/reference/inbox-posts/inbox-posts-unlike.md): Unlike a post
+
+## Ad comments
+
+Read, reply to, and delete comments on paid ad creatives (such as Meta ads) connected to the workspace.
+
+- [GET /api/v1/ads/{adId}/comments](https://docs.peal.social/reference/ad-comments/ad-comments-list.md): List comments on an ad
+- [POST /api/v1/ads/{adId}/comments](https://docs.peal.social/reference/ad-comments/ad-comments-reply.md): Reply to an ad comment or comment on an ad
+- [DELETE /api/v1/ads/{adId}/comments/{commentId}](https://docs.peal.social/reference/ad-comments/ad-comments-delete.md): Delete an ad comment
+
+## messages
+
+- [GET /api/v1/inbox/conversations](https://docs.peal.social/reference/messages/messages-list.md): List direct conversations
+- [POST /api/v1/inbox/conversations](https://docs.peal.social/reference/messages/messages-create.md): Start an outbound conversation
+- [GET /api/v1/inbox/conversations/search](https://docs.peal.social/reference/messages/messages-search.md): Search direct conversations
+- [GET /api/v1/inbox/unread-count](https://docs.peal.social/reference/messages/messages-unread-count.md): Get unread conversation count
+- [GET /api/v1/inbox/conversations/{conversationId}](https://docs.peal.social/reference/messages/messages-get.md): Get a direct conversation
+- [PUT /api/v1/inbox/conversations/{conversationId}](https://docs.peal.social/reference/messages/messages-update.md): Update a conversation's status
+- [DELETE /api/v1/inbox/conversations/{conversationId}](https://docs.peal.social/reference/messages/messages-delete.md): Delete a direct conversation
+- [POST /api/v1/inbox/conversations/{conversationId}/accept](https://docs.peal.social/reference/messages/messages-accept.md): Accept a message request
+- [POST /api/v1/inbox/conversations/{conversationId}/typing](https://docs.peal.social/reference/messages/messages-typing.md): Send a typing indicator
+- [POST /api/v1/inbox/conversations/{conversationId}/thread-control](https://docs.peal.social/reference/messages/messages-thread-control.md): Pass or take Meta thread control
+- [GET /api/v1/inbox/conversations/{conversationId}/messages](https://docs.peal.social/reference/messages/messages-list-messages.md): List messages in a conversation
+- [POST /api/v1/inbox/conversations/{conversationId}/messages](https://docs.peal.social/reference/messages/messages-send.md): Send a direct message
+- [GET /api/v1/inbox/conversations/{conversationId}/messages/{messageId}/attachments/{index}](https://docs.peal.social/reference/messages/messages-get-attachment.md): Resolve a message attachment
+- [POST /api/v1/inbox/conversations/{conversationId}/messages/{messageId}/confirm](https://docs.peal.social/reference/messages/messages-confirm.md): Confirm an unconfirmed direct message
+- [POST /api/v1/inbox/conversations/{conversationId}/read](https://docs.peal.social/reference/messages/messages-mark-read.md): Mark a conversation read
+- [POST /api/v1/inbox/conversations/{conversationId}/messages/{messageId}/reactions](https://docs.peal.social/reference/messages/messages-add-reaction.md): Add a reaction to a message
+- [DELETE /api/v1/inbox/conversations/{conversationId}/messages/{messageId}/reactions](https://docs.peal.social/reference/messages/messages-remove-reaction.md): Remove a reaction from a message
+- [PATCH /api/v1/inbox/conversations/{conversationId}/messages/{messageId}](https://docs.peal.social/reference/messages/messages-edit-message.md): Edit a direct message
+- [DELETE /api/v1/inbox/conversations/{conversationId}/messages/{messageId}](https://docs.peal.social/reference/messages/messages-delete-message.md): Delete a direct message
+
+## Reviews
+
+Read and manage customer reviews and recommendations from Google Business Profile locations and Facebook Pages.
+
+- [GET /api/v1/inbox/reviews](https://docs.peal.social/reference/reviews/reviews-list.md): List reviews
+- [GET /api/v1/inbox/reviews/{reviewId}](https://docs.peal.social/reference/reviews/reviews-get.md): Get a review
+- [POST /api/v1/inbox/reviews/{reviewId}/reply](https://docs.peal.social/reference/reviews/reviews-reply.md): Reply to a review
+- [DELETE /api/v1/inbox/reviews/{reviewId}/reply](https://docs.peal.social/reference/reviews/reviews-delete-reply.md): Delete a review reply
+- [POST /api/v1/inbox/reviews/{reviewId}/archive](https://docs.peal.social/reference/reviews/reviews-archive.md): Archive a review
+- [POST /api/v1/inbox/reviews/{reviewId}/reopen](https://docs.peal.social/reference/reviews/reviews-reopen.md): Reopen a review
+
+## Mentions
+
+List and reply to public brand mentions and tags across Instagram, Facebook Pages, and LinkedIn Organization Pages.
+
+- [GET /api/v1/inbox/mentions](https://docs.peal.social/reference/mentions/mentions-list.md): List inbox mentions
+- [POST /api/v1/inbox/mentions/reply](https://docs.peal.social/reference/mentions/mentions-reply.md): Reply to an inbox mention
+
+## Labels
+
+Manage Facebook Messenger Page custom labels and attach or remove them on Messenger conversations.
+
+- [GET /api/v1/inbox/labels](https://docs.peal.social/reference/labels/labels-list.md): List Messenger Page labels
+- [POST /api/v1/inbox/labels](https://docs.peal.social/reference/labels/labels-create.md): Create a Messenger Page label
+- [DELETE /api/v1/inbox/labels/{labelId}](https://docs.peal.social/reference/labels/labels-delete.md): Delete a Messenger Page label
+- [GET /api/v1/inbox/conversations/{conversationId}/labels](https://docs.peal.social/reference/labels/labels-list-for-conversation.md): List labels on a Messenger conversation
+- [POST /api/v1/inbox/conversations/{conversationId}/labels](https://docs.peal.social/reference/labels/labels-assign-to-conversation.md): Assign a label to a Messenger conversation
+- [DELETE /api/v1/inbox/conversations/{conversationId}/labels/{labelId}](https://docs.peal.social/reference/labels/labels-remove-from-conversation.md): Remove a label from a Messenger conversation
+
+## Contacts
+
+Manage cross-channel inbox contacts, audience tags, subscription consent (`isSubscribed`), linked identities, and per-contact custom field values.
+
+- [GET /api/v1/contacts](https://docs.peal.social/reference/contacts/contacts-list.md): List contacts
+- [POST /api/v1/contacts](https://docs.peal.social/reference/contacts/contacts-create.md): Create a contact
+- [GET /api/v1/contacts/autocomplete](https://docs.peal.social/reference/contacts/contacts-autocomplete.md): Autocomplete contacts
+- [POST /api/v1/contacts/bulk](https://docs.peal.social/reference/contacts/contacts-bulk.md): Bulk update or delete contacts
+- [GET /api/v1/contacts/{contactId}](https://docs.peal.social/reference/contacts/contacts-get.md): Get a contact
+- [PATCH /api/v1/contacts/{contactId}](https://docs.peal.social/reference/contacts/contacts-update.md): Update a contact
+- [DELETE /api/v1/contacts/{contactId}](https://docs.peal.social/reference/contacts/contacts-delete.md): Delete a contact
+- [GET /api/v1/contacts/{contactId}/channels](https://docs.peal.social/reference/contacts/contacts-channels.md): List a contact's linked channels
+- [PUT /api/v1/contacts/{contactId}/fields/{slug}](https://docs.peal.social/reference/contacts/contacts-set-field.md): Set a contact custom field value
+- [DELETE /api/v1/contacts/{contactId}/fields/{slug}](https://docs.peal.social/reference/contacts/contacts-delete-field.md): Delete a contact custom field value
+
+## Custom Fields
+
+Define and manage typed custom fields for workspace CRM contacts.
+
+- [GET /api/v1/custom-fields](https://docs.peal.social/reference/custom-fields/custom-fields-list.md): List custom field definitions
+- [POST /api/v1/custom-fields](https://docs.peal.social/reference/custom-fields/custom-fields-create.md): Create a custom field definition
+- [PATCH /api/v1/custom-fields/{fieldId}](https://docs.peal.social/reference/custom-fields/custom-fields-update.md): Update a custom field definition
+- [DELETE /api/v1/custom-fields/{fieldId}](https://docs.peal.social/reference/custom-fields/custom-fields-delete.md): Delete a custom field definition
+
+## Broadcasts
+
+Create, segment, schedule, cancel, and send consent-gated multi-recipient messaging broadcasts with idempotent per-recipient delivery and accurate `outboundMessages` metering.
+
+- [GET /api/v1/broadcasts](https://docs.peal.social/reference/broadcasts/broadcasts-list.md): List broadcasts
+- [POST /api/v1/broadcasts](https://docs.peal.social/reference/broadcasts/broadcasts-create.md): Create a broadcast
+- [GET /api/v1/broadcasts/{broadcastId}](https://docs.peal.social/reference/broadcasts/broadcasts-get.md): Get a broadcast
+- [PATCH /api/v1/broadcasts/{broadcastId}](https://docs.peal.social/reference/broadcasts/broadcasts-update.md): Update a broadcast
+- [DELETE /api/v1/broadcasts/{broadcastId}](https://docs.peal.social/reference/broadcasts/broadcasts-delete.md): Delete a broadcast
+- [GET /api/v1/broadcasts/{broadcastId}/recipients](https://docs.peal.social/reference/broadcasts/broadcasts-list-recipients.md): List broadcast recipients
+- [POST /api/v1/broadcasts/{broadcastId}/recipients](https://docs.peal.social/reference/broadcasts/broadcasts-add-recipients.md): Add broadcast recipients
+- [POST /api/v1/broadcasts/{broadcastId}/send](https://docs.peal.social/reference/broadcasts/broadcasts-send.md): Send a broadcast now
+- [POST /api/v1/broadcasts/{broadcastId}/schedule](https://docs.peal.social/reference/broadcasts/broadcasts-schedule.md): Schedule a broadcast
+- [POST /api/v1/broadcasts/{broadcastId}/cancel](https://docs.peal.social/reference/broadcasts/broadcasts-cancel.md): Cancel a broadcast
+
+## automations
+
+- [GET /api/v1/automations/templates](https://docs.peal.social/reference/automations/automations-list-templates.md): List automation templates
+- [POST /api/v1/automations/templates](https://docs.peal.social/reference/automations/automations-create-template.md): Create a reusable automation template
+- [GET /api/v1/automations/templates/{templateId}](https://docs.peal.social/reference/automations/automations-get-template.md): Get an automation template
+- [PATCH /api/v1/automations/templates/{templateId}](https://docs.peal.social/reference/automations/automations-update-template.md): Update a workspace automation template
+- [DELETE /api/v1/automations/templates/{templateId}](https://docs.peal.social/reference/automations/automations-remove-template.md): Delete a workspace automation template
+- [POST /api/v1/automations/templates/{templateId}/install](https://docs.peal.social/reference/automations/automations-install-template.md): Install a template across one or more targets
+- [GET /api/v1/automations/controls](https://docs.peal.social/reference/automations/automations-controls.md): Get automation safety controls
+- [PATCH /api/v1/automations/controls](https://docs.peal.social/reference/automations/automations-update-controls.md): Update global automation safety controls
+- [PATCH /api/v1/automations/controls/ad-accounts](https://docs.peal.social/reference/automations/automations-update-ad-account-controls.md): Update per-ad-account automation controls
+- [POST /api/v1/automations/backtest](https://docs.peal.social/reference/automations/automations-backtest-spec.md): Backtest an ad rule specification
+- [GET /api/v1/automations/catalog](https://docs.peal.social/reference/automations/automations-catalog.md): Get the automations catalog
+- [GET /api/v1/automations/actions](https://docs.peal.social/reference/automations/automations-actions.md): List automation actions
+- [POST /api/v1/automations/preview](https://docs.peal.social/reference/automations/automations-preview-spec.md): Preview an automation definition
+- [GET /api/v1/automations](https://docs.peal.social/reference/automations/automations-list.md): List automations
+- [POST /api/v1/automations](https://docs.peal.social/reference/automations/automations-create.md): Create an automation
+- [GET /api/v1/automations/{automationId}](https://docs.peal.social/reference/automations/automations-get.md): Get an automation
+- [PATCH /api/v1/automations/{automationId}](https://docs.peal.social/reference/automations/automations-update.md): Update an automation
+- [DELETE /api/v1/automations/{automationId}](https://docs.peal.social/reference/automations/automations-remove.md): Delete an automation
+- [POST /api/v1/automations/{automationId}/activate](https://docs.peal.social/reference/automations/automations-activate.md): Activate an automation
+- [POST /api/v1/automations/{automationId}/pause](https://docs.peal.social/reference/automations/automations-pause.md): Pause an automation
+- [GET /api/v1/automations/{automationId}/runs](https://docs.peal.social/reference/automations/automations-list-runs.md): List automation runs
+- [GET /api/v1/automations/{automationId}/runs/{runId}](https://docs.peal.social/reference/automations/automations-get-run.md): Get an automation run
+- [GET /api/v1/automations/{automationId}/checks](https://docs.peal.social/reference/automations/automations-list-checks.md): List automation checks
+- [GET /api/v1/automations/{automationId}/test/sample](https://docs.peal.social/reference/automations/automations-test-sample.md): Get a test sample payload
+- [POST /api/v1/automations/{automationId}/test](https://docs.peal.social/reference/automations/automations-test.md): Test an automation
+- [POST /api/v1/automations/{automationId}/preview](https://docs.peal.social/reference/automations/automations-preview.md): Preview an existing automation
+- [POST /api/v1/automations/{automationId}/backtest](https://docs.peal.social/reference/automations/automations-backtest.md): Backtest an existing ad rule
+- [GET /api/v1/automations/{automationId}/approvals](https://docs.peal.social/reference/automations/automations-list-approvals.md): List automation approval requests
+- [GET /api/v1/automations/{automationId}/approvals/{approvalId}](https://docs.peal.social/reference/automations/automations-get-approval.md): Get an automation approval request
+- [POST /api/v1/automations/{automationId}/approvals/{approvalId}/approve](https://docs.peal.social/reference/automations/automations-approve-request.md): Approve a pending automation request
+- [POST /api/v1/automations/{automationId}/approvals/{approvalId}/reject](https://docs.peal.social/reference/automations/automations-reject-request.md): Reject a pending automation request
+
+## Sequences
+
+Timed contact drip sequences with relative step offsets (`0m`, `1d`), reply stop conditions, 24h platform window compliance, and WhatsApp template support.
+
+- [GET /api/v1/sequences](https://docs.peal.social/reference/sequences/sequences-list.md): List drip sequences
+- [POST /api/v1/sequences](https://docs.peal.social/reference/sequences/sequences-create.md): Create a drip sequence
+- [GET /api/v1/sequences/{sequenceId}](https://docs.peal.social/reference/sequences/sequences-get.md): Get a drip sequence
+- [PATCH /api/v1/sequences/{sequenceId}](https://docs.peal.social/reference/sequences/sequences-update.md): Update a drip sequence
+- [DELETE /api/v1/sequences/{sequenceId}](https://docs.peal.social/reference/sequences/sequences-remove.md): Delete a drip sequence
+- [POST /api/v1/sequences/{sequenceId}/activate](https://docs.peal.social/reference/sequences/sequences-activate.md): Activate a drip sequence
+- [POST /api/v1/sequences/{sequenceId}/pause](https://docs.peal.social/reference/sequences/sequences-pause.md): Pause a drip sequence
+- [POST /api/v1/sequences/{sequenceId}/enroll](https://docs.peal.social/reference/sequences/sequences-enroll.md): Enroll a contact in a drip sequence
+- [DELETE /api/v1/sequences/{sequenceId}/enroll/{contactId}](https://docs.peal.social/reference/sequences/sequences-unenroll.md): Unenroll a contact from a drip sequence
+- [GET /api/v1/sequences/{sequenceId}/enrollments](https://docs.peal.social/reference/sequences/sequences-list-enrollments.md): List sequence enrollments
+
+## Workflows
+
+Directed graph chat workflows supporting 8 triggers, 16 core node types, variable interpolation, version history, dry-run testing, API triggers, and execution timelines.
+
+- [GET /api/v1/workflows](https://docs.peal.social/reference/workflows/workflows-list.md): List chat workflows
+- [POST /api/v1/workflows](https://docs.peal.social/reference/workflows/workflows-create.md): Create a chat workflow
+- [GET /api/v1/workflows/{workflowId}](https://docs.peal.social/reference/workflows/workflows-get.md): Get a chat workflow
+- [PATCH /api/v1/workflows/{workflowId}](https://docs.peal.social/reference/workflows/workflows-update.md): Update a chat workflow graph
+- [DELETE /api/v1/workflows/{workflowId}](https://docs.peal.social/reference/workflows/workflows-remove.md): Delete a chat workflow
+- [POST /api/v1/workflows/{workflowId}/activate](https://docs.peal.social/reference/workflows/workflows-activate.md): Activate a chat workflow
+- [POST /api/v1/workflows/{workflowId}/pause](https://docs.peal.social/reference/workflows/workflows-pause.md): Pause a chat workflow
+- [POST /api/v1/workflows/{workflowId}/duplicate](https://docs.peal.social/reference/workflows/workflows-duplicate.md): Duplicate a chat workflow
+- [GET /api/v1/workflows/{workflowId}/versions](https://docs.peal.social/reference/workflows/workflows-list-versions.md): List workflow versions
+- [GET /api/v1/workflows/{workflowId}/versions/{version}](https://docs.peal.social/reference/workflows/workflows-get-version.md): Get a specific workflow version
+- [POST /api/v1/workflows/{workflowId}/versions/{version}/restore](https://docs.peal.social/reference/workflows/workflows-restore-version.md): Restore a historical workflow version
+- [GET /api/v1/workflows/{workflowId}/executions](https://docs.peal.social/reference/workflows/workflows-list-executions.md): List workflow executions
+- [POST /api/v1/workflows/{workflowId}/executions](https://docs.peal.social/reference/workflows/workflows-run-test.md): Run a manual test execution
+- [POST /api/v1/workflows/{workflowId}/trigger](https://docs.peal.social/reference/workflows/workflows-trigger.md): Trigger a workflow via API
+- [GET /api/v1/workflows/{workflowId}/executions/{executionId}/events](https://docs.peal.social/reference/workflows/workflows-list-execution-events.md): Get workflow execution event timeline
+
+## Automated Ad Rules
+
+Scheduled automated ad rules evaluating campaign, ad-set, and ad metrics over lookback windows to pause, resume, rebudget, or alert, with full undo support and kill-switch enforcement.
+
+- [GET /api/v1/ads/rules](https://docs.peal.social/reference/automated-ad-rules/ad-rules-list.md): List automated ad rules
+- [POST /api/v1/ads/rules](https://docs.peal.social/reference/automated-ad-rules/ad-rules-create.md): Create an automated ad rule
+- [GET /api/v1/ads/rules/activity](https://docs.peal.social/reference/automated-ad-rules/ad-rules-list-activity.md): List automated ad rule activity
+- [POST /api/v1/ads/rules/activity/{activityId}/undo](https://docs.peal.social/reference/automated-ad-rules/ad-rules-undo-activity.md): Undo an automated ad rule action
+- [GET /api/v1/ads/rules/{ruleId}](https://docs.peal.social/reference/automated-ad-rules/ad-rules-get.md): Get an automated ad rule
+- [PATCH /api/v1/ads/rules/{ruleId}](https://docs.peal.social/reference/automated-ad-rules/ad-rules-update.md): Update an automated ad rule
+- [DELETE /api/v1/ads/rules/{ruleId}](https://docs.peal.social/reference/automated-ad-rules/ad-rules-remove.md): Delete an automated ad rule
+- [POST /api/v1/ads/rules/{ruleId}/activate](https://docs.peal.social/reference/automated-ad-rules/ad-rules-activate.md): Activate an automated ad rule
+- [POST /api/v1/ads/rules/{ruleId}/pause](https://docs.peal.social/reference/automated-ad-rules/ad-rules-pause.md): Pause an automated ad rule
+
+## auditLogs
+
+- [GET /api/v1/audit-logs](https://docs.peal.social/reference/audit-logs/audit-logs-list.md): List the workspace's audit logs
+
+## webhooks
+
+- [GET /api/v1/webhooks/event-types](https://docs.peal.social/reference/webhooks/webhooks-event-types.md): List the event types
+- [GET /api/v1/webhooks](https://docs.peal.social/reference/webhooks/webhooks-list.md): List the webhook endpoints
+- [POST /api/v1/webhooks](https://docs.peal.social/reference/webhooks/webhooks-create.md): Create a webhook endpoint
+- [GET /api/v1/webhooks/{webhookId}](https://docs.peal.social/reference/webhooks/webhooks-get.md): Get a webhook endpoint
+- [PATCH /api/v1/webhooks/{webhookId}](https://docs.peal.social/reference/webhooks/webhooks-update.md): Change a webhook endpoint
+- [DELETE /api/v1/webhooks/{webhookId}](https://docs.peal.social/reference/webhooks/webhooks-delete.md): Delete a webhook endpoint
+- [POST /api/v1/webhooks/{webhookId}/test](https://docs.peal.social/reference/webhooks/webhooks-test.md): Send a test event
+- [POST /api/v1/webhooks/{webhookId}/rotate-secret](https://docs.peal.social/reference/webhooks/webhooks-rotate-secret.md): Rotate a webhook endpoint's secret

@@ -57,7 +57,7 @@ const networkErrors = [
 ] as const;
 
 const docs = OpenApi.annotations({
-  externalDocs: docsLink("/developers/ads#targeting-and-audiences", "Ads Targeting & Audiences"),
+  externalDocs: docsLink("/pealapi/ads#targeting-and-audiences", "Ads Targeting & Audiences"),
 });
 
 /**

@@ -1,0 +1,18 @@
+# Peal Documentation — Changelog
+
+> Index: [Peal Documentation](https://docs.peal.social/llms.txt) / Changelog
+> Product, PealCreative, and PealAPI release history, newest first, paired with the RSS feed.
+
+Fetch any page as plain Markdown by opening its `.md` URL below or sending `Accept: text/markdown` to the canonical page URL.
+
+## Overview
+
+- [Changelog](https://docs.peal.social/changelog.md): Every PealCreative and PealAPI product and API release, newest first.
+
+## 2026 11 29 Public Feedback Roadmap Changelog
+
+- [Feedback, the roadmap and the changelog are public](https://docs.peal.social/changelog/2026-11-29-public-feedback-roadmap-changelog.md): Ideas, plans and releases are on GitHub now, where anyone can read them and add their own.
+
+## 2026 12 07 Workspace Redesign And Keyboard Navigation
+
+- [A redesigned workspace with keyboard navigation across light and dark themes](https://docs.peal.social/changelog/2026-12-07-workspace-redesign-and-keyboard-navigation.md): Peal's workspace now uses a unified high-density layout across light and dark themes, with a command palette, keyboard shortcuts, and redesigned posts, inbox, media, analytics, and settings screens.

@@ -298,7 +298,7 @@ export class SequencesGroup extends HttpApiGroup.make("sequences")
       title: "Sequences",
       description:
         "Timed contact drip sequences with relative step offsets (`0m`, `1d`), reply stop conditions, 24h platform window compliance, and WhatsApp template support.",
-      externalDocs: docsLink("/developers/automations#sequences", "Drip sequences reference"),
+      externalDocs: docsLink("/pealapi/automations#sequences", "Drip sequences reference"),
     }),
   )
   .prefix("/api/v1/sequences") {}

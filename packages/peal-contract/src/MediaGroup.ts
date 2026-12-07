@@ -173,7 +173,7 @@ export const PreparedMediaSchema = Schema.Struct({
 }).annotate({ identifier: "PreparedMedia" });
 
 const mediaId = { mediaId: Schema.String };
-const mediaDocs = OpenApi.annotations({ externalDocs: docsLink("/guides/media", "Media") });
+const mediaDocs = OpenApi.annotations({ externalDocs: docsLink("/pealcreative/media", "Media") });
 
 export class MediaGroup extends HttpApiGroup.make("media")
   .add(

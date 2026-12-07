@@ -1,0 +1,72 @@
+# Peal Documentation — PealCreative
+
+> Index: [Peal Documentation](https://docs.peal.social/llms.txt) / PealCreative
+> Product workspace documentation: composer, scheduling, queues, 15 connected platforms, media library, inbox, analytics, ads, and billing.
+
+Fetch any page as plain Markdown by opening its `.md` URL below or sending `Accept: text/markdown` to the canonical page URL.
+
+## Overview
+
+- [PealCreative](https://docs.peal.social/pealcreative.md): Run your workspace in Peal's web app: connect channels, write and schedule posts, edit video in Studio, reply in the inbox, and manage analytics and ads.
+
+## Agent
+
+- [Workspace agent](https://docs.peal.social/pealcreative/agent.md): Chat with Peal's in-app workspace AI agent, save reusable workspace skills, and approve every public mutation before it runs.
+
+## Channels
+
+- [Connect channels](https://docs.peal.social/pealcreative/channels.md): Connect social accounts, blog websites, and WhatsApp Business channels, issue hosted connect links, and keep tokens renewed.
+- [Platforms](https://docs.peal.social/pealcreative/channels/platforms.md): The platforms Peal posts to, and what a post may hold on each.
+- [Bluesky](https://docs.peal.social/pealcreative/channels/platforms/bluesky.md): Connect Bluesky to Peal, what a post there may hold, and the options it takes.
+- [DEV](https://docs.peal.social/pealcreative/channels/platforms/devto.md): Connect a DEV account to Peal with an API key, and what an article there may hold.
+- [Discord](https://docs.peal.social/pealcreative/channels/platforms/discord.md): Connect a Discord channel to Peal by its webhook, what a post there may hold, and the options it takes.
+- [Facebook Pages](https://docs.peal.social/pealcreative/channels/platforms/facebook.md): Connect Facebook Pages to Peal, what a post there may hold, and the options it takes.
+- [Google Business Profile](https://docs.peal.social/pealcreative/channels/platforms/google-business.md): Connect Google Business Profile to Peal, what a post there may hold, and the options it takes.
+- [Hashnode](https://docs.peal.social/pealcreative/channels/platforms/hashnode.md): Connect a Hashnode publication to Peal with a personal access token, and what an article there may hold.
+- [Instagram](https://docs.peal.social/pealcreative/channels/platforms/instagram.md): Connect Instagram to Peal, what a post there may hold, and the options it takes.
+- [LinkedIn](https://docs.peal.social/pealcreative/channels/platforms/linkedin.md): Connect LinkedIn to Peal, what a post there may hold, and the options it takes.
+- [Mastodon](https://docs.peal.social/pealcreative/channels/platforms/mastodon.md): Connect Mastodon to Peal, what a post there may hold, and the options it takes.
+- [Pinterest](https://docs.peal.social/pealcreative/channels/platforms/pinterest.md): Connect Pinterest to Peal, what a post there may hold, and the options it takes.
+- [Slack](https://docs.peal.social/pealcreative/channels/platforms/slack.md): Connect a Slack channel to Peal by adding its app to your Slack workspace, what a post there may hold, and the option it takes.
+- [Snapchat](https://docs.peal.social/pealcreative/channels/platforms/snapchat.md): Connect a Snapchat Public Profile to Peal, what a Spotlight may hold, and the option it takes.
+- [Telegram](https://docs.peal.social/pealcreative/channels/platforms/telegram.md): Connect a Telegram channel or group to Peal with your own bot, what a post there may hold, and the options it takes.
+- [Threads](https://docs.peal.social/pealcreative/channels/platforms/threads.md): Connect Threads to Peal, what a post there may hold, and the options it takes.
+- [TikTok](https://docs.peal.social/pealcreative/channels/platforms/tiktok.md): Connect TikTok to Peal, what a post there may hold, and the options it takes.
+- [WhatsApp Business](https://docs.peal.social/pealcreative/channels/platforms/whatsapp.md): Connect WhatsApp Business as an inbox-only messaging channel for customer replies, approved templates, contacts, broadcasts, and workflows.
+- [WordPress](https://docs.peal.social/pealcreative/channels/platforms/wordpress.md): Publish articles from Peal to a site on WordPress.com or to a WordPress site of your own, and where each one is set up.
+- [WordPress.com](https://docs.peal.social/pealcreative/channels/platforms/wordpress-com.md): Connect a site on WordPress.com to Peal by signing in there, and what an article there may hold.
+- [X](https://docs.peal.social/pealcreative/channels/platforms/x.md): Connect X to Peal, what a post there may hold, and the options it takes.
+- [YouTube](https://docs.peal.social/pealcreative/channels/platforms/youtube.md): Connect YouTube to Peal, what a post there may hold, and the options it takes.
+- [Websites & articles](https://docs.peal.social/pealcreative/channels/websites.md): Connect WordPress, WordPress.com, DEV, or Hashnode and publish formatted articles with featured images, tags, and categories.
+
+## Engage
+
+- [Ads](https://docs.peal.social/pealcreative/engage/ads.md): Connect ad accounts across 9 ad networks, manage campaigns, ad sets, ads, creatives, targeting, leads, conversions, and automated ad rules from PealCreative or PealAPI.
+- [Analytics](https://docs.peal.social/pealcreative/engage/analytics.md): Track organic post and account performance across connected networks, inspect best times and short-link clicks, and export or query 37 analytics endpoints.
+- [Boost a post](https://docs.peal.social/pealcreative/engage/boosts.md): Promote a published post from an authorized ad account under an owner-set monthly spend ceiling, with commitment quotes and unconfirmed-spend safeguards.
+- [Inbox & automations](https://docs.peal.social/pealcreative/engage/inbox.md): Answer comments, reviews, mentions, and direct messages across 13 platform adapters and 9 DM networks, manage CRM contacts, and run broadcasts, sequences, and chat workflows.
+
+## Media
+
+- [Media library](https://docs.peal.social/pealcreative/media.md): Upload, import, search, and attach images, videos, PDFs, and audio files with alt text in your workspace media library.
+
+## Posts
+
+- [Write a post](https://docs.peal.social/pealcreative/posts.md): Compose a post once, override copy, media, or options per channel, add threads, first comments, polls, or stories/reels, and preview every target.
+- [Writing assistant](https://docs.peal.social/pealcreative/posts/assistant.md): Draft, rewrite, shorten, translate, and suggest hashtags inside the composer without auto-applying changes.
+- [Tags, signatures & channel sets](https://docs.peal.social/pealcreative/posts/organise.md): Organize posts with tags, reuse closing signatures, save channel sets, configure per-channel default options, and duplicate posts.
+- [Published posts & short links](https://docs.peal.social/pealcreative/posts/published.md): Unpublish live posts, edit published copy on supported networks, and enable automatic short-link click tracking.
+- [Queues, recycling & feeds](https://docs.peal.social/pealcreative/posts/queues.md): Schedule automatically with weekly queues, recycle evergreen posts with text variants, trigger like-based follow-ups, and publish from RSS, Atom, or JSON feeds.
+- [Review & approval](https://docs.peal.social/pealcreative/posts/review.md): Require internal or client approval before publishing, share token-protected external review links, and collect inline comments.
+- [Schedule, drafts & CSV import](https://docs.peal.social/pealcreative/posts/schedule.md): Schedule posts in any time zone, manage drafts and the calendar, import up to 100 posts from CSV, and follow publish outcomes and retries.
+
+## Studio
+
+- [Peal Studio & AI media](https://docs.peal.social/pealcreative/studio.md): Edit videos on a timeline in Studio, build slide videos, and generate AI images, videos, voice-overs, and transcripts with your workspace providers.
+
+## Workspace
+
+- [Workspace settings](https://docs.peal.social/pealcreative/workspace.md): Manage workspace roles, invitations, mandatory 2FA, API keys, webhooks, BYO AI & Shotstack providers, audit logs, partner accounts, and workspace deletion.
+- [Your account](https://docs.peal.social/pealcreative/workspace/account.md): Manage personal profile, language, SSO and password sign-in, TOTP two-step verification, sessions, GDPR data export, and account deletion.
+- [Plans & billing](https://docs.peal.social/pealcreative/workspace/billing.md): Peal Cloud per-account pricing in USD, usage meters, X API pass-through rates, billing accounts, EU VAT and 14-day withdrawal, and retired channel plans.
+- [Notifications](https://docs.peal.social/pealcreative/workspace/notifications.md): Configure in-app notifications, email alerts, role routing, and the Monday weekly digest across all your workspaces.

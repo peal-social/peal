@@ -146,7 +146,7 @@ La console appelle l’Api staff du modèle des liens courts sous `/api/staff/sh
 
 ## Fixer la limite de débit de l’API d’un espace de travail [#rate-limits]
 
-Sur un serveur qui facture, la page d’un espace de travail montre la [limite de débit](/fr/pealapi/conventions#rate-limits#standing) sous laquelle envoient ses clés et les applications qui y agissent. C’est {{api-without-fr}} requêtes par minute sans moyen de paiement, le réglage du serveur avec un moyen de paiement, ou une limite propre à l’espace de travail.
+Sur un serveur qui facture, la page d’un espace de travail montre la [limite de débit](/fr/pealapi/conventions#rate-limits) sous laquelle envoient ses clés et les applications qui y agissent. C’est {{api-without-fr}} requêtes par minute sans moyen de paiement, le réglage du serveur avec un moyen de paiement, ou une limite propre à l’espace de travail.
 
 L’équipe donne à un espace de travail sa propre limite sur demande, {{api-on-request-fr}} en général, de 1 à 10 000, avec un motif. Elle la retire de la même façon. La limite s’applique dans la minute, quoi que paie le compte de facturation, et part avec l’espace de travail. Chaque changement est d’abord inscrit au journal d’audit (`setRequestLimit`, avec la limite).
 

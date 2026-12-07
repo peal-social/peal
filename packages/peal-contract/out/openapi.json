@@ -5756,7 +5756,7 @@
         "summary": "List the posts",
         "externalDocs": {
           "description": "List the posts",
-          "url": "https://docs.peal.social/developers/posting/list"
+          "url": "https://docs.peal.social/pealapi/posting#list"
         }
       },
       "post": {
@@ -5984,7 +5984,7 @@
         "summary": "Create a post",
         "externalDocs": {
           "description": "Create a post",
-          "url": "https://docs.peal.social/developers/posting"
+          "url": "https://docs.peal.social/pealapi/posting"
         },
         "requestBody": {
           "content": {
@@ -7036,7 +7036,7 @@
         "summary": "Schedule a post",
         "externalDocs": {
           "description": "Schedule a post",
-          "url": "https://docs.peal.social/developers/posting/queues"
+          "url": "https://docs.peal.social/pealapi/posting/queues"
         },
         "requestBody": {
           "content": {
@@ -7878,7 +7878,7 @@
         "summary": "Retry all retryable failed targets",
         "externalDocs": {
           "description": "Retry all retryable failed targets",
-          "url": "https://docs.peal.social/developers/posting/published"
+          "url": "https://docs.peal.social/pealapi/posting#published"
         }
       }
     },
@@ -8024,7 +8024,7 @@
         "summary": "Retry a target",
         "externalDocs": {
           "description": "Retry a target",
-          "url": "https://docs.peal.social/developers/posting/published"
+          "url": "https://docs.peal.social/pealapi/posting#published"
         }
       }
     },
@@ -8170,7 +8170,7 @@
         "summary": "Confirm a target",
         "externalDocs": {
           "description": "Confirm a target",
-          "url": "https://docs.peal.social/developers/posting/published"
+          "url": "https://docs.peal.social/pealapi/posting#published"
         },
         "requestBody": {
           "content": {
@@ -8485,7 +8485,7 @@
         "summary": "Edit a live post",
         "externalDocs": {
           "description": "Edit a live post",
-          "url": "https://docs.peal.social/developers/posting/published"
+          "url": "https://docs.peal.social/pealapi/posting#published"
         },
         "requestBody": {
           "content": {
@@ -8641,7 +8641,7 @@
         "summary": "Delete a live post from a platform",
         "externalDocs": {
           "description": "Delete a live post from a platform",
-          "url": "https://docs.peal.social/developers/posting/published"
+          "url": "https://docs.peal.social/pealapi/posting#published"
         }
       }
     },
@@ -8787,7 +8787,7 @@
         "summary": "Pin a live post",
         "externalDocs": {
           "description": "Pin a live post",
-          "url": "https://docs.peal.social/developers/posting/published"
+          "url": "https://docs.peal.social/pealapi/posting#published"
         }
       },
       "delete": {
@@ -8931,7 +8931,7 @@
         "summary": "Unpin a live post",
         "externalDocs": {
           "description": "Unpin a live post",
-          "url": "https://docs.peal.social/developers/posting/published"
+          "url": "https://docs.peal.social/pealapi/posting#published"
         }
       }
     },
@@ -9077,7 +9077,7 @@
         "summary": "Toggle comments on a live post",
         "externalDocs": {
           "description": "Toggle comments on a live post",
-          "url": "https://docs.peal.social/developers/posting/published"
+          "url": "https://docs.peal.social/pealapi/posting#published"
         },
         "requestBody": {
           "content": {
@@ -9233,7 +9233,7 @@
         "summary": "Update live post metadata",
         "externalDocs": {
           "description": "Update live post metadata",
-          "url": "https://docs.peal.social/developers/posting/published"
+          "url": "https://docs.peal.social/pealapi/posting#published"
         },
         "requestBody": {
           "content": {
@@ -9388,7 +9388,7 @@
         "summary": "Approve a post",
         "externalDocs": {
           "description": "Approve a post",
-          "url": "https://docs.peal.social/guides/posts/review"
+          "url": "https://docs.peal.social/pealcreative/posts/review"
         },
         "requestBody": {
           "content": {
@@ -9533,7 +9533,7 @@
         "summary": "Send a post back for changes",
         "externalDocs": {
           "description": "Send a post back for changes",
-          "url": "https://docs.peal.social/guides/posts/review"
+          "url": "https://docs.peal.social/pealcreative/posts/review"
         },
         "requestBody": {
           "content": {
@@ -10250,7 +10250,7 @@
         "summary": "List the posts waiting for an approval",
         "externalDocs": {
           "description": "List the posts waiting for an approval",
-          "url": "https://docs.peal.social/guides/posts/review"
+          "url": "https://docs.peal.social/pealcreative/posts/review"
         }
       }
     },
@@ -93758,84 +93758,84 @@
       "name": "workspace",
       "externalDocs": {
         "description": "Workspace",
-        "url": "https://docs.peal.social/guides/workspace"
+        "url": "https://docs.peal.social/pealcreative/workspace"
       }
     },
     {
       "name": "socialAccounts",
       "externalDocs": {
         "description": "Social accounts",
-        "url": "https://docs.peal.social/guides/channels"
+        "url": "https://docs.peal.social/pealcreative/channels"
       }
     },
     {
       "name": "lookups",
       "externalDocs": {
         "description": "Social accounts",
-        "url": "https://docs.peal.social/guides/channels"
+        "url": "https://docs.peal.social/pealcreative/channels"
       }
     },
     {
       "name": "connect",
       "externalDocs": {
         "description": "Programmatic connect",
-        "url": "https://docs.peal.social/guides/channels"
+        "url": "https://docs.peal.social/pealcreative/channels"
       }
     },
     {
       "name": "oauthApps",
       "externalDocs": {
         "description": "OAuth applications",
-        "url": "https://docs.peal.social/guides/channels"
+        "url": "https://docs.peal.social/pealcreative/channels"
       }
     },
     {
       "name": "connectLinks",
       "externalDocs": {
         "description": "Social accounts",
-        "url": "https://docs.peal.social/guides/channels"
+        "url": "https://docs.peal.social/pealcreative/channels"
       }
     },
     {
       "name": "media",
       "externalDocs": {
         "description": "Media",
-        "url": "https://docs.peal.social/guides/media"
+        "url": "https://docs.peal.social/pealcreative/media"
       }
     },
     {
       "name": "posts",
       "externalDocs": {
         "description": "Posting through the API",
-        "url": "https://docs.peal.social/developers/posting"
+        "url": "https://docs.peal.social/pealapi/posting"
       }
     },
     {
       "name": "validate",
       "externalDocs": {
         "description": "Pre-flight validation",
-        "url": "https://docs.peal.social/developers/posting"
+        "url": "https://docs.peal.social/pealapi/posting#validate"
       }
     },
     {
       "name": "approvals",
       "externalDocs": {
         "description": "Approvals",
-        "url": "https://docs.peal.social/guides/posts/review"
+        "url": "https://docs.peal.social/pealcreative/posts/review"
       }
     },
     {
       "name": "pendingApprovals",
       "externalDocs": {
         "description": "Approvals",
-        "url": "https://docs.peal.social/guides/posts/review"
+        "url": "https://docs.peal.social/pealcreative/posts/review"
       }
     },
     {
       "name": "queues",
       "externalDocs": {
         "description": "Queues",
-        "url": "https://docs.peal.social/developers/posting/queues"
+        "url": "https://docs.peal.social/pealapi/posting/queues"
       }
     },
     {
@@ -93843,7 +93843,7 @@
       "description": "Evergreen recycling rules that repeat scheduled or published posts on a DST-safe wall-clock cadence with optional text variants and queue placement.",
       "externalDocs": {
         "description": "Evergreen recycling",
-        "url": "https://docs.peal.social/guides/posts"
+        "url": "https://docs.peal.social/pealcreative/posts"
       }
     },
     {
@@ -93851,49 +93851,49 @@
       "description": "Automated RSS, Atom, and JSON feeds that poll public HTTPS URLs and turn newly appearing items into drafts or queued posts.",
       "externalDocs": {
         "description": "Automated feeds",
-        "url": "https://docs.peal.social/guides/posts"
+        "url": "https://docs.peal.social/pealcreative/posts"
       }
     },
     {
       "name": "tags",
       "externalDocs": {
         "description": "Organising posts",
-        "url": "https://docs.peal.social/guides/posts/organise"
+        "url": "https://docs.peal.social/pealcreative/posts/organise"
       }
     },
     {
       "name": "signatures",
       "externalDocs": {
         "description": "Organising posts",
-        "url": "https://docs.peal.social/guides/posts/organise"
+        "url": "https://docs.peal.social/pealcreative/posts/organise"
       }
     },
     {
       "name": "socialAccountSets",
       "externalDocs": {
         "description": "Organising posts",
-        "url": "https://docs.peal.social/guides/posts/organise"
+        "url": "https://docs.peal.social/pealcreative/posts/organise"
       }
     },
     {
       "name": "usage",
       "externalDocs": {
         "description": "Plans and billing",
-        "url": "https://docs.peal.social/guides/workspace/billing"
+        "url": "https://docs.peal.social/pealcreative/workspace/billing"
       }
     },
     {
       "name": "links",
       "externalDocs": {
         "description": "Short links",
-        "url": "https://docs.peal.social/guides/posts/published"
+        "url": "https://docs.peal.social/pealcreative/posts/published"
       }
     },
     {
       "name": "analytics",
       "externalDocs": {
         "description": "Analytics",
-        "url": "https://docs.peal.social/guides/engage/analytics#api"
+        "url": "https://docs.peal.social/pealapi/analytics#overview"
       }
     },
     {
@@ -93901,88 +93901,88 @@
       "description": "Support-desk performance analytics over unified inbox activity (DMs, comments, reviews, mentions): daily volume, 7 × 24 activity heatmap, source breakdown, first-response and resolution SLAs, top accounts, and per-conversation metrics. Requires `inbox:read` (and `messages:read` for conversation-level details); reads never consume outbound message quota.",
       "externalDocs": {
         "description": "Inbox Analytics API",
-        "url": "https://docs.peal.social/developers"
+        "url": "https://docs.peal.social/pealapi/analytics#exports"
       }
     },
     {
       "name": "ads",
       "externalDocs": {
         "description": "Ads",
-        "url": "https://docs.peal.social/developers/ads#api"
+        "url": "https://docs.peal.social/pealapi/ads#api"
       }
     },
     {
       "name": "adsCreatives",
       "externalDocs": {
         "description": "Ads Creatives, Insights & Staged Changes",
-        "url": "https://docs.peal.social/developers/ads#creatives-and-insights"
+        "url": "https://docs.peal.social/pealapi/ads#api"
       }
     },
     {
       "name": "adsTargeting",
       "externalDocs": {
         "description": "Ads Targeting & Audiences",
-        "url": "https://docs.peal.social/developers/ads#targeting-and-audiences"
+        "url": "https://docs.peal.social/pealapi/ads#targeting-and-audiences"
       }
     },
     {
       "name": "adsLeads",
       "externalDocs": {
         "description": "Ads Leads, Messaging & Calls",
-        "url": "https://docs.peal.social/developers/ads#leads-messaging-and-calls"
+        "url": "https://docs.peal.social/pealapi/ads#targeting-and-audiences"
       }
     },
     {
       "name": "trackingTags",
       "externalDocs": {
         "description": "Tracking Tags & Pixels",
-        "url": "https://docs.peal.social/developers/ads#pixels-and-conversions"
+        "url": "https://docs.peal.social/pealapi/ads#pixels-and-conversions"
       }
     },
     {
       "name": "conversionEvents",
       "externalDocs": {
         "description": "Server-Side Conversions API",
-        "url": "https://docs.peal.social/developers/ads#conversions-api"
+        "url": "https://docs.peal.social/pealapi/ads#conversions-api"
       }
     },
     {
       "name": "Comments",
       "description": "Read commented posts (including posts published outside Peal and paid ads), inspect comment threads and nested replies, reply publicly or privately, moderate (hide/unhide/delete), archive, and settle unconfirmed deliveries across connected social networks.",
       "externalDocs": {
-        "description": "Peal's developer docs",
-        "url": "https://docs.peal.social/developers"
+        "description": "Comments API",
+        "url": "https://docs.peal.social/pealapi/inbox#comments"
       }
     },
     {
       "name": "Comment Automations",
       "description": "Keyword-driven Comments-to-DM and public auto-reply rules, with execution logs, keyword miss samples, and short-link click tracking.",
       "externalDocs": {
-        "description": "Peal's developer docs",
-        "url": "https://docs.peal.social/developers"
+        "description": "Comments and automations API",
+        "url": "https://docs.peal.social/pealapi/inbox#comments"
       }
     },
     {
       "name": "Inbox posts",
       "description": "React to posts (like / unlike) across connected social networks.",
       "externalDocs": {
-        "description": "Peal's developer docs",
-        "url": "https://docs.peal.social/developers"
+        "description": "Comments API",
+        "url": "https://docs.peal.social/pealapi/inbox#comments"
       }
     },
     {
       "name": "Ad comments",
       "description": "Read, reply to, and delete comments on paid ad creatives (such as Meta ads) connected to the workspace.",
       "externalDocs": {
-        "description": "Peal's developer docs",
-        "url": "https://docs.peal.social/developers"
+        "description": "Comments API",
+        "url": "https://docs.peal.social/pealapi/inbox#comments"
       }
     },
     {
       "name": "messages",
       "externalDocs": {
         "description": "Direct messaging API",
-        "url": "https://docs.peal.social/developers"
+        "url": "https://docs.peal.social/pealapi/inbox#conversations"
       }
     },
     {
@@ -93990,7 +93990,7 @@
       "description": "Read and manage customer reviews and recommendations from Google Business Profile locations and Facebook Pages.",
       "externalDocs": {
         "description": "Reviews API",
-        "url": "https://docs.peal.social/developers"
+        "url": "https://docs.peal.social/pealapi/inbox#reviews-mentions"
       }
     },
     {
@@ -93998,7 +93998,7 @@
       "description": "List and reply to public brand mentions and tags across Instagram, Facebook Pages, and LinkedIn Organization Pages.",
       "externalDocs": {
         "description": "Mentions inbox reference",
-        "url": "https://docs.peal.social/developers"
+        "url": "https://docs.peal.social/pealapi/inbox#reviews-mentions"
       }
     },
     {
@@ -94006,7 +94006,7 @@
       "description": "Manage Facebook Messenger Page custom labels and attach or remove them on Messenger conversations.",
       "externalDocs": {
         "description": "Messenger Page labels API",
-        "url": "https://docs.peal.social/developers"
+        "url": "https://docs.peal.social/pealapi/inbox#contacts-broadcasts"
       }
     },
     {
@@ -94014,7 +94014,7 @@
       "description": "Manage cross-channel inbox contacts, audience tags, subscription consent (`isSubscribed`), linked identities, and per-contact custom field values.",
       "externalDocs": {
         "description": "Contacts CRM API",
-        "url": "https://docs.peal.social/developers"
+        "url": "https://docs.peal.social/pealapi/inbox#contacts-broadcasts"
       }
     },
     {
@@ -94022,7 +94022,7 @@
       "description": "Define and manage typed custom fields for workspace CRM contacts.",
       "externalDocs": {
         "description": "Custom fields API",
-        "url": "https://docs.peal.social/developers"
+        "url": "https://docs.peal.social/pealapi/inbox#contacts-broadcasts"
       }
     },
     {
@@ -94030,14 +94030,14 @@
       "description": "Create, segment, schedule, cancel, and send consent-gated multi-recipient messaging broadcasts with idempotent per-recipient delivery and accurate `outboundMessages` metering.",
       "externalDocs": {
         "description": "Broadcasts API",
-        "url": "https://docs.peal.social/developers"
+        "url": "https://docs.peal.social/pealapi/inbox#contacts-broadcasts"
       }
     },
     {
       "name": "automations",
       "externalDocs": {
         "description": "Automations",
-        "url": "https://docs.peal.social/developers/automations"
+        "url": "https://docs.peal.social/pealapi/automations"
       }
     },
     {
@@ -94045,7 +94045,7 @@
       "description": "Timed contact drip sequences with relative step offsets (`0m`, `1d`), reply stop conditions, 24h platform window compliance, and WhatsApp template support.",
       "externalDocs": {
         "description": "Drip sequences reference",
-        "url": "https://docs.peal.social/developers/automations#sequences"
+        "url": "https://docs.peal.social/pealapi/automations#sequences"
       }
     },
     {
@@ -94053,7 +94053,7 @@
       "description": "Directed graph chat workflows supporting 8 triggers, 16 core node types, variable interpolation, version history, dry-run testing, API triggers, and execution timelines.",
       "externalDocs": {
         "description": "Chat workflows reference",
-        "url": "https://docs.peal.social/developers/automations#workflows"
+        "url": "https://docs.peal.social/pealapi/automations#workflows"
       }
     },
     {
@@ -94061,21 +94061,21 @@
       "description": "Scheduled automated ad rules evaluating campaign, ad-set, and ad metrics over lookback windows to pause, resume, rebudget, or alert, with full undo support and kill-switch enforcement.",
       "externalDocs": {
         "description": "Automated ad rules reference",
-        "url": "https://docs.peal.social/developers/automations#ad-rules"
+        "url": "https://docs.peal.social/pealapi/automations#ad-rules"
       }
     },
     {
       "name": "auditLogs",
       "externalDocs": {
         "description": "Audit logs",
-        "url": "https://docs.peal.social/guides/workspace"
+        "url": "https://docs.peal.social/pealcreative/workspace"
       }
     },
     {
       "name": "webhooks",
       "externalDocs": {
         "description": "Webhooks",
-        "url": "https://docs.peal.social/developers/webhooks"
+        "url": "https://docs.peal.social/pealapi/webhooks"
       }
     }
   ],

@@ -184,7 +184,7 @@ export const ExternalPostsQuerySchema = Schema.Struct({
 const socialAccountId = { socialAccountId: Schema.String };
 const accountErrors = [...workspaceErrors, SocialAccountNotFound];
 const accountsDocs = OpenApi.annotations({
-  externalDocs: docsLink("/guides/channels", "Social accounts"),
+  externalDocs: docsLink("/pealcreative/channels", "Social accounts"),
 });
 
 export class SocialAccountsGroup extends HttpApiGroup.make("socialAccounts")

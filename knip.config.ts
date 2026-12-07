@@ -34,6 +34,7 @@ const config: KnipConfig = {
       // The root's scripts and their tests (`bun test ./scripts/` in CI),
       // and peal-skills, which has no package.json of its own.
       entry: [
+        ".agents/skills/*/scripts/*.mjs",
         "scripts/*.ts",
         // The lint and format of the packages built on Alchemy, which
         // scripts/lint-effect.ts passes to oxlint and oxfmt by name.

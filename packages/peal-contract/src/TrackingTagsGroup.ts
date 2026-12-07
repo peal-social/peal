@@ -50,7 +50,7 @@ const networkErrors = [
 ] as const;
 
 const docs = OpenApi.annotations({
-  externalDocs: docsLink("/developers/ads#pixels-and-conversions", "Tracking Tags & Pixels"),
+  externalDocs: docsLink("/pealapi/ads#pixels-and-conversions", "Tracking Tags & Pixels"),
 });
 
 /**

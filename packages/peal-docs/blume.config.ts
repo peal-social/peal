@@ -135,53 +135,37 @@ export default defineConfig({
   // docs image's serve.ts writes into X-Forwarded-For. The count is the
   // server's own memory, exact as the image runs one process.
   rateLimit: memory({ requests: 10, window: 600 }),
-  // One tab per reader, each a folder of docs/ (DESIGN.md, Docs): the
-  // loose pages at the root are Get started.
+  // Five-section IA, one top-level tab per journey: Overview (root pages),
+  // PealCreative, PealAPI, API Reference, and Changelog.
   navigation: {
-    // The changelog is the site's page, which every copy of the docs links
-    // to: what Peal's releases bring is the same for a self-hosted Peal.
-    // A header link has one address for every language (Blume localises
-    // its label alone), so French readers land on the English page, which
-    // links to its French version.
-    actions: [
-      {
-        href: "https://peal.social/changelog",
-        label: { en: "Changelog", fr: "Journal des modifications" },
-      },
-    ],
     // A section with pages of its own drills down, as the app's sidebar
     // does: its pages replace the list, under a link back.
     sidebar: { display: "page" },
     tabs: [
       {
-        label: { en: "Get started", fr: "Démarrer" },
+        label: { en: "Overview", fr: "Vue d’ensemble" },
         path: "/",
         icon: "house",
       },
       {
-        label: { en: "Guides", fr: "Guides" },
-        path: "/guides",
+        label: { en: "PealCreative", fr: "PealCreative" },
+        path: "/pealcreative",
         icon: "square-pen",
       },
       {
-        label: { en: "Platforms", fr: "Plateformes" },
-        path: "/platforms",
-        icon: "layout-grid",
-      },
-      {
-        label: { en: "Developers", fr: "Développeurs" },
-        path: "/developers",
+        label: { en: "PealAPI", fr: "PealAPI" },
+        path: "/pealapi",
         icon: "code-xml",
       },
       {
-        label: { en: "API reference", fr: "Référence de l’API" },
+        label: { en: "API Reference", fr: "Référence de l’API" },
         path: "/reference",
         icon: "braces",
       },
       {
-        label: { en: "Self-hosting", fr: "Auto-hébergement" },
-        path: "/self-hosting",
-        icon: "server",
+        label: { en: "Changelog", fr: "Journal des modifications" },
+        path: "/changelog",
+        icon: "history",
       },
     ],
   },

@@ -145,7 +145,7 @@ The console calls the short links model's staff Api under `/api/staff/short-link
 
 ## Set a workspace's API rate limit [#rate-limits]
 
-On a server that bills, a workspace's page shows the [rate limit](/pealapi/conventions#rate-limits#standing) its keys and the applications acting in it send under. It's {{api-without-en}} requests a minute without a payment method, the server's setting with one, or a limit of the workspace's own.
+On a server that bills, a workspace's page shows the [rate limit](/pealapi/conventions#rate-limits) its keys and the applications acting in it send under. It's {{api-without-en}} requests a minute without a payment method, the server's setting with one, or a limit of the workspace's own.
 
 Staff give a workspace its own limit on request, usually {{api-on-request-en}}, from 1 to 10,000, with a reason. They remove it the same way. It applies within a minute, whatever the billing account pays, and goes with the workspace. Each change is recorded in the audit log first (`setRequestLimit`, with the limit).
 

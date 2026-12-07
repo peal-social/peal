@@ -613,6 +613,6 @@ export class CommentAutomationsGroup extends HttpApiGroup.make("commentAutomatio
       title: "Comment Automations",
       description:
         "Keyword-driven Comments-to-DM and public auto-reply rules, with execution logs, keyword miss samples, and short-link click tracking.",
-      externalDocs: docsLink("/developers", "Peal's developer docs"),
+      externalDocs: docsLink("/pealapi/inbox#comments", "Comments and automations API"),
     }),
   ) {}

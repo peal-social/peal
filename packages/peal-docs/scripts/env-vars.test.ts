@@ -48,42 +48,29 @@ const internalTestOnlyVars = new Set([
 ]);
 
 const resolveEnvDoc = (locale: "en" | "fr"): string => {
-  const candidates =
+  const filePath =
     locale === "en"
-      ? [
-          path.join(
-            docsRoot,
-            "pealapi",
-            "self-hosting",
-            "environment-variables.mdx"
-          ),
-          path.join(docsRoot, "self-hosting", "environment-variables.mdx"),
-        ]
-      : [
-          path.join(
-            docsRoot,
-            "fr",
-            "pealapi",
-            "self-hosting",
-            "environment-variables.mdx"
-          ),
-          path.join(
-            docsRoot,
-            "fr",
-            "self-hosting",
-            "environment-variables.mdx"
-          ),
-        ];
+      ? path.join(
+          docsRoot,
+          "pealapi",
+          "self-hosting",
+          "environment-variables.mdx"
+        )
+      : path.join(
+          docsRoot,
+          "fr",
+          "pealapi",
+          "self-hosting",
+          "environment-variables.mdx"
+        );
 
-  const match = candidates.find((candidate) => existsSync(candidate));
-
-  if (match === undefined) {
+  if (!existsSync(filePath)) {
     throw new Error(
-      `Missing ${locale.toUpperCase()} environment-variables.mdx in ${candidates.join(", ")}`
+      `Missing ${locale.toUpperCase()} environment-variables.mdx at ${filePath}`
     );
   }
 
-  return readFileSync(match, "utf-8");
+  return readFileSync(filePath, "utf-8");
 };
 
 const collectRuntimeEnvVars = (): readonly string[] => {
