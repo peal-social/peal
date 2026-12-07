@@ -1,0 +1,32 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.peal-social/peal",
+  "title": "Peal",
+  "description": "Social media scheduling, publishing, inbox, and analytics for teams and AI agents.",
+  "websiteUrl": "https://docs.peal.social/developers/mcp",
+  "version": "0.2.0",
+  "repository": {
+    "url": "https://github.com/peal-social/peal",
+    "source": "github",
+    "id": "1450695074",
+    "subfolder": "packages/peal-skills"
+  },
+  "icons": [
+    {
+      "src": "https://peal.social/apple-touch-icon.png",
+      "mimeType": "image/png",
+      "sizes": ["180x180"]
+    },
+    {
+      "src": "https://peal.social/favicon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://app.peal.social/api/mcp"
+    }
+  ]
+}

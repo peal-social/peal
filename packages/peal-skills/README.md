@@ -39,7 +39,8 @@ Peal's site also serves the skill for discovery, at
 | `.claude-plugin/plugin.json`, `.mcp.json` | Claude's plugins                                 | Claude Code, claude.ai, Claude's desktop app and Cowork; OpenClaw takes it as a bundle                   |
 | `.codex-plugin/plugin.json`, `.mcp.json`  | Codex plugins                                    | OpenAI Codex (`openai/plugins` layout)                                                                   |
 | `.cursor-plugin/plugin.json`, `.mcp.json` | Cursor's plugins                                 | Cursor                                                                                                   |
-| `skills/`                                 | Agent Skills                                     | every client above, and the `skills` command line                                                        |
+| `server.json`                             | Official MCP Registry (`2025-12-11`)             | Official MCP Registry (`io.github.peal-social/peal`), VS Code, GitHub Copilot, downstream catalogs       |
+| `skills/`                                 | Agent Skills                                     | every client above, ClawHub (OpenClaw & Hermes), and the `skills` command line                           |
 | `assets/logo.svg`, `assets/icon.png`      |                                                  | vector logo/composer icon and 512×512 PNG listing icon                                                   |
 
 The repository's root holds the marketplaces that point at this folder:

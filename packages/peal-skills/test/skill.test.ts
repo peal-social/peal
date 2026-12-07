@@ -358,4 +358,19 @@ describe("the plugin's manifests", () => {
     expect(cursor["mcpServers"]).toBe("./.mcp.json");
     expect(codex["mcpServers"]).toBe("./.mcp.json");
   });
+
+  it("keeps server.json aligned with the plugin version and MCP Registry rules", () => {
+    const server = decodeManifest(path.join(root, "server.json"));
+
+    expect(server["name"]).toBe("io.github.peal-social/peal");
+    expect(server["version"]).toBe(agentPlugin["version"]);
+    expect(String(server["description"]).length).toBeGreaterThan(0);
+    expect(String(server["description"]).length).toBeLessThanOrEqual(100);
+    expect(server["remotes"]).toEqual([
+      {
+        type: "streamable-http",
+        url: "https://app.peal.social/api/mcp",
+      },
+    ]);
+  });
 });

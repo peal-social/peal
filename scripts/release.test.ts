@@ -141,11 +141,16 @@ describe("parseReleaseArguments", () => {
       name: "peal-n8n",
       spec: "patch",
     });
+    expect(parseReleaseArguments(["version", "peal-skills", "patch"])).toEqual({
+      command: "version",
+      name: "peal-skills",
+      spec: "patch",
+    });
   });
 
   it("refuses an unknown package or command", () => {
     expect(() => parseReleaseArguments(["notes", "peal-web"])).toThrow(
-      "peal-sdk, peal-cli or peal-n8n"
+      "peal-sdk, peal-cli, peal-n8n or peal-skills"
     );
     expect(() => parseReleaseArguments(["publish"])).toThrow("Usage");
   });
@@ -159,10 +164,10 @@ describe("the released packages", () => {
       await readFile(path.join(root, directory, file), "utf-8");
 
     const packages = await Promise.all(
-      releasables.map(async ({ directory, name }) => ({
+      releasables.map(async ({ directory, manifest, name }) => ({
         directory,
         entries: await read(directory, "CHANGELOG.md"),
-        manifest: await read(directory, "package.json"),
+        manifest: await read(directory, manifest ?? "package.json"),
         name,
       }))
     );

@@ -29,6 +29,8 @@
     "nx": "nx"
   },
   "devDependencies": {
+    "@distilled.cloud/clawhub": "https://pkg.distilled.cloud/@distilled.cloud/clawhub/pr:2337:baf07d1",
+    "@distilled.cloud/mcp-registry": "https://pkg.distilled.cloud/@distilled.cloud/mcp-registry/pr:2524:69dd5dd",
     "@effect/platform-bun": "4.2.0",
     "@effect/tsgo": "0.74.3",
     "@peal-social/sdk": "workspace:*",
