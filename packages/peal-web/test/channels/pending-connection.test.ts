@@ -1,31 +1,41 @@
-import { afterEach, describe, expect, it } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
+import { Effect } from "effect";
+import { makeMemoryBrowserStorage } from "#browser/storage.ts";
 import {
-  forgetConnection,
-  pendingWorkspace,
-  rememberConnection,
+  forgetConnectionEffect,
+  pendingWorkspaceEffect,
+  rememberConnectionEffect,
 } from "#channels/pending-connection.ts";
 
 const workspaceId = "5b1c5f7e-3d2a-4c1b-9e8f-7a6b5c4d3e2f";
 
 describe("the connection a tab started", () => {
-  afterEach(() => {
-    globalThis.sessionStorage.clear();
-  });
+  it.effect("is remembered for its platform until forgotten", () =>
+    Effect.gen(function* () {
+      const mem = makeMemoryBrowserStorage();
 
-  it("is remembered for its platform until forgotten", () => {
-    rememberConnection({ platform: "mastodon", workspaceId });
+      yield* Effect.gen(function* () {
+        yield* rememberConnectionEffect({ platform: "mastodon", workspaceId });
 
-    expect(pendingWorkspace("mastodon")).toBe(workspaceId);
-    expect(pendingWorkspace("bluesky")).toBeNull();
+        expect(yield* pendingWorkspaceEffect("mastodon")).toBe(workspaceId);
+        expect(yield* pendingWorkspaceEffect("bluesky")).toBeNull();
 
-    forgetConnection();
+        yield* forgetConnectionEffect;
 
-    expect(pendingWorkspace("mastodon")).toBeNull();
-  });
+        expect(yield* pendingWorkspaceEffect("mastodon")).toBeNull();
+      }).pipe(Effect.provide(mem.layer));
+    }),
+  );
 
-  it("reads as none when the tab stored something else", () => {
-    globalThis.sessionStorage.setItem("peal.channels.pending-connection", "{not json");
+  it.effect("reads as none when the tab stored something else", () =>
+    Effect.gen(function* () {
+      const mem = makeMemoryBrowserStorage();
 
-    expect(pendingWorkspace("mastodon")).toBeNull();
-  });
+      yield* mem.session.set("peal.channels.pending-connection", "{not json");
+
+      const workspace = yield* pendingWorkspaceEffect("mastodon").pipe(Effect.provide(mem.layer));
+
+      expect(workspace).toBeNull();
+    }),
+  );
 });

@@ -1,5 +1,4 @@
 import "../../../styles/consent.css";
-import { DateTime, Effect } from "effect";
 import { defaultLocale, locales } from "../locales";
 import type { Locale } from "../locales";
 import { browserSignals, dayOf, givenAnswerOf, modeOf } from "./answer";
@@ -263,7 +262,7 @@ export class PealConsent extends HTMLElement {
     }
 
     const t = this.#messages;
-    const today = DateTime.now.pipe(Effect.map(DateTime.toEpochMillis), Effect.runSync, dayOf);
+    const today = dayOf(Date.now());
     const given = givenAnswerOf(document.cookie, today);
 
     const signalled =
@@ -347,12 +346,7 @@ export class PealConsent extends HTMLElement {
 
     // The one place the answer is written: the site, the docs and the blog
     // read it, and measurement follows it.
-    const cookie = answerCookie(
-      answer,
-      DateTime.now.pipe(Effect.map(DateTime.toEpochMillis), Effect.runSync, dayOf),
-      domain,
-      location.protocol === "https:",
-    );
+    const cookie = answerCookie(answer, dayOf(Date.now()), domain, location.protocol === "https:");
 
     writeCookie(cookie.name, cookie.value, cookie.attributes);
     window.dispatchEvent(new ConsentAnswered(answer));

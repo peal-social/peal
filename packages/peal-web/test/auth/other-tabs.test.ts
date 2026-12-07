@@ -26,7 +26,7 @@ import {
   tabAnswer,
 } from "#auth/other-tabs.ts";
 import type { BrowserLocationLike, OtherTabsEventTarget, TabSide } from "#auth/other-tabs.ts";
-import { forgetPersonKeys, personKeyOf } from "#auth/person-storage.ts";
+import { forgetPersonKeysEffect, personKeyOf } from "#auth/person-storage.ts";
 import { AuthService } from "#auth/service.ts";
 import { sessionNewsKey, tellOtherTabs } from "#auth/session-news.ts";
 import { isLeaving, resetTabPerson, showPerson, tabPerson } from "#auth/tab-person.ts";
@@ -558,13 +558,13 @@ describe("mounting multi-tab storage and pageshow listeners", () => {
           ),
         ).toBeTruthy();
 
-        // Seed per-person storage and confirm forgetPersonKeys clears only Ada's keys.
+        // Seed per-person storage and confirm forgetPersonKeysEffect clears only Ada's keys.
         const adaKey = personKeyOf("studio-draft", { userId: ada, workspaceId: "ws_1" });
         const bobKey = personKeyOf("studio-draft", { userId: bob, workspaceId: "ws_1" });
 
         fakeLocalStorage.setItem(adaKey, "ada-draft");
         fakeLocalStorage.setItem(bobKey, "bob-draft");
-        forgetPersonKeys(Option.some(fakeLocalStorage), ada);
+        yield* forgetPersonKeysEffect(ada).pipe(Effect.provide(BrowserStorage.liveLayer));
         expect(storageMap.has(adaKey)).toBeFalsy();
         expect(storageMap.has(bobKey)).toBeTruthy();
 

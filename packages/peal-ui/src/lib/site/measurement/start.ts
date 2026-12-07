@@ -1,4 +1,3 @@
-import { DateTime, Effect } from "effect";
 import { answerOf, consentDays, dayOf, givenAnswerOf } from "../consent/answer";
 import type { Answer } from "../consent/answer";
 import { ConsentAnswered } from "../consent/consent-answered";
@@ -91,7 +90,7 @@ export const startMeasurement = async (
   element: MeasuredElement,
   load: () => Promise<SiteSdk> = loadSdk,
   watch: typeof watchWebVitals = watchWebVitals,
-  now: () => number = () => DateTime.now.pipe(Effect.map(DateTime.toEpochMillis), Effect.runSync),
+  now: () => number = Date.now,
 ): Promise<void> => {
   const key = present(element.dataset["key"]);
   const host = present(element.dataset["host"]);

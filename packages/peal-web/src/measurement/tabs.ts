@@ -1,5 +1,5 @@
 import { Effect, Option, Schema } from "effect";
-import { browserLocalStorage, BrowserStorage } from "#browser/storage.ts";
+import { BrowserStorage } from "#browser/storage.ts";
 
 /**
  * The storage key a tab of Peal writes its news to, and removes at once:
@@ -25,22 +25,10 @@ export const TabNewsSchema = Schema.Union([
 export type TabNews = typeof TabNewsSchema.Type;
 
 /**
- * Tells the browser's other tabs: written, then removed at once, so
- * nothing stays. A browser that refuses storage tells nothing, and the
+ * Tells the browser's other tabs via `BrowserStorage`: written, then removed at
+ * once, so nothing stays. A browser that refuses storage tells nothing, and the
  * other tabs follow when they are shown again.
  */
-export const tellTabs = (news: TabNews): void => {
-  for (const storage of Option.toArray(browserLocalStorage())) {
-    try {
-      storage.setItem(tabsKey, JSON.stringify(news));
-      storage.removeItem(tabsKey);
-    } catch {
-      // Nothing more to do.
-    }
-  }
-};
-
-/** Effect-native version of `tellTabs` backed by `BrowserStorage`. */
 export const tellTabsEffect = (news: TabNews): Effect.Effect<void, never, BrowserStorage> =>
   Effect.gen(function* tell() {
     const { local } = yield* BrowserStorage;

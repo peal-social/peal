@@ -1,4 +1,3 @@
-import { DateTime, Effect } from "effect";
 import { answerOf, browserSignals, dayOf, modeOf } from "./answer";
 import type { PealConsent } from "./element";
 
@@ -61,10 +60,7 @@ const startPage = () => {
     document.addEventListener("click", opens);
   }
 
-  const answer = answerOf(
-    document.cookie,
-    DateTime.now.pipe(Effect.map(DateTime.toEpochMillis), Effect.runSync, dayOf),
-  );
+  const answer = answerOf(document.cookie, dayOf(Date.now()));
 
   const mode = modeOf({
     answer,

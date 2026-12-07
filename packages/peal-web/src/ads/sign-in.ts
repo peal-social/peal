@@ -4,7 +4,7 @@ import { Network } from "peal-domain-ads/Network";
 import type { Network as NetworkType } from "peal-domain-ads/Network";
 import type { RouteRefused } from "#api/server-route.ts";
 import { callRoute } from "#api/server-route.ts";
-import { browserSessionStorage, BrowserStorage } from "#browser/storage.ts";
+import { BrowserStorage } from "#browser/storage.ts";
 import type { AdsError } from "./errors.ts";
 
 // Pending ad network sign-in remembered in sessionStorage between redirecting
@@ -20,14 +20,7 @@ export type PendingAdSignIn = typeof PendingAdSignInSchema.Type;
 
 const decodePending = Schema.decodeUnknownOption(Schema.fromJsonString(PendingAdSignInSchema));
 
-/** Remembers the ad sign-in about to leave for the ad network. */
-export const rememberAdSignIn = (pending: PendingAdSignIn): void => {
-  for (const tab of Option.toArray(browserSessionStorage())) {
-    tab.setItem(storageKey, JSON.stringify(pending));
-  }
-};
-
-/** Effect-native version of `rememberAdSignIn` backed by `BrowserStorage`. */
+/** Remembers the ad sign-in about to leave for the ad network via `BrowserStorage`. */
 export const rememberAdSignInEffect = (
   pending: PendingAdSignIn,
 ): Effect.Effect<void, never, BrowserStorage> =>
@@ -38,16 +31,6 @@ export const rememberAdSignInEffect = (
   });
 
 /** The workspace of the sign-in this tab started for `network`, or null. */
-export const pendingAdWorkspace = (network: NetworkType): string | null =>
-  browserSessionStorage().pipe(
-    Option.flatMap((tab) => Option.fromNullOr(tab.getItem(storageKey))),
-    Option.flatMap(decodePending),
-    Option.filter((pending) => pending.network === network),
-    Option.map(({ workspaceId }) => workspaceId),
-    Option.getOrNull,
-  );
-
-/** Effect-native version of `pendingAdWorkspace` backed by `BrowserStorage`. */
 export const pendingAdWorkspaceEffect = (
   network: NetworkType,
 ): Effect.Effect<string | null, never, BrowserStorage> =>
@@ -64,13 +47,6 @@ export const pendingAdWorkspaceEffect = (
   });
 
 /** Forgets the pending ad sign-in once the callback finishes. */
-export const forgetAdSignIn = (): void => {
-  for (const tab of Option.toArray(browserSessionStorage())) {
-    tab.removeItem(storageKey);
-  }
-};
-
-/** Effect-native version of `forgetAdSignIn` backed by `BrowserStorage`. */
 export const forgetAdSignInEffect: Effect.Effect<void, never, BrowserStorage> = Effect.gen(
   function* forget() {
     const { session } = yield* BrowserStorage;

@@ -360,6 +360,59 @@ export class AuthOAuthContinueCommand extends Command.Service<AuthOAuthContinueC
   );
 }
 
+export interface AnswerOAuthConsentInput {
+  readonly accept: boolean;
+  readonly activeWorkspaceId: string | null;
+  readonly allowAds: boolean;
+  readonly allowPublishing: boolean;
+  readonly scopes: readonly string[];
+}
+
+/**
+ * Re-pins the displayed workspace when allowing consent, then posts the OAuth
+ * consent decision to Better Auth — all within Effect with zero `Effect.runPromise`.
+ */
+export const answerOAuthConsentEffect = ({
+  accept,
+  activeWorkspaceId,
+  allowAds,
+  allowPublishing,
+  scopes,
+}: AnswerOAuthConsentInput): Effect.Effect<
+  { readonly redirectUrl?: string; readonly redirected: boolean },
+  AuthError,
+  AuthService | HttpClient.HttpClient
+> =>
+  Effect.gen(function* answerConsent() {
+    const auth = yield* AuthService;
+    const payload = accept
+      ? consentAnswer(scopes, { ads: allowAds, publishing: allowPublishing })
+      : ({ accept: false } as const);
+
+    if (payload.accept && activeWorkspaceId !== null) {
+      const active = yield* setActiveWorkspaceEffect(activeWorkspaceId);
+
+      if (active.error !== null) {
+        return yield* AuthError.make({
+          code: active.error.code ?? "SET_ACTIVE_FAILED",
+          message: "Could not complete authorization.",
+          status: active.error.status,
+        });
+      }
+    }
+
+    const result = yield* auth.oauth2Consent(payload);
+
+    if (!result.redirected) {
+      return yield* AuthError.make({
+        code: "OAUTH_CONSENT_FAILED",
+        message: "Could not complete authorization.",
+      });
+    }
+
+    return result;
+  });
+
 /**
  * Re-pins the displayed workspace when allowing consent, then posts the OAuth
  * consent decision to Better Auth — all within Effect with zero `Effect.runPromise`.
@@ -386,37 +439,11 @@ export class AuthOAuthConsentCommand extends Command.Service<AuthOAuthConsentCom
       const auth = yield* AuthService;
       const http = yield* HttpClient.HttpClient;
 
-      return ({ accept, activeWorkspaceId, allowAds, allowPublishing, scopes }) =>
-        Effect.gen(function* answerConsent() {
-          const payload = accept
-            ? consentAnswer(scopes, { ads: allowAds, publishing: allowPublishing })
-            : ({ accept: false } as const);
-
-          if (payload.accept && activeWorkspaceId !== null) {
-            const active = yield* setActiveWorkspaceEffect(activeWorkspaceId).pipe(
-              Effect.provideService(HttpClient.HttpClient, http),
-            );
-
-            if (active.error !== null) {
-              return yield* AuthError.make({
-                code: active.error.code ?? "SET_ACTIVE_FAILED",
-                message: "Could not complete authorization.",
-                status: active.error.status,
-              });
-            }
-          }
-
-          const result = yield* auth.oauth2Consent(payload);
-
-          if (!result.redirected) {
-            return yield* AuthError.make({
-              code: "OAUTH_CONSENT_FAILED",
-              message: "Could not complete authorization.",
-            });
-          }
-
-          return result;
-        });
+      return (input) =>
+        answerOAuthConsentEffect(input).pipe(
+          Effect.provideService(AuthService, auth),
+          Effect.provideService(HttpClient.HttpClient, http),
+        );
     }),
   );
 }
