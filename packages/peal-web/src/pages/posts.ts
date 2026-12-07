@@ -1,7 +1,7 @@
 import { DateTime, Effect, Option, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, UiSchema } from "effect/ui";
-import { Html, HtmlSubscription } from "effect/ui/html";
+import { Html, HtmlFiles, HtmlSubscription } from "effect/ui/html";
 import {
   Calendar,
   Check,
@@ -73,16 +73,12 @@ import type { StatusTone } from "peal-ui/effect/primitives";
 import { uiDataGroupHeader, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import { uiInspectorPane } from "peal-ui/effect/workspace/split-pane";
 import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
-import { BrowserClientsLayer, PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
-import { MediaApi } from "#api/domain.ts";
+import { PublishingUI, SocialAccountsUI, UploadMediaFileCommand } from "#api/domain-ui.ts";
 import { AllocateIdCommand, NewEntitySuffix } from "#api/entity-ids.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
-import { ShowToastCommand } from "#app-context.ts";
+import { CurrentCalendarDayQuery, ShowToastCommand } from "#app-context.ts";
 import { channelTitle } from "#channels/channel-name.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { browserTransfer, Transfer } from "#media/transfer.ts";
-import { uploadApiOf } from "#media/upload-api.ts";
-import { uploadFile } from "#media/upload-file.ts";
 import { mayCancel, mayUnschedule } from "#posts/bulk.ts";
 import { maxImportLength, readImportFile } from "#posts/import-file.ts";
 import { newImportKey } from "#posts/import-key.ts";
@@ -92,7 +88,7 @@ import { checkResultOf, importResultOf } from "#posts/import-result.ts";
 import type { ImportRowResult } from "#posts/import-result.ts";
 import { sampleCsv } from "#posts/import-sample.ts";
 import type { PostStatus } from "#posts/shapes.ts";
-import { AppRoute, localizePath } from "#routes.ts";
+import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
 
 const isSafeExternalUrl = (url: string | null | undefined): url is string =>
   typeof url === "string" && (url.startsWith("https://") || url.startsWith("http://"));
@@ -175,10 +171,9 @@ const BulkConfirmSchema = Schema.Struct({
 });
 
 const PostsListMsg = UiSchema.TaggedEnum({
-  BulkFinished: {
-    done: Schema.Int,
-    failed: Schema.Int,
+  BulkItemSettled: {
     kind: BulkActionKind,
+    ok: Schema.Boolean,
   },
   ChangedCalendarMonth: { delta: Schema.Int },
   ChangedLayout: { layout: Schema.Literals(["calendar", "list"]) },
@@ -224,61 +219,44 @@ const retryPostsListCmd = Command.make("PostsPage/RetryList", {}, () =>
   PublishingUI.List.invalidate(),
 );
 
-const runBulkPostsCmd = Command.make(
-  "PostsPage/RunBulk",
-  {
-    args: Schema.Struct({
-      ids: Schema.Array(Schema.String),
-      kind: BulkActionKind,
+const runBulkPostItem = (kind: typeof BulkActionKind.Type, rawId: string) => {
+  const postId = PostId.make(rawId);
+
+  if (kind === "unschedule") {
+    return PublishingUI.UnschedulePost.make({ input: { postId } }).pipe(
+      Command.match({
+        onFailure: () => PostsListMsg.BulkItemSettled({ kind, ok: false }),
+        onSuccess: () => PostsListMsg.BulkItemSettled({ kind, ok: true }),
+      }),
+    );
+  }
+
+  if (kind === "cancel") {
+    return PublishingUI.CancelPost.make({ input: { postId } }).pipe(
+      Command.match({
+        onFailure: () => PostsListMsg.BulkItemSettled({ kind, ok: false }),
+        onSuccess: () => PostsListMsg.BulkItemSettled({ kind, ok: true }),
+      }),
+    );
+  }
+
+  return PublishingUI.DeletePost.make({ input: { postId } }).pipe(
+    Command.match({
+      onFailure: () => PostsListMsg.BulkItemSettled({ kind, ok: false }),
+      onSuccess: () => PostsListMsg.BulkItemSettled({ kind, ok: true }),
     }),
-  },
-  ({ ids, kind }) =>
-    Effect.gen(function* runBulk() {
-      const unscheduleOpt = yield* Effect.serviceOption(PublishingUI.UnschedulePost);
-      const cancelOpt = yield* Effect.serviceOption(PublishingUI.CancelPost);
-      const removeOpt = yield* Effect.serviceOption(PublishingUI.DeletePost);
-      let done = 0;
-      let failed = 0;
+  );
+};
 
-      for (const rawId of ids) {
-        const postId = PostId.make(rawId);
-        let ok = false;
+const calendarMonthPartsOf = (day: string): { readonly month: number; readonly year: number } => {
+  const [y, m] = day.split("-");
+  const year = Number(y);
+  const month = Number(m) - 1;
 
-        if (kind === "unschedule" && Option.isSome(unscheduleOpt)) {
-          ok = yield* unscheduleOpt.value({ input: { postId } }).pipe(
-            Effect.match({
-              onFailure: () => false,
-              onSuccess: () => true,
-            }),
-          );
-        } else if (kind === "cancel" && Option.isSome(cancelOpt)) {
-          ok = yield* cancelOpt.value({ input: { postId } }).pipe(
-            Effect.match({
-              onFailure: () => false,
-              onSuccess: () => true,
-            }),
-          );
-        } else if (kind === "delete" && Option.isSome(removeOpt)) {
-          ok = yield* removeOpt.value({ input: { postId } }).pipe(
-            Effect.match({
-              onFailure: (failure) => failure._tag === "TimedOut",
-              onSuccess: () => true,
-            }),
-          );
-        }
-
-        if (ok) {
-          done += 1;
-        } else {
-          failed += 1;
-        }
-      }
-
-      yield* PublishingUI.List.invalidate();
-
-      return PostsListMsg.BulkFinished({ done, failed, kind });
-    }),
-);
+  return Number.isFinite(year) && Number.isFinite(month) && month >= 0 && month <= 11
+    ? { month, year }
+    : { month: 0, year: 2026 };
+};
 
 const postStatusTone = (status: string, result: string | null): StatusTone => {
   if (result === "failed") {
@@ -365,8 +343,11 @@ export const PostsPage = Html.component({
   model: Schema.Struct({
     bulkBusy: Schema.Boolean,
     bulkConfirm: Schema.NullOr(BulkConfirmSchema),
-    calendarMonth: Schema.Int,
-    calendarYear: Schema.Int,
+    bulkDone: Schema.Int,
+    bulkFailed: Schema.Int,
+    bulkPending: Schema.Int,
+    calendarMonth: Schema.NullOr(Schema.Int),
+    calendarYear: Schema.NullOr(Schema.Int),
     contextMenuPostId: Schema.NullOr(Schema.String),
     inspectedPostId: Schema.NullOr(Schema.String),
     layout: Schema.Literals(["calendar", "list"]),
@@ -413,10 +394,22 @@ export const PostsPage = Html.component({
       args: ({ props }) => ({ key: WorkspaceId.make(props.workspaceId) }),
       query: SocialAccountsUI.Roster,
     },
+    today: {
+      args: () => ({}),
+      query: CurrentCalendarDayQuery,
+    },
   },
+  restore: (model) => ({
+    ...model,
+    bulkBusy: false,
+    bulkConfirm: null,
+    bulkDone: 0,
+    bulkFailed: 0,
+    bulkPending: 0,
+    contextMenuPostId: null,
+  }),
 }).make({
   init: ($) => {
-    const now = new Date();
     const initialStatus = normalizeInitialStatus($.props.initialStatus);
     const initialOutcome = normalizeInitialOutcome($.props.initialOutcome);
     const initialTab =
@@ -433,8 +426,11 @@ export const PostsPage = Html.component({
     return {
       bulkBusy: false,
       bulkConfirm: null,
-      calendarMonth: now.getUTCMonth(),
-      calendarYear: now.getUTCFullYear(),
+      bulkDone: 0,
+      bulkFailed: 0,
+      bulkPending: 0,
+      calendarMonth: null,
+      calendarYear: null,
       contextMenuPostId: null,
       inspectedPostId: null,
       layout: $.props.initialLayout,
@@ -481,6 +477,11 @@ export const PostsPage = Html.component({
       return [];
     }
 
+    const hasDismissibleState =
+      model.contextMenuPostId !== null ||
+      model.selection.selectedKeys.length > 0 ||
+      model.inspectedPostId !== null;
+
     return [
       HtmlSubscription.keySequences(
         [
@@ -505,16 +506,29 @@ export const PostsPage = Html.component({
             shift: false,
           },
           { key: "x", message: PostsListMsg.ToggledActiveRowSelected({ keys }) },
-          { key: "Enter", message: PostsListMsg.OpenedActivePost({ keys }) },
           { key: "o", message: PostsListMsg.OpenedActivePost({ keys }) },
-          { key: "Escape", message: PostsListMsg.ClearedSelection() },
+          ...(hasDismissibleState
+            ? [{ key: "Escape", message: PostsListMsg.ClearedSelection() }]
+            : []),
         ],
         { preventDefault: true },
       ),
     ];
   },
   update: {
-    BulkFinished: ($, { done, failed, kind }) => {
+    BulkItemSettled: ($, { kind, ok }) => {
+      const done = $.model.bulkDone + (ok ? 1 : 0);
+      const failed = $.model.bulkFailed + (ok ? 0 : 1);
+      const remaining = Math.max(0, $.model.bulkPending - 1);
+
+      if (remaining > 0) {
+        return $.evolve({
+          bulkDone: done,
+          bulkFailed: failed,
+          bulkPending: remaining,
+        });
+      }
+
       const tr = createTranslator($.props.locale);
       const title =
         failed > 0
@@ -528,9 +542,13 @@ export const PostsPage = Html.component({
       return $.evolve({
         bulkBusy: false,
         bulkConfirm: null,
+        bulkDone: 0,
+        bulkFailed: 0,
+        bulkPending: 0,
         inspectedPostId: null,
         selection: clearSelection($.model.selection),
       }).run(
+        retryPostsListCmd.make().pipe(Command.asNoop),
         ShowToastCommand.make({
           id: `posts-bulk-${kind}-${String(done)}-${String(failed)}`,
           title,
@@ -539,7 +557,14 @@ export const PostsPage = Html.component({
       );
     },
     ChangedCalendarMonth: ($, { delta }) => {
-      const next = new Date(Date.UTC($.model.calendarYear, $.model.calendarMonth + delta, 1));
+      const fallback = $.queries.today.pipe(
+        AsyncResult.value,
+        Option.getOrElse(() => "2026-01-01"),
+        calendarMonthPartsOf,
+      );
+      const baseYear = $.model.calendarYear ?? fallback.year;
+      const baseMonth = $.model.calendarMonth ?? fallback.month;
+      const next = new Date(Date.UTC(baseYear, baseMonth + delta, 1));
 
       return $.evolve({
         calendarMonth: next.getUTCMonth(),
@@ -569,7 +594,12 @@ export const PostsPage = Html.component({
     ClickedBulkUnschedule: ($, { ids }) =>
       $.model.bulkBusy || ids.length === 0
         ? $.model
-        : $.evolve({ bulkBusy: true }).run(runBulkPostsCmd.make({ ids, kind: "unschedule" })),
+        : $.evolve({
+            bulkBusy: true,
+            bulkDone: 0,
+            bulkFailed: 0,
+            bulkPending: ids.length,
+          }).run(...ids.map((id) => runBulkPostItem("unschedule", id))),
     ClickedConfirmBulk: ($) => {
       const confirm = $.model.bulkConfirm;
 
@@ -577,9 +607,13 @@ export const PostsPage = Html.component({
         return $.evolve({ bulkConfirm: null });
       }
 
-      return $.evolve({ bulkBusy: true, bulkConfirm: null }).run(
-        runBulkPostsCmd.make({ ids: confirm.ids, kind: confirm.kind }),
-      );
+      return $.evolve({
+        bulkBusy: true,
+        bulkConfirm: null,
+        bulkDone: 0,
+        bulkFailed: 0,
+        bulkPending: confirm.ids.length,
+      }).run(...confirm.ids.map((id) => runBulkPostItem(confirm.kind, id)));
     },
     ClickedMore: ($) => $.loadMore("posts"),
     ClickedRetryLoad: ($) => $.run(retryPostsListCmd.make().pipe(Command.asNoop)),
@@ -591,9 +625,12 @@ export const PostsPage = Html.component({
         return $.evolve({ contextMenuPostId: null }).run(
           Router.push(
             AppRoute,
-            AppRoute.WorkspacePostDetail({
-              params: { postId, workspaceId: $.props.workspaceId },
-            }),
+            localizedRouteOf(
+              AppRoute.WorkspacePostDetail({
+                params: { postId, workspaceId: $.props.workspaceId },
+              }),
+              $.props.locale,
+            ),
           ).pipe(Command.asNoop),
         );
       }
@@ -608,9 +645,13 @@ export const PostsPage = Html.component({
       if (action === "unschedule") {
         return $.model.bulkBusy
           ? $.evolve({ contextMenuPostId: null })
-          : $.evolve({ bulkBusy: true, contextMenuPostId: null }).run(
-              runBulkPostsCmd.make({ ids: [postId], kind: "unschedule" }),
-            );
+          : $.evolve({
+              bulkBusy: true,
+              bulkDone: 0,
+              bulkFailed: 0,
+              bulkPending: 1,
+              contextMenuPostId: null,
+            }).run(runBulkPostItem("unschedule", postId));
       }
 
       if (action === "cancel") {
@@ -648,9 +689,12 @@ export const PostsPage = Html.component({
       return $.run(
         Router.push(
           AppRoute,
-          AppRoute.WorkspacePostDetail({
-            params: { postId: targetId, workspaceId: $.props.workspaceId },
-          }),
+          localizedRouteOf(
+            AppRoute.WorkspacePostDetail({
+              params: { postId: targetId, workspaceId: $.props.workspaceId },
+            }),
+            $.props.locale,
+          ),
         ).pipe(Command.asNoop),
       );
     },
@@ -733,31 +777,49 @@ export const PostsPage = Html.component({
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       uiViewBar(h, {
         left: [
-          uiToggleGroup(h, {
-            ariaLabel: tr.t("Posts.List.views"),
-            items: [
-              { label: tr.t("Posts.List.title"), value: "all" },
-              { label: tr.t("Posts.List.view", { view: "drafts" }), value: "drafts" },
-              { label: tr.t("Posts.List.view", { view: "scheduled" }), value: "scheduled" },
-              { label: tr.t("Posts.List.view", { view: "approval" }), value: "approvals" },
-            ],
-            key: "posts-view-tabs",
-            onChange: (values) => PostsListMsg.ChangedTab({ tab: values[0] ?? "all" }),
-            value: [model.tab],
-            variant: "pill",
-          }),
-          h.input
+          h.div
             .attrs({
-              "aria-label": tr.t("Lists.filter"),
-              "data-slot": "view-bar-search",
-              placeholder: tr.t("Lists.filterPlaceholder"),
-              type: "search",
-              value: model.search,
+              "aria-label": tr.t("Posts.List.views"),
+              "data-slot": "posts-view-tabs",
+              role: "tablist",
             })
-            .class(
-              "hairline h-7 w-44 shrink-0 rounded-full bg-surface-2/50 px-3 text-ui-xs text-foreground placeholder:text-ink-tertiary outline-none transition-[background-color,border-color,box-shadow] duration-150 focus:border-brand-focus focus:bg-surface-1 focus:ring-1 focus:ring-brand-focus/40",
-            )
-            .on("input", (event) => PostsListMsg.ChangedSearch({ value: event.value })),
+            .class("inline-flex items-center gap-0.5 rounded-full bg-surface-2/70 p-0.5")
+            .children(
+              ...(
+                [
+                  { label: tr.t("Posts.List.title"), value: "all" },
+                  { label: tr.t("Posts.List.view", { view: "drafts" }), value: "drafts" },
+                  { label: tr.t("Posts.List.view", { view: "scheduled" }), value: "scheduled" },
+                  { label: tr.t("Posts.List.view", { view: "approval" }), value: "approvals" },
+                ] as const
+              ).map((item) => {
+                const selected = model.tab === item.value;
+
+                return uiButton(h, {
+                  className: selected
+                    ? "h-6 rounded-full bg-surface-1 px-2.5 text-ui-xs font-medium text-foreground shadow-xs"
+                    : "h-6 rounded-full px-2.5 text-ui-xs font-medium text-ink-tertiary hover:text-foreground",
+                  onPress: PostsListMsg.ChangedTab({ tab: item.value }),
+                  size: "xs",
+                  variant: "ghost",
+                })
+                  .key(item.value)
+                  .attrs({
+                    "aria-selected": selected ? "true" : "false",
+                    role: "tab",
+                  })
+                  .children(item.label);
+              }),
+            ),
+          uiInput(h, {
+            ariaLabel: tr.t("Lists.filter"),
+            className: "h-7 w-44 shrink-0 rounded-full",
+            onUpdate: (value) => PostsListMsg.ChangedSearch({ value }),
+            placeholder: tr.t("Lists.filterPlaceholder"),
+            size: "search",
+            type: "search",
+            value: model.search,
+          }),
           hasSearch &&
             uiFilterChip(h, {
               label: tr.t("Lists.filter"),
@@ -861,7 +923,14 @@ export const PostsPage = Html.component({
           const visibleKeys = items.map((p) => p.postId);
 
           if (model.layout === "calendar") {
-            const monthDate = new Date(Date.UTC(model.calendarYear, model.calendarMonth, 1));
+            const todayKey = Option.getOrElse(
+              AsyncResult.value(h.queries.today),
+              () => "2026-01-01",
+            );
+            const fallbackParts = calendarMonthPartsOf(todayKey);
+            const activeCalendarYear = model.calendarYear ?? fallbackParts.year;
+            const activeCalendarMonth = model.calendarMonth ?? fallbackParts.month;
+            const monthDate = new Date(Date.UTC(activeCalendarYear, activeCalendarMonth, 1));
             const monthTitle = new Intl.DateTimeFormat(
               h.props.locale === "fr" ? "fr-FR" : "en-US",
               {
@@ -871,7 +940,7 @@ export const PostsPage = Html.component({
               },
             ).format(monthDate);
 
-            const days = calendarDaysForMonth(model.calendarYear, model.calendarMonth);
+            const days = calendarDaysForMonth(activeCalendarYear, activeCalendarMonth);
             const weekdayLabels = days.slice(0, 7).map((d) =>
               new Intl.DateTimeFormat(h.props.locale === "fr" ? "fr-FR" : "en-US", {
                 timeZone: "UTC",
@@ -892,8 +961,6 @@ export const PostsPage = Html.component({
                 postsByDay.set(dayKey, [post]);
               }
             }
-
-            const todayKey = isoDayOf(new Date());
 
             return h.div
               .attr("data-slot", "posts-calendar")
@@ -933,7 +1000,7 @@ export const PostsPage = Html.component({
                     ),
                     ...days.map((day) => {
                       const key = isoDayOf(day);
-                      const inMonth = day.getUTCMonth() === model.calendarMonth;
+                      const inMonth = day.getUTCMonth() === activeCalendarMonth;
                       const dayPosts = postsByDay.get(key) ?? [];
                       const isToday = key === todayKey;
 
@@ -1442,47 +1509,6 @@ const ComposerMsg = UiSchema.TaggedEnum({
   ToggledChannel: { accountId: Schema.String, checked: Schema.Boolean },
 });
 
-const newLocalId = (): string =>
-  `att_${globalThis.crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
-
-const uploadAttachmentCmd = Command.make(
-  "Posts/UploadAttachment",
-  {
-    args: Schema.Struct({
-      file: Schema.instanceOf(File),
-      localId: Schema.String,
-      workspaceId: Schema.String,
-    }),
-  },
-  ({ file, localId, workspaceId }) =>
-    MediaApi.Client.pipe(
-      Effect.flatMap((client) =>
-        uploadFile(uploadApiOf(client, workspaceId), file, {
-          altText: "",
-          events: {
-            onCompleting: () => {},
-            onPrepared: () => {},
-            onProgress: () => {},
-          },
-        }),
-      ),
-      Effect.provide(BrowserClientsLayer),
-      Effect.provideService(Transfer, browserTransfer),
-      Effect.match({
-        onFailure: (err) =>
-          ComposerMsg.MediaUploadFailed({
-            localId,
-            message: err.reason,
-          }),
-        onSuccess: (media) =>
-          ComposerMsg.MediaUploaded({
-            assetId: media.id,
-            localId,
-          }),
-      }),
-    ),
-);
-
 const allocatePostIdsCmd = Command.make(
   "PostComposer/AllocateIds",
   {
@@ -1731,9 +1757,12 @@ const finishCommittedPost = (locale: "en" | "fr", workspaceId: string, postId: s
     }).pipe(Command.asNoop),
     Router.push(
       AppRoute,
-      AppRoute.WorkspacePostDetail({
-        params: { postId, workspaceId },
-      }),
+      localizedRouteOf(
+        AppRoute.WorkspacePostDetail({
+          params: { postId, workspaceId },
+        }),
+        locale,
+      ),
     ).pipe(Command.asNoop),
   ] as const;
 };
@@ -1743,6 +1772,7 @@ export const PostComposerPage = Html.component({
   model: Schema.Struct({
     attachments: Schema.Array(ComposerAttachmentSchema),
     failure: Schema.NullOr(ComposerFailure),
+    nextLocalSeq: Schema.Int,
     pendingSubmit: Schema.NullOr(PendingSubmit),
     scheduledAt: Schema.String,
     selectedChannels: Schema.Array(Schema.String),
@@ -1785,6 +1815,7 @@ export const PostComposerPage = Html.component({
             ]
           : [],
       failure: null,
+      nextLocalSeq: 1,
       pendingSubmit: null,
       scheduledAt: normalizeInitialDate($.props.initialDate),
       selectedChannels: initChannel !== "" ? [initChannel] : [],
@@ -1837,7 +1868,8 @@ export const PostComposerPage = Html.component({
         return $.model;
       }
 
-      const entries = files.map((file) => ({
+      const baseSeq = $.model.nextLocalSeq;
+      const entries = files.map((file, idx) => ({
         file,
         item: {
           altText: "",
@@ -1845,7 +1877,7 @@ export const PostComposerPage = Html.component({
           contentType: file.type || "application/octet-stream",
           error: null,
           fileName: file.name,
-          localId: newLocalId(),
+          localId: `att_${String(baseSeq + idx)}`,
           status: "uploading" as const,
         },
       }));
@@ -1853,13 +1885,20 @@ export const PostComposerPage = Html.component({
       return $.evolve({
         attachments: [...$.model.attachments, ...entries.map((e) => e.item)],
         failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+        nextLocalSeq: baseSeq + files.length,
       }).run(
         ...entries.map((e) =>
-          uploadAttachmentCmd.make({
+          UploadMediaFileCommand.make({
             file: e.file,
-            localId: e.item.localId,
             workspaceId: $.props.workspaceId,
-          }),
+          }).pipe(
+            Command.match({
+              onFailure: (message) =>
+                ComposerMsg.MediaUploadFailed({ localId: e.item.localId, message }),
+              onSuccess: ({ assetId }) =>
+                ComposerMsg.MediaUploaded({ assetId, localId: e.item.localId }),
+            }),
+          ),
         ),
       );
     },
@@ -2050,32 +2089,28 @@ export const PostComposerPage = Html.component({
               .attr("for", "post-title")
               .class("sr-only")
               .children(tr.t("Articles.editor.title")),
-            h.input
-              .attrs({
-                id: "post-title",
-                placeholder: tr.t("Articles.editor.title"),
-                type: "text",
-                value: model.title,
-              })
-              .class(
-                "w-full bg-transparent text-lg font-semibold tracking-tight text-foreground placeholder:text-ink-tertiary outline-none",
-              )
-              .on("input", ({ value }) => ComposerMsg.ChangedTitle({ value })),
+            uiInput(h, {
+              className:
+                "h-auto border-0 bg-transparent px-0 text-lg font-semibold tracking-tight shadow-none focus-visible:ring-0",
+              id: "post-title",
+              onUpdate: (value) => ComposerMsg.ChangedTitle({ value }),
+              placeholder: tr.t("Articles.editor.title"),
+              type: "text",
+              value: model.title,
+            }),
             h.label
               .attr("for", "post-text")
               .class("sr-only")
               .children(tr.t("Posts.Composer.textLabel")),
-            h.textarea
-              .attrs({
-                id: "post-text",
-                placeholder: tr.t("Posts.Composer.textPlaceholder"),
-                rows: "6",
-              })
-              .prop("value", model.text)
-              .class(
-                "min-h-36 w-full resize-none bg-transparent text-sm leading-relaxed text-foreground placeholder:text-ink-tertiary outline-none",
-              )
-              .on("input", ({ value }) => ComposerMsg.ChangedText({ value })),
+            uiTextarea(h, {
+              className:
+                "min-h-36 resize-none border-0 bg-transparent px-0 text-sm leading-relaxed shadow-none focus-visible:ring-0",
+              id: "post-text",
+              onUpdate: (value) => ComposerMsg.ChangedText({ value }),
+              placeholder: tr.t("Posts.Composer.textPlaceholder"),
+              rows: 6,
+              value: model.text,
+            }),
           ),
           // Channel selector pill bar
           h.div.class("flex flex-col gap-2 px-5 pb-4").children(
@@ -2188,16 +2223,13 @@ export const PostComposerPage = Html.component({
                       ComposerMsg.ChoseMediaFiles({ files: [...files] }),
                     ),
                   ),
-                h.input
-                  .attrs({
-                    "aria-label": tr.t("Posts.Composer.scheduleLegend"),
-                    type: "datetime-local",
-                    value: model.scheduledAt,
-                  })
-                  .class(
-                    "hairline h-7 w-40 shrink-0 rounded-full bg-surface-2/60 px-2.5 text-ui-xs text-ink-muted outline-none transition-[background-color,border-color,box-shadow] duration-150 focus:border-brand-focus focus:bg-surface-1 focus:text-foreground focus:ring-1 focus:ring-brand-focus/40",
-                  )
-                  .on("input", ({ value }) => ComposerMsg.ChangedScheduledAt({ value })),
+                uiInput(h, {
+                  ariaLabel: tr.t("Posts.Composer.scheduleLegend"),
+                  className: "h-7 w-40 shrink-0 rounded-full px-2.5 text-ui-xs",
+                  onUpdate: (value) => ComposerMsg.ChangedScheduledAt({ value }),
+                  type: "datetime-local",
+                  value: model.scheduledAt,
+                }),
               ),
               h.div.class("flex shrink-0 items-center gap-1.5").children(
                 uiButton(h, {
@@ -2752,9 +2784,12 @@ export const PostDetailPage = Html.component({
         }).pipe(Command.asNoop),
         Router.push(
           AppRoute,
-          AppRoute.WorkspacePostDetail({
-            params: { postId: newPostId, workspaceId: $.props.workspaceId },
-          }),
+          localizedRouteOf(
+            AppRoute.WorkspacePostDetail({
+              params: { postId: newPostId, workspaceId: $.props.workspaceId },
+            }),
+            $.props.locale,
+          ),
         ).pipe(Command.asNoop),
       ),
     Deleted: ($) =>
@@ -2765,10 +2800,13 @@ export const PostDetailPage = Html.component({
         }).pipe(Command.asNoop),
         Router.push(
           AppRoute,
-          AppRoute.WorkspacePosts({
-            params: { workspaceId: $.props.workspaceId },
-            search: {},
-          }),
+          localizedRouteOf(
+            AppRoute.WorkspacePosts({
+              params: { workspaceId: $.props.workspaceId },
+              search: {},
+            }),
+            $.props.locale,
+          ),
         ).pipe(Command.asNoop),
       ),
     Edited: ($) =>
@@ -2962,7 +3000,7 @@ export const PostDetailPage = Html.component({
                         uiButton(h, {
                           className: "rounded-full",
                           disabled: model.submitting,
-                          onPress: PostDetailMsg.RequestedDelete(),
+                          onPress: PostDetailMsg.ClickedConfirmDelete(),
                           size: "xs",
                           variant: "destructive",
                         }).children(icon(h, Trash2, "size-3.5"), tr.t("Posts.Composer.discard")),
@@ -3038,16 +3076,13 @@ export const PostDetailPage = Html.component({
                           h.span
                             .class("text-ui-xs font-medium text-ink-tertiary")
                             .children(tr.t("Posts.Composer.scheduleLegend")),
-                          h.input
-                            .attrs({
-                              "aria-label": tr.t("Posts.Composer.scheduleLegend"),
-                              type: "datetime-local",
-                              value: model.scheduleAt,
-                            })
-                            .class(
-                              "hairline h-7 w-44 rounded-full bg-surface-1 px-2.5 text-ui-xs text-foreground outline-none focus:border-brand-focus focus:ring-1 focus:ring-brand-focus/40",
-                            )
-                            .on("input", ({ value }) => PostDetailMsg.ChangedScheduleAt({ value })),
+                          uiInput(h, {
+                            ariaLabel: tr.t("Posts.Composer.scheduleLegend"),
+                            className: "h-7 w-44 rounded-full px-2.5 text-ui-xs",
+                            onUpdate: (value) => PostDetailMsg.ChangedScheduleAt({ value }),
+                            type: "datetime-local",
+                            value: model.scheduleAt,
+                          }),
                         ),
                         uiButton(h, {
                           className: "rounded-full",
@@ -3280,27 +3315,7 @@ const ImportPreviewRowSchema = Schema.Struct({
   state: Schema.Literals(["created", "refused", "unreadable", "valid"]),
 });
 
-const ImportUnreadableInfoSchema = Schema.Struct({
-  column: Schema.NullOr(Schema.String),
-  problem: Schema.Literals([
-    "empty",
-    "missingColumn",
-    "repeatedColumn",
-    "strayQuote",
-    "tooManyRows",
-    "unknownColumn",
-    "unterminatedQuote",
-  ]),
-});
-
 const PostImportMsg = UiSchema.TaggedEnum({
-  Checked: {
-    csv: Schema.String,
-    fileName: Schema.String,
-    importKey: Schema.String,
-    rows: Schema.Array(ImportPreviewRowSchema),
-    validCount: Schema.Int,
-  },
   CheckFailed: { message: Schema.String },
   ChoseCsvFile: { file: Schema.instanceOf(File) },
   ClickedConfirmImport: {},
@@ -3308,6 +3323,11 @@ const PostImportMsg = UiSchema.TaggedEnum({
   ClickedRetryImport: { commandId: Schema.String },
   ClickedRetryRead: {},
   ClosedConfirmDialog: {},
+  CsvRead: {
+    csv: Schema.String,
+    fileName: Schema.String,
+    importKey: Schema.String,
+  },
   FileRefused: {
     fileName: Schema.String,
     reason: Schema.Literals(["empty", "tooLong", "unreadable"]),
@@ -3315,10 +3335,6 @@ const PostImportMsg = UiSchema.TaggedEnum({
   ImportAccepted: { importId: Schema.String, totalRows: Schema.Int },
   ImportFailed: { failure: PublishingUI.ImportPosts.error },
   RequestedConfirmImport: {},
-  UnreadableCsv: {
-    fileName: Schema.String,
-    info: ImportUnreadableInfoSchema,
-  },
 });
 
 const retryImportRosterCmd = Command.make(
@@ -3404,18 +3420,15 @@ const describeImportRow = (
   };
 };
 
-const readAndCheckCsvCmd = Command.make(
-  "PostImport/ReadAndCheckCsv",
+const readCsvFileCmd = Command.make(
+  "PostImport/ReadCsvFile",
   {
     args: Schema.Struct({
       file: Schema.instanceOf(File),
-      locale: Schema.Literals(["en", "fr"]),
-      workspaceId: Schema.String,
     }),
   },
-  ({ file, locale, workspaceId }) =>
-    Effect.gen(function* checkCsvEffect() {
-      const tr = createTranslator(locale);
+  ({ file }) =>
+    Effect.gen(function* readCsvEffect() {
       const read = yield* Effect.promise(() => readImportFile(file));
 
       if (read._tag === "refused") {
@@ -3433,56 +3446,12 @@ const readAndCheckCsvCmd = Command.make(
         },
         randomUUID: () => globalThis.crypto.randomUUID(),
       });
-      const checkImportOpt = yield* Effect.serviceOption(PublishingUI.CheckImport);
 
-      if (Option.isNone(checkImportOpt)) {
-        return PostImportMsg.CheckFailed({
-          message: tr.t("Posts.Import.failed", { reason: "unknown" }),
-        });
-      }
-
-      return yield* checkImportOpt
-        .value({
-          input: {
-            csv: read.csv,
-            importKey,
-            workspaceId: WorkspaceId.make(workspaceId),
-          },
-        })
-        .pipe(
-          Effect.match({
-            onFailure: (failure) => {
-              if (failure._tag === "Rejected" && failure.rejection._tag === "ImportUnreadable") {
-                return PostImportMsg.UnreadableCsv({
-                  fileName: file.name,
-                  info: failure.rejection.fault,
-                });
-              }
-
-              const reason =
-                failure._tag === "Rejected" && failure.rejection._tag === "MissingPermission"
-                  ? "forbidden"
-                  : "unknown";
-
-              return PostImportMsg.CheckFailed({
-                message: tr.t("Posts.Import.failed", { reason }),
-              });
-            },
-            onSuccess: (response) => {
-              const checked = checkResultOf(response.rows);
-              const rows = checked.rows.map((row) => describeImportRow(tr, row));
-              const validCount = rows.filter((r) => r.state === "valid").length;
-
-              return PostImportMsg.Checked({
-                csv: read.csv,
-                fileName: file.name,
-                importKey,
-                rows,
-                validCount,
-              });
-            },
-          }),
-        );
+      return PostImportMsg.CsvRead({
+        csv: read.csv,
+        fileName: file.name,
+        importKey,
+      });
     }),
 );
 
@@ -3491,10 +3460,6 @@ const downloadSampleCsvCmd = Command.make(
   { args: Schema.Struct({ locale: Schema.Literals(["en", "fr"]) }) },
   ({ locale }) =>
     Effect.gen(function* downloadSampleEffect() {
-      if (typeof globalThis.document === "undefined") {
-        return;
-      }
-
       const now = yield* DateTime.now;
       const tr = createTranslator(locale);
       const csv = sampleCsv({
@@ -3507,14 +3472,11 @@ const downloadSampleCsvCmd = Command.make(
         year: DateTime.getPartUtc(now, "year"),
       });
 
-      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-      const url = globalThis.URL.createObjectURL(blob);
-      const anchor = globalThis.document.createElement("a");
-
-      anchor.href = url;
-      anchor.download = tr.t("Posts.Import.help.sampleName");
-      anchor.click();
-      globalThis.URL.revokeObjectURL(url);
+      yield* HtmlFiles.download(
+        new File([csv], tr.t("Posts.Import.help.sampleName"), {
+          type: "text/csv;charset=utf-8",
+        }),
+      );
     }),
 );
 
@@ -3544,15 +3506,12 @@ export const PostImportPage = Html.component({
     checkedCsv: Schema.NullOr(Schema.String),
     checkedKey: Schema.NullOr(Schema.String),
     checkError: Schema.NullOr(Schema.String),
-    checking: Schema.Boolean,
     confirmOpen: Schema.Boolean,
     fileName: Schema.NullOr(Schema.String),
     fileRefusal: Schema.NullOr(Schema.Literals(["empty", "tooLong", "unreadable"])),
     importFailure: Schema.NullOr(PublishingUI.ImportPosts.error),
     importing: Schema.Boolean,
-    rows: Schema.Array(ImportPreviewRowSchema),
-    unreadableInfo: Schema.NullOr(ImportUnreadableInfoSchema),
-    validCount: Schema.Int,
+    readingFile: Schema.Boolean,
   }),
   name: "PostImportPage",
   props: Schema.Struct({
@@ -3560,6 +3519,19 @@ export const PostImportPage = Html.component({
     workspaceId: Schema.String,
   }),
   queries: {
+    check: {
+      args: ({ model, props }) =>
+        model.checkedCsv === null || model.checkedKey === null
+          ? undefined
+          : {
+              input: {
+                csv: model.checkedCsv,
+                importKey: model.checkedKey,
+                workspaceId: WorkspaceId.make(props.workspaceId),
+              },
+            },
+      query: PublishingUI.CheckImport,
+    },
     progress: {
       args: ({ model }) =>
         model.activeImportId === null ? undefined : { key: ImportId.make(model.activeImportId) },
@@ -3576,37 +3548,18 @@ export const PostImportPage = Html.component({
     checkedCsv: null,
     checkedKey: null,
     checkError: null,
-    checking: false,
     confirmOpen: false,
     fileName: null,
     fileRefusal: null,
     importFailure: null,
     importing: false,
-    rows: [],
-    unreadableInfo: null,
-    validCount: 0,
+    readingFile: false,
   }),
   update: {
-    Checked: ($, { csv, fileName, importKey, rows, validCount }) =>
-      $.evolve({
-        activeImportId: null,
-        checkError: null,
-        checkedCsv: csv,
-        checkedKey: importKey,
-        checking: false,
-        fileName,
-        fileRefusal: null,
-        importFailure: null,
-        rows,
-        unreadableInfo: null,
-        validCount,
-      }),
     CheckFailed: ($, { message }) =>
       $.evolve({
         checkError: message,
-        checking: false,
-        rows: [],
-        validCount: 0,
+        readingFile: false,
       }),
     ChoseCsvFile: ($, { file }) =>
       $.model.importing
@@ -3616,20 +3569,11 @@ export const PostImportPage = Html.component({
             checkError: null,
             checkedCsv: null,
             checkedKey: null,
-            checking: true,
             fileName: file.name,
             fileRefusal: null,
             importFailure: null,
-            rows: [],
-            unreadableInfo: null,
-            validCount: 0,
-          }).run(
-            readAndCheckCsvCmd.make({
-              file,
-              locale: $.props.locale,
-              workspaceId: $.props.workspaceId,
-            }),
-          ),
+            readingFile: true,
+          }).run(readCsvFileCmd.make({ file })),
     ClickedConfirmImport: ($) => {
       if ($.model.importing || $.model.checkedCsv === null || $.model.checkedKey === null) {
         return $.evolve({ confirmOpen: false });
@@ -3655,13 +3599,22 @@ export const PostImportPage = Html.component({
     ClickedRetryRead: ($) =>
       $.run(retryImportRosterCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
     ClosedConfirmDialog: ($) => $.evolve({ confirmOpen: false }),
+    CsvRead: ($, { csv, fileName, importKey }) =>
+      $.evolve({
+        activeImportId: null,
+        checkError: null,
+        checkedCsv: csv,
+        checkedKey: importKey,
+        fileName,
+        fileRefusal: null,
+        importFailure: null,
+        readingFile: false,
+      }),
     FileRefused: ($, { fileName, reason }) =>
       $.evolve({
-        checking: false,
         fileName,
         fileRefusal: reason,
-        rows: [],
-        validCount: 0,
+        readingFile: false,
       }),
     ImportAccepted: ($, { importId }) =>
       $.evolve({
@@ -3683,14 +3636,6 @@ export const PostImportPage = Html.component({
       });
     },
     RequestedConfirmImport: ($) => $.evolve({ confirmOpen: true }),
-    UnreadableCsv: ($, { fileName, info }) =>
-      $.evolve({
-        checking: false,
-        fileName,
-        rows: [],
-        unreadableInfo: info,
-        validCount: 0,
-      }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -3710,8 +3655,39 @@ export const PostImportPage = Html.component({
       };
     });
 
-    const allValid = model.rows.length > 0 && model.validCount === model.rows.length;
-    const invalidCount = model.rows.length - model.validCount;
+    const checking = model.readingFile || (model.checkedCsv !== null && h.queries.check.waiting);
+    const checkedRows = Option.match(AsyncResult.value(h.queries.check), {
+      onNone: () => [] as readonly (typeof ImportPreviewRowSchema.Type)[],
+      onSome: (response) =>
+        checkResultOf(response.rows).rows.map((row) => describeImportRow(tr, row)),
+    });
+    const validCount = checkedRows.filter((r) => r.state === "valid").length;
+    const checkFailureOpt = AsyncResult.error(h.queries.check);
+    const unreadableInfo = Option.match(checkFailureOpt, {
+      onNone: () => null,
+      onSome: (failure) =>
+        failure._tag === "Rejected" && failure.rejection._tag === "ImportUnreadable"
+          ? failure.rejection.fault
+          : null,
+    });
+    const queryCheckError = Option.match(checkFailureOpt, {
+      onNone: () => null,
+      onSome: (failure) => {
+        if (failure._tag === "Rejected" && failure.rejection._tag === "ImportUnreadable") {
+          return null;
+        }
+
+        const reason =
+          failure._tag === "Rejected" && failure.rejection._tag === "MissingPermission"
+            ? "forbidden"
+            : "unknown";
+
+        return tr.t("Posts.Import.failed", { reason });
+      },
+    });
+    const displayCheckError = model.checkError ?? queryCheckError;
+    const allValid = checkedRows.length > 0 && validCount === checkedRows.length;
+    const invalidCount = checkedRows.length - validCount;
 
     return h.div.class("mx-auto flex max-w-3xl flex-col gap-5 p-6").children(
       Option.match(snapshot, {
@@ -3758,7 +3734,7 @@ export const PostImportPage = Html.component({
                 length: maxImportLength,
                 rows: maxImportRows,
               }),
-              disabled: model.checking || model.importing,
+              disabled: checking || model.importing,
               key: "posts-import-csv-drop",
               label: tr.t("Posts.Import.file"),
               multiple: false,
@@ -3797,7 +3773,7 @@ export const PostImportPage = Html.component({
               h.p
                 .class("text-ui-xs text-ink-muted")
                 .children(tr.t("Posts.Import.chosenFile", { name: model.fileName })),
-            model.checking &&
+            checking &&
               h.div
                 .class("flex items-center gap-2 text-ui-xs text-ink-muted")
                 .children(tr.t("Posts.Import.checking")),
@@ -3809,12 +3785,9 @@ export const PostImportPage = Html.component({
                 }),
                 variant: "destructive",
               }),
-            model.unreadableInfo !== null &&
+            unreadableInfo !== null &&
               (() => {
-                const w = unreadableWords(
-                  model.unreadableInfo.problem,
-                  model.unreadableInfo.column,
-                );
+                const w = unreadableWords(unreadableInfo.problem, unreadableInfo.column);
 
                 return uiAlert(h, {
                   description: tr.t(w.key, {
@@ -3826,9 +3799,9 @@ export const PostImportPage = Html.component({
                   variant: "destructive",
                 });
               })(),
-            model.checkError !== null &&
+            displayCheckError !== null &&
               uiAlert(h, {
-                description: model.checkError,
+                description: displayCheckError,
                 variant: "destructive",
               }),
             model.importFailure !== null &&
@@ -3947,16 +3920,17 @@ export const PostImportPage = Html.component({
             // CheckImport dry-run preview table (before submitting)
             model.activeImportId === null &&
               model.checkedCsv !== null &&
+              h.queries.check.pipe(AsyncResult.value, Option.isSome) &&
               h.div.class("flex flex-col gap-3").children(
-                model.rows.length === 0
+                checkedRows.length === 0
                   ? uiAlert(h, { description: tr.t("Posts.Import.noRows") })
                   : uiAlert(h, {
                       description: allValid
-                        ? tr.t("Posts.Import.allValid", { count: model.rows.length })
+                        ? tr.t("Posts.Import.allValid", { count: checkedRows.length })
                         : tr.t("Posts.Import.someRefused", { count: invalidCount }),
                       variant: allValid ? "default" : "destructive",
                     }),
-                model.rows.length > 0 &&
+                checkedRows.length > 0 &&
                   uiTable(
                     h,
                     {},
@@ -3972,7 +3946,7 @@ export const PostImportPage = Html.component({
                     ),
                     uiTableBody(
                       h,
-                      ...model.rows.map((row) =>
+                      ...checkedRows.map((row) =>
                         uiTableRow(
                           h,
                           undefined,
@@ -4006,7 +3980,7 @@ export const PostImportPage = Html.component({
                     }).children(
                       model.importing
                         ? tr.t("Posts.Import.importing")
-                        : tr.t("Posts.Import.import", { count: model.rows.length }),
+                        : tr.t("Posts.Import.import", { count: checkedRows.length }),
                     ),
                   ),
               ),
@@ -4041,7 +4015,7 @@ export const PostImportPage = Html.component({
       uiAlertDialog(h, {
         cancelLabel: tr.t("Posts.Import.confirmCancel"),
         confirmLabel: tr.t("Posts.Import.confirmSubmit"),
-        description: tr.t("Posts.Import.confirmDescription", { count: model.rows.length }),
+        description: tr.t("Posts.Import.confirmDescription", { count: checkedRows.length }),
         key: "posts-import-confirm",
         onCancel: () => PostImportMsg.ClosedConfirmDialog(),
         onConfirm: () => PostImportMsg.ClickedConfirmImport(),

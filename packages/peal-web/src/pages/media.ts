@@ -1,4 +1,4 @@
-import { DateTime, Effect, Option, Schema } from "effect";
+import { DateTime, Option, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -25,6 +25,7 @@ import {
   uiFileDrop,
   uiFileInput,
   uiFilterChip,
+  uiInput,
   uiKeyValueRow,
   uiSkeleton,
   uiStatusDot,
@@ -36,13 +37,9 @@ import type { StatusTone } from "peal-ui/effect/primitives";
 import { uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import { uiInspectorPane } from "peal-ui/effect/workspace/split-pane";
 import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
-import { BrowserClientsLayer, MediaUI } from "#api/domain-ui.ts";
-import { MediaApi } from "#api/domain.ts";
+import { MediaUI, UploadMediaFileCommand } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { browserTransfer, Transfer } from "#media/transfer.ts";
-import { uploadApiOf } from "#media/upload-api.ts";
-import { uploadFile } from "#media/upload-file.ts";
 
 const MediaKindFilter = Schema.Literals(["", "image", "video"]);
 const MediaLayoutMode = Schema.Literals(["grid", "list"]);
@@ -565,40 +562,6 @@ const MediaMsg = UiSchema.TaggedEnum({
 
 const retryMediaListCmd = Command.make("MediaPage/RetryList", {}, () => MediaUI.List.invalidate());
 
-const newUploadId = (): string =>
-  `up_${globalThis.crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
-
-const uploadMediaCmd = Command.make(
-  "MediaPage/UploadFile",
-  {
-    args: Schema.Struct({
-      file: Schema.instanceOf(File),
-      localId: Schema.String,
-      workspaceId: Schema.String,
-    }),
-  },
-  ({ file, localId, workspaceId }) =>
-    MediaApi.Client.pipe(
-      Effect.flatMap((client) =>
-        uploadFile(uploadApiOf(client, workspaceId), file, {
-          altText: "",
-          events: {
-            onCompleting: () => {},
-            onPrepared: () => {},
-            onProgress: () => {},
-          },
-        }),
-      ),
-      Effect.provide(BrowserClientsLayer),
-      Effect.provideService(Transfer, browserTransfer),
-      Effect.tap(() => MediaUI.List.invalidate()),
-      Effect.match({
-        onFailure: (err) => MediaMsg.UploadFailed({ localId, message: err.reason }),
-        onSuccess: () => MediaMsg.UploadCompleted({ localId }),
-      }),
-    ),
-);
-
 const runDeleteAsset = (assetId: string, workspaceId: string, commandId?: string) =>
   MediaUI.DeleteAsset.make({
     commandId,
@@ -636,6 +599,7 @@ export const MediaPage = Html.component({
     inspectedAssetId: Schema.NullOr(Schema.String),
     kind: MediaKindFilter,
     layout: MediaLayoutMode,
+    nextUploadSeq: Schema.Int,
     search: Schema.String,
     uploads: Schema.Array(UploadItemSchema),
   }),
@@ -655,6 +619,11 @@ export const MediaPage = Html.component({
       query: MediaUI.List,
     },
   },
+  restore: (model) => ({
+    ...model,
+    confirmDeleteAssetId: null,
+    uploads: [],
+  }),
 }).make({
   init: () => ({
     confirmDeleteAssetId: null,
@@ -664,6 +633,7 @@ export const MediaPage = Html.component({
     inspectedAssetId: null,
     kind: "",
     layout: "grid",
+    nextUploadSeq: 1,
     search: "",
     uploads: [],
   }),
@@ -676,25 +646,32 @@ export const MediaPage = Html.component({
         return $.model;
       }
 
-      const entries = files.map((file) => ({
+      const baseSeq = $.model.nextUploadSeq;
+      const entries = files.map((file, idx) => ({
         file,
         item: {
           error: null,
           fileName: file.name,
-          localId: newUploadId(),
+          localId: `up_${String(baseSeq + idx)}`,
           status: "uploading" as const,
         },
       }));
 
       return $.evolve({
+        nextUploadSeq: baseSeq + files.length,
         uploads: (prev) => [...entries.map((entry) => entry.item), ...prev],
       }).run(
         ...entries.map((entry) =>
-          uploadMediaCmd.make({
+          UploadMediaFileCommand.make({
             file: entry.file,
-            localId: entry.item.localId,
             workspaceId: $.props.workspaceId,
-          }),
+          }).pipe(
+            Command.match({
+              onFailure: (message) =>
+                MediaMsg.UploadFailed({ localId: entry.item.localId, message }),
+              onSuccess: () => MediaMsg.UploadCompleted({ localId: entry.item.localId }),
+            }),
+          ),
         ),
       );
     },
@@ -740,7 +717,7 @@ export const MediaPage = Html.component({
           prev.map((item) =>
             item.localId === localId ? { ...item, error: null, status: "done" as const } : item,
           ),
-      }),
+      }).run(retryMediaListCmd.make().pipe(Command.asNoop)),
     UploadFailed: ($, { localId, message }) =>
       $.evolve({
         uploads: (prev) =>
@@ -783,18 +760,15 @@ export const MediaPage = Html.component({
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       uiViewBar(h, {
         left: [
-          h.input
-            .attrs({
-              "aria-label": tr.t("Media.library.search"),
-              "data-slot": "view-bar-search",
-              placeholder: tr.t("Media.library.searchPlaceholder"),
-              type: "search",
-              value: model.search,
-            })
-            .class(
-              "hairline h-7 w-48 shrink-0 rounded-full bg-surface-2/50 px-3 text-ui-xs text-foreground placeholder:text-ink-tertiary outline-none transition-[background-color,border-color,box-shadow] duration-150 focus:border-brand-focus focus:bg-surface-1 focus:ring-1 focus:ring-brand-focus/40",
-            )
-            .on("input", (event) => MediaMsg.ChangedSearch({ value: event.value })),
+          uiInput(h, {
+            ariaLabel: tr.t("Media.library.search"),
+            className: "h-7 w-48 shrink-0 rounded-full",
+            onUpdate: (value) => MediaMsg.ChangedSearch({ value }),
+            placeholder: tr.t("Media.library.searchPlaceholder"),
+            size: "search",
+            type: "search",
+            value: model.search,
+          }),
           uiToggleGroup(h, {
             ariaLabel: tr.t("Media.library.kindFilter"),
             items: [
@@ -821,6 +795,7 @@ export const MediaPage = Html.component({
             variant: "pill",
           }),
           hasFilter &&
+            assetsList.length > 0 &&
             uiFilterChip(h, {
               label: tr.t("Media.library.clearSearch"),
               onRemove: MediaMsg.ClearedSearch(),

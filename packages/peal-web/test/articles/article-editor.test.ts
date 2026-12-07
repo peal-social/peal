@@ -50,6 +50,16 @@ const existingCreatedState = {
   workspaceId: wsId,
 };
 
+const fakeReceipt = { stream: "test", version: 1 } as const;
+const fakeStandingSuccess = () =>
+  Effect.succeed({
+    commandId: "cmd_test",
+    commits: [fakeReceipt],
+    receipt: fakeReceipt,
+    reply: { revision: 1, round: 1, status: "Draft" as const },
+  });
+const unexpectedCommand = () => Effect.die(new Error("unexpected command call in test"));
+
 const makeEditorLayer = (options: {
   readonly detailsStream: Stream.Stream<{
     readonly cursor: number;
@@ -63,18 +73,23 @@ const makeEditorLayer = (options: {
     BlogsUI.CreateArticle.toLayer(
       Effect.succeed(({ input }) =>
         (options.onCreate ? options.onCreate(input.content) : Effect.void).pipe(
-          Effect.as({ _tag: "Draft" } as never),
+          Effect.flatMap(fakeStandingSuccess),
         ),
       ),
     ),
     BlogsUI.EditArticle.toLayer(
       Effect.succeed(({ input }) =>
         (options.onEdit ? options.onEdit(input.content) : Effect.void).pipe(
-          Effect.as({ _tag: "Draft" } as never),
+          Effect.flatMap(fakeStandingSuccess),
         ),
       ),
     ),
-    BlogsUI.DeleteArticle.toLayer(Effect.succeed(() => Effect.void as never)),
+    BlogsUI.DeleteArticle.toLayer(Effect.succeed(unexpectedCommand)),
+    BlogsUI.RetryArticle.toLayer(Effect.succeed(unexpectedCommand)),
+    BlogsUI.ScheduleArticle.toLayer(Effect.succeed(unexpectedCommand)),
+    BlogsUI.UnpublishArticle.toLayer(Effect.succeed(unexpectedCommand)),
+    BlogsUI.UnscheduleArticle.toLayer(Effect.succeed(unexpectedCommand)),
+    BlogsUI.UpdateArticle.toLayer(Effect.succeed(unexpectedCommand)),
     Layer.succeed(NewEntitySuffix, Effect.succeed("synthetic_0001")),
     Router.static({
       routes: AppRoute,

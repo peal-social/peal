@@ -25,6 +25,7 @@ export const uiWorkspaceShell = <Msg, R = never>(
   options: {
     readonly drawerKey: string;
     readonly title: string;
+    readonly breadcrumbLabel?: string;
     readonly breadcrumbs?: readonly ShellBreadcrumb[];
     readonly collapsed?: boolean;
     readonly onToggleCollapsed?: Msg;
@@ -37,6 +38,7 @@ export const uiWorkspaceShell = <Msg, R = never>(
     readonly mobileMenuLabel?: string;
     readonly banner?: View.Input<Msg, R>;
     readonly sidebar: View.Input<Msg>;
+    readonly mobileSidebar?: View.Input<Msg>;
     readonly sidebarBottom?: View.Input<Msg, R>;
     readonly actions?: View.Input<Msg, R>;
     readonly main: View.Input<Msg, R>;
@@ -87,7 +89,11 @@ export const uiWorkspaceShell = <Msg, R = never>(
                   .children(options.sidebarBottom),
             ),
           uiDrawer(h, {
-            content: h.div.class("flex flex-col gap-2").children(options.sidebar),
+            content: options.mobileOpen
+              ? h.div
+                  .class("flex flex-col gap-2")
+                  .children(options.mobileSidebar ?? options.sidebar)
+              : false,
             key: options.drawerKey,
             onClose: () => options.onCloseMobile,
             open: options.mobileOpen,
@@ -125,25 +131,32 @@ export const uiWorkspaceShell = <Msg, R = never>(
                         }).children(
                           icon(h, isCollapsed ? PanelLeftOpen : PanelLeftClose, "size-3.5"),
                         ),
-                      ...crumbs.flatMap((crumb) => [
-                        crumb.href !== undefined
-                          ? h.a
-                              .attr("href", crumb.href)
-                              .class(
-                                "truncate rounded-md px-1 py-0.5 text-ui font-medium text-ink-tertiary transition-colors duration-150 hover:bg-surface-2 hover:text-foreground",
-                              )
-                              .children(crumb.label)
-                          : h.span
-                              .class("truncate text-ui font-medium text-ink-tertiary")
-                              .children(crumb.label),
-                        h.span
-                          .attr("aria-hidden", "true")
-                          .class("text-ui-xs text-ink-tertiary/60")
-                          .children("›"),
-                      ]),
-                      h.h1
-                        .class("truncate text-ui font-medium text-ink-muted")
-                        .children(options.title),
+                      h.nav
+                        .attrs({
+                          "aria-label": options.breadcrumbLabel ?? "Where you are",
+                        })
+                        .class("flex min-w-0 items-center gap-1.5")
+                        .children(
+                          ...crumbs.flatMap((crumb) => [
+                            crumb.href !== undefined
+                              ? h.a
+                                  .attr("href", crumb.href)
+                                  .class(
+                                    "truncate rounded-md px-1 py-0.5 text-ui font-medium text-ink-tertiary transition-colors duration-150 hover:bg-surface-2 hover:text-foreground",
+                                  )
+                                  .children(crumb.label)
+                              : h.span
+                                  .class("truncate text-ui font-medium text-ink-tertiary")
+                                  .children(crumb.label),
+                            h.span
+                              .attr("aria-hidden", "true")
+                              .class("text-ui-xs text-ink-tertiary/60")
+                              .children("›"),
+                          ]),
+                          h.h1
+                            .class("truncate text-ui font-medium text-ink-muted")
+                            .children(options.title),
+                        ),
                     ),
                     options.actions !== undefined &&
                       h.div

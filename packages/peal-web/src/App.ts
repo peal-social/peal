@@ -253,6 +253,17 @@ const WorkspaceArea = Html.component({
       query: AccessUI.Workspaces,
     },
   },
+  restore: (model) => ({
+    ...model,
+    accountMenuOpen: false,
+    commandOpen: false,
+    commandQuery: "",
+    commandSubpage: null,
+    mobileMenuOpen: false,
+    shortcutsOpen: false,
+    stoppingImpersonation: false,
+    switcherOpen: false,
+  }),
 }).make({
   init: () => ({
     accountMenuOpen: false,

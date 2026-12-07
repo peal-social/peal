@@ -679,6 +679,11 @@ export const BillingPage = Html.component({
 // Notifications Page (/notifications)
 // ---------------------------------------------------------------------------
 
+const NotificationsFailureSchema = Schema.Union([
+  NotificationsUI.MarkAllRead.error,
+  NotificationsUI.MarkRead.error,
+]);
+
 const NotificationsMsg = UiSchema.TaggedEnum({
   ChangedFilter: { filter: Schema.Literals(["all", "unread"]) },
   ClickedLoadMore: {},
@@ -687,7 +692,10 @@ const NotificationsMsg = UiSchema.TaggedEnum({
   ClickedRetryMarkAll: { commandId: Schema.String },
   ClickedRetryRead: {},
   Done: {},
-  Failed: { failure: NotificationsUI.MarkAllRead.error },
+  Failed: {
+    failure: NotificationsFailureSchema,
+    noticeId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  },
 });
 
 const retryNotificationsCmd = Command.make(
@@ -699,7 +707,8 @@ const retryNotificationsCmd = Command.make(
 export const NotificationsPage = Html.component({
   message: NotificationsMsg,
   model: Schema.Struct({
-    failure: Schema.NullOr(NotificationsUI.MarkAllRead.error),
+    failedNoticeId: Schema.NullOr(Schema.String),
+    failure: Schema.NullOr(NotificationsFailureSchema),
     filter: Schema.Literals(["all", "unread"]),
     marking: Schema.Boolean,
   }),
@@ -724,25 +733,25 @@ export const NotificationsPage = Html.component({
     },
   },
 }).make({
-  init: () => ({ failure: null, filter: "all", marking: false }),
+  init: () => ({ failedNoticeId: null, failure: null, filter: "all", marking: false }),
   update: {
     ChangedFilter: ($, { filter }) => $.evolve({ filter }),
     ClickedLoadMore: ($) => $.loadMore("list"),
     ClickedMarkAllRead: ($) =>
       $.model.marking
         ? $.model
-        : $.evolve({ failure: null, marking: true }).run(
+        : $.evolve({ failedNoticeId: null, failure: null, marking: true }).run(
             NotificationsUI.MarkAllRead.make({
               input: { userId: UserId.make($.props.userId) },
             }).pipe(
               Command.match({
-                onFailure: (failure) => NotificationsMsg.Failed({ failure }),
+                onFailure: (failure) => NotificationsMsg.Failed({ failure, noticeId: null }),
                 onSuccess: () => NotificationsMsg.Done(),
               }),
             ),
           ),
     ClickedMarkOneRead: ($, { noticeId }) =>
-      $.run(
+      $.evolve({ failedNoticeId: null, failure: null }).run(
         NotificationsUI.MarkRead.make({
           input: {
             noticeId: NoticeId.make(noticeId),
@@ -750,29 +759,53 @@ export const NotificationsPage = Html.component({
           },
         }).pipe(
           Command.match({
-            onFailure: () => NotificationsMsg.Done(),
+            onFailure: (failure) => NotificationsMsg.Failed({ failure, noticeId }),
             onSuccess: () => NotificationsMsg.Done(),
           }),
         ),
       ),
-    ClickedRetryMarkAll: ($, { commandId }) =>
-      $.model.marking
-        ? $.model
-        : $.evolve({ failure: null, marking: true }).run(
-            NotificationsUI.MarkAllRead.make({
-              commandId,
-              input: { userId: UserId.make($.props.userId) },
-            }).pipe(
-              Command.match({
-                onFailure: (failure) => NotificationsMsg.Failed({ failure }),
-                onSuccess: () => NotificationsMsg.Done(),
-              }),
-            ),
+    ClickedRetryMarkAll: ($, { commandId }) => {
+      if ($.model.marking) {
+        return $.model;
+      }
+
+      const failedNoticeId = $.model.failedNoticeId;
+
+      if (failedNoticeId !== null) {
+        return $.evolve({ failedNoticeId: null, failure: null, marking: true }).run(
+          NotificationsUI.MarkRead.make({
+            commandId,
+            input: {
+              noticeId: NoticeId.make(failedNoticeId),
+              userId: UserId.make($.props.userId),
+            },
+          }).pipe(
+            Command.match({
+              onFailure: (failure) =>
+                NotificationsMsg.Failed({ failure, noticeId: failedNoticeId }),
+              onSuccess: () => NotificationsMsg.Done(),
+            }),
           ),
+        );
+      }
+
+      return $.evolve({ failedNoticeId: null, failure: null, marking: true }).run(
+        NotificationsUI.MarkAllRead.make({
+          commandId,
+          input: { userId: UserId.make($.props.userId) },
+        }).pipe(
+          Command.match({
+            onFailure: (failure) => NotificationsMsg.Failed({ failure, noticeId: null }),
+            onSuccess: () => NotificationsMsg.Done(),
+          }),
+        ),
+      );
+    },
     ClickedRetryRead: ($) =>
       $.run(retryNotificationsCmd.make({ userId: $.props.userId }).pipe(Command.asNoop)),
-    Done: ($) => $.evolve({ failure: null, marking: false }),
-    Failed: ($, { failure }) => $.evolve({ failure, marking: false }),
+    Done: ($) => $.evolve({ failedNoticeId: null, failure: null, marking: false }),
+    Failed: ($, { failure, noticeId }) =>
+      $.evolve({ failedNoticeId: noticeId ?? null, failure, marking: false }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);

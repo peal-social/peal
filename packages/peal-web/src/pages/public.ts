@@ -15,7 +15,6 @@ import {
   uiCard,
   uiEmptyState,
   uiInput,
-  uiLinkButton,
   uiListFrame,
   uiSkeleton,
   uiTextarea,
@@ -32,7 +31,7 @@ import { consentAnswer, mayLeaveAdsOut, withoutPublishing } from "#auth/consent-
 import { createTranslator } from "#i18n/translator.ts";
 import { plainFrame, setupFrame } from "#pages/shell.ts";
 import { linkOfToken, tokenOfFragment } from "#review/link-token.ts";
-import { AppRoute, localizePath } from "#routes.ts";
+import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
 import { createRefusalOf, suggestedSlugOf } from "#workspaces/new-workspace.ts";
 import { isWorkspaceSlug } from "#workspaces/workspace-slug.ts";
 
@@ -241,9 +240,10 @@ export const CreateWorkspaceComponent = Html.component({
         slugRetries: 0,
         submitting: false,
       }).run(
-        Router.push(AppRoute, AppRoute.SetupChannels({ params: { workspaceId } })).pipe(
-          Command.asNoop,
-        ),
+        Router.push(
+          AppRoute,
+          localizedRouteOf(AppRoute.SetupChannels({ params: { workspaceId } }), $.props.locale),
+        ).pipe(Command.asNoop),
       ),
     Failed: ($, { failure, slug }) => {
       if (
@@ -270,9 +270,10 @@ export const CreateWorkspaceComponent = Html.component({
       workspaceId === null
         ? $.evolve({ checkingExisting: false })
         : $.evolve({ checkingExisting: true }).run(
-            Router.replace(AppRoute, AppRoute.WorkspaceHome({ params: { workspaceId } })).pipe(
-              Command.asNoop,
-            ),
+            Router.replace(
+              AppRoute,
+              localizedRouteOf(AppRoute.WorkspaceHome({ params: { workspaceId } }), $.props.locale),
+            ).pipe(Command.asNoop),
           ),
     Hydrated: ($) => $.evolve({ hydrated: true }),
     Submitted: ($) => {
@@ -429,10 +430,10 @@ export const renderSetupChannelsPage = <Msg>(
               "text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline",
             )
             .children(tr.t("SetupCard.notNow")),
-          uiLinkButton(h, {
-            href: localizePath(`/${options.workspaceId}/channels/new`, options.locale),
+          uiButton(h, {
+            disabled: true,
             variant: "brand",
-          }).children(tr.t("WorkspaceShell.pages.newChannel")),
+          }).children(tr.t("SetupCard.connect", { count: 0 })),
         ),
       ),
   );

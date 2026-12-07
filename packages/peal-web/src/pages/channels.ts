@@ -38,7 +38,7 @@ import {
 } from "#channels/connect-api.ts";
 import { rememberConnection } from "#channels/pending-connection.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { AppRoute, localizePath } from "#routes.ts";
+import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
 
 // ---------------------------------------------------------------------------
 // Channels List Page (live SocialAccountsUI.Roster stream query)
@@ -86,51 +86,6 @@ const retryRosterCmd = Command.make(
 
 const decodeLabel = Schema.decodeOption(Label);
 
-const renameAccountCmd = Command.make(
-  "ChannelsPage/RenameAccount",
-  {
-    args: Schema.Struct({
-      accountId: Schema.String,
-      commandId: Schema.optionalKey(Schema.String),
-      label: Schema.NullOr(Schema.String),
-    }),
-  },
-  ({ accountId, commandId, label }) =>
-    Effect.gen(function* renameEffect() {
-      const rename = yield* Effect.serviceOption(SocialAccountsUI.RenameAccount);
-
-      if (Option.isNone(rename)) {
-        return ChannelsMsg.CommandDone();
-      }
-
-      const trimmed = label === null ? "" : label.trim();
-      const parsedLabel = trimmed === "" ? null : Option.getOrNull(decodeLabel(trimmed));
-
-      if (trimmed !== "" && parsedLabel === null) {
-        return ChannelsMsg.CommandDone();
-      }
-
-      return yield* rename
-        .value({
-          commandId,
-          input: {
-            accountId: SocialAccountId.make(accountId),
-            label: parsedLabel,
-          },
-        })
-        .pipe(
-          Effect.match({
-            onFailure: (failure) =>
-              ChannelsMsg.CommandFailed({
-                action: { _tag: "Rename", accountId, label: trimmed === "" ? null : trimmed },
-                failure,
-              }),
-            onSuccess: () => ChannelsMsg.CommandDone(),
-          }),
-        );
-    }),
-);
-
 const runChannelAction = (action: typeof ChannelAction.Type, commandId?: string) => {
   const accountId = SocialAccountId.make(action.accountId);
 
@@ -159,11 +114,18 @@ const runChannelAction = (action: typeof ChannelAction.Type, commandId?: string)
   }
 
   if (action._tag === "Rename") {
-    return renameAccountCmd.make({
-      accountId: action.accountId,
-      ...(commandId !== undefined ? { commandId } : {}),
-      label: action.label,
-    });
+    const trimmed = action.label === null ? "" : action.label.trim();
+    const parsedLabel = trimmed === "" ? null : Option.getOrNull(decodeLabel(trimmed));
+
+    return SocialAccountsUI.RenameAccount.make({
+      commandId,
+      input: { accountId, label: parsedLabel },
+    }).pipe(
+      Command.match({
+        onFailure: (failure) => ChannelsMsg.CommandFailed({ action, failure }),
+        onSuccess: () => ChannelsMsg.CommandDone(),
+      }),
+    );
   }
 
   return SocialAccountsUI.EnableAccount.make({
@@ -281,10 +243,7 @@ export const ChannelsPage = Html.component({
     ClosedDisconnectDialog: ($) => $.evolve({ confirmDisconnectId: null }),
     ClosedRenameDialog: ($) => $.evolve({ renameAccountId: null, renameLabel: "" }),
     CommandDone: ($) => $.evolve({ failedAction: null, failure: null }),
-    CommandFailed: ($, { action, failure }) =>
-      failure._tag === "TimedOut"
-        ? $.evolve({ failedAction: null, failure: null })
-        : $.evolve({ failedAction: action, failure }),
+    CommandFailed: ($, { action, failure }) => $.evolve({ failedAction: action, failure }),
     OpenedRenameDialog: ($, { accountId, currentLabel }) =>
       $.evolve({
         renameAccountId: accountId,
@@ -343,19 +302,16 @@ export const ChannelsPage = Html.component({
             value: [model.view],
             variant: "pill",
           }),
-          h.input
-            .attrs({
-              "aria-label": tr.t("ChannelsPage.catalogue.search"),
-              "data-slot": "view-bar-search",
-              placeholder: tr.t("ChannelsPage.catalogue.searchPlaceholder"),
-              type: "search",
-              value: model.search,
-            })
-            .class(
-              "hairline h-7 w-44 shrink-0 rounded-full bg-surface-2/50 px-3 text-ui-xs text-foreground placeholder:text-ink-tertiary outline-none transition-[background-color,border-color,box-shadow] duration-150 focus:border-brand-focus focus:bg-surface-1 focus:ring-1 focus:ring-brand-focus/40",
-            )
-            .on("input", (event) => ChannelsMsg.ChangedSearch({ value: event.value })),
-          h.queries.roster.waiting
+          uiInput(h, {
+            ariaLabel: tr.t("ChannelsPage.catalogue.search"),
+            className: "h-7 w-44 shrink-0 rounded-full",
+            onUpdate: (value) => ChannelsMsg.ChangedSearch({ value }),
+            placeholder: tr.t("ChannelsPage.catalogue.searchPlaceholder"),
+            size: "search",
+            type: "search",
+            value: model.search,
+          }),
+          h.queries.roster.waiting && Option.isNone(snapshot)
             ? uiBadge(h, tr.t("ChannelsPage.reconnecting"), "outline")
             : h.span
                 .class(
@@ -661,17 +617,22 @@ const knownPlatforms: readonly {
 const decodePlatform = Schema.decodeUnknownOption(ChannelPlatformSchema);
 const decodeLogin = Schema.decodeUnknownOption(Login);
 
-const NewChannelMsg = UiSchema.TaggedEnum({
+const NewChannelSecretMsg = UiSchema.TaggedEnum({
   ChangedIdentifier: { value: Schema.String },
-  ChangedQuery: { value: Schema.String },
   ChangedSecret: { value: Schema.Redacted(Schema.String) },
+  ChangedServer: { value: Schema.String },
+  ConnectFailed: { message: Schema.String },
+  SecretConnected: {},
+  SubmittedSecret: {},
+});
+
+const NewChannelMsg = UiSchema.TaggedEnum({
+  ChangedQuery: { value: Schema.String },
   ChangedServer: { value: Schema.String },
   ClickedOAuthConnect: { login: Schema.NullOr(Schema.String) },
   ConnectablesFailed: { message: Schema.String },
   ConnectablesLoaded: { connectables: Schema.Array(ConnectableSchema) },
   ConnectFailed: { message: Schema.String },
-  SecretConnected: {},
-  SubmittedSecret: {},
 });
 
 const loadConnectablesCmd = Command.make(
@@ -769,7 +730,7 @@ const submitSecretConnectCmd = Command.make(
 
     if (Option.isNone(parsedPlatform)) {
       return Effect.succeed(
-        NewChannelMsg.ConnectFailed({
+        NewChannelSecretMsg.ConnectFailed({
           message: tr.t("ChannelsPage.errors.platformNotSupported"),
         }),
       );
@@ -792,13 +753,13 @@ const submitSecretConnectCmd = Command.make(
         onFailure: (refused) => {
           const key = channelErrorOf(refused.kind, refused.reason);
 
-          return NewChannelMsg.ConnectFailed({
+          return NewChannelSecretMsg.ConnectFailed({
             message: tr.has(`ChannelsPage.errors.${key}`)
               ? tr.t(`ChannelsPage.errors.${key}`)
               : tr.t("ChannelsPage.errors.unknown"),
           });
         },
-        onSuccess: () => NewChannelMsg.SecretConnected(),
+        onSuccess: () => NewChannelSecretMsg.SecretConnected(),
       }),
     );
   },
@@ -842,6 +803,140 @@ const connectPlatformDescription = (
   return tr.t("ChannelsPage.connectDescription");
 };
 
+// Secret-holding leaf so NewChannelPage hydrates cleanly on SSR.
+const NewChannelSecretForm = Html.component({
+  message: NewChannelSecretMsg,
+  model: Schema.Struct({
+    connecting: Schema.Boolean,
+    error: Schema.NullOr(Schema.String),
+    identifier: Schema.String,
+    secret: Schema.Redacted(Schema.String),
+    server: Schema.String,
+  }),
+  name: "NewChannelSecretForm",
+  props: Schema.Struct({
+    locale: Schema.Literals(["en", "fr"]),
+    needsServer: Schema.Boolean,
+    platform: ChannelPlatformSchema,
+    platformDisplayName: Schema.String,
+    rawPlatform: Schema.String,
+    reconnectAccountId: Schema.NullOr(Schema.String),
+    workspaceId: Schema.String,
+  }),
+}).make({
+  init: () => ({
+    connecting: false,
+    error: null,
+    identifier: "",
+    secret: Redacted.make(""),
+    server: "",
+  }),
+  update: {
+    ChangedIdentifier: ($, { value }) => $.evolve({ error: null, identifier: value }),
+    ChangedSecret: ($, { value }) => $.evolve({ error: null, secret: value }),
+    ChangedServer: ($, { value }) => $.evolve({ error: null, server: value }),
+    ConnectFailed: ($, { message }) =>
+      $.evolve({
+        connecting: message === "",
+        error: message === "" ? null : message,
+      }),
+    SecretConnected: ($) =>
+      $.evolve({ connecting: false }).run(
+        Router.push(
+          AppRoute,
+          localizedRouteOf(
+            AppRoute.WorkspaceChannels({ params: { workspaceId: $.props.workspaceId } }),
+            $.props.locale,
+          ),
+        ).pipe(Command.asNoop),
+      ),
+    SubmittedSecret: ($) => {
+      if ($.model.connecting || Redacted.value($.model.secret).trim() === "") {
+        return $.model;
+      }
+
+      return $.evolve({ connecting: true, error: null }).run(
+        submitSecretConnectCmd.make({
+          identifier: $.model.identifier,
+          locale: $.props.locale,
+          platform: $.props.rawPlatform,
+          reconnectAccountId: $.props.reconnectAccountId,
+          secret: $.model.secret,
+          server: $.model.server,
+          workspaceId: $.props.workspaceId,
+        }),
+      );
+    },
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+
+    return h.div.class("flex flex-col gap-3").children(
+      model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
+      h.form
+        .on("submit", () => NewChannelSecretMsg.SubmittedSecret(), { preventDefault: true })
+        .class("hairline rounded-card flex flex-col gap-3 bg-surface-2/45 p-4 shadow-card")
+        .children(
+          h.props.needsServer &&
+            h.div.class("flex flex-col gap-1.5").children(
+              h.label
+                .attr("for", "connect-server")
+                .class(labelClasses)
+                .children(tr.t("ChannelsPage.websiteAddress")),
+              uiInput(h, {
+                id: "connect-server",
+                onUpdate: (value) => NewChannelSecretMsg.ChangedServer({ value }),
+                placeholder: "https://example.com",
+                type: "url",
+                value: model.server,
+              }),
+            ),
+          h.div.class("flex flex-col gap-1.5").children(
+            h.label
+              .attr("for", "connect-identifier")
+              .class(labelClasses)
+              .children(tr.t("ChannelsPage.handle")),
+            uiInput(h, {
+              id: "connect-identifier",
+              onUpdate: (value) => NewChannelSecretMsg.ChangedIdentifier({ value }),
+              type: "text",
+              value: model.identifier,
+            }),
+          ),
+          h.div.class("flex flex-col gap-1.5").children(
+            h.label
+              .attr("for", "connect-secret")
+              .class(labelClasses)
+              .children(tr.t("ChannelsPage.secret.secret", { platform: h.props.platform })),
+            uiInput(h, {
+              id: "connect-secret",
+              onUpdate: (value) =>
+                NewChannelSecretMsg.ChangedSecret({ value: Redacted.make(value) }),
+              required: true,
+              type: "password",
+              value: Redacted.value(model.secret),
+            }),
+          ),
+          h.div.class("pt-1").children(
+            uiButton(h, {
+              className: "rounded-full",
+              disabled: model.connecting || Redacted.value(model.secret).trim() === "",
+              size: "sm",
+              type: "submit",
+              variant: "brand",
+            }).children(
+              model.connecting
+                ? tr.t("ChannelsPage.connecting")
+                : tr.t("ChannelsPage.catalogue.connect", {
+                    platform: h.props.platformDisplayName,
+                  }),
+            ),
+          ),
+        ),
+    );
+  },
+});
+
 export const NewChannelPage = Html.component({
   message: NewChannelMsg,
   model: Schema.Struct({
@@ -849,9 +944,7 @@ export const NewChannelPage = Html.component({
     connectablesLoaded: Schema.Boolean,
     connecting: Schema.Boolean,
     error: Schema.NullOr(Schema.String),
-    identifier: Schema.String,
     query: Schema.String,
-    secret: Schema.Redacted(Schema.String),
     server: Schema.String,
   }),
   name: "NewChannelPage",
@@ -868,15 +961,11 @@ export const NewChannelPage = Html.component({
       connectablesLoaded: false,
       connecting: false,
       error: null,
-      identifier: "",
       query: "",
-      secret: Redacted.make(""),
       server: "",
     }).run(loadConnectablesCmd.make({ locale: $.props.locale })),
   update: {
-    ChangedIdentifier: ($, { value }) => $.evolve({ error: null, identifier: value }),
     ChangedQuery: ($, { value }) => $.evolve({ query: value }),
-    ChangedSecret: ($, { value }) => $.evolve({ error: null, secret: value }),
     ChangedServer: ($, { value }) => $.evolve({ error: null, server: value }),
     ClickedOAuthConnect: ($, { login }) => {
       if ($.model.connecting || $.props.platform === null) {
@@ -902,34 +991,6 @@ export const NewChannelPage = Html.component({
         connecting: message === "",
         error: message === "" ? null : message,
       }),
-    SecretConnected: ($) =>
-      $.evolve({ connecting: false }).run(
-        Router.push(
-          AppRoute,
-          AppRoute.WorkspaceChannels({ params: { workspaceId: $.props.workspaceId } }),
-        ).pipe(Command.asNoop),
-      ),
-    SubmittedSecret: ($) => {
-      if (
-        $.model.connecting ||
-        $.props.platform === null ||
-        Redacted.value($.model.secret).trim() === ""
-      ) {
-        return $.model;
-      }
-
-      return $.evolve({ connecting: true, error: null }).run(
-        submitSecretConnectCmd.make({
-          identifier: $.model.identifier,
-          locale: $.props.locale,
-          platform: $.props.platform,
-          reconnectAccountId: $.props.reconnectAccountId,
-          secret: $.model.secret,
-          server: $.model.server,
-          workspaceId: $.props.workspaceId,
-        }),
-      );
-    },
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -960,7 +1021,9 @@ export const NewChannelPage = Html.component({
           .class("flex items-center gap-2.5")
           .children(
             platformMark(h, platform, "size-6 shrink-0"),
-            h.h2.class("text-base font-semibold text-foreground").children(platformDisplayName),
+            h.h2
+              .class("text-base font-semibold capitalize text-foreground")
+              .children(h.props.platform),
           ),
         h.p
           .class("text-sm text-muted-foreground")
@@ -974,66 +1037,18 @@ export const NewChannelPage = Html.component({
             })
           : null,
         model.connectablesLoaded && connectable !== undefined && isSecret
-          ? h.form
-              .on("submit", () => NewChannelMsg.SubmittedSecret(), { preventDefault: true })
-              .class("hairline rounded-card flex flex-col gap-3 bg-surface-2/45 p-4 shadow-card")
-              .children(
-                needsServer &&
-                  h.div.class("flex flex-col gap-1.5").children(
-                    h.label
-                      .attr("for", "connect-server")
-                      .class(labelClasses)
-                      .children(tr.t("ChannelsPage.websiteAddress")),
-                    uiInput(h, {
-                      id: "connect-server",
-                      onUpdate: (value) => NewChannelMsg.ChangedServer({ value }),
-                      placeholder: "https://example.com",
-                      type: "url",
-                      value: model.server,
-                    }),
-                  ),
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.label
-                    .attr("for", "connect-identifier")
-                    .class(labelClasses)
-                    .children(tr.t("ChannelsPage.handle")),
-                  uiInput(h, {
-                    id: "connect-identifier",
-                    onUpdate: (value) => NewChannelMsg.ChangedIdentifier({ value }),
-                    type: "text",
-                    value: model.identifier,
-                  }),
-                ),
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.label
-                    .attr("for", "connect-secret")
-                    .class(labelClasses)
-                    .children(tr.t("ChannelsPage.secret.secret", { platform })),
-                  uiInput(h, {
-                    id: "connect-secret",
-                    onUpdate: (value) =>
-                      NewChannelMsg.ChangedSecret({ value: Redacted.make(value) }),
-                    required: true,
-                    type: "password",
-                    value: Redacted.value(model.secret),
-                  }),
-                ),
-                h.div.class("pt-1").children(
-                  uiButton(h, {
-                    className: "rounded-full",
-                    disabled: model.connecting || Redacted.value(model.secret).trim() === "",
-                    size: "sm",
-                    type: "submit",
-                    variant: "brand",
-                  }).children(
-                    model.connecting
-                      ? tr.t("ChannelsPage.connecting")
-                      : tr.t("ChannelsPage.catalogue.connect", {
-                          platform: platformDisplayName,
-                        }),
-                  ),
-                ),
-              )
+          ? NewChannelSecretForm(h, {
+              key: `channel-secret-${h.props.workspaceId}-${h.props.platform}`,
+              props: {
+                locale: h.props.locale,
+                needsServer,
+                platform,
+                platformDisplayName,
+                rawPlatform: h.props.platform,
+                reconnectAccountId: h.props.reconnectAccountId,
+                workspaceId: h.props.workspaceId,
+              },
+            })
           : null,
         model.connectablesLoaded && connectable !== undefined && !isSecret
           ? h.div.class("flex flex-col gap-3").children(

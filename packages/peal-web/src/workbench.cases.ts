@@ -116,18 +116,6 @@ import { applyTheme } from "peal-ui/lib/theme";
 import type { ThemePreference } from "peal-ui/lib/theme";
 import { ShowToastCommand } from "#app-context.ts";
 
-if (
-  globalThis.document !== undefined &&
-  globalThis.document.querySelector('link[data-peal-workbench-styles="true"]') === null
-) {
-  const link = globalThis.document.createElement("link");
-
-  link.rel = "stylesheet";
-  link.href = "/src/styles.css";
-  link.dataset["pealWorkbenchStyles"] = "true";
-  globalThis.document.head.append(link);
-}
-
 class ApplyWorkbenchThemeCommand extends Command.Service<ApplyWorkbenchThemeCommand>()(
   "peal/workbench/ApplyTheme",
   {

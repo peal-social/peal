@@ -1168,27 +1168,46 @@ const retryWebhooksCmd = Command.make(
     ]).pipe(Effect.asVoid),
 );
 
-const WebhooksSettingsMsg = UiSchema.TaggedEnum({
-  AllocatedTestEventId: { endpointId: EndpointId, eventId: Schema.String },
+const WebhookCreateMsg = UiSchema.TaggedEnum({
   ChangedDescription: { value: Schema.String },
   ChangedUrl: { value: Schema.String },
   ClickedCopySecret: {},
-  ClickedDelete: { endpointId: EndpointId },
   ClickedDismissSecret: {},
+  ClickedToggleAllEvents: {},
+  HttpFailed: { message: Schema.String },
+  SecretIssued: { secret: Schema.Redacted(Schema.String) },
+  SubmittedCreate: {},
+  ToggledEventType: { eventType: SubscribableType },
+});
+
+const WebhookCreateEvents = UiSchema.TaggedEnum({
+  Created: {},
+});
+
+const WebhookRotateMsg = UiSchema.TaggedEnum({
+  ClickedCopySecret: {},
+  ClickedDismissSecret: {},
+  ClickedRotate: {},
+  HttpFailed: { message: Schema.String },
+  SecretRotated: { secret: Schema.Redacted(Schema.String) },
+});
+
+const WebhookRotateEvents = UiSchema.TaggedEnum({
+  Rotated: {},
+});
+
+const WebhooksSettingsMsg = UiSchema.TaggedEnum({
+  AllocatedTestEventId: { endpointId: EndpointId, eventId: Schema.String },
+  ClickedDelete: { endpointId: EndpointId },
   ClickedLoadMoreDeliveries: {},
   ClickedResendDelivery: { deliveryId: DeliveryId, endpointId: EndpointId },
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryRead: {},
-  ClickedRotateSecret: { endpointId: EndpointId },
   ClickedSendTest: { endpointId: EndpointId },
-  ClickedToggleAllEvents: {},
   ClickedToggleEnabled: { enabled: Schema.Boolean, endpointId: EndpointId },
   CommandDone: { toastKey: Schema.String },
   CommandFailed: { failure: WebhookCommandError },
-  HttpFailed: { message: Schema.String },
-  SecretIssued: { rotated: Schema.Boolean, secret: Schema.Redacted(Schema.String) },
-  SubmittedCreate: {},
-  ToggledEventType: { eventType: SubscribableType },
+  EndpointMutatedExternally: {},
 });
 
 const createWebhookEndpointCmd = Command.make(
@@ -1221,7 +1240,7 @@ const createWebhookEndpointCmd = Command.make(
           Effect.option,
         );
 
-        return WebhooksSettingsMsg.HttpFailed({
+        return WebhookCreateMsg.HttpFailed({
           message: Option.match(err, {
             onNone: () => `HTTP ${String(res.status)}`,
             onSome: (e) => e.message ?? `HTTP ${String(res.status)}`,
@@ -1234,16 +1253,15 @@ const createWebhookEndpointCmd = Command.make(
       );
 
       return Option.match(decoded, {
-        onNone: () => WebhooksSettingsMsg.HttpFailed({ message: "Unexpected response." }),
+        onNone: () => WebhookCreateMsg.HttpFailed({ message: "Unexpected response." }),
         onSome: ({ secret }) =>
-          WebhooksSettingsMsg.SecretIssued({
-            rotated: false,
+          WebhookCreateMsg.SecretIssued({
             secret: Redacted.make(secret),
           }),
       });
     }).pipe(
       Effect.provide(FetchHttpClient.layer),
-      Effect.orElseSucceed(() => WebhooksSettingsMsg.HttpFailed({ message: "Request failed." })),
+      Effect.orElseSucceed(() => WebhookCreateMsg.HttpFailed({ message: "Request failed." })),
     ),
 );
 
@@ -1272,7 +1290,7 @@ const rotateWebhookSecretCmd = Command.make(
           Effect.option,
         );
 
-        return WebhooksSettingsMsg.HttpFailed({
+        return WebhookRotateMsg.HttpFailed({
           message: Option.match(err, {
             onNone: () => `HTTP ${String(res.status)}`,
             onSome: (e) => e.message ?? `HTTP ${String(res.status)}`,
@@ -1285,31 +1303,326 @@ const rotateWebhookSecretCmd = Command.make(
       );
 
       return Option.match(decoded, {
-        onNone: () => WebhooksSettingsMsg.HttpFailed({ message: "Unexpected response." }),
+        onNone: () => WebhookRotateMsg.HttpFailed({ message: "Unexpected response." }),
         onSome: ({ secret }) =>
-          WebhooksSettingsMsg.SecretIssued({
-            rotated: true,
+          WebhookRotateMsg.SecretRotated({
             secret: Redacted.make(secret),
           }),
       });
     }).pipe(
       Effect.provide(FetchHttpClient.layer),
-      Effect.orElseSucceed(() => WebhooksSettingsMsg.HttpFailed({ message: "Request failed." })),
+      Effect.orElseSucceed(() => WebhookRotateMsg.HttpFailed({ message: "Request failed." })),
     ),
 );
+
+// Secret-holding leaf for webhook creation + one-time secret reveal so WebhooksSettingsPage hydrates on SSR.
+const WebhookCreateSection = Html.component({
+  events: WebhookCreateEvents,
+  message: WebhookCreateMsg,
+  model: Schema.Struct({
+    description: Schema.String,
+    httpError: Schema.NullOr(Schema.String),
+    issuedSecret: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
+    selectedEvents: Schema.Array(SubscribableType),
+    submitting: Schema.Boolean,
+    url: Schema.String,
+  }),
+  name: "WebhookCreateSection",
+  props: Schema.Struct({
+    locale: LocaleSchema,
+    workspaceId: Schema.String,
+  }),
+}).make({
+  init: () => ({
+    description: "",
+    httpError: null,
+    issuedSecret: null,
+    selectedEvents: [...defaultWebhookEvents],
+    submitting: false,
+    url: "",
+  }),
+  update: {
+    ChangedDescription: ($, { value }) => $.evolve({ description: value, httpError: null }),
+    ChangedUrl: ($, { value }) => $.evolve({ httpError: null, url: value }),
+    ClickedCopySecret: ($) => {
+      if ($.model.issuedSecret === null) {
+        return $.model;
+      }
+
+      const tr = createTranslator($.props.locale);
+
+      return $.run(
+        copySecretCmd.make({ secret: $.model.issuedSecret }).pipe(Command.asNoop),
+        ShowToastCommand.make({
+          id: "webhook-secret-copied",
+          title: tr.t("Webhooks.copied"),
+          type: "success",
+        }).pipe(Command.asNoop),
+      );
+    },
+    ClickedDismissSecret: ($) => $.evolve({ issuedSecret: null }),
+    ClickedToggleAllEvents: ($) => {
+      const allSelected = $.model.selectedEvents.length === SubscribableType.literals.length;
+
+      return $.evolve({
+        selectedEvents: allSelected ? [...defaultWebhookEvents] : [...SubscribableType.literals],
+      });
+    },
+    HttpFailed: ($, { message }) => $.evolve({ httpError: message, submitting: false }),
+    SecretIssued: ($, { secret }) =>
+      $.evolve({
+        description: "",
+        httpError: null,
+        issuedSecret: secret,
+        submitting: false,
+        url: "",
+      }).emit(WebhookCreateEvents.Created()),
+    SubmittedCreate: ($) => {
+      if ($.model.submitting || $.model.url.trim() === "" || $.model.selectedEvents.length === 0) {
+        return $.model;
+      }
+
+      return $.evolve({ httpError: null, submitting: true }).run(
+        createWebhookEndpointCmd.make({
+          description: $.model.description,
+          eventTypes: $.model.selectedEvents,
+          url: $.model.url,
+          workspaceId: $.props.workspaceId,
+        }),
+      );
+    },
+    ToggledEventType: ($, { eventType }) =>
+      $.evolve({
+        selectedEvents: $.model.selectedEvents.includes(eventType)
+          ? $.model.selectedEvents.filter((t) => t !== eventType)
+          : [...$.model.selectedEvents, eventType],
+      }),
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+    const featuredEvents: readonly SubscribableType[] = [
+      "post.scheduled",
+      "post.published",
+      "post.failed",
+      "post.finished",
+      "social_account.connected",
+      "social_account.reconnect_needed",
+      "comment.received",
+      "message.received",
+      "review.received",
+      "article.published",
+    ];
+
+    return h.div.class("flex flex-col gap-3").children(
+      model.httpError !== null &&
+        uiAlert(h, { description: model.httpError, variant: "destructive" }),
+      model.issuedSecret !== null &&
+        uiSettingsCard(
+          h,
+          uiSettingsCardBody(
+            h,
+            h.div.class("flex flex-col gap-2.5").children(
+              h.p
+                .class("text-ui font-medium text-foreground")
+                .children(tr.t("Webhooks.secretTitle", { rotated: "false" })),
+              h.p
+                .class("text-ui-xs text-ink-tertiary")
+                .children(tr.t("Webhooks.secretDescription")),
+              h.code
+                .class(
+                  "hairline rounded-control bg-surface-3/60 px-3 py-2 font-mono text-ui-xs break-all text-foreground",
+                )
+                .children(Redacted.value(model.issuedSecret)),
+              h.div.class("flex flex-wrap items-center gap-2").children(
+                uiButton(h, {
+                  onPress: WebhookCreateMsg.ClickedCopySecret(),
+                  size: "xs",
+                  variant: "outline",
+                }).children(icon(h, Copy, "size-3.5"), tr.t("Webhooks.copy")),
+                uiButton(h, {
+                  onPress: WebhookCreateMsg.ClickedDismissSecret(),
+                  size: "xs",
+                  variant: "brand",
+                }).children(tr.t("Webhooks.done")),
+              ),
+            ),
+          ),
+        ),
+      uiSettingsCard(
+        h,
+        uiSettingsCardBody(
+          h,
+          h.form
+            .on("submit", () => WebhookCreateMsg.SubmittedCreate(), { preventDefault: true })
+            .class("flex flex-col gap-3")
+            .children(
+              h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
+                h.div.class("flex flex-col gap-1").children(
+                  h.label
+                    .attr("for", "webhook-url")
+                    .class(labelClasses)
+                    .children(tr.t("Webhooks.url")),
+                  uiInput(h, {
+                    id: "webhook-url",
+                    onUpdate: (value) => WebhookCreateMsg.ChangedUrl({ value }),
+                    placeholder: "https://example.com/webhooks/peal",
+                    required: true,
+                    type: "url",
+                    value: model.url,
+                  }),
+                ),
+                h.div.class("flex flex-col gap-1").children(
+                  h.label
+                    .attr("for", "webhook-description")
+                    .class(labelClasses)
+                    .children(tr.t("Webhooks.descriptionLabel")),
+                  uiInput(h, {
+                    id: "webhook-description",
+                    onUpdate: (value) => WebhookCreateMsg.ChangedDescription({ value }),
+                    type: "text",
+                    value: model.description,
+                  }),
+                ),
+              ),
+              h.div.class("flex flex-col gap-2").children(
+                h.div.class("flex items-center justify-between gap-2").children(
+                  h.span.class(labelClasses).children(tr.t("Webhooks.eventsLegend")),
+                  uiButton(h, {
+                    onPress: WebhookCreateMsg.ClickedToggleAllEvents(),
+                    size: "xs",
+                    variant: "ghost",
+                  }).children(tr.t("Webhooks.allEvents")),
+                ),
+                h.div.class("flex flex-wrap gap-1.5").children(
+                  ...featuredEvents.map((eventType) =>
+                    uiButton(h, {
+                      onPress: WebhookCreateMsg.ToggledEventType({ eventType }),
+                      size: "xs",
+                      variant: model.selectedEvents.includes(eventType) ? "secondary" : "outline",
+                    }).children(eventType),
+                  ),
+                ),
+              ),
+              h.div.class("flex justify-end").children(
+                uiButton(h, {
+                  disabled:
+                    model.submitting ||
+                    model.url.trim() === "" ||
+                    model.selectedEvents.length === 0,
+                  size: "sm",
+                  type: "submit",
+                  variant: "brand",
+                }).children(model.submitting ? tr.t("Webhooks.creating") : tr.t("Webhooks.create")),
+              ),
+            ),
+        ),
+      ),
+    );
+  },
+});
+
+// Secret-holding leaf for per-endpoint secret rotation.
+const WebhookRotateControl = Html.component({
+  events: WebhookRotateEvents,
+  message: WebhookRotateMsg,
+  model: Schema.Struct({
+    httpError: Schema.NullOr(Schema.String),
+    rotatedSecret: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
+    rotating: Schema.Boolean,
+  }),
+  name: "WebhookRotateControl",
+  props: Schema.Struct({
+    busy: Schema.Boolean,
+    endpointId: EndpointId,
+    locale: LocaleSchema,
+    workspaceId: Schema.String,
+  }),
+}).make({
+  init: () => ({
+    httpError: null,
+    rotatedSecret: null,
+    rotating: false,
+  }),
+  update: {
+    ClickedCopySecret: ($) => {
+      if ($.model.rotatedSecret === null) {
+        return $.model;
+      }
+
+      const tr = createTranslator($.props.locale);
+
+      return $.run(
+        copySecretCmd.make({ secret: $.model.rotatedSecret }).pipe(Command.asNoop),
+        ShowToastCommand.make({
+          id: "webhook-secret-copied",
+          title: tr.t("Webhooks.copied"),
+          type: "success",
+        }).pipe(Command.asNoop),
+      );
+    },
+    ClickedDismissSecret: ($) => $.evolve({ rotatedSecret: null }),
+    ClickedRotate: ($) =>
+      $.model.rotating || $.props.busy
+        ? $.model
+        : $.evolve({ httpError: null, rotating: true }).run(
+            rotateWebhookSecretCmd.make({
+              endpointId: $.props.endpointId,
+              workspaceId: $.props.workspaceId,
+            }),
+          ),
+    HttpFailed: ($, { message }) => $.evolve({ httpError: message, rotating: false }),
+    SecretRotated: ($, { secret }) =>
+      $.evolve({ httpError: null, rotatedSecret: secret, rotating: false }).emit(
+        WebhookRotateEvents.Rotated(),
+      ),
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+
+    return h.div.class("flex flex-col items-end gap-2").children(
+      uiButton(h, {
+        disabled: model.rotating || h.props.busy,
+        onPress: WebhookRotateMsg.ClickedRotate(),
+        size: "xs",
+        variant: "outline",
+      }).children(icon(h, RefreshCw, "size-3"), tr.t("Webhooks.rotate")),
+      model.httpError !== null &&
+        uiAlert(h, { description: model.httpError, variant: "destructive" }),
+      model.rotatedSecret !== null &&
+        h.div
+          .class(
+            "hairline rounded-control flex w-full max-w-md flex-col gap-2 bg-surface-3/60 p-3 text-left",
+          )
+          .children(
+            h.p
+              .class("text-ui-xs font-medium text-foreground")
+              .children(tr.t("Webhooks.secretTitle", { rotated: "true" })),
+            h.code
+              .class("font-mono text-ui-xs break-all text-foreground")
+              .children(Redacted.value(model.rotatedSecret)),
+            h.div.class("flex items-center gap-2").children(
+              uiButton(h, {
+                onPress: WebhookRotateMsg.ClickedCopySecret(),
+                size: "xs",
+                variant: "outline",
+              }).children(icon(h, Copy, "size-3.5"), tr.t("Webhooks.copy")),
+              uiButton(h, {
+                onPress: WebhookRotateMsg.ClickedDismissSecret(),
+                size: "xs",
+                variant: "brand",
+              }).children(tr.t("Webhooks.done")),
+            ),
+          ),
+    );
+  },
+});
 
 export const WebhooksSettingsPage = Html.component({
   message: WebhooksSettingsMsg,
   model: Schema.Struct({
-    description: Schema.String,
     failure: Schema.NullOr(WebhookCommandError),
-    httpError: Schema.NullOr(Schema.String),
-    issuedRotated: Schema.Boolean,
-    issuedSecret: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
     pendingAction: Schema.NullOr(PendingWebhookActionSchema),
-    selectedEvents: Schema.Array(SubscribableType),
     submitting: Schema.Boolean,
-    url: Schema.String,
   }),
   name: "WebhooksSettingsPage",
   props: Schema.Struct({
@@ -1328,15 +1641,9 @@ export const WebhooksSettingsPage = Html.component({
   },
 }).make({
   init: () => ({
-    description: "",
     failure: null,
-    httpError: null,
-    issuedRotated: false,
-    issuedSecret: null,
     pendingAction: null,
-    selectedEvents: [...defaultWebhookEvents],
     submitting: false,
-    url: "",
   }),
   update: {
     AllocatedTestEventId: ($, { endpointId, eventId }) => {
@@ -1361,30 +1668,11 @@ export const WebhooksSettingsPage = Html.component({
         ),
       );
     },
-    ChangedDescription: ($, { value }) => $.evolve({ description: value, httpError: null }),
-    ChangedUrl: ($, { value }) => $.evolve({ httpError: null, url: value }),
-    ClickedCopySecret: ($) => {
-      if ($.model.issuedSecret === null) {
-        return $.model;
-      }
-
-      const tr = createTranslator($.props.locale);
-
-      return $.run(
-        copySecretCmd.make({ secret: $.model.issuedSecret }).pipe(Command.asNoop),
-        ShowToastCommand.make({
-          id: "webhook-secret-copied",
-          title: tr.t("Webhooks.copied"),
-          type: "success",
-        }).pipe(Command.asNoop),
-      );
-    },
     ClickedDelete: ($, { endpointId }) =>
       $.model.submitting
         ? $.model
         : $.evolve({
             failure: null,
-            httpError: null,
             pendingAction: { _tag: "Delete" as const, endpointId },
             submitting: true,
           }).run(
@@ -1400,14 +1688,12 @@ export const WebhooksSettingsPage = Html.component({
               }),
             ),
           ),
-    ClickedDismissSecret: ($) => $.evolve({ issuedSecret: null }),
     ClickedLoadMoreDeliveries: ($) => $.loadMore("deliveries"),
     ClickedResendDelivery: ($, { deliveryId, endpointId }) =>
       $.model.submitting
         ? $.model
         : $.evolve({
             failure: null,
-            httpError: null,
             pendingAction: { _tag: "Resend" as const, deliveryId, endpointId },
             submitting: true,
           }).run(
@@ -1502,35 +1788,21 @@ export const WebhooksSettingsPage = Html.component({
     },
     ClickedRetryRead: ($) =>
       $.run(retryWebhooksCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
-    ClickedRotateSecret: ($, { endpointId }) =>
-      $.model.submitting
-        ? $.model
-        : $.evolve({ failure: null, httpError: null, submitting: true }).run(
-            rotateWebhookSecretCmd.make({ endpointId, workspaceId: $.props.workspaceId }),
-          ),
     ClickedSendTest: ($, { endpointId }) =>
       $.model.submitting
         ? $.model
-        : $.evolve({ failure: null, httpError: null, submitting: true }).run(
+        : $.evolve({ failure: null, submitting: true }).run(
             AllocateIdCommand.make({ prefix: "evt" }).pipe(
               Command.map((eventId) =>
                 WebhooksSettingsMsg.AllocatedTestEventId({ endpointId, eventId }),
               ),
             ),
           ),
-    ClickedToggleAllEvents: ($) => {
-      const allSelected = $.model.selectedEvents.length === SubscribableType.literals.length;
-
-      return $.evolve({
-        selectedEvents: allSelected ? [...defaultWebhookEvents] : [...SubscribableType.literals],
-      });
-    },
     ClickedToggleEnabled: ($, { enabled, endpointId }) =>
       $.model.submitting
         ? $.model
         : $.evolve({
             failure: null,
-            httpError: null,
             pendingAction: { _tag: "Toggle" as const, enabled, endpointId },
             submitting: true,
           }).run(
@@ -1563,58 +1835,16 @@ export const WebhooksSettingsPage = Html.component({
       );
     },
     CommandFailed: ($, { failure }) => $.evolve({ failure, submitting: false }),
-    HttpFailed: ($, { message }) => $.evolve({ httpError: message, submitting: false }),
-    SecretIssued: ($, { rotated, secret }) =>
-      $.evolve({
-        description: rotated ? $.model.description : "",
-        httpError: null,
-        issuedRotated: rotated,
-        issuedSecret: secret,
-        submitting: false,
-        url: rotated ? $.model.url : "",
-      }).run(retryWebhooksCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
-    SubmittedCreate: ($) => {
-      if ($.model.submitting || $.model.url.trim() === "" || $.model.selectedEvents.length === 0) {
-        return $.model;
-      }
-
-      return $.evolve({ failure: null, httpError: null, submitting: true }).run(
-        createWebhookEndpointCmd.make({
-          description: $.model.description,
-          eventTypes: $.model.selectedEvents,
-          url: $.model.url,
-          workspaceId: $.props.workspaceId,
-        }),
-      );
-    },
-    ToggledEventType: ($, { eventType }) =>
-      $.evolve({
-        selectedEvents: $.model.selectedEvents.includes(eventType)
-          ? $.model.selectedEvents.filter((t) => t !== eventType)
-          : [...$.model.selectedEvents, eventType],
-      }),
+    EndpointMutatedExternally: ($) =>
+      $.run(retryWebhooksCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
     const failure = readFailureOf(h.queries.endpoints);
     const deliveriesFailure = readFailureOf(h.queries.deliveries);
-    const featuredEvents: readonly SubscribableType[] = [
-      "post.scheduled",
-      "post.published",
-      "post.failed",
-      "post.finished",
-      "social_account.connected",
-      "social_account.reconnect_needed",
-      "comment.received",
-      "message.received",
-      "review.received",
-      "article.published",
-    ];
 
     return uiSettingsPage(
       h,
-      model.httpError !== null &&
-        uiAlert(h, { description: model.httpError, variant: "destructive" }),
       model.failure !== null &&
         commandFailureAlert(h, model.failure, {
           locale: h.props.locale,
@@ -1622,117 +1852,18 @@ export const WebhooksSettingsPage = Html.component({
           tr,
           workspaceId: h.props.workspaceId,
         }),
-      model.issuedSecret !== null &&
-        uiSettingsCard(
-          h,
-          uiSettingsCardBody(
-            h,
-            h.div.class("flex flex-col gap-2.5").children(
-              h.p
-                .class("text-ui font-medium text-foreground")
-                .children(
-                  tr.t("Webhooks.secretTitle", { rotated: model.issuedRotated ? "true" : "false" }),
-                ),
-              h.p
-                .class("text-ui-xs text-ink-tertiary")
-                .children(tr.t("Webhooks.secretDescription")),
-              h.code
-                .class(
-                  "hairline rounded-control bg-surface-3/60 px-3 py-2 font-mono text-ui-xs break-all text-foreground",
-                )
-                .children(Redacted.value(model.issuedSecret)),
-              h.div.class("flex flex-wrap items-center gap-2").children(
-                uiButton(h, {
-                  onPress: WebhooksSettingsMsg.ClickedCopySecret(),
-                  size: "xs",
-                  variant: "outline",
-                }).children(icon(h, Copy, "size-3.5"), tr.t("Webhooks.copy")),
-                uiButton(h, {
-                  onPress: WebhooksSettingsMsg.ClickedDismissSecret(),
-                  size: "xs",
-                  variant: "brand",
-                }).children(tr.t("Webhooks.done")),
-              ),
-            ),
-          ),
-        ),
       uiSettingsGroup(
         h,
         {
           description: tr.t("Webhooks.description"),
           title: tr.t("Webhooks.createTitle"),
         },
-        uiSettingsCard(
-          h,
-          uiSettingsCardBody(
-            h,
-            h.form
-              .on("submit", () => WebhooksSettingsMsg.SubmittedCreate(), { preventDefault: true })
-              .class("flex flex-col gap-3")
-              .children(
-                h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
-                  h.div.class("flex flex-col gap-1").children(
-                    h.label
-                      .attr("for", "webhook-url")
-                      .class(labelClasses)
-                      .children(tr.t("Webhooks.url")),
-                    uiInput(h, {
-                      id: "webhook-url",
-                      onUpdate: (value) => WebhooksSettingsMsg.ChangedUrl({ value }),
-                      placeholder: "https://example.com/webhooks/peal",
-                      required: true,
-                      type: "url",
-                      value: model.url,
-                    }),
-                  ),
-                  h.div.class("flex flex-col gap-1").children(
-                    h.label
-                      .attr("for", "webhook-description")
-                      .class(labelClasses)
-                      .children(tr.t("Webhooks.descriptionLabel")),
-                    uiInput(h, {
-                      id: "webhook-description",
-                      onUpdate: (value) => WebhooksSettingsMsg.ChangedDescription({ value }),
-                      type: "text",
-                      value: model.description,
-                    }),
-                  ),
-                ),
-                h.div.class("flex flex-col gap-2").children(
-                  h.div.class("flex items-center justify-between gap-2").children(
-                    h.span.class(labelClasses).children(tr.t("Webhooks.eventsLegend")),
-                    uiButton(h, {
-                      onPress: WebhooksSettingsMsg.ClickedToggleAllEvents(),
-                      size: "xs",
-                      variant: "ghost",
-                    }).children(tr.t("Webhooks.allEvents")),
-                  ),
-                  h.div.class("flex flex-wrap gap-1.5").children(
-                    ...featuredEvents.map((eventType) =>
-                      uiButton(h, {
-                        onPress: WebhooksSettingsMsg.ToggledEventType({ eventType }),
-                        size: "xs",
-                        variant: model.selectedEvents.includes(eventType) ? "secondary" : "outline",
-                      }).children(eventType),
-                    ),
-                  ),
-                ),
-                h.div.class("flex justify-end").children(
-                  uiButton(h, {
-                    disabled:
-                      model.submitting ||
-                      model.url.trim() === "" ||
-                      model.selectedEvents.length === 0,
-                    size: "sm",
-                    type: "submit",
-                    variant: "brand",
-                  }).children(
-                    model.submitting ? tr.t("Webhooks.creating") : tr.t("Webhooks.create"),
-                  ),
-                ),
-              ),
-          ),
-        ),
+        WebhookCreateSection(h, {
+          key: `webhook-create-${h.props.workspaceId}`,
+          onEmit: (event) =>
+            event._tag === "Created" ? WebhooksSettingsMsg.EndpointMutatedExternally() : undefined,
+          props: { locale: h.props.locale, workspaceId: h.props.workspaceId },
+        }),
       ),
       uiSettingsGroup(
         h,
@@ -1807,14 +1938,19 @@ export const WebhooksSettingsPage = Html.component({
                               size: "xs",
                               variant: "outline",
                             }).children(icon(h, Send, "size-3"), tr.t("Webhooks.sendTest")),
-                            uiButton(h, {
-                              disabled: model.submitting,
-                              onPress: WebhooksSettingsMsg.ClickedRotateSecret({
+                            WebhookRotateControl(h, {
+                              key: `webhook-rotate-${ep.endpointId}`,
+                              onEmit: (event) =>
+                                event._tag === "Rotated"
+                                  ? WebhooksSettingsMsg.EndpointMutatedExternally()
+                                  : undefined,
+                              props: {
+                                busy: model.submitting,
                                 endpointId: ep.endpointId,
-                              }),
-                              size: "xs",
-                              variant: "outline",
-                            }).children(icon(h, RefreshCw, "size-3"), tr.t("Webhooks.rotate")),
+                                locale: h.props.locale,
+                                workspaceId: h.props.workspaceId,
+                              },
+                            }),
                             uiButton(h, {
                               disabled: model.submitting,
                               onPress: WebhooksSettingsMsg.ClickedToggleEnabled({
@@ -2673,25 +2809,15 @@ const extractTotpSecret = (uri: string): string => {
   }
 };
 
-const AccountSecurityMsg = UiSchema.TaggedEnum({
+const AccountTwoFactorMsg = UiSchema.TaggedEnum({
   ChangedPassword: { value: Schema.Redacted(Schema.String) },
   ChangedTotpCode: { value: Schema.Redacted(Schema.String) },
   ClickedCancelTwoFactor: {},
   ClickedCopyRecoveryCodes: {},
   ClickedCopyTotpKey: {},
   ClickedDoneRecoveryCodes: {},
-  ClickedRevokeOne: { token: Schema.String },
-  ClickedRevokeOthers: {},
-  ClickedSignInAgain: {},
   ClickedStartDisableTwoFactor: {},
   ClickedStartEnableTwoFactor: {},
-  Loaded: {
-    fresh: Schema.Boolean,
-    sessions: Schema.Array(AccountSecuritySession),
-  },
-  RevokedOne: { token: Schema.String },
-  RevokedOthers: {},
-  RevokeFailed: { message: Schema.String },
   SubmittedDisableTwoFactor: {},
   SubmittedEnableTwoFactor: {},
   SubmittedVerifyTotp: {},
@@ -2704,13 +2830,27 @@ const AccountSecurityMsg = UiSchema.TaggedEnum({
   TwoFactorVerified: {},
 });
 
+const AccountSecurityMsg = UiSchema.TaggedEnum({
+  ClickedRevokeOne: { token: Schema.String },
+  ClickedRevokeOthers: {},
+  ClickedSignInAgain: {},
+  Loaded: {
+    fresh: Schema.Boolean,
+    sessions: Schema.Array(AccountSecuritySession),
+  },
+  RevokedOne: { token: Schema.String },
+  RevokedOthers: {},
+  RevokeFailed: { message: Schema.String },
+});
+
 const refreshSessionCmd = Command.make("AccountSecurity/RefreshSession", {}, () =>
   CurrentSessionQuery.invalidate({}),
 );
 
 const loadSessionsCmd = Command.make("AccountSecurity/Load", {}, () =>
-  Effect.promise(async () => {
-    try {
+  Effect.tryPromise({
+    catch: () => "Failed",
+    try: async () => {
       const res = await authClient.listSessions();
 
       if (res.error) {
@@ -2735,93 +2875,114 @@ const loadSessionsCmd = Command.make("AccountSecurity/Load", {}, () =>
         : [];
 
       return AccountSecurityMsg.Loaded({ fresh: true, sessions: list });
-    } catch {
-      return AccountSecurityMsg.Loaded({ fresh: true, sessions: [] });
-    }
-  }),
+    },
+  }).pipe(Effect.orElseSucceed(() => AccountSecurityMsg.Loaded({ fresh: true, sessions: [] }))),
 );
 
 const revokeOtherSessionsCmd = Command.make("AccountSecurity/RevokeOthers", {}, () =>
-  Effect.promise(async () => {
-    const res = await authClient.revokeOtherSessions();
+  Effect.tryPromise({
+    catch: (cause) => (cause instanceof Error ? cause.message : "Failed"),
+    try: async () => {
+      const res = await authClient.revokeOtherSessions();
 
-    return res.error
-      ? AccountSecurityMsg.RevokeFailed({
-          message: res.error.message ?? "Failed",
-        })
-      : AccountSecurityMsg.RevokedOthers();
-  }),
+      return res.error
+        ? AccountSecurityMsg.RevokeFailed({
+            message: res.error.message ?? "Failed",
+          })
+        : AccountSecurityMsg.RevokedOthers();
+    },
+  }).pipe(Effect.catch((message) => Effect.succeed(AccountSecurityMsg.RevokeFailed({ message })))),
 );
 
 const revokeOneSessionCmd = Command.make(
   "AccountSecurity/RevokeOne",
   { args: Schema.Struct({ token: Schema.String }) },
   ({ token }) =>
-    Effect.promise(async () => {
-      const res = await authClient.revokeSession({ token });
+    Effect.tryPromise({
+      catch: (cause) => (cause instanceof Error ? cause.message : "Failed"),
+      try: async () => {
+        const res = await authClient.revokeSession({ token });
 
-      return res.error
-        ? AccountSecurityMsg.RevokeFailed({
-            message: res.error.message ?? "Failed",
-          })
-        : AccountSecurityMsg.RevokedOne({ token });
-    }),
+        return res.error
+          ? AccountSecurityMsg.RevokeFailed({
+              message: res.error.message ?? "Failed",
+            })
+          : AccountSecurityMsg.RevokedOne({ token });
+      },
+    }).pipe(
+      Effect.catch((message) => Effect.succeed(AccountSecurityMsg.RevokeFailed({ message }))),
+    ),
 );
 
 const enableTwoFactorCmd = Command.make(
   "AccountSecurity/EnableTwoFactor",
   { args: Schema.Struct({ password: Schema.Redacted(Schema.String) }) },
   ({ password }) =>
-    Effect.promise(async () => {
-      const res = await authClient.twoFactor.enable({
-        password: Redacted.value(password),
-      });
-
-      if (res.error || !res.data || !("totpURI" in res.data)) {
-        return AccountSecurityMsg.TwoFactorFailed({
-          message: res.error?.message ?? "Failed",
+    Effect.tryPromise({
+      catch: (cause) => (cause instanceof Error ? cause.message : "Failed"),
+      try: async () => {
+        const res = await authClient.twoFactor.enable({
+          password: Redacted.value(password),
         });
-      }
 
-      return AccountSecurityMsg.TwoFactorEnrolled({
-        backupCodes: res.data.backupCodes.map((code) => Redacted.make(code)),
-        totpUri: Redacted.make(res.data.totpURI),
-      });
-    }),
+        if (res.error || !res.data || !("totpURI" in res.data)) {
+          return AccountTwoFactorMsg.TwoFactorFailed({
+            message: res.error?.message ?? "Failed",
+          });
+        }
+
+        return AccountTwoFactorMsg.TwoFactorEnrolled({
+          backupCodes: res.data.backupCodes.map((code) => Redacted.make(code)),
+          totpUri: Redacted.make(res.data.totpURI),
+        });
+      },
+    }).pipe(
+      Effect.catch((message) => Effect.succeed(AccountTwoFactorMsg.TwoFactorFailed({ message }))),
+    ),
 );
 
 const verifyTotpCmd = Command.make(
   "AccountSecurity/VerifyTotp",
   { args: Schema.Struct({ code: Schema.Redacted(Schema.String) }) },
   ({ code }) =>
-    Effect.promise(async () => {
-      const res = await authClient.twoFactor.verifyTotp({
-        code: Redacted.value(code).trim(),
-      });
+    Effect.tryPromise({
+      catch: (cause) => (cause instanceof Error ? cause.message : "Failed"),
+      try: async () => {
+        const res = await authClient.twoFactor.verifyTotp({
+          code: Redacted.value(code).trim(),
+        });
 
-      return res.error
-        ? AccountSecurityMsg.TwoFactorFailed({
-            message: res.error.message ?? "Failed",
-          })
-        : AccountSecurityMsg.TwoFactorVerified();
-    }),
+        return res.error
+          ? AccountTwoFactorMsg.TwoFactorFailed({
+              message: res.error.message ?? "Failed",
+            })
+          : AccountTwoFactorMsg.TwoFactorVerified();
+      },
+    }).pipe(
+      Effect.catch((message) => Effect.succeed(AccountTwoFactorMsg.TwoFactorFailed({ message }))),
+    ),
 );
 
 const disableTwoFactorCmd = Command.make(
   "AccountSecurity/DisableTwoFactor",
   { args: Schema.Struct({ password: Schema.Redacted(Schema.String) }) },
   ({ password }) =>
-    Effect.promise(async () => {
-      const res = await authClient.twoFactor.disable({
-        password: Redacted.value(password),
-      });
+    Effect.tryPromise({
+      catch: (cause) => (cause instanceof Error ? cause.message : "Failed"),
+      try: async () => {
+        const res = await authClient.twoFactor.disable({
+          password: Redacted.value(password),
+        });
 
-      return res.error
-        ? AccountSecurityMsg.TwoFactorFailed({
-            message: res.error.message ?? "Failed",
-          })
-        : AccountSecurityMsg.TwoFactorDisabled();
-    }),
+        return res.error
+          ? AccountTwoFactorMsg.TwoFactorFailed({
+              message: res.error.message ?? "Failed",
+            })
+          : AccountTwoFactorMsg.TwoFactorDisabled();
+      },
+    }).pipe(
+      Effect.catch((message) => Effect.succeed(AccountTwoFactorMsg.TwoFactorFailed({ message }))),
+    ),
 );
 
 const signInAgainCmd = Command.make(
@@ -2833,16 +2994,12 @@ const signInAgainCmd = Command.make(
     }),
 );
 
-export const AccountSecurityPage = Html.component({
-  message: AccountSecurityMsg,
+// Secret-holding leaf for two-step verification so AccountSecurityPage and CurrentSessionQuery hydrate on SSR.
+const AccountTwoFactorCard = Html.component({
+  message: AccountTwoFactorMsg,
   model: Schema.Struct({
     backupCodes: Schema.String.pipe(Schema.Redacted, Schema.Array),
-    error: Schema.NullOr(Schema.String),
-    fresh: Schema.Boolean,
-    loaded: Schema.Boolean,
     password: Schema.Redacted(Schema.String),
-    revoking: Schema.Boolean,
-    sessions: Schema.Array(AccountSecuritySession),
     totpCode: Schema.Redacted(Schema.String),
     totpUri: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
     twoFactorBusy: Schema.Boolean,
@@ -2850,34 +3007,22 @@ export const AccountSecurityPage = Html.component({
     twoFactorOverride: Schema.NullOr(Schema.Boolean),
     twoFactorPhase: TwoFactorPhaseSchema,
   }),
-  name: "AccountSecurityPage",
+  name: "AccountTwoFactorCard",
   props: Schema.Struct({
+    initialEnabled: Schema.Boolean,
     locale: LocaleSchema,
-    pathname: Schema.String,
   }),
-  queries: {
-    session: {
-      args: () => ({}),
-      query: CurrentSessionQuery,
-    },
-  },
 }).make({
-  init: ($) =>
-    $.set({
-      backupCodes: [],
-      error: null,
-      fresh: true,
-      loaded: false,
-      password: Redacted.make(""),
-      revoking: false,
-      sessions: [],
-      totpCode: Redacted.make(""),
-      totpUri: null,
-      twoFactorBusy: false,
-      twoFactorError: null,
-      twoFactorOverride: null,
-      twoFactorPhase: "idle" as const,
-    }).run(loadSessionsCmd.make()),
+  init: () => ({
+    backupCodes: [],
+    password: Redacted.make(""),
+    totpCode: Redacted.make(""),
+    totpUri: null,
+    twoFactorBusy: false,
+    twoFactorError: null,
+    twoFactorOverride: null,
+    twoFactorPhase: "idle" as const,
+  }),
   update: {
     ChangedPassword: ($, { value }) => $.evolve({ password: value, twoFactorError: null }),
     ChangedTotpCode: ($, { value }) => $.evolve({ totpCode: value, twoFactorError: null }),
@@ -2926,16 +3071,6 @@ export const AccountSecurityPage = Html.component({
         totpUri: null,
         twoFactorPhase: "idle" as const,
       }),
-    ClickedRevokeOne: ($, { token }) =>
-      $.model.revoking
-        ? $.model
-        : $.evolve({ error: null, revoking: true }).run(revokeOneSessionCmd.make({ token })),
-    ClickedRevokeOthers: ($) =>
-      $.model.revoking
-        ? $.model
-        : $.evolve({ error: null, revoking: true }).run(revokeOtherSessionsCmd.make()),
-    ClickedSignInAgain: ($) =>
-      $.run(signInAgainCmd.make({ next: $.props.pathname }).pipe(Command.asNoop)),
     ClickedStartDisableTwoFactor: ($) =>
       $.evolve({
         password: Redacted.make(""),
@@ -2949,34 +3084,6 @@ export const AccountSecurityPage = Html.component({
         twoFactorError: null,
         twoFactorPhase: "enrolling" as const,
       }),
-    Loaded: ($, { fresh, sessions }) => $.evolve({ fresh, loaded: true, sessions }),
-    RevokedOne: ($, { token }) => {
-      const tr = createTranslator($.props.locale);
-
-      return $.evolve({
-        revoking: false,
-        sessions: $.model.sessions.filter((s) => s.token !== token),
-      }).run(
-        ShowToastCommand.make({
-          id: "session-revoked",
-          title: tr.t("AccountSettings.sessions.revoked"),
-          type: "success",
-        }).pipe(Command.asNoop),
-      );
-    },
-    RevokedOthers: ($) => {
-      const tr = createTranslator($.props.locale);
-
-      return $.evolve({ revoking: false }).run(
-        loadSessionsCmd.make(),
-        ShowToastCommand.make({
-          id: "sessions-revoked",
-          title: tr.t("AccountSettings.sessions.othersRevoked"),
-          type: "success",
-        }).pipe(Command.asNoop),
-      );
-    },
-    RevokeFailed: ($, { message }) => $.evolve({ error: message, revoking: false }),
     SubmittedDisableTwoFactor: ($) =>
       $.model.twoFactorBusy || Redacted.value($.model.password).trim() === ""
         ? $.model
@@ -3048,232 +3155,315 @@ export const AccountSecurityPage = Html.component({
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
+    const twoFactorOn = model.twoFactorOverride ?? h.props.initialEnabled;
+
+    return h.div.class("flex flex-col gap-3").children(
+      model.twoFactorError !== null &&
+        uiAlert(h, { description: model.twoFactorError, variant: "destructive" }),
+      uiSettingsCard(
+        h,
+        model.twoFactorPhase === "idle" &&
+          uiSettingsRow(
+            h,
+            {
+              description: twoFactorOn ? tr.t("TwoStep.on") : tr.t("TwoStep.off"),
+              label: tr.t("TwoStep.title"),
+            },
+            h.div.class("flex items-center gap-2").children(
+              uiBadge(
+                h,
+                twoFactorOn ? tr.t("TwoStep.on") : tr.t("TwoStep.off"),
+                twoFactorOn ? "secondary" : "outline",
+              ),
+              twoFactorOn
+                ? uiButton(h, {
+                    onPress: AccountTwoFactorMsg.ClickedStartDisableTwoFactor(),
+                    size: "sm",
+                    variant: "outline",
+                  }).children(tr.t("TwoStep.turnOff"))
+                : uiButton(h, {
+                    onPress: AccountTwoFactorMsg.ClickedStartEnableTwoFactor(),
+                    size: "sm",
+                    variant: "brand",
+                  }).children(tr.t("TwoStep.turnOn")),
+            ),
+          ),
+        model.twoFactorPhase === "enrolling" &&
+          uiSettingsCardBody(
+            h,
+            h.form
+              .on("submit", () => AccountTwoFactorMsg.SubmittedEnableTwoFactor(), {
+                preventDefault: true,
+              })
+              .class("flex flex-col gap-3")
+              .children(
+                h.div.class("flex flex-col gap-1").children(
+                  h.label
+                    .attr("for", "two-factor-password")
+                    .class(labelClasses)
+                    .children(tr.t("TwoStep.password")),
+                  h.p.class("text-ui-xs text-ink-tertiary").children(tr.t("TwoStep.passwordHint")),
+                  uiInput(h, {
+                    id: "two-factor-password",
+                    onUpdate: (value) =>
+                      AccountTwoFactorMsg.ChangedPassword({ value: Redacted.make(value) }),
+                    required: true,
+                    type: "password",
+                    value: Redacted.value(model.password),
+                  }),
+                ),
+                h.div.class("flex items-center justify-end gap-2").children(
+                  uiButton(h, {
+                    disabled: model.twoFactorBusy,
+                    onPress: AccountTwoFactorMsg.ClickedCancelTwoFactor(),
+                    size: "sm",
+                    variant: "ghost",
+                  }).children(tr.t("TwoStep.cancel")),
+                  uiButton(h, {
+                    disabled: model.twoFactorBusy || Redacted.value(model.password).trim() === "",
+                    size: "sm",
+                    type: "submit",
+                    variant: "brand",
+                  }).children(
+                    model.twoFactorBusy ? tr.t("TwoStep.pending") : tr.t("TwoStep.continue"),
+                  ),
+                ),
+              ),
+          ),
+        model.twoFactorPhase === "verifying" &&
+          uiSettingsCardBody(
+            h,
+            h.form
+              .on("submit", () => AccountTwoFactorMsg.SubmittedVerifyTotp(), {
+                preventDefault: true,
+              })
+              .class("flex flex-col gap-3")
+              .children(
+                h.p.class("text-ui text-ink-secondary").children(tr.t("TwoStep.scan")),
+                model.totpUri !== null &&
+                  h.div.class("flex flex-col gap-1.5").children(
+                    h.span.class(labelClasses).children(tr.t("TwoStep.key")),
+                    h.div.class("flex items-center gap-2").children(
+                      h.code
+                        .class(
+                          "hairline flex-1 rounded-control bg-surface-3/60 px-3 py-1.5 font-mono text-ui-xs break-all text-foreground",
+                        )
+                        .children(model.totpUri.pipe(Redacted.value, extractTotpSecret)),
+                      uiButton(h, {
+                        onPress: AccountTwoFactorMsg.ClickedCopyTotpKey(),
+                        size: "xs",
+                        variant: "outline",
+                      }).children(icon(h, Copy, "size-3.5"), tr.t("TwoStep.copy")),
+                    ),
+                  ),
+                h.div.class("flex flex-col gap-1").children(
+                  h.label
+                    .attr("for", "two-factor-code")
+                    .class(labelClasses)
+                    .children(tr.t("TwoStep.enterCode")),
+                  uiInput(h, {
+                    id: "two-factor-code",
+                    onUpdate: (value) =>
+                      AccountTwoFactorMsg.ChangedTotpCode({ value: Redacted.make(value) }),
+                    placeholder: "123456",
+                    required: true,
+                    type: "text",
+                    value: Redacted.value(model.totpCode),
+                  }),
+                ),
+                h.div.class("flex items-center justify-end gap-2").children(
+                  uiButton(h, {
+                    disabled: model.twoFactorBusy,
+                    onPress: AccountTwoFactorMsg.ClickedCancelTwoFactor(),
+                    size: "sm",
+                    variant: "ghost",
+                  }).children(tr.t("TwoStep.cancel")),
+                  uiButton(h, {
+                    disabled: model.twoFactorBusy || Redacted.value(model.totpCode).trim() === "",
+                    size: "sm",
+                    type: "submit",
+                    variant: "brand",
+                  }).children(
+                    model.twoFactorBusy ? tr.t("TwoStep.verifying") : tr.t("TwoStep.verify"),
+                  ),
+                ),
+              ),
+          ),
+        model.twoFactorPhase === "codes" &&
+          uiSettingsCardBody(
+            h,
+            h.div.class("flex flex-col gap-3").children(
+              h.p
+                .class("text-ui font-medium text-foreground")
+                .children(tr.t("TwoStep.recoveryTitle")),
+              h.p.class("text-ui-xs text-ink-tertiary").children(tr.t("TwoStep.recoveryAbout")),
+              h.div.class("grid grid-cols-2 gap-1.5").children(
+                ...model.backupCodes.map((code, idx) =>
+                  h.code
+                    .key(`recovery-${String(idx)}`)
+                    .class(
+                      "hairline rounded-control bg-surface-3/60 px-2.5 py-1.5 text-center font-mono text-ui-xs text-foreground",
+                    )
+                    .children(Redacted.value(code)),
+                ),
+              ),
+              h.div.class("flex items-center justify-end gap-2").children(
+                uiButton(h, {
+                  onPress: AccountTwoFactorMsg.ClickedCopyRecoveryCodes(),
+                  size: "sm",
+                  variant: "outline",
+                }).children(icon(h, Copy, "size-3.5"), tr.t("TwoStep.copy")),
+                uiButton(h, {
+                  onPress: AccountTwoFactorMsg.ClickedDoneRecoveryCodes(),
+                  size: "sm",
+                  variant: "brand",
+                }).children(tr.t("TwoStep.recoverySaved")),
+              ),
+            ),
+          ),
+        model.twoFactorPhase === "disabling" &&
+          uiSettingsCardBody(
+            h,
+            h.form
+              .on("submit", () => AccountTwoFactorMsg.SubmittedDisableTwoFactor(), {
+                preventDefault: true,
+              })
+              .class("flex flex-col gap-3")
+              .children(
+                h.p
+                  .class("text-ui font-medium text-foreground")
+                  .children(tr.t("TwoStep.turnOffTitle")),
+                h.p.class("text-ui-xs text-ink-tertiary").children(tr.t("TwoStep.turnOffAbout")),
+                h.div.class("flex flex-col gap-1").children(
+                  h.label
+                    .attr("for", "two-factor-disable-password")
+                    .class(labelClasses)
+                    .children(tr.t("TwoStep.password")),
+                  uiInput(h, {
+                    id: "two-factor-disable-password",
+                    onUpdate: (value) =>
+                      AccountTwoFactorMsg.ChangedPassword({ value: Redacted.make(value) }),
+                    required: true,
+                    type: "password",
+                    value: Redacted.value(model.password),
+                  }),
+                ),
+                h.div.class("flex items-center justify-end gap-2").children(
+                  uiButton(h, {
+                    disabled: model.twoFactorBusy,
+                    onPress: AccountTwoFactorMsg.ClickedCancelTwoFactor(),
+                    size: "sm",
+                    variant: "ghost",
+                  }).children(tr.t("TwoStep.cancel")),
+                  uiButton(h, {
+                    disabled: model.twoFactorBusy || Redacted.value(model.password).trim() === "",
+                    size: "sm",
+                    type: "submit",
+                    variant: "destructive",
+                  }).children(
+                    model.twoFactorBusy ? tr.t("TwoStep.pending") : tr.t("TwoStep.turnOff"),
+                  ),
+                ),
+              ),
+          ),
+      ),
+    );
+  },
+});
+
+export const AccountSecurityPage = Html.component({
+  message: AccountSecurityMsg,
+  model: Schema.Struct({
+    error: Schema.NullOr(Schema.String),
+    fresh: Schema.Boolean,
+    loaded: Schema.Boolean,
+    revoking: Schema.Boolean,
+    sessions: Schema.Array(AccountSecuritySession),
+  }),
+  name: "AccountSecurityPage",
+  props: Schema.Struct({
+    locale: LocaleSchema,
+    pathname: Schema.String,
+  }),
+  queries: {
+    session: {
+      args: () => ({}),
+      query: CurrentSessionQuery,
+    },
+  },
+}).make({
+  init: ($) =>
+    $.set({
+      error: null,
+      fresh: true,
+      loaded: false,
+      revoking: false,
+      sessions: [],
+    }).run(loadSessionsCmd.make()),
+  update: {
+    ClickedRevokeOne: ($, { token }) =>
+      $.model.revoking
+        ? $.model
+        : $.evolve({ error: null, revoking: true }).run(revokeOneSessionCmd.make({ token })),
+    ClickedRevokeOthers: ($) =>
+      $.model.revoking
+        ? $.model
+        : $.evolve({ error: null, revoking: true }).run(revokeOtherSessionsCmd.make()),
+    ClickedSignInAgain: ($) =>
+      $.run(signInAgainCmd.make({ next: $.props.pathname }).pipe(Command.asNoop)),
+    Loaded: ($, { fresh, sessions }) => $.evolve({ fresh, loaded: true, sessions }),
+    RevokedOne: ($, { token }) => {
+      const tr = createTranslator($.props.locale);
+
+      return $.evolve({
+        revoking: false,
+        sessions: $.model.sessions.filter((s) => s.token !== token),
+      }).run(
+        ShowToastCommand.make({
+          id: "session-revoked",
+          title: tr.t("AccountSettings.sessions.revoked"),
+          type: "success",
+        }).pipe(Command.asNoop),
+      );
+    },
+    RevokedOthers: ($) => {
+      const tr = createTranslator($.props.locale);
+
+      return $.evolve({ revoking: false }).run(
+        loadSessionsCmd.make(),
+        ShowToastCommand.make({
+          id: "sessions-revoked",
+          title: tr.t("AccountSettings.sessions.othersRevoked"),
+          type: "success",
+        }).pipe(Command.asNoop),
+      );
+    },
+    RevokeFailed: ($, { message }) => $.evolve({ error: message, revoking: false }),
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
     const sessionUser = Option.match(AsyncResult.value(h.queries.session), {
       onNone: () => null,
       onSome: (s) => s.user,
     });
-    const twoFactorOn = model.twoFactorOverride ?? sessionUser?.twoFactorEnabled ?? false;
+    const twoFactorOn = sessionUser?.twoFactorEnabled ?? false;
 
     return uiSettingsPage(
       h,
       model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
-      model.twoFactorError !== null &&
-        uiAlert(h, { description: model.twoFactorError, variant: "destructive" }),
       uiSettingsGroup(
         h,
         {
           description: tr.t("TwoStep.about"),
           title: tr.t("TwoStep.title"),
         },
-        uiSettingsCard(
-          h,
-          model.twoFactorPhase === "idle" &&
-            uiSettingsRow(
-              h,
-              {
-                description: twoFactorOn ? tr.t("TwoStep.on") : tr.t("TwoStep.off"),
-                label: tr.t("TwoStep.title"),
-              },
-              h.div.class("flex items-center gap-2").children(
-                uiBadge(
-                  h,
-                  twoFactorOn ? tr.t("TwoStep.on") : tr.t("TwoStep.off"),
-                  twoFactorOn ? "secondary" : "outline",
-                ),
-                twoFactorOn
-                  ? uiButton(h, {
-                      onPress: AccountSecurityMsg.ClickedStartDisableTwoFactor(),
-                      size: "sm",
-                      variant: "outline",
-                    }).children(tr.t("TwoStep.turnOff"))
-                  : uiButton(h, {
-                      onPress: AccountSecurityMsg.ClickedStartEnableTwoFactor(),
-                      size: "sm",
-                      variant: "brand",
-                    }).children(tr.t("TwoStep.turnOn")),
-              ),
-            ),
-          model.twoFactorPhase === "enrolling" &&
-            uiSettingsCardBody(
-              h,
-              h.form
-                .on("submit", () => AccountSecurityMsg.SubmittedEnableTwoFactor(), {
-                  preventDefault: true,
-                })
-                .class("flex flex-col gap-3")
-                .children(
-                  h.div.class("flex flex-col gap-1").children(
-                    h.label
-                      .attr("for", "two-factor-password")
-                      .class(labelClasses)
-                      .children(tr.t("TwoStep.password")),
-                    h.p
-                      .class("text-ui-xs text-ink-tertiary")
-                      .children(tr.t("TwoStep.passwordHint")),
-                    uiInput(h, {
-                      id: "two-factor-password",
-                      onUpdate: (value) =>
-                        AccountSecurityMsg.ChangedPassword({ value: Redacted.make(value) }),
-                      required: true,
-                      type: "password",
-                      value: Redacted.value(model.password),
-                    }),
-                  ),
-                  h.div.class("flex items-center justify-end gap-2").children(
-                    uiButton(h, {
-                      disabled: model.twoFactorBusy,
-                      onPress: AccountSecurityMsg.ClickedCancelTwoFactor(),
-                      size: "sm",
-                      variant: "ghost",
-                    }).children(tr.t("TwoStep.cancel")),
-                    uiButton(h, {
-                      disabled: model.twoFactorBusy || Redacted.value(model.password).trim() === "",
-                      size: "sm",
-                      type: "submit",
-                      variant: "brand",
-                    }).children(
-                      model.twoFactorBusy ? tr.t("TwoStep.pending") : tr.t("TwoStep.continue"),
-                    ),
-                  ),
-                ),
-            ),
-          model.twoFactorPhase === "verifying" &&
-            uiSettingsCardBody(
-              h,
-              h.form
-                .on("submit", () => AccountSecurityMsg.SubmittedVerifyTotp(), {
-                  preventDefault: true,
-                })
-                .class("flex flex-col gap-3")
-                .children(
-                  h.p.class("text-ui text-ink-secondary").children(tr.t("TwoStep.scan")),
-                  model.totpUri !== null &&
-                    h.div.class("flex flex-col gap-1.5").children(
-                      h.span.class(labelClasses).children(tr.t("TwoStep.key")),
-                      h.div.class("flex items-center gap-2").children(
-                        h.code
-                          .class(
-                            "hairline flex-1 rounded-control bg-surface-3/60 px-3 py-1.5 font-mono text-ui-xs break-all text-foreground",
-                          )
-                          .children(model.totpUri.pipe(Redacted.value, extractTotpSecret)),
-                        uiButton(h, {
-                          onPress: AccountSecurityMsg.ClickedCopyTotpKey(),
-                          size: "xs",
-                          variant: "outline",
-                        }).children(icon(h, Copy, "size-3.5"), tr.t("TwoStep.copy")),
-                      ),
-                    ),
-                  h.div.class("flex flex-col gap-1").children(
-                    h.label
-                      .attr("for", "two-factor-code")
-                      .class(labelClasses)
-                      .children(tr.t("TwoStep.enterCode")),
-                    uiInput(h, {
-                      id: "two-factor-code",
-                      onUpdate: (value) =>
-                        AccountSecurityMsg.ChangedTotpCode({ value: Redacted.make(value) }),
-                      placeholder: "123456",
-                      required: true,
-                      type: "text",
-                      value: Redacted.value(model.totpCode),
-                    }),
-                  ),
-                  h.div.class("flex items-center justify-end gap-2").children(
-                    uiButton(h, {
-                      disabled: model.twoFactorBusy,
-                      onPress: AccountSecurityMsg.ClickedCancelTwoFactor(),
-                      size: "sm",
-                      variant: "ghost",
-                    }).children(tr.t("TwoStep.cancel")),
-                    uiButton(h, {
-                      disabled: model.twoFactorBusy || Redacted.value(model.totpCode).trim() === "",
-                      size: "sm",
-                      type: "submit",
-                      variant: "brand",
-                    }).children(
-                      model.twoFactorBusy ? tr.t("TwoStep.verifying") : tr.t("TwoStep.verify"),
-                    ),
-                  ),
-                ),
-            ),
-          model.twoFactorPhase === "codes" &&
-            uiSettingsCardBody(
-              h,
-              h.div.class("flex flex-col gap-3").children(
-                h.p
-                  .class("text-ui font-medium text-foreground")
-                  .children(tr.t("TwoStep.recoveryTitle")),
-                h.p.class("text-ui-xs text-ink-tertiary").children(tr.t("TwoStep.recoveryAbout")),
-                h.div.class("grid grid-cols-2 gap-1.5").children(
-                  ...model.backupCodes.map((code, idx) =>
-                    h.code
-                      .key(`recovery-${String(idx)}`)
-                      .class(
-                        "hairline rounded-control bg-surface-3/60 px-2.5 py-1.5 text-center font-mono text-ui-xs text-foreground",
-                      )
-                      .children(Redacted.value(code)),
-                  ),
-                ),
-                h.div.class("flex items-center justify-end gap-2").children(
-                  uiButton(h, {
-                    onPress: AccountSecurityMsg.ClickedCopyRecoveryCodes(),
-                    size: "sm",
-                    variant: "outline",
-                  }).children(icon(h, Copy, "size-3.5"), tr.t("TwoStep.copy")),
-                  uiButton(h, {
-                    onPress: AccountSecurityMsg.ClickedDoneRecoveryCodes(),
-                    size: "sm",
-                    variant: "brand",
-                  }).children(tr.t("TwoStep.recoverySaved")),
-                ),
-              ),
-            ),
-          model.twoFactorPhase === "disabling" &&
-            uiSettingsCardBody(
-              h,
-              h.form
-                .on("submit", () => AccountSecurityMsg.SubmittedDisableTwoFactor(), {
-                  preventDefault: true,
-                })
-                .class("flex flex-col gap-3")
-                .children(
-                  h.p
-                    .class("text-ui font-medium text-foreground")
-                    .children(tr.t("TwoStep.turnOffTitle")),
-                  h.p.class("text-ui-xs text-ink-tertiary").children(tr.t("TwoStep.turnOffAbout")),
-                  h.div.class("flex flex-col gap-1").children(
-                    h.label
-                      .attr("for", "two-factor-disable-password")
-                      .class(labelClasses)
-                      .children(tr.t("TwoStep.password")),
-                    uiInput(h, {
-                      id: "two-factor-disable-password",
-                      onUpdate: (value) =>
-                        AccountSecurityMsg.ChangedPassword({ value: Redacted.make(value) }),
-                      required: true,
-                      type: "password",
-                      value: Redacted.value(model.password),
-                    }),
-                  ),
-                  h.div.class("flex items-center justify-end gap-2").children(
-                    uiButton(h, {
-                      disabled: model.twoFactorBusy,
-                      onPress: AccountSecurityMsg.ClickedCancelTwoFactor(),
-                      size: "sm",
-                      variant: "ghost",
-                    }).children(tr.t("TwoStep.cancel")),
-                    uiButton(h, {
-                      disabled: model.twoFactorBusy || Redacted.value(model.password).trim() === "",
-                      size: "sm",
-                      type: "submit",
-                      variant: "destructive",
-                    }).children(
-                      model.twoFactorBusy ? tr.t("TwoStep.pending") : tr.t("TwoStep.turnOff"),
-                    ),
-                  ),
-                ),
-            ),
-        ),
+        AccountTwoFactorCard(h, {
+          key: "account-two-factor-card",
+          props: {
+            initialEnabled: twoFactorOn,
+            locale: h.props.locale,
+          },
+        }),
       ),
       uiSettingsGroup(
         h,

@@ -1,4 +1,4 @@
-import { Effect, Match, Option, Schema, Stream } from "effect";
+import { Match, Option, Schema, Stream } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -931,166 +931,68 @@ const parseBlogWallClock = (raw: string) => {
   });
 };
 
-const runScheduleArticleCmd = Command.make(
-  "ArticleEditor/Schedule",
-  {
-    args: Schema.Struct({
-      articleId: Schema.String,
-      commandId: Schema.optionalKey(Schema.String),
-      scheduledAt: Schema.NullOr(Schema.String),
+const runScheduleArticle = (articleId: string, scheduledAt: string | null, commandId?: string) => {
+  const wallClock = scheduledAt === null ? Option.none() : parseBlogWallClock(scheduledAt);
+  const action = scheduledAt === null ? ("scheduleNow" as const) : ("schedule" as const);
+  const when = Option.getOrElse(wallClock, () => ({
+    _tag: "Now" as const,
+    timeZone: TimeZone.make(browserTimeZone()),
+  }));
+
+  return BlogsUI.ScheduleArticle.make({
+    commandId,
+    input: { articleId: ArticleId.make(articleId), when },
+  }).pipe(
+    Command.match({
+      onFailure: (failure) => ArticleMsg.Failed({ action, failure }),
+      onSuccess: () => ArticleMsg.LifecycleDone({ action }),
     }),
-  },
-  ({ articleId, commandId, scheduledAt }) =>
-    Effect.gen(function* scheduleEffect() {
-      const schedule = yield* Effect.serviceOption(BlogsUI.ScheduleArticle);
+  );
+};
 
-      if (Option.isNone(schedule)) {
-        return ArticleMsg.LifecycleDone({
-          action: scheduledAt === null ? "scheduleNow" : "schedule",
-        });
-      }
-
-      const wallClock = scheduledAt === null ? Option.none() : parseBlogWallClock(scheduledAt);
-      const action = scheduledAt === null ? ("scheduleNow" as const) : ("schedule" as const);
-      const when = Option.getOrElse(wallClock, () => ({
-        _tag: "Now" as const,
-        timeZone: TimeZone.make(browserTimeZone()),
-      }));
-
-      return yield* schedule
-        .value({
-          commandId,
-          input: { articleId: ArticleId.make(articleId), when },
-        })
-        .pipe(
-          Effect.match({
-            onFailure: (failure) => ArticleMsg.Failed({ action, failure }),
-            onSuccess: () => ArticleMsg.LifecycleDone({ action }),
-          }),
-        );
+const runUnscheduleArticle = (articleId: string, commandId?: string) =>
+  BlogsUI.UnscheduleArticle.make({
+    commandId,
+    input: { articleId: ArticleId.make(articleId) },
+  }).pipe(
+    Command.match({
+      onFailure: (failure) => ArticleMsg.Failed({ action: "unschedule", failure }),
+      onSuccess: () => ArticleMsg.LifecycleDone({ action: "unschedule" }),
     }),
-);
+  );
 
-const runUnscheduleArticleCmd = Command.make(
-  "ArticleEditor/Unschedule",
-  {
-    args: Schema.Struct({
-      articleId: Schema.String,
-      commandId: Schema.optionalKey(Schema.String),
+const runRetryArticle = (articleId: string, commandId?: string) =>
+  BlogsUI.RetryArticle.make({
+    commandId,
+    input: { articleId: ArticleId.make(articleId) },
+  }).pipe(
+    Command.match({
+      onFailure: (failure) => ArticleMsg.Failed({ action: "retry", failure }),
+      onSuccess: () => ArticleMsg.LifecycleDone({ action: "retry" }),
     }),
-  },
-  ({ articleId, commandId }) =>
-    Effect.gen(function* unscheduleEffect() {
-      const unschedule = yield* Effect.serviceOption(BlogsUI.UnscheduleArticle);
+  );
 
-      if (Option.isNone(unschedule)) {
-        return ArticleMsg.LifecycleDone({ action: "unschedule" });
-      }
-
-      return yield* unschedule
-        .value({
-          commandId,
-          input: { articleId: ArticleId.make(articleId) },
-        })
-        .pipe(
-          Effect.match({
-            onFailure: (failure) => ArticleMsg.Failed({ action: "unschedule", failure }),
-            onSuccess: () => ArticleMsg.LifecycleDone({ action: "unschedule" }),
-          }),
-        );
+const runUnpublishArticle = (articleId: string, commandId?: string) =>
+  BlogsUI.UnpublishArticle.make({
+    commandId,
+    input: { articleId: ArticleId.make(articleId) },
+  }).pipe(
+    Command.match({
+      onFailure: (failure) => ArticleMsg.Failed({ action: "unpublish", failure }),
+      onSuccess: () => ArticleMsg.LifecycleDone({ action: "unpublish" }),
     }),
-);
+  );
 
-const runRetryArticleCmd = Command.make(
-  "ArticleEditor/RetryArticle",
-  {
-    args: Schema.Struct({
-      articleId: Schema.String,
-      commandId: Schema.optionalKey(Schema.String),
+const runUpdateArticle = (articleId: string, content: Content, commandId?: string) =>
+  BlogsUI.UpdateArticle.make({
+    commandId,
+    input: { articleId: ArticleId.make(articleId), content },
+  }).pipe(
+    Command.match({
+      onFailure: (failure) => ArticleMsg.Failed({ action: "update", failure }),
+      onSuccess: () => ArticleMsg.LifecycleDone({ action: "update" }),
     }),
-  },
-  ({ articleId, commandId }) =>
-    Effect.gen(function* retryEffect() {
-      const retry = yield* Effect.serviceOption(BlogsUI.RetryArticle);
-
-      if (Option.isNone(retry)) {
-        return ArticleMsg.LifecycleDone({ action: "retry" });
-      }
-
-      return yield* retry
-        .value({
-          commandId,
-          input: { articleId: ArticleId.make(articleId) },
-        })
-        .pipe(
-          Effect.match({
-            onFailure: (failure) => ArticleMsg.Failed({ action: "retry", failure }),
-            onSuccess: () => ArticleMsg.LifecycleDone({ action: "retry" }),
-          }),
-        );
-    }),
-);
-
-const runUnpublishArticleCmd = Command.make(
-  "ArticleEditor/Unpublish",
-  {
-    args: Schema.Struct({
-      articleId: Schema.String,
-      commandId: Schema.optionalKey(Schema.String),
-    }),
-  },
-  ({ articleId, commandId }) =>
-    Effect.gen(function* unpublishEffect() {
-      const unpublish = yield* Effect.serviceOption(BlogsUI.UnpublishArticle);
-
-      if (Option.isNone(unpublish)) {
-        return ArticleMsg.LifecycleDone({ action: "unpublish" });
-      }
-
-      return yield* unpublish
-        .value({
-          commandId,
-          input: { articleId: ArticleId.make(articleId) },
-        })
-        .pipe(
-          Effect.match({
-            onFailure: (failure) => ArticleMsg.Failed({ action: "unpublish", failure }),
-            onSuccess: () => ArticleMsg.LifecycleDone({ action: "unpublish" }),
-          }),
-        );
-    }),
-);
-
-const runUpdateArticleCmd = Command.make(
-  "ArticleEditor/UpdateOnSite",
-  {
-    args: Schema.Struct({
-      articleId: Schema.String,
-      commandId: Schema.optionalKey(Schema.String),
-      content: Content,
-    }),
-  },
-  ({ articleId, commandId, content }) =>
-    Effect.gen(function* updateEffect() {
-      const update = yield* Effect.serviceOption(BlogsUI.UpdateArticle);
-
-      if (Option.isNone(update)) {
-        return ArticleMsg.LifecycleDone({ action: "update" });
-      }
-
-      return yield* update
-        .value({
-          commandId,
-          input: { articleId: ArticleId.make(articleId), content },
-        })
-        .pipe(
-          Effect.match({
-            onFailure: (failure) => ArticleMsg.Failed({ action: "update", failure }),
-            onSuccess: () => ArticleMsg.LifecycleDone({ action: "update" }),
-          }),
-        );
-    }),
-);
+  );
 
 const loadedArticleOf = (
   details: AsyncResult.AsyncResult<{ readonly state: Option.Option<ArticleState> }, unknown>,
@@ -1328,23 +1230,18 @@ export const ArticleEditorPage = Html.component({
       $.props.articleId === null || $.model.submitting
         ? $.evolve({ confirmUnpublishOpen: false })
         : $.evolve({ confirmUnpublishOpen: false, failure: null, submitting: true }).run(
-            runUnpublishArticleCmd.make({ articleId: $.props.articleId }),
+            runUnpublishArticle($.props.articleId),
           ),
     ClickedPublishNow: ($) =>
       $.props.articleId === null || $.model.submitting
         ? $.model
         : $.evolve({ failure: null, submitting: true }).run(
-            runScheduleArticleCmd.make({
-              articleId: $.props.articleId,
-              scheduledAt: null,
-            }),
+            runScheduleArticle($.props.articleId, null),
           ),
     ClickedRetryArticle: ($) =>
       $.props.articleId === null || $.model.submitting
         ? $.model
-        : $.evolve({ failure: null, submitting: true }).run(
-            runRetryArticleCmd.make({ articleId: $.props.articleId }),
-          ),
+        : $.evolve({ failure: null, submitting: true }).run(runRetryArticle($.props.articleId)),
     ClickedRetryCommand: ($, { commandId }) => {
       if ($.model.submitting || $.model.failure === null) {
         return $.model;
@@ -1418,29 +1315,29 @@ export const ArticleEditorPage = Html.component({
 
       if (action === "schedule" || action === "scheduleNow") {
         return $.evolve({ failure: null, submitting: true }).run(
-          runScheduleArticleCmd.make({
-            articleId: $.props.articleId,
+          runScheduleArticle(
+            $.props.articleId,
+            action === "scheduleNow" ? null : $.model.scheduledAt,
             commandId,
-            scheduledAt: action === "scheduleNow" ? null : $.model.scheduledAt,
-          }),
+          ),
         );
       }
 
       if (action === "unschedule") {
         return $.evolve({ failure: null, submitting: true }).run(
-          runUnscheduleArticleCmd.make({ articleId: $.props.articleId, commandId }),
+          runUnscheduleArticle($.props.articleId, commandId),
         );
       }
 
       if (action === "retry") {
         return $.evolve({ failure: null, submitting: true }).run(
-          runRetryArticleCmd.make({ articleId: $.props.articleId, commandId }),
+          runRetryArticle($.props.articleId, commandId),
         );
       }
 
       if (action === "unpublish") {
         return $.evolve({ failure: null, submitting: true }).run(
-          runUnpublishArticleCmd.make({ articleId: $.props.articleId, commandId }),
+          runUnpublishArticle($.props.articleId, commandId),
         );
       }
 
@@ -1452,11 +1349,11 @@ export const ArticleEditorPage = Html.component({
         }
 
         return $.evolve({ failure: null, submitting: true }).run(
-          runUpdateArticleCmd.make({
-            articleId: $.props.articleId,
+          runUpdateArticle(
+            $.props.articleId,
+            editedContentOf(loadedArticle.value.content, $.model),
             commandId,
-            content: editedContentOf(loadedArticle.value.content, $.model),
-          }),
+          ),
         );
       }
 
@@ -1507,16 +1404,13 @@ export const ArticleEditorPage = Html.component({
       Option.isNone(parseBlogWallClock($.model.scheduledAt))
         ? $.model
         : $.evolve({ failure: null, submitting: true }).run(
-            runScheduleArticleCmd.make({
-              articleId: $.props.articleId,
-              scheduledAt: $.model.scheduledAt,
-            }),
+            runScheduleArticle($.props.articleId, $.model.scheduledAt),
           ),
     ClickedUnschedule: ($) =>
       $.props.articleId === null || $.model.submitting
         ? $.model
         : $.evolve({ failure: null, submitting: true }).run(
-            runUnscheduleArticleCmd.make({ articleId: $.props.articleId }),
+            runUnscheduleArticle($.props.articleId),
           ),
     ClickedUpdateOnSite: ($) => {
       if ($.props.articleId === null || $.model.submitting) {
@@ -1530,10 +1424,7 @@ export const ArticleEditorPage = Html.component({
       }
 
       return $.evolve({ failure: null, submitting: true }).run(
-        runUpdateArticleCmd.make({
-          articleId: $.props.articleId,
-          content: editedContentOf(loadedArticle.value.content, $.model),
-        }),
+        runUpdateArticle($.props.articleId, editedContentOf(loadedArticle.value.content, $.model)),
       );
     },
     ClosedDeleteDialog: ($) => $.evolve({ confirmDeleteOpen: false }),
@@ -1546,12 +1437,15 @@ export const ArticleEditorPage = Html.component({
         }).pipe(Command.asNoop),
         Router.push(
           AppRoute,
-          AppRoute.WorkspaceBlogChannel({
-            params: {
-              channelId: $.props.channelId,
-              workspaceId: $.props.workspaceId,
-            },
-          }),
+          localizedRouteOf(
+            AppRoute.WorkspaceBlogChannel({
+              params: {
+                channelId: $.props.channelId,
+                workspaceId: $.props.workspaceId,
+              },
+            }),
+            $.props.locale,
+          ),
         ).pipe(Command.asNoop),
       ),
     Failed: ($, { action, failure }) => {
@@ -1583,13 +1477,16 @@ export const ArticleEditorPage = Html.component({
         }).pipe(Command.asNoop),
         Router.push(
           AppRoute,
-          AppRoute.WorkspaceBlogArticle({
-            params: {
-              articleId,
-              channelId: $.props.channelId,
-              workspaceId: $.props.workspaceId,
-            },
-          }),
+          localizedRouteOf(
+            AppRoute.WorkspaceBlogArticle({
+              params: {
+                articleId,
+                channelId: $.props.channelId,
+                workspaceId: $.props.workspaceId,
+              },
+            }),
+            $.props.locale,
+          ),
         ).pipe(Command.asNoop),
       ),
   },
@@ -1821,16 +1718,13 @@ export const ArticleEditorPage = Html.component({
               .attr("for", "article-schedule-at")
               .class(labelClasses)
               .children(tr.t("Articles.editor.at")),
-            h.input
-              .attrs({
-                id: "article-schedule-at",
-                type: "datetime-local",
-                value: model.scheduledAt,
-              })
-              .class(
-                "hairline h-8 rounded-control bg-surface-1 px-2.5 text-ui-xs text-foreground outline-none transition-[background-color,border-color,box-shadow] duration-150 focus:border-brand-focus focus:ring-1 focus:ring-brand-focus/40",
-              )
-              .on("input", ({ value }) => ArticleMsg.ChangedScheduledAt({ value })),
+            uiInput(h, {
+              className: "h-8 text-ui-xs",
+              id: "article-schedule-at",
+              onUpdate: (value) => ArticleMsg.ChangedScheduledAt({ value }),
+              type: "datetime-local",
+              value: model.scheduledAt,
+            }),
           ),
       ),
       h.div.class("hairline-t flex flex-wrap items-center justify-between gap-2 pt-3").children(

@@ -30,7 +30,7 @@ import { AgentUI } from "#api/domain-ui.ts";
 import { AllocateIdCommand } from "#api/entity-ids.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { AppRoute, localizePath } from "#routes.ts";
+import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
 
 const AgentStep = Schema.Literals([
   "approve",
@@ -79,7 +79,7 @@ const AgentMsg = UiSchema.TaggedEnum({
   Submitted: {},
   SubmittedRename: {},
   TranscriptFailed: {},
-  TranscriptLoaded: { transcript: TranscriptSchema },
+  TranscriptLoaded: { nowEpochMs: Schema.Number, transcript: TranscriptSchema },
 });
 
 const retryAgentHistoryCmd = Command.make(
@@ -95,14 +95,21 @@ const loadTranscriptCmd = Command.make(
   "Agent/LoadTranscript",
   { args: Schema.Struct({ conversationId: Schema.String, workspaceId: Schema.String }) },
   ({ conversationId, workspaceId }) =>
-    typeof globalThis.location === "undefined"
-      ? Effect.succeed(AgentMsg.TranscriptLoaded({ transcript: noTranscript }))
-      : readTranscript(workspaceId, conversationId).pipe(
-          Effect.match({
-            onFailure: () => AgentMsg.TranscriptFailed(),
-            onSuccess: (transcript) => AgentMsg.TranscriptLoaded({ transcript }),
-          }),
-        ),
+    Effect.gen(function* loadTranscriptEffect() {
+      const now = yield* DateTime.now;
+      const nowEpochMs = DateTime.toEpochMillis(now);
+
+      if (typeof globalThis.location === "undefined") {
+        return AgentMsg.TranscriptLoaded({ nowEpochMs, transcript: noTranscript });
+      }
+
+      return yield* readTranscript(workspaceId, conversationId).pipe(
+        Effect.match({
+          onFailure: () => AgentMsg.TranscriptFailed(),
+          onSuccess: (transcript) => AgentMsg.TranscriptLoaded({ nowEpochMs, transcript }),
+        }),
+      );
+    }),
 );
 
 const formatEntryTime = (at: DateTime.Utc, locale: "en" | "fr"): string =>
@@ -128,6 +135,7 @@ export const AgentPage = Html.component({
       }),
     ),
     localChatId: Schema.NullOr(Schema.String),
+    nowEpochMs: Schema.Number,
     pendingApprovalDigest: Schema.NullOr(Schema.String),
     pendingApprovalId: Schema.NullOr(Schema.String),
     pendingConversationId: Schema.NullOr(Schema.String),
@@ -170,6 +178,7 @@ export const AgentPage = Html.component({
     confirmDeleteId: null,
     failure: null,
     localChatId: $.props.chatId,
+    nowEpochMs: 0,
     pendingApprovalDigest: null,
     pendingApprovalId: null,
     pendingConversationId: null,
@@ -492,9 +501,12 @@ export const AgentPage = Html.component({
         ? next.run(
             Router.push(
               AppRoute,
-              AppRoute.WorkspaceAgent({
-                params: { workspaceId: $.props.workspaceId },
-              }),
+              localizedRouteOf(
+                AppRoute.WorkspaceAgent({
+                  params: { workspaceId: $.props.workspaceId },
+                }),
+                $.props.locale,
+              ),
             ).pipe(Command.asNoop),
           )
         : next;
@@ -526,9 +538,12 @@ export const AgentPage = Html.component({
         : base.run(
             Router.push(
               AppRoute,
-              AppRoute.WorkspaceAgentChat({
-                params: { chatId, workspaceId: $.props.workspaceId },
-              }),
+              localizedRouteOf(
+                AppRoute.WorkspaceAgentChat({
+                  params: { chatId, workspaceId: $.props.workspaceId },
+                }),
+                $.props.locale,
+              ),
             ).pipe(Command.asNoop),
             refreshCmd,
           );
@@ -591,7 +606,8 @@ export const AgentPage = Html.component({
       );
     },
     TranscriptFailed: ($) => $.evolve({ transcriptError: true }),
-    TranscriptLoaded: ($, { transcript }) => $.evolve({ transcript, transcriptError: false }),
+    TranscriptLoaded: ($, { nowEpochMs, transcript }) =>
+      $.evolve({ nowEpochMs, transcript, transcriptError: false }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -617,7 +633,9 @@ export const AgentPage = Html.component({
     const activeTitle = details?.title ?? null;
 
     const timeline =
-      activeChatId !== null ? timelineOf(details, model.transcript, DateTime.nowUnsafe()) : null;
+      activeChatId !== null
+        ? timelineOf(details, model.transcript, DateTime.makeUnsafe(model.nowEpochMs))
+        : null;
 
     const composerForm = h.form
       .on("submit", () => AgentMsg.Submitted(), { preventDefault: true })
@@ -791,17 +809,15 @@ export const AgentPage = Html.component({
       )
       .children(
         ...(["plan", "draft", "comments"] as const).map((key) =>
-          h.button
+          uiButton(h, {
+            className:
+              "hairline h-auto flex-col items-start justify-start gap-1 rounded-lg bg-transparent p-3.5 text-left whitespace-normal hover:bg-surface-2/55",
+            onPress: AgentMsg.ChangedPrompt({
+              value: tr.t(`Agent.examples.${key}.prompt`),
+            }),
+            variant: "ghost",
+          })
             .key(key)
-            .attr("type", "button")
-            .class(
-              "hairline flex cursor-pointer flex-col items-start justify-start gap-1 rounded-lg bg-transparent p-3.5 text-left transition-colors duration-150 outline-none hover:bg-surface-2/55 focus-visible:ring-1 focus-visible:ring-brand-focus",
-            )
-            .on("click", () =>
-              AgentMsg.ChangedPrompt({
-                value: tr.t(`Agent.examples.${key}.prompt`),
-              }),
-            )
             .children(
               h.span
                 .class("text-[13px] font-medium text-foreground")

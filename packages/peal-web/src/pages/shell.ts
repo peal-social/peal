@@ -273,43 +273,67 @@ export const workspaceFrame = <Msg, R = never>(
     },
   ];
 
-  const sidebar = h.nav
-    .attr("aria-label", options.tr.t("WorkspaceShell.label"))
-    .class("flex min-h-0 flex-1 flex-col gap-2")
-    .children(
-      uiWorkspaceSwitcher(h, {
-        collapsed: options.sidebarCollapsed,
-        createLabel: options.tr.t("WorkspaceShell.workspaces.create"),
-        currentName: options.workspaceName,
-        key: `ws-switcher-${options.workspaceId}`,
-        newActionLabel: options.tr.t("WorkspaceShell.pages.newPost"),
-        onClose: options.onCloseSwitcher,
-        onCreateWorkspace: options.onCreateWorkspace,
-        ...(options.onNewPost !== undefined ? { onNewAction: options.onNewPost } : {}),
-        onOpen: options.onOpenSwitcher,
-        ...(options.onOpenCommandMenu !== undefined
-          ? { onOpenCommand: options.onOpenCommandMenu }
-          : {}),
-        onSelectWorkspace: options.onSelectWorkspace,
-        open: options.switcherOpen,
-        searchLabel: options.tr.t("CommandMenu.trigger"),
-        workspaces: options.workspaces,
-      }),
-      h.div.class("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5").children(
-        nav.section !== "settings"
-          ? nav.groups.map((group, gi) =>
-              group.group === null
-                ? h.div
-                    .key(`g-${gi}`)
-                    .class("flex flex-col gap-0.5")
-                    .children(
-                      ...group.links.map((item) => {
+  const renderSidebar = (surface: "desktop" | "mobile") => {
+    const isMobile = surface === "mobile";
+    const isCollapsed = isMobile ? false : options.sidebarCollapsed;
+    const keyPrefix = isMobile ? "mobile-" : "";
+
+    return h.nav
+      .attr("aria-label", options.tr.t("WorkspaceShell.label"))
+      .class("flex min-h-0 flex-1 flex-col gap-2")
+      .children(
+        uiWorkspaceSwitcher(h, {
+          collapsed: isCollapsed,
+          createLabel: options.tr.t("WorkspaceShell.workspaces.create"),
+          currentName: options.workspaceName,
+          key: `${keyPrefix}ws-switcher-${options.workspaceId}`,
+          newActionLabel: options.tr.t("WorkspaceShell.pages.newPost"),
+          onClose: options.onCloseSwitcher,
+          onCreateWorkspace: options.onCreateWorkspace,
+          ...(options.onNewPost !== undefined ? { onNewAction: options.onNewPost } : {}),
+          onOpen: options.onOpenSwitcher,
+          ...(options.onOpenCommandMenu !== undefined
+            ? { onOpenCommand: options.onOpenCommandMenu }
+            : {}),
+          onSelectWorkspace: options.onSelectWorkspace,
+          open: isMobile
+            ? options.switcherOpen && options.mobileMenuOpen
+            : options.switcherOpen && !options.mobileMenuOpen,
+          searchLabel: options.tr.t("CommandMenu.trigger"),
+          workspaces: options.workspaces,
+        }),
+        h.div.class("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5").children(
+          nav.section !== "settings"
+            ? nav.groups.map((group, gi) =>
+                group.group === null
+                  ? h.div
+                      .key(`g-${gi}`)
+                      .class("flex flex-col gap-0.5")
+                      .children(
+                        ...group.links.map((item) => {
+                          const itemIcon = pageIconMap[item.page];
+                          const goLetter = goKeys[item.page];
+
+                          return uiSidebarItem(h, {
+                            active: item.current,
+                            collapsed: isCollapsed,
+                            href: linkHref(item.href),
+                            ...(itemIcon !== undefined ? { icon: itemIcon } : {}),
+                            label: pageLabelOf(options.tr, item.page),
+                            ...(goLetter !== undefined
+                              ? { shortcut: ["G", goLetter.toUpperCase()] }
+                              : {}),
+                          });
+                        }),
+                      )
+                  : uiSidebarSection(h, {
+                      children: group.links.map((item) => {
                         const itemIcon = pageIconMap[item.page];
                         const goLetter = goKeys[item.page];
 
                         return uiSidebarItem(h, {
                           active: item.current,
-                          collapsed: options.sidebarCollapsed,
+                          collapsed: isCollapsed,
                           href: linkHref(item.href),
                           ...(itemIcon !== undefined ? { icon: itemIcon } : {}),
                           label: pageLabelOf(options.tr, item.page),
@@ -318,128 +342,117 @@ export const workspaceFrame = <Msg, R = never>(
                             : {}),
                         });
                       }),
-                    )
-                : uiSidebarSection(h, {
-                    children: group.links.map((item) => {
-                      const itemIcon = pageIconMap[item.page];
-                      const goLetter = goKeys[item.page];
-
-                      return uiSidebarItem(h, {
-                        active: item.current,
-                        collapsed: options.sidebarCollapsed,
-                        href: linkHref(item.href),
-                        ...(itemIcon !== undefined ? { icon: itemIcon } : {}),
-                        label: pageLabelOf(options.tr, item.page),
-                        ...(goLetter !== undefined
-                          ? { shortcut: ["G", goLetter.toUpperCase()] }
-                          : {}),
-                      });
+                      collapsed: isCollapsed,
+                      title: options.tr.t(`WorkspaceShell.groups.${group.group}`),
                     }),
-                    collapsed: options.sidebarCollapsed,
-                    title: options.tr.t(`WorkspaceShell.groups.${group.group}`),
+              )
+            : h.div.class("flex flex-col gap-2").children(
+                uiSidebarItem(h, {
+                  className: "rounded-full text-ink-tertiary hover:text-foreground",
+                  collapsed: isCollapsed,
+                  href: linkHref(`/${options.workspaceId}`),
+                  icon: ArrowLeft,
+                  label: options.tr.t("WorkspaceShell.back", {
+                    section: options.tr.t(`WorkspaceShell.sections.${nav.section}`),
                   }),
-            )
-          : h.div.class("flex flex-col gap-2").children(
-              uiSidebarItem(h, {
-                className: "rounded-full text-ink-tertiary hover:text-foreground",
-                collapsed: options.sidebarCollapsed,
-                href: linkHref(`/${options.workspaceId}`),
-                icon: ArrowLeft,
-                label: options.tr.t("WorkspaceShell.back", {
-                  section: options.tr.t(`WorkspaceShell.sections.${nav.section}`),
                 }),
-              }),
-              ...nav.sectionGroups.map((group, gi) =>
-                group.group === null
-                  ? h.div
-                      .key(`sg-${gi}`)
-                      .class("flex flex-col gap-0.5")
-                      .children(
-                        ...group.links.map((item) =>
+                ...nav.sectionGroups.map((group, gi) =>
+                  group.group === null
+                    ? h.div
+                        .key(`sg-${gi}`)
+                        .class("flex flex-col gap-0.5")
+                        .children(
+                          ...group.links.map((item) =>
+                            uiSidebarItem(h, {
+                              active: item.current,
+                              ...(item.page === "notifications" && options.unreadNotifications > 0
+                                ? { badge: options.unreadNotifications }
+                                : {}),
+                              collapsed: isCollapsed,
+                              href: linkHref(item.href),
+                              label: pageLabelOf(options.tr, item.page),
+                            }),
+                          ),
+                        )
+                    : uiSidebarSection(h, {
+                        children: group.links.map((item) =>
                           uiSidebarItem(h, {
                             active: item.current,
                             ...(item.page === "notifications" && options.unreadNotifications > 0
                               ? { badge: options.unreadNotifications }
                               : {}),
-                            collapsed: options.sidebarCollapsed,
+                            collapsed: isCollapsed,
                             href: linkHref(item.href),
                             label: pageLabelOf(options.tr, item.page),
                           }),
                         ),
-                      )
-                  : uiSidebarSection(h, {
-                      children: group.links.map((item) =>
-                        uiSidebarItem(h, {
-                          active: item.current,
-                          ...(item.page === "notifications" && options.unreadNotifications > 0
-                            ? { badge: options.unreadNotifications }
-                            : {}),
-                          collapsed: options.sidebarCollapsed,
-                          href: linkHref(item.href),
-                          label: pageLabelOf(options.tr, item.page),
-                        }),
-                      ),
-                      collapsed: options.sidebarCollapsed,
-                      title: options.tr.t(`WorkspaceShell.sectionGroups.${group.group}`),
-                    }),
+                        collapsed: isCollapsed,
+                        title: options.tr.t(`WorkspaceShell.sectionGroups.${group.group}`),
+                      }),
+                ),
               ),
-            ),
-      ),
-      // Rail footer: quiet Settings, Mode switch, Admin (staff), sleek Account row + Sign out
-      h.div
-        .attr("data-slot", "sidebar-footer")
-        .class("flex shrink-0 flex-col gap-0.5 pt-2")
-        .children(
-          nav.section !== "settings" &&
-            uiSidebarItem(h, {
-              collapsed: options.sidebarCollapsed,
-              href: linkHref(nav.settings.href),
-              icon: Settings,
-              label: options.tr.t("WorkspaceShell.sections.settings"),
-              shortcut: ["G", "S"],
-            }),
-          otherModeHref !== null &&
-            uiSidebarItem(h, {
-              collapsed: options.sidebarCollapsed,
-              href: linkHref(otherModeHref),
-              icon: ArrowRightLeft,
-              label:
-                nav.mode === "studio"
-                  ? options.tr.t("WorkspaceShell.modes.api")
-                  : options.tr.t("WorkspaceShell.modes.studio"),
-            }),
-          isStaff &&
-            uiSidebarItem(h, {
-              collapsed: options.sidebarCollapsed,
-              href: linkHref("/admin"),
-              icon: Shield,
-              label: options.tr.t("WorkspaceShell.admin"),
-            }),
-          h.div.class("mt-1 flex items-center gap-1").children(
-            h.div.class("min-w-0 flex-1").children(
-              uiAccountMenu(h, {
-                collapsed: options.sidebarCollapsed,
-                items: accountItems,
-                key: `account-menu-${options.workspaceId}`,
-                name: options.user.name || options.user.email,
-                onClose: options.onCloseAccountMenu,
-                onOpen: options.onOpenAccountMenu,
-                onSelect: options.onSelectAccountAction,
-                open: options.accountMenuOpen,
-                unreadBadge: options.unreadNotifications,
-              }),
-            ),
-            !options.sidebarCollapsed &&
-              uiButton(h, {
-                ariaLabel: options.tr.t("UserMenu.signOut"),
-                className: "shrink-0",
-                onPress: options.onSignOut,
-                size: "icon-xs",
-                variant: "ghost",
-              }).children(icon(h, LogOut, "size-3.5")),
-          ),
         ),
-    );
+        // Rail footer: quiet Settings, Mode switch, Admin (staff), sleek Account row + Sign out
+        h.div
+          .attr("data-slot", "sidebar-footer")
+          .class("flex shrink-0 flex-col gap-0.5 pt-2")
+          .children(
+            nav.section !== "settings" &&
+              uiSidebarItem(h, {
+                collapsed: isCollapsed,
+                href: linkHref(nav.settings.href),
+                icon: Settings,
+                label: options.tr.t("WorkspaceShell.sections.settings"),
+                shortcut: ["G", "S"],
+              }),
+            otherModeHref !== null &&
+              uiSidebarItem(h, {
+                collapsed: isCollapsed,
+                href: linkHref(otherModeHref),
+                icon: ArrowRightLeft,
+                label:
+                  nav.mode === "studio"
+                    ? options.tr.t("WorkspaceShell.modes.api")
+                    : options.tr.t("WorkspaceShell.modes.studio"),
+              }),
+            isStaff &&
+              uiSidebarItem(h, {
+                collapsed: isCollapsed,
+                href: linkHref("/admin"),
+                icon: Shield,
+                label: options.tr.t("WorkspaceShell.admin"),
+              }),
+            h.div.class("mt-1 flex items-center gap-1").children(
+              h.div.class("min-w-0 flex-1").children(
+                uiAccountMenu(h, {
+                  collapsed: isCollapsed,
+                  items: accountItems,
+                  key: `${keyPrefix}account-menu-${options.workspaceId}`,
+                  name: options.user.name || options.user.email,
+                  onClose: options.onCloseAccountMenu,
+                  onOpen: options.onOpenAccountMenu,
+                  onSelect: options.onSelectAccountAction,
+                  open: isMobile
+                    ? options.accountMenuOpen && options.mobileMenuOpen
+                    : options.accountMenuOpen && !options.mobileMenuOpen,
+                  unreadBadge: options.unreadNotifications,
+                }),
+              ),
+              !isCollapsed &&
+                uiButton(h, {
+                  ariaLabel: options.tr.t("UserMenu.signOut"),
+                  className: "shrink-0",
+                  onPress: options.onSignOut,
+                  size: "icon-xs",
+                  variant: "ghost",
+                }).children(icon(h, LogOut, "size-3.5")),
+            ),
+          ),
+      );
+  };
+
+  const sidebar = renderSidebar("desktop");
+  const mobileSidebar = renderSidebar("mobile");
 
   const sidebarBottom = h.div.class("flex w-full items-center justify-between gap-1").children(
     options.onOpenShortcuts !== undefined &&
@@ -464,12 +477,11 @@ export const workspaceFrame = <Msg, R = never>(
   const bottomTray =
     options.onToggleAgentPanel !== undefined
       ? uiButton(h, {
-          ariaLabel: options.tr.t("Agent.dock.toggle"),
           className:
             "h-7 rounded-lg pl-2.5 pr-3 text-ui-xs font-medium text-ink-tertiary hover:text-foreground",
           onPress: options.onToggleAgentPanel,
           size: "xs",
-          title: `${options.tr.t("WorkspaceShell.pages.agent")} (⌘J)`,
+          title: `${options.tr.t("Agent.dock.toggle")} (⌘J)`,
           variant: "ghost",
         }).children(icon(h, Bot, "size-3.5"), options.tr.t("Agent.dock.agent"))
       : undefined;
@@ -569,6 +581,7 @@ export const workspaceFrame = <Msg, R = never>(
     ...(options.actions !== undefined ? { actions: options.actions } : {}),
     ...(banner !== undefined ? { banner } : {}),
     ...(bottomTray !== undefined ? { bottomTray } : {}),
+    breadcrumbLabel: options.tr.t("WorkspaceShell.breadcrumb"),
     breadcrumbs,
     collapseLabel: options.tr.t("WorkspaceShell.collapseSidebar"),
     collapsed: options.sidebarCollapsed,
@@ -578,6 +591,7 @@ export const workspaceFrame = <Msg, R = never>(
     mobileMenuLabel: options.tr.t("WorkspaceShell.openMenu"),
     mobileNavLabel: options.tr.t("WorkspaceShell.label"),
     mobileOpen: options.mobileMenuOpen,
+    mobileSidebar,
     onCloseMobile: options.onCloseMobileMenu,
     onOpenMobile: options.onOpenMobileMenu,
     onToggleCollapsed: options.onToggleSidebar,

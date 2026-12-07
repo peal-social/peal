@@ -187,17 +187,25 @@ const IssuedKeySchema = Schema.Struct({
   key: Schema.String,
 });
 
-const ApiKeysMsg = UiSchema.TaggedEnum({
+const ApiKeyCreateMsg = UiSchema.TaggedEnum({
   ChangedName: { value: Schema.String },
   ClickedDismissSecret: {},
+  CreateFailed: { message: Schema.String },
+  Created: { secret: Schema.Redacted(Schema.String) },
+  Submitted: {},
+});
+
+const ApiKeyCreateEvents = UiSchema.TaggedEnum({
+  Created: {},
+});
+
+const ApiKeysMsg = UiSchema.TaggedEnum({
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryRead: {},
   ClickedRevoke: { keyId: KeyId },
-  CreateFailed: { message: Schema.String },
-  Created: { secret: Schema.Redacted(Schema.String) },
+  KeyCreated: {},
   RevokeFailed: { error: AccessUI.RevokeKey.error },
   Revoked: {},
-  Submitted: {},
 });
 
 const retryKeysCmd = Command.make(
@@ -219,7 +227,7 @@ const issueApiKeyCmd = Command.make(
       const res = yield* client.execute(req);
 
       if (res.status < 200 || res.status >= 300) {
-        return ApiKeysMsg.CreateFailed({
+        return ApiKeyCreateMsg.CreateFailed({
           message: `Issuing API key answered ${String(res.status)}.`,
         });
       }
@@ -228,22 +236,114 @@ const issueApiKeyCmd = Command.make(
       const decoded = Schema.decodeUnknownOption(IssuedKeySchema)(raw);
 
       return Option.match(decoded, {
-        onNone: () => ApiKeysMsg.CreateFailed({ message: "Unexpected API key response." }),
-        onSome: ({ key }) => ApiKeysMsg.Created({ secret: Redacted.make(key) }),
+        onNone: () => ApiKeyCreateMsg.CreateFailed({ message: "Unexpected API key response." }),
+        onSome: ({ key }) => ApiKeyCreateMsg.Created({ secret: Redacted.make(key) }),
       });
     }).pipe(
       Effect.provide(FetchHttpClient.layer),
-      Effect.orElseSucceed(() => ApiKeysMsg.CreateFailed({ message: "Could not issue API key." })),
+      Effect.orElseSucceed(() =>
+        ApiKeyCreateMsg.CreateFailed({ message: "Could not issue API key." }),
+      ),
     ),
 );
+
+// Secret-holding leaf so ApiKeysSettingsPage and its AccessUI.Keys query hydrate on SSR.
+const ApiKeyCreateForm = Html.component({
+  events: ApiKeyCreateEvents,
+  message: ApiKeyCreateMsg,
+  model: Schema.Struct({
+    createError: Schema.NullOr(Schema.String),
+    issuedSecret: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
+    name: Schema.String,
+    submitting: Schema.Boolean,
+  }),
+  name: "ApiKeyCreateForm",
+  props: Schema.Struct({ locale: LocaleSchema, workspaceId: Schema.String }),
+}).make({
+  init: () => ({
+    createError: null,
+    issuedSecret: null,
+    name: "",
+    submitting: false,
+  }),
+  update: {
+    ChangedName: ($, { value }) => $.evolve({ createError: null, name: value }),
+    ClickedDismissSecret: ($) => $.evolve({ issuedSecret: null }),
+    Created: ($, { secret }) =>
+      $.evolve({ createError: null, issuedSecret: secret, name: "", submitting: false }).emit(
+        ApiKeyCreateEvents.Created(),
+      ),
+    CreateFailed: ($, { message }) => $.evolve({ createError: message, submitting: false }),
+    Submitted: ($) =>
+      $.model.submitting || $.model.name.trim() === ""
+        ? $.model
+        : $.evolve({ createError: null, submitting: true }).run(
+            issueApiKeyCmd.make({ name: $.model.name.trim(), workspaceId: $.props.workspaceId }),
+          ),
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+
+    return h.div.class("flex flex-col gap-3").children(
+      model.createError !== null &&
+        uiAlert(h, { description: model.createError, variant: "destructive" }),
+      model.issuedSecret !== null &&
+        uiSettingsCard(
+          h,
+          uiSettingsCardBody(
+            h,
+            h.div.class("flex flex-col gap-2.5").children(
+              h.p
+                .class("text-ui font-medium text-foreground")
+                .children(tr.t("Webhooks.secretDescription")),
+              h.code
+                .class(
+                  "hairline rounded-control bg-surface-3/60 px-3 py-2 font-mono text-ui-xs break-all text-foreground",
+                )
+                .children(Redacted.value(model.issuedSecret)),
+              h.div.class("flex flex-wrap items-center gap-2").children(
+                uiButton(h, {
+                  onPress: ApiKeyCreateMsg.ClickedDismissSecret(),
+                  size: "xs",
+                  variant: "brand",
+                }).children(tr.t("Webhooks.done")),
+              ),
+            ),
+          ),
+        ),
+      uiSettingsCard(
+        h,
+        uiSettingsCardBody(
+          h,
+          h.form
+            .on("submit", () => ApiKeyCreateMsg.Submitted(), { preventDefault: true })
+            .class("flex flex-wrap items-end gap-2")
+            .children(
+              h.div.class("flex min-w-48 flex-1 flex-col gap-1").children(
+                h.label.attr("for", "api-key-name").class(labelClasses).children("Key name"),
+                uiInput(h, {
+                  id: "api-key-name",
+                  onUpdate: (value) => ApiKeyCreateMsg.ChangedName({ value }),
+                  placeholder: "CI / automation",
+                  required: true,
+                  type: "text",
+                  value: model.name,
+                }),
+              ),
+              uiButton(h, { disabled: model.submitting, size: "sm", type: "submit" }).children(
+                "Create key",
+              ),
+            ),
+        ),
+      ),
+    );
+  },
+});
 
 export const ApiKeysSettingsPage = Html.component({
   message: ApiKeysMsg,
   model: Schema.Struct({
-    createError: Schema.NullOr(Schema.String),
-    issuedSecret: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
     lastRevokeId: Schema.NullOr(KeyId),
-    name: Schema.String,
     revokeFailure: Schema.NullOr(AccessUI.RevokeKey.error),
     submitting: Schema.Boolean,
   }),
@@ -257,16 +357,11 @@ export const ApiKeysSettingsPage = Html.component({
   },
 }).make({
   init: () => ({
-    createError: null,
-    issuedSecret: null,
     lastRevokeId: null,
-    name: "",
     revokeFailure: null,
     submitting: false,
   }),
   update: {
-    ChangedName: ($, { value }) => $.evolve({ createError: null, name: value }),
-    ClickedDismissSecret: ($) => $.evolve({ issuedSecret: null }),
     ClickedRetryCommand: ($, { commandId }) =>
       $.model.lastRevokeId === null
         ? $.model
@@ -294,11 +389,8 @@ export const ApiKeysSettingsPage = Html.component({
               }),
             ),
           ),
-    Created: ($, { secret }) =>
-      $.evolve({ createError: null, issuedSecret: secret, name: "", submitting: false }).run(
-        retryKeysCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop),
-      ),
-    CreateFailed: ($, { message }) => $.evolve({ createError: message, submitting: false }),
+    KeyCreated: ($) =>
+      $.run(retryKeysCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
     Revoked: ($) =>
       $.evolve({ lastRevokeId: null, revokeFailure: null, submitting: false }).run(
         ShowToastCommand.make({
@@ -308,20 +400,12 @@ export const ApiKeysSettingsPage = Html.component({
         }).pipe(Command.asNoop),
       ),
     RevokeFailed: ($, { error }) => $.evolve({ revokeFailure: error, submitting: false }),
-    Submitted: ($) =>
-      $.model.submitting || $.model.name.trim() === ""
-        ? $.model
-        : $.evolve({ createError: null, submitting: true }).run(
-            issueApiKeyCmd.make({ name: $.model.name.trim(), workspaceId: $.props.workspaceId }),
-          ),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
     return uiSettingsPage(
       h,
-      model.createError !== null &&
-        uiAlert(h, { description: model.createError, variant: "destructive" }),
       model.revokeFailure !== null &&
         commandFailureAlert(h, model.revokeFailure, {
           locale: h.props.locale,
@@ -329,58 +413,14 @@ export const ApiKeysSettingsPage = Html.component({
           tr,
           workspaceId: h.props.workspaceId,
         }),
-      model.issuedSecret !== null &&
-        uiSettingsCard(
-          h,
-          uiSettingsCardBody(
-            h,
-            h.div.class("flex flex-col gap-2.5").children(
-              h.p
-                .class("text-ui font-medium text-foreground")
-                .children(tr.t("Webhooks.secretDescription")),
-              h.code
-                .class(
-                  "hairline rounded-control bg-surface-3/60 px-3 py-2 font-mono text-ui-xs break-all text-foreground",
-                )
-                .children(Redacted.value(model.issuedSecret)),
-              h.div.class("flex flex-wrap items-center gap-2").children(
-                uiButton(h, {
-                  onPress: ApiKeysMsg.ClickedDismissSecret(),
-                  size: "xs",
-                  variant: "brand",
-                }).children(tr.t("Webhooks.done")),
-              ),
-            ),
-          ),
-        ),
       uiSettingsGroup(
         h,
         { title: tr.t("WorkspaceShell.pages.apiKeys") },
-        uiSettingsCard(
-          h,
-          uiSettingsCardBody(
-            h,
-            h.form
-              .on("submit", () => ApiKeysMsg.Submitted(), { preventDefault: true })
-              .class("flex flex-wrap items-end gap-2")
-              .children(
-                h.div.class("flex min-w-48 flex-1 flex-col gap-1").children(
-                  h.label.attr("for", "api-key-name").class(labelClasses).children("Key name"),
-                  uiInput(h, {
-                    id: "api-key-name",
-                    onUpdate: (value) => ApiKeysMsg.ChangedName({ value }),
-                    placeholder: "CI / automation",
-                    required: true,
-                    type: "text",
-                    value: model.name,
-                  }),
-                ),
-                uiButton(h, { disabled: model.submitting, size: "sm", type: "submit" }).children(
-                  "Create key",
-                ),
-              ),
-          ),
-        ),
+        ApiKeyCreateForm(h, {
+          key: `api-key-create-${h.props.workspaceId}`,
+          onEmit: (event) => (event._tag === "Created" ? ApiKeysMsg.KeyCreated() : undefined),
+          props: { locale: h.props.locale, workspaceId: h.props.workspaceId },
+        }),
         Option.match(AsyncResult.value(h.queries.keys), {
           onNone: () =>
             AsyncResult.isFailure(h.queries.keys)

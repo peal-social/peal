@@ -40,6 +40,9 @@ import { serverUrl } from "#api/server-url.ts";
 import { boundedReauthWebSocket, byWorkspace } from "#api/workspace-protocol.ts";
 import { generateTraceparent, rememberTraceId } from "#errors/trace-context.ts";
 import { namedSession, sessionHeader } from "#measurement/session-header.ts";
+import { browserTransfer, Transfer } from "#media/transfer.ts";
+import { uploadApiOf } from "#media/upload-api.ts";
+import { uploadFile } from "#media/upload-file.ts";
 
 const viewIdle = { idleTimeToLive: "30 seconds" } as const;
 
@@ -410,10 +413,7 @@ export const NotificationsUI = DomainEffectUI.make(NotificationsApi, {
       ],
     },
     MarkAllRead: {
-      invalidates: ({ input }, q) => [
-        q.List.entry({ input: { userId: input.userId } }),
-        q.Unread.entry({ input: { userId: input.userId } }),
-      ],
+      invalidates: ({ input }, q) => [q.List, q.Unread.entry({ input: { userId: input.userId } })],
       optimistic: ({ input }, q) => [
         q.List.patchAll((page, args) =>
           args.input.userId !== input.userId
@@ -430,10 +430,7 @@ export const NotificationsUI = DomainEffectUI.make(NotificationsApi, {
       ],
     },
     MarkRead: {
-      invalidates: ({ input }, q) => [
-        q.List.entry({ input: { userId: input.userId } }),
-        q.Unread.entry({ input: { userId: input.userId } }),
-      ],
+      invalidates: ({ input }, q) => [q.List, q.Unread.entry({ input: { userId: input.userId } })],
       optimistic: ({ input }, q) => [
         q.List.patchAll((page, args) =>
           args.input.userId !== input.userId
@@ -770,6 +767,39 @@ export class CheckExistingWorkspaceCommand extends Command.Service<CheckExisting
   );
 }
 
+/** Uploads a browser `File` into the workspace's media library via the shared `MediaApi.Client`. */
+export class UploadMediaFileCommand extends Command.Service<UploadMediaFileCommand>()(
+  "peal/UploadMediaFile",
+  {
+    args: Schema.Struct({
+      file: Schema.instanceOf(File),
+      workspaceId: Schema.String,
+    }),
+    error: Schema.String,
+    success: Schema.Struct({ assetId: Schema.String }),
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* uploadMediaFileLayer() {
+      const client = yield* MediaApi.Client;
+
+      return ({ file, workspaceId }) =>
+        uploadFile(uploadApiOf(client, workspaceId), file, {
+          altText: "",
+          events: {
+            onCompleting: () => {},
+            onPrepared: () => {},
+            onProgress: () => {},
+          },
+        }).pipe(
+          Effect.provideService(Transfer, browserTransfer),
+          Effect.map((media) => ({ assetId: media.id })),
+          Effect.mapError((err) => err.reason),
+        );
+    }),
+  );
+}
+
 const BaseDomainUILayers = Layer.mergeAll(
   AccessUI.layer,
   AccessStaffUI.layer,
@@ -799,7 +829,7 @@ const BaseDomainUILayers = Layer.mergeAll(
 
 /** All 24 Domain EffectUI layers (17 Member/Visitor + 7 Staff) + derived domain commands. */
 export const AllDomainUILayers = Layer.provideMerge(
-  CheckExistingWorkspaceCommand.layer,
+  Layer.mergeAll(CheckExistingWorkspaceCommand.layer, UploadMediaFileCommand.layer),
   BaseDomainUILayers,
 );
 

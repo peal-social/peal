@@ -15,8 +15,10 @@ export default defineConfig({
     tailwindcss(),
     DevToolsVite.plugin({
       dispatch: true,
+      fields: ["commandId"],
       workbench: {
         cases: "/src/**/*.cases.ts",
+        setup: "/src/styles.css",
       },
     }),
     HtmlServerVite.plugin({
@@ -46,6 +48,6 @@ export default defineConfig({
     },
   },
   ssr: {
-    noExternal: ["effect", "peal-contract", "peal-ui", /^peal-domain-/u],
+    noExternal: ["@alchemy.run/domain", "effect", "peal-contract", "peal-ui", /^peal-domain-/u],
   },
 });

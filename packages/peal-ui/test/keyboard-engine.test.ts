@@ -143,6 +143,7 @@ describe("peal-ui keyboard engine (Story, Story.explore, HtmlScene)", () => {
 
   it("blocks stationary pointer hover during keyboard navigation until movement >= threshold", () => {
     let mod = onPointerMove(initialModality, 100, 100);
+    expect(mod).toBe(initialModality);
     expect(shouldAllowPointerHover(mod)).toBe(true);
 
     mod = onKeyboardNav(mod);

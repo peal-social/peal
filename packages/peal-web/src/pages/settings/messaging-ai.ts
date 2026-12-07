@@ -477,13 +477,31 @@ const PendingAssistantActionSchema = Schema.Union([
   Schema.TaggedStruct("ClearModel", { use: Use }),
 ]);
 
-const AssistantSettingsMsg = UiSchema.TaggedEnum({
+const AssistantConnectMsg = UiSchema.TaggedEnum({
   ChangedAddress: { value: Schema.String },
   ChangedApiKey: { value: Schema.Redacted(Schema.String) },
+  ChangedProvider: { provider: ProviderId },
+  KeySealed: {
+    address: Schema.NullOr(Schema.String),
+    keyGeneration: Schema.Int,
+    provider: ProviderId,
+  },
+  KeySealFailed: { message: Schema.String },
+  SubmittedConnect: {},
+});
+
+const AssistantConnectEvents = UiSchema.TaggedEnum({
+  KeySealed: {
+    address: Schema.NullOr(Schema.String),
+    keyGeneration: Schema.Int,
+    provider: ProviderId,
+  },
+});
+
+const AssistantSettingsMsg = UiSchema.TaggedEnum({
   ChangedModelName: { value: Schema.String },
   ChangedModelProvider: { provider: ProviderId },
   ChangedModelUse: { use: Use },
-  ChangedProvider: { provider: ProviderId },
   ClickedClearModel: { use: Use },
   ClickedDisconnect: { provider: ProviderId },
   ClickedRetryCommand: { commandId: Schema.String },
@@ -494,9 +512,7 @@ const AssistantSettingsMsg = UiSchema.TaggedEnum({
     keyGeneration: Schema.Int,
     provider: ProviderId,
   },
-  KeySealFailed: { message: Schema.String },
   SubmittedChooseModel: {},
-  SubmittedConnect: {},
   Succeeded: { toastTitle: Schema.String },
 });
 
@@ -534,7 +550,7 @@ const sealProviderKeyCmd = Command.make(
       const raw: unknown = yield* res.json.pipe(Effect.orElseSucceed(() => null));
 
       if (res.status < 200 || res.status >= 300) {
-        return AssistantSettingsMsg.KeySealFailed({
+        return AssistantConnectMsg.KeySealFailed({
           message: tr.t("Assistant.connections.errors.generic"),
         });
       }
@@ -545,16 +561,16 @@ const sealProviderKeyCmd = Command.make(
 
       return Option.match(decoded, {
         onNone: () =>
-          AssistantSettingsMsg.KeySealFailed({
+          AssistantConnectMsg.KeySealFailed({
             message: tr.t("Assistant.connections.errors.generic"),
           }),
         onSome: ({ keyGeneration }) =>
-          AssistantSettingsMsg.KeySealed({ address, keyGeneration, provider }),
+          AssistantConnectMsg.KeySealed({ address, keyGeneration, provider }),
       });
     }).pipe(
       Effect.provide(FetchHttpClient.layer),
       Effect.orElseSucceed(() =>
-        AssistantSettingsMsg.KeySealFailed({
+        AssistantConnectMsg.KeySealFailed({
           message: tr.t("Assistant.connections.errors.generic"),
         }),
       ),
@@ -562,18 +578,163 @@ const sealProviderKeyCmd = Command.make(
   },
 );
 
-export const AssistantSettingsPage = Html.component({
-  message: AssistantSettingsMsg,
+// Secret-holding leaf so AssistantSettingsPage and its AssistantUI.Providers query hydrate on SSR.
+const AssistantConnectForm = Html.component({
+  events: AssistantConnectEvents,
+  message: AssistantConnectMsg,
   model: Schema.Struct({
     address: Schema.String,
     apiKey: Schema.Redacted(Schema.String),
+    provider: ProviderId,
+    sealError: Schema.NullOr(Schema.String),
+    submitting: Schema.Boolean,
+  }),
+  name: "AssistantConnectForm",
+  props: Schema.Struct({
+    busy: Schema.Boolean,
+    locale: LocaleSchema,
+    workspaceId: Schema.String,
+  }),
+}).make({
+  init: () => ({
+    address: "",
+    apiKey: Redacted.make(""),
+    provider: "openai" as const,
+    sealError: null,
+    submitting: false,
+  }),
+  update: {
+    ChangedAddress: ($, { value }) => $.evolve({ address: value, sealError: null }),
+    ChangedApiKey: ($, { value }) => $.evolve({ apiKey: value, sealError: null }),
+    ChangedProvider: ($, { provider }) => $.evolve({ address: "", provider, sealError: null }),
+    KeySealed: ($, { address, keyGeneration, provider }) =>
+      $.evolve({
+        address: "",
+        apiKey: Redacted.make(""),
+        sealError: null,
+        submitting: false,
+      }).emit(AssistantConnectEvents.KeySealed({ address, keyGeneration, provider })),
+    KeySealFailed: ($, { message }) => $.evolve({ sealError: message, submitting: false }),
+    SubmittedConnect: ($) => {
+      if ($.model.submitting || $.props.busy) {
+        return $.model;
+      }
+
+      const tr = createTranslator($.props.locale);
+
+      if (Redacted.value($.model.apiKey).trim() === "") {
+        return $.evolve({ sealError: tr.t("Assistant.connections.errors.keyRequired") });
+      }
+
+      const trimmedAddress = $.model.address.trim();
+
+      return $.evolve({ sealError: null, submitting: true }).run(
+        sealProviderKeyCmd.make({
+          address: trimmedAddress === "" ? null : trimmedAddress,
+          apiKey: $.model.apiKey,
+          locale: $.props.locale,
+          provider: $.model.provider,
+          workspaceId: $.props.workspaceId,
+        }),
+      );
+    },
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+    const providerOptions = ProviderId.literals.map((id) => ({
+      label: id === "openai-compatible" ? tr.t("Assistant.providers.other") : id,
+      value: id,
+    }));
+    const busy = model.submitting || h.props.busy;
+
+    return h.div.class("flex flex-col gap-3").children(
+      model.sealError !== null &&
+        uiAlert(h, { description: model.sealError, variant: "destructive" }),
+      uiSettingsCard(
+        h,
+        uiSettingsCardBody(
+          h,
+          h.form
+            .on("submit", () => AssistantConnectMsg.SubmittedConnect(), { preventDefault: true })
+            .class("flex flex-col gap-3")
+            .children(
+              h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
+                h.div.class("flex flex-col gap-1").children(
+                  h.label
+                    .attr("for", "assistant-provider")
+                    .class(labelClasses)
+                    .children(tr.t("Assistant.providers.provider")),
+                  uiNativeSelect(h, {
+                    id: "assistant-provider",
+                    onChange: (value) =>
+                      AssistantConnectMsg.ChangedProvider({
+                        provider: Option.getOrElse(
+                          decodeProviderId(value),
+                          () => "openai" as const,
+                        ),
+                      }),
+                    options: providerOptions,
+                    value: model.provider,
+                  }),
+                ),
+                h.div.class("flex flex-col gap-1").children(
+                  h.label
+                    .attr("for", "assistant-api-key")
+                    .class(labelClasses)
+                    .children(tr.t("Assistant.connections.apiKey")),
+                  uiInput(h, {
+                    id: "assistant-api-key",
+                    onUpdate: (value) =>
+                      AssistantConnectMsg.ChangedApiKey({ value: Redacted.make(value) }),
+                    placeholder: tr.t("Assistant.connections.apiKeyHint"),
+                    required: true,
+                    type: "password",
+                    value: Redacted.value(model.apiKey),
+                  }),
+                ),
+              ),
+              h.div.class("flex flex-col gap-1").children(
+                h.label
+                  .attr("for", "assistant-address")
+                  .class(labelClasses)
+                  .children(tr.t("Assistant.connections.baseUrl")),
+                uiInput(h, {
+                  id: "assistant-address",
+                  onUpdate: (value) => AssistantConnectMsg.ChangedAddress({ value }),
+                  placeholder: homeOf[model.provider] ?? "https://ai.example.com/v1",
+                  required: homeOf[model.provider] === null,
+                  type: "url",
+                  value: model.address,
+                }),
+              ),
+              h.div.class("flex justify-end").children(
+                uiButton(h, {
+                  disabled: busy || Redacted.value(model.apiKey).trim() === "",
+                  size: "sm",
+                  type: "submit",
+                  variant: "brand",
+                }).children(
+                  busy
+                    ? tr.t("Assistant.connections.saving")
+                    : tr.t("Assistant.connections.connect"),
+                ),
+              ),
+            ),
+        ),
+      ),
+    );
+  },
+});
+
+export const AssistantSettingsPage = Html.component({
+  message: AssistantSettingsMsg,
+  model: Schema.Struct({
     failure: Schema.NullOr(AssistantError),
+    formError: Schema.NullOr(Schema.String),
     modelName: Schema.String,
     modelProvider: ProviderId,
     modelUse: Use,
     pendingAction: Schema.NullOr(PendingAssistantActionSchema),
-    provider: ProviderId,
-    sealError: Schema.NullOr(Schema.String),
     submitting: Schema.Boolean,
   }),
   name: "AssistantSettingsPage",
@@ -586,25 +747,20 @@ export const AssistantSettingsPage = Html.component({
   },
 }).make({
   init: () => ({
-    address: "",
-    apiKey: Redacted.make(""),
     failure: null,
+    formError: null,
     modelName: "",
     modelProvider: "openai" as const,
     modelUse: "text" as const,
     pendingAction: null,
-    provider: "openai" as const,
-    sealError: null,
     submitting: false,
   }),
   update: {
-    ChangedAddress: ($, { value }) => $.evolve({ address: value, sealError: null }),
-    ChangedApiKey: ($, { value }) => $.evolve({ apiKey: value, sealError: null }),
-    ChangedModelName: ($, { value }) => $.evolve({ failure: null, modelName: value }),
-    ChangedModelProvider: ($, { provider }) => $.evolve({ failure: null, modelProvider: provider }),
-    ChangedModelUse: ($, { use }) => $.evolve({ failure: null, modelUse: use }),
-    ChangedProvider: ($, { provider }) =>
-      $.evolve({ address: "", failure: null, provider, sealError: null }),
+    ChangedModelName: ($, { value }) =>
+      $.evolve({ failure: null, formError: null, modelName: value }),
+    ChangedModelProvider: ($, { provider }) =>
+      $.evolve({ failure: null, formError: null, modelProvider: provider }),
+    ChangedModelUse: ($, { use }) => $.evolve({ failure: null, formError: null, modelUse: use }),
     ClickedClearModel: ($, { use }) => {
       if ($.model.submitting) {
         return $.model;
@@ -614,8 +770,8 @@ export const AssistantSettingsPage = Html.component({
 
       return $.evolve({
         failure: null,
+        formError: null,
         pendingAction: { _tag: "ClearModel" as const, use },
-        sealError: null,
         submitting: true,
       }).run(
         AssistantUI.ClearModel.make({
@@ -642,8 +798,8 @@ export const AssistantSettingsPage = Html.component({
 
       return $.evolve({
         failure: null,
+        formError: null,
         pendingAction: { _tag: "Disconnect" as const, provider },
-        sealError: null,
         submitting: true,
       }).run(
         AssistantUI.DisconnectProvider.make({
@@ -765,8 +921,8 @@ export const AssistantSettingsPage = Html.component({
 
       return $.evolve({
         failure: null,
+        formError: null,
         pendingAction: { _tag: "Connect" as const, address, keyGeneration, provider },
-        sealError: null,
         submitting: true,
       }).run(
         AssistantUI.ConnectProvider.make({
@@ -787,7 +943,6 @@ export const AssistantSettingsPage = Html.component({
         ),
       );
     },
-    KeySealFailed: ($, { message }) => $.evolve({ sealError: message, submitting: false }),
     SubmittedChooseModel: ($) => {
       if ($.model.submitting) {
         return $.model;
@@ -800,15 +955,15 @@ export const AssistantSettingsPage = Html.component({
         use === "composition" ? Option.some(null) : decodeModelName($.model.modelName.trim());
 
       if (Option.isNone(parsedModel)) {
-        return $.evolve({ sealError: tr.t("Assistant.connections.errors.generic") });
+        return $.evolve({ formError: tr.t("Assistant.connections.errors.generic") });
       }
 
       const modelValue = parsedModel.value;
 
       return $.evolve({
         failure: null,
+        formError: null,
         pendingAction: { _tag: "ChooseModel" as const, model: modelValue, provider, use },
-        sealError: null,
         submitting: true,
       }).run(
         AssistantUI.ChooseModel.make({
@@ -839,37 +994,12 @@ export const AssistantSettingsPage = Html.component({
         ),
       );
     },
-    SubmittedConnect: ($) => {
-      if ($.model.submitting) {
-        return $.model;
-      }
-
-      const tr = createTranslator($.props.locale);
-
-      if (Redacted.value($.model.apiKey).trim() === "") {
-        return $.evolve({ sealError: tr.t("Assistant.connections.errors.keyRequired") });
-      }
-
-      const trimmedAddress = $.model.address.trim();
-
-      return $.evolve({ failure: null, sealError: null, submitting: true }).run(
-        sealProviderKeyCmd.make({
-          address: trimmedAddress === "" ? null : trimmedAddress,
-          apiKey: $.model.apiKey,
-          locale: $.props.locale,
-          provider: $.model.provider,
-          workspaceId: $.props.workspaceId,
-        }),
-      );
-    },
     Succeeded: ($, { toastTitle }) =>
       $.evolve({
-        address: "",
-        apiKey: Redacted.make(""),
         failure: null,
+        formError: null,
         modelName: "",
         pendingAction: null,
-        sealError: null,
         submitting: false,
       }).run(
         ShowToastCommand.make({
@@ -881,10 +1011,6 @@ export const AssistantSettingsPage = Html.component({
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
-    const providerOptions = ProviderId.literals.map((id) => ({
-      label: id === "openai-compatible" ? tr.t("Assistant.providers.other") : id,
-      value: id,
-    }));
     const useOptions = Use.literals.map((u) => ({
       label: tr.t(`Assistant.models.uses.${u}`),
       value: u,
@@ -892,8 +1018,8 @@ export const AssistantSettingsPage = Html.component({
 
     return uiSettingsPage(
       h,
-      model.sealError !== null &&
-        uiAlert(h, { description: model.sealError, variant: "destructive" }),
+      model.formError !== null &&
+        uiAlert(h, { description: model.formError, variant: "destructive" }),
       model.failure !== null &&
         commandFailureAlert(h, model.failure, {
           locale: h.props.locale,
@@ -907,78 +1033,22 @@ export const AssistantSettingsPage = Html.component({
           description: tr.t("Assistant.connections.description"),
           title: tr.t("Assistant.connections.title"),
         },
-        uiSettingsCard(
-          h,
-          uiSettingsCardBody(
-            h,
-            h.form
-              .on("submit", () => AssistantSettingsMsg.SubmittedConnect(), { preventDefault: true })
-              .class("flex flex-col gap-3")
-              .children(
-                h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
-                  h.div.class("flex flex-col gap-1").children(
-                    h.label
-                      .attr("for", "assistant-provider")
-                      .class(labelClasses)
-                      .children(tr.t("Assistant.providers.provider")),
-                    uiNativeSelect(h, {
-                      id: "assistant-provider",
-                      onChange: (value) =>
-                        AssistantSettingsMsg.ChangedProvider({
-                          provider: Option.getOrElse(
-                            decodeProviderId(value),
-                            () => "openai" as const,
-                          ),
-                        }),
-                      options: providerOptions,
-                      value: model.provider,
-                    }),
-                  ),
-                  h.div.class("flex flex-col gap-1").children(
-                    h.label
-                      .attr("for", "assistant-api-key")
-                      .class(labelClasses)
-                      .children(tr.t("Assistant.connections.apiKey")),
-                    uiInput(h, {
-                      id: "assistant-api-key",
-                      onUpdate: (value) =>
-                        AssistantSettingsMsg.ChangedApiKey({ value: Redacted.make(value) }),
-                      placeholder: tr.t("Assistant.connections.apiKeyHint"),
-                      required: true,
-                      type: "password",
-                      value: Redacted.value(model.apiKey),
-                    }),
-                  ),
-                ),
-                h.div.class("flex flex-col gap-1").children(
-                  h.label
-                    .attr("for", "assistant-address")
-                    .class(labelClasses)
-                    .children(tr.t("Assistant.connections.baseUrl")),
-                  uiInput(h, {
-                    id: "assistant-address",
-                    onUpdate: (value) => AssistantSettingsMsg.ChangedAddress({ value }),
-                    placeholder: homeOf[model.provider] ?? "https://ai.example.com/v1",
-                    required: homeOf[model.provider] === null,
-                    type: "url",
-                    value: model.address,
-                  }),
-                ),
-                h.div.class("flex justify-end").children(
-                  uiButton(h, {
-                    disabled: model.submitting || Redacted.value(model.apiKey).trim() === "",
-                    size: "sm",
-                    type: "submit",
-                    variant: "brand",
-                  }).children(
-                    model.submitting
-                      ? tr.t("Assistant.connections.saving")
-                      : tr.t("Assistant.connections.connect"),
-                  ),
-                ),
-              ),
-          ),
-        ),
+        AssistantConnectForm(h, {
+          key: `assistant-connect-${h.props.workspaceId}`,
+          onEmit: (event) =>
+            event._tag === "KeySealed"
+              ? AssistantSettingsMsg.KeySealed({
+                  address: event.address,
+                  keyGeneration: event.keyGeneration,
+                  provider: event.provider,
+                })
+              : undefined,
+          props: {
+            busy: model.submitting,
+            locale: h.props.locale,
+            workspaceId: h.props.workspaceId,
+          },
+        }),
         Option.match(AsyncResult.value(h.queries.providers), {
           onNone: () =>
             AsyncResult.isFailure(h.queries.providers)

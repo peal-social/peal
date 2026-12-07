@@ -32,25 +32,31 @@ import { digitsOfCurrency, formatMoney } from "#ads/money.ts";
 import { rememberAdSignIn, signInErrorOf, startAdSignIn } from "#ads/sign-in.ts";
 import { AdsUI } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
-import { loadAnew } from "#app-context.ts";
+import { CurrentCalendarDayQuery, loadAnew } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
 
-const lastDaysIn = (
-  now: DateTime.Utc,
-  timeZone: string,
+const lastDaysFromCalendarDay = (
+  today: string,
   days = 30,
 ): { readonly since: string; readonly until: string } => {
-  const dayIn = (at: DateTime.Utc) =>
-    new Intl.DateTimeFormat("en-CA", {
-      day: "2-digit",
-      month: "2-digit",
-      timeZone,
-      year: "numeric",
-    }).format(DateTime.toDateUtc(at));
+  const parts = today.split("-");
+  const y = Number(parts[0]);
+  const m = Number(parts[1]);
+  const d = Number(parts[2]);
+  const untilDate = new Date(
+    Date.UTC(
+      Number.isFinite(y) ? y : 2026,
+      Number.isFinite(m) ? m - 1 : 0,
+      Number.isFinite(d) ? d : 1,
+    ),
+  );
+  const sinceDate = new Date(untilDate.getTime() - (days - 1) * 86_400_000);
+  const fmt = (date: Date) =>
+    `${String(date.getUTCFullYear()).padStart(4, "0")}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
 
   return {
-    since: dayIn(DateTime.subtract(now, { days: days - 1 })),
-    until: dayIn(now),
+    since: fmt(sinceDate),
+    until: fmt(untilDate),
   };
 };
 
@@ -112,8 +118,6 @@ const AdAccountInsightsPanel = Html.component({
   message: AdAccountInsightsMsg,
   model: Schema.Struct({
     days: Schema.Number,
-    since: Schema.String,
-    until: Schema.String,
   }),
   name: "AdAccountInsightsPanel",
   props: Schema.Struct({
@@ -125,23 +129,43 @@ const AdAccountInsightsPanel = Html.component({
   }),
   queries: {
     accountInsights: {
-      args: ({ model, props }) => ({
-        input: {
-          adAccountId: AdAccountId.make(props.adAccountId),
-          since: model.since,
-          until: model.until,
-        },
-      }),
+      args: ({ model, props, queries }) => {
+        const today = AsyncResult.value(queries.today);
+
+        if (Option.isNone(today)) {
+          return;
+        }
+
+        const range = lastDaysFromCalendarDay(today.value, model.days);
+
+        return {
+          input: {
+            adAccountId: AdAccountId.make(props.adAccountId),
+            since: range.since,
+            until: range.until,
+          },
+        };
+      },
       query: AdsUI.AccountInsights,
     },
     campaignInsights: {
-      args: ({ model, props }) => ({
-        input: {
-          adAccountId: AdAccountId.make(props.adAccountId),
-          since: model.since,
-          until: model.until,
-        },
-      }),
+      args: ({ model, props, queries }) => {
+        const today = AsyncResult.value(queries.today);
+
+        if (Option.isNone(today)) {
+          return;
+        }
+
+        const range = lastDaysFromCalendarDay(today.value, model.days);
+
+        return {
+          input: {
+            adAccountId: AdAccountId.make(props.adAccountId),
+            since: range.since,
+            until: range.until,
+          },
+        };
+      },
       query: AdsUI.CampaignInsights,
     },
     campaigns: {
@@ -150,19 +174,18 @@ const AdAccountInsightsPanel = Html.component({
       }),
       query: AdsUI.Campaigns,
     },
+    today: {
+      args: () => ({}),
+      query: CurrentCalendarDayQuery,
+    },
   },
 }).make({
-  init: ($) => {
-    const range = lastDaysIn(DateTime.nowUnsafe(), $.props.timeZone, 30);
-
-    return { days: 30, since: range.since, until: range.until };
-  },
+  init: () => ({ days: 30 }),
   update: {
     ChangedDays: ($, { days }) => {
       const normalized = days === 7 || days === 90 ? days : 30;
-      const range = lastDaysIn(DateTime.nowUnsafe(), $.props.timeZone, normalized);
 
-      return $.evolve({ days: normalized, since: range.since, until: range.until });
+      return $.evolve({ days: normalized });
     },
     ClickedLoadMoreCampaigns: ($) => $.loadMore("campaigns"),
   },
@@ -374,8 +397,14 @@ const AdAccountInsightsPanel = Html.component({
                   uiBarChart(h, chartData, {
                     ariaLabel: tr.t("Ads.insights.caption", {
                       currency: value.currency,
-                      from: model.since,
-                      to: model.until,
+                      from: lastDaysFromCalendarDay(
+                        Option.getOrElse(AsyncResult.value(h.queries.today), () => "2026-01-01"),
+                        model.days,
+                      ).since,
+                      to: lastDaysFromCalendarDay(
+                        Option.getOrElse(AsyncResult.value(h.queries.today), () => "2026-01-01"),
+                        model.days,
+                      ).until,
                     }),
                     height: 160,
                   }),

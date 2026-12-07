@@ -4,6 +4,7 @@ import { Html, HtmlSubscription } from "effect/ui/html";
 import type { HtmlKeyboard } from "effect/ui/html";
 import {
   initialModality,
+  InputModality,
   ModalityState,
   onKeyboardNav,
   onPointerMove,
@@ -123,7 +124,7 @@ export type KeymapProviderEvents = typeof KeymapProviderEvents.Type;
 
 export const KeymapSharedValue = Schema.Struct({
   activeScope: ShortcutScope,
-  modality: ModalityState,
+  modality: InputModality,
 });
 
 export type KeymapSharedValue = typeof KeymapSharedValue.Type;
@@ -187,9 +188,9 @@ export const KeymapProvider = Html.component({
   shares: {
     collects: { schema: ScopeReport },
     schema: KeymapSharedValue,
-    value: ({ model }) => ({
-      activeScope: "global" as const,
-      modality: model.modality,
+    value: ({ collected, model }) => ({
+      activeScope: resolveActiveScope(collected),
+      modality: model.modality.modality,
     }),
   },
 }).make({
@@ -204,15 +205,21 @@ export const KeymapProvider = Html.component({
       activeScope,
       collectedShortcuts,
       modality: model.modality,
-      root: p.part("div", (builder) =>
-        builder
+      root: p.part("div", (builder) => {
+        const base = builder
           .attr("data-keymap-scope", activeScope)
-          .attr("data-modality", model.modality.modality)
+          .attr("data-modality", model.modality.modality);
+
+        if (model.modality.modality !== "keyboard") {
+          return base;
+        }
+
+        return base
           .on("pointermove", (event) =>
             KeymapProviderMessage.MovedPointer({ x: event.x, y: event.y }),
           )
-          .on("pointerdown", () => KeymapProviderMessage.PressedPointer()),
-      ),
+          .on("pointerdown", () => KeymapProviderMessage.PressedPointer());
+      }),
     };
   },
   subscriptions: ({ props }) =>

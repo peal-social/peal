@@ -18,7 +18,7 @@ describe("workspace-commands (KeymapProvider + uiCommand + uiShortcutSheet parit
       canAskAgent: true,
       canCreate: true,
       permissions: ownerPerms,
-      workspaceId: "ws-acme",
+      workspaceId: "ws-studio",
     });
 
     expect(
@@ -34,25 +34,25 @@ describe("workspace-commands (KeymapProvider + uiCommand + uiShortcutSheet parit
       ownerBindings.some((b) => b.id === "sidebar" && b.mod === true && b.keys[0] === "\\"),
     ).toBe(true);
     expect(
-      ownerBindings.some((b) => b.id === "nav:/ws-acme/analytics" && b.keys.join(" ") === "g y"),
+      ownerBindings.some((b) => b.id === "nav:/ws-studio/analytics" && b.keys.join(" ") === "g y"),
     ).toBe(true);
     expect(
       ownerBindings.some(
-        (b) => b.id === "nav:/ws-acme/posts?layout=calendar" && b.keys.join(" ") === "g c",
+        (b) => b.id === "nav:/ws-studio/posts?layout=calendar" && b.keys.join(" ") === "g c",
       ),
     ).toBe(true);
     expect(
-      ownerBindings.some((b) => b.id === "nav:/ws-acme/drafts" && b.keys.join(" ") === "g d"),
+      ownerBindings.some((b) => b.id === "nav:/ws-studio/drafts" && b.keys.join(" ") === "g d"),
     ).toBe(true);
     expect(
-      ownerBindings.some((b) => b.id === "nav:/ws-acme/approvals" && b.keys.join(" ") === "g a"),
+      ownerBindings.some((b) => b.id === "nav:/ws-studio/approvals" && b.keys.join(" ") === "g a"),
     ).toBe(true);
 
     const viewerBindings = workspaceKeymapBindings({
       canAskAgent: false,
       canCreate: false,
       permissions: viewerPerms,
-      workspaceId: "ws-acme",
+      workspaceId: "ws-studio",
     });
 
     expect(viewerBindings.some((b) => b.id === "new-post")).toBe(false);
@@ -70,10 +70,10 @@ describe("workspace-commands (KeymapProvider + uiCommand + uiShortcutSheet parit
         permissions: ownerPerms,
         subpage: null,
         tr,
-        workspaceId: "ws-acme",
+        workspaceId: "ws-studio",
         workspaces: [
-          { name: "Acme", workspaceId: "ws-acme" },
-          { name: "Beta", workspaceId: "ws-beta" },
+          { name: "Studio", workspaceId: "ws-studio" },
+          { name: "Atelier", workspaceId: "ws-atelier" },
         ],
       });
 
@@ -91,7 +91,7 @@ describe("workspace-commands (KeymapProvider + uiCommand + uiShortcutSheet parit
         permissions: ownerPerms,
         subpage: "theme",
         tr,
-        workspaceId: "ws-acme",
+        workspaceId: "ws-studio",
         workspaces: [],
       });
       expect(theme.map((i) => i.id)).toEqual(["theme:system", "theme:light", "theme:dark"]);
@@ -101,11 +101,11 @@ describe("workspace-commands (KeymapProvider + uiCommand + uiShortcutSheet parit
         permissions: ownerPerms,
         subpage: "post-filters",
         tr,
-        workspaceId: "ws-acme",
+        workspaceId: "ws-studio",
         workspaces: [],
       });
       expect(postFilters).toHaveLength(6);
-      expect(postFilters.every((i) => i.id.startsWith("nav:/ws-acme/posts?"))).toBe(true);
+      expect(postFilters.every((i) => i.id.startsWith("nav:/ws-studio/posts?"))).toBe(true);
     }
   });
 
@@ -116,7 +116,7 @@ describe("workspace-commands (KeymapProvider + uiCommand + uiShortcutSheet parit
       canCreate: true,
       permissions: ownerPerms,
       tr: fr,
-      workspaceId: "ws-acme",
+      workspaceId: "ws-studio",
     });
 
     expect(groups.length).toBeGreaterThanOrEqual(4);

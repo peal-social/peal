@@ -25,15 +25,19 @@ export const initialModality: ModalityState = {
  * rows scrolled under a stationary pointer do not hijack active focus.
  */
 export const onKeyboardNav = (state: ModalityState): ModalityState =>
-  state.modality === "keyboard" ? state : { ...state, modality: "keyboard" };
+  state.modality === "keyboard"
+    ? state
+    : { lastPointerX: null, lastPointerY: null, modality: "keyboard" };
 
 /**
  * Records pointer movement and unlocks `"pointer"` hover only once the pointer
  * physically moves at least `POINTER_MOVE_THRESHOLD_PX` Manhattan distance.
+ * Returns `state` unchanged when already in `"pointer"` mode to avoid high-rate
+ * state updates on routine mouse movement.
  */
 export const onPointerMove = (state: ModalityState, x: number, y: number): ModalityState => {
   if (state.modality === "pointer") {
-    return { lastPointerX: x, lastPointerY: y, modality: "pointer" };
+    return state;
   }
 
   if (state.lastPointerX === null || state.lastPointerY === null) {

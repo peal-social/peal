@@ -21,9 +21,15 @@ import {
   rememberAdSignIn,
   signInErrorOf,
 } from "#ads/sign-in.ts";
-import { AdsUI, InboxUI, PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
+import {
+  AdsUI,
+  InboxUI,
+  PublishingUI,
+  SocialAccountsUI,
+  UploadMediaFileCommand,
+} from "#api/domain-ui.ts";
 import { RouteRefused } from "#api/server-route.ts";
-import { ShowToastCommand } from "#app-context.ts";
+import { CurrentCalendarDayQuery, ShowToastCommand } from "#app-context.ts";
 import { connectPath, EndedSchema } from "#channels/connect-api.ts";
 import { AdsPage } from "#pages/ads.ts";
 import { LoginPage } from "#pages/auth.ts";
@@ -75,17 +81,20 @@ const sampleRosterLayer = SocialAccountsUI.Roster.toLayer(
   ),
 );
 
+const unexpectedCommand = () => Effect.die(new Error("unexpected command call in render test"));
+
 const noopSocialAccountCommands = Layer.mergeAll(
-  SocialAccountsUI.DisableAccount.toLayer(Effect.succeed(() => Effect.void as never)),
-  SocialAccountsUI.DisconnectAccount.toLayer(Effect.succeed(() => Effect.void as never)),
-  SocialAccountsUI.EnableAccount.toLayer(Effect.succeed(() => Effect.void as never)),
+  SocialAccountsUI.DisableAccount.toLayer(Effect.succeed(unexpectedCommand)),
+  SocialAccountsUI.DisconnectAccount.toLayer(Effect.succeed(unexpectedCommand)),
+  SocialAccountsUI.EnableAccount.toLayer(Effect.succeed(unexpectedCommand)),
+  SocialAccountsUI.RenameAccount.toLayer(Effect.succeed(unexpectedCommand)),
 );
 
 const noopMessagesSettingsCommands = Layer.mergeAll(
-  InboxUI.AllowApplication.toLayer(Effect.succeed(() => Effect.void as never)),
-  InboxUI.DisallowApplication.toLayer(Effect.succeed(() => Effect.void as never)),
-  InboxUI.TurnOffMessages.toLayer(Effect.succeed(() => Effect.void as never)),
-  InboxUI.TurnOnMessages.toLayer(Effect.succeed(() => Effect.void as never)),
+  InboxUI.AllowApplication.toLayer(Effect.succeed(unexpectedCommand)),
+  InboxUI.DisallowApplication.toLayer(Effect.succeed(unexpectedCommand)),
+  InboxUI.TurnOffMessages.toLayer(Effect.succeed(unexpectedCommand)),
+  InboxUI.TurnOnMessages.toLayer(Effect.succeed(unexpectedCommand)),
 );
 
 const noopInboxDetailLayers = Layer.mergeAll(
@@ -103,40 +112,38 @@ const noopInboxDetailLayers = Layer.mergeAll(
       }),
     ),
   ),
-  InboxUI.ArchiveComment.toLayer(Effect.succeed(() => Effect.void as never)),
-  InboxUI.ArchiveReview.toLayer(Effect.succeed(() => Effect.void as never)),
-  InboxUI.ConfirmMessage.toLayer(Effect.succeed(() => Effect.void as never)),
-  InboxUI.ConfirmReply.toLayer(Effect.succeed(() => Effect.void as never)),
-  InboxUI.MarkConversationRead.toLayer(Effect.succeed(() => Effect.void as never)),
-  InboxUI.ModerateComment.toLayer(Effect.succeed(() => Effect.void as never)),
-  InboxUI.OpenComment.toLayer(Effect.succeed(() => Effect.void as never)),
-  InboxUI.OpenReview.toLayer(Effect.succeed(() => Effect.void as never)),
-  InboxUI.ReplyToComment.toLayer(Effect.succeed(() => Effect.void as never)),
-  InboxUI.ReplyToReview.toLayer(Effect.succeed(() => Effect.void as never)),
-  InboxUI.SendMessage.toLayer(Effect.succeed(() => Effect.void as never)),
-  InboxUI.WithdrawReviewReply.toLayer(Effect.succeed(() => Effect.void as never)),
+  InboxUI.ArchiveComment.toLayer(Effect.succeed(unexpectedCommand)),
+  InboxUI.ArchiveReview.toLayer(Effect.succeed(unexpectedCommand)),
+  InboxUI.ConfirmMessage.toLayer(Effect.succeed(unexpectedCommand)),
+  InboxUI.ConfirmReply.toLayer(Effect.succeed(unexpectedCommand)),
+  InboxUI.MarkConversationRead.toLayer(Effect.succeed(unexpectedCommand)),
+  InboxUI.ModerateComment.toLayer(Effect.succeed(unexpectedCommand)),
+  InboxUI.OpenComment.toLayer(Effect.succeed(unexpectedCommand)),
+  InboxUI.OpenReview.toLayer(Effect.succeed(unexpectedCommand)),
+  InboxUI.ReplyToComment.toLayer(Effect.succeed(unexpectedCommand)),
+  InboxUI.ReplyToReview.toLayer(Effect.succeed(unexpectedCommand)),
+  InboxUI.SendMessage.toLayer(Effect.succeed(unexpectedCommand)),
+  InboxUI.WithdrawReviewReply.toLayer(Effect.succeed(unexpectedCommand)),
   InboxUI.Comments.toLayer(
     Effect.succeed(() => Effect.succeed({ cursor: null, entries: [] } as never)),
   ),
   InboxUI.Messages.toLayer(
     Effect.succeed(() => Effect.succeed({ cursor: null, entries: [] } as never)),
   ),
-  InboxUI.Handling.toLayer(
-    Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() } as never)),
-  ),
-  InboxUI.Outbox.toLayer(
-    Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() } as never)),
-  ),
+  InboxUI.Handling.toLayer(Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() }))),
+  InboxUI.Outbox.toLayer(Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() }))),
 );
 
 const noopAdsCommands = Layer.mergeAll(
-  AdsUI.DisconnectAdAccount.toLayer(Effect.succeed(() => Effect.void as never)),
-  AdsUI.StopBoost.toLayer(Effect.succeed(() => Effect.void as never)),
+  AdsUI.DisconnectAdAccount.toLayer(Effect.succeed(unexpectedCommand)),
+  AdsUI.StopBoost.toLayer(Effect.succeed(unexpectedCommand)),
+  CurrentCalendarDayQuery.layer,
 );
 
 const noopComposerLayers = Layer.mergeAll(
-  PublishingUI.CreatePost.toLayer(Effect.succeed(() => Effect.void as never)),
-  PublishingUI.SendPost.toLayer(Effect.succeed(() => Effect.void as never)),
+  PublishingUI.CreatePost.toLayer(Effect.succeed(unexpectedCommand)),
+  PublishingUI.SendPost.toLayer(Effect.succeed(unexpectedCommand)),
+  UploadMediaFileCommand.toLayer(Effect.succeed(unexpectedCommand)),
   Router.static({ routes: AppRoute, url: `/${wsId}/posts/new` }),
 );
 
