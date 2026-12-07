@@ -102,34 +102,52 @@ const MODE_MAP = {
 
 async function loadPlaywright() {
   const candidates = [
-    path.resolve("node_modules/playwright/index.mjs"),
     path.resolve("node_modules/playwright-core/index.mjs"),
+    path.resolve("node_modules/playwright-core/index.js"),
+    path.resolve("node_modules/.bun/node_modules/playwright-core/index.mjs"),
+    path.resolve("node_modules/.bun/node_modules/playwright-core/index.js"),
+    path.resolve("node_modules/playwright/index.mjs"),
+    path.resolve("node_modules/.bun/node_modules/playwright/index.mjs"),
   ];
   const bunCache = path.join(os.homedir(), ".bun/install/cache");
   if (fs.existsSync(bunCache)) {
-    const entries = fs
-      .readdirSync(bunCache)
-      .filter((d) => /^playwright(?:-core)?@\d/u.test(d))
+    const allEntries = fs.readdirSync(bunCache);
+    const coreEntries = allEntries
+      .filter((d) => /^playwright-core@\d/u.test(d))
       .sort()
       .reverse();
-    for (const entry of entries) {
+    const fullEntries = allEntries
+      .filter((d) => /^playwright@\d/u.test(d))
+      .sort()
+      .reverse();
+    for (const entry of [...coreEntries, ...fullEntries]) {
       candidates.push(path.join(bunCache, entry, "index.mjs"));
       candidates.push(path.join(bunCache, entry, "index.js"));
     }
   }
   for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) {
+    if (!fs.existsSync(candidate)) continue;
+    try {
       const mod = await import(pathToFileURL(candidate).href);
-      if (mod.chromium) {
-        return mod.chromium;
+      if (typeof mod === "object" && mod !== null) {
+        if (typeof mod.chromium === "object" && mod.chromium !== null) {
+          return mod.chromium;
+        }
+        if (
+          typeof mod.default === "object" &&
+          mod.default !== null &&
+          typeof mod.default.chromium === "object" &&
+          mod.default.chromium !== null
+        ) {
+          return mod.default.chromium;
+        }
       }
-      if (mod.default?.chromium) {
-        return mod.default.chromium;
-      }
+    } catch {
+      continue;
     }
   }
   throw new Error(
-    "Could not locate playwright/playwright-core in node_modules or ~/.bun/install/cache",
+    "Could not locate playwright-core/playwright in node_modules or ~/.bun/install/cache",
   );
 }
 

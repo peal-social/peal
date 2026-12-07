@@ -210,20 +210,30 @@ const discoverDiagramRoutes = () => {
  */
 const playwrightCandidates = () => {
   const candidates = [
-    path.resolve("node_modules/playwright/index.mjs"),
     path.resolve("node_modules/playwright-core/index.mjs"),
+    path.resolve("node_modules/playwright-core/index.js"),
+    path.resolve("node_modules/.bun/node_modules/playwright-core/index.mjs"),
+    path.resolve("node_modules/.bun/node_modules/playwright-core/index.js"),
+    path.resolve("node_modules/playwright/index.mjs"),
+    path.resolve("node_modules/.bun/node_modules/playwright/index.mjs"),
   ];
 
   const bunCache = path.join(os.homedir(), ".bun/install/cache");
 
   if (fs.existsSync(bunCache)) {
-    const entries = fs
-      .readdirSync(bunCache)
-      .filter((entry) => /^playwright(?:-core)?@\d/u.test(entry))
+    const allEntries = fs.readdirSync(bunCache);
+
+    const coreEntries = allEntries
+      .filter((entry) => /^playwright-core@\d/u.test(entry))
       .toSorted()
       .toReversed();
 
-    for (const entry of entries) {
+    const fullEntries = allEntries
+      .filter((entry) => /^playwright@\d/u.test(entry))
+      .toSorted()
+      .toReversed();
+
+    for (const entry of [...coreEntries, ...fullEntries]) {
       candidates.push(
         path.join(bunCache, entry, "index.mjs"),
         path.join(bunCache, entry, "index.js")
@@ -235,12 +245,20 @@ const playwrightCandidates = () => {
 };
 
 /**
+ * Check whether an unknown value is a non-null object (including null-prototype
+ * ESM module namespace objects in Node 26).
+ * @param {unknown} value - Candidate value to inspect.
+ * @returns {value is Record<string, unknown>} True when value is a non-null object.
+ */
+const isObjectLike = (value) =>
+  value !== null && value !== undefined && Object(value) === value;
+
+/**
  * Check whether an unknown value exposes a Playwright Chromium launcher.
  * @param {unknown} value - Candidate value to inspect.
  * @returns {value is ChromiumLauncher} True when value has a launch method.
  */
-const isChromiumLauncher = (value) =>
-  value instanceof Object && "launch" in value;
+const isChromiumLauncher = (value) => isObjectLike(value) && "launch" in value;
 
 /**
  * Import Playwright from the first available local candidate.
@@ -255,14 +273,14 @@ const loadPlaywright = async () => {
         /** @type {unknown} */
         const raw = await import(pathToFileURL(candidate).href);
 
-        if (raw instanceof Object) {
+        if (isObjectLike(raw)) {
           if ("chromium" in raw && isChromiumLauncher(raw.chromium)) {
             return raw.chromium;
           }
 
           if (
             "default" in raw &&
-            raw.default instanceof Object &&
+            isObjectLike(raw.default) &&
             "chromium" in raw.default &&
             isChromiumLauncher(raw.default.chromium)
           ) {
@@ -281,7 +299,7 @@ const loadPlaywright = async () => {
 
   if (launcher === undefined) {
     throw new Error(
-      "Could not locate playwright/playwright-core in node_modules or ~/.bun/install/cache"
+      "Could not locate playwright-core/playwright in node_modules or ~/.bun/install/cache"
     );
   }
 

@@ -35,6 +35,14 @@
   --blume-content-width: 46rem;
 }
 
+/* In dark mode, --blume-accent resolves to luminous --brand-text, so any solid
+   bg-accent / text-accent-foreground surface must use deep dark ink
+   (--background, 8.4:1 contrast) rather than white. */
+:root.dark,
+:root[data-theme="dark"] {
+  --blume-accent-foreground: var(--background);
+}
+
 /* Match Peal's Geist optical typography across every surface: cv01/ss03
    glyphs, headings capped at 600 weight with tight negative tracking, and
    tabular numerals in tables, timestamps, and keycaps. */
@@ -66,12 +74,19 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
-/* Solid primary brand badges and step markers keep Peal's fixed brand blue
-   anchor with crisp white text (5.2:1 in both themes). */
+/* Solid primary brand CTAs, badges, and step markers keep Peal's fixed brand
+   blue anchor (--brand) with crisp white text (5.2:1 in both themes). */
 :root[data-theme="dark"] [data-blume-step-marker],
-[data-blume-step-marker] {
+[data-blume-step-marker],
+:root[data-theme="dark"] [data-blume-prompt-copy],
+[data-blume-prompt-copy] {
   background-color: var(--brand);
   color: var(--field-foreground);
+}
+
+:root[data-theme="dark"] [data-blume-prompt-copy]:hover,
+[data-blume-prompt-copy]:hover {
+  background-color: var(--brand-hover);
 }
 
 /* Surface-1 cards with 12px radius, hairline border, and subtle top-edge

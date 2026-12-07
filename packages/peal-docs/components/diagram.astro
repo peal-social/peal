@@ -26,6 +26,19 @@ const descId = `peal-diagram-desc-${resolvedVariant}`;
 const markerId = `peal-diagram-arrow-${resolvedVariant}`;
 
 const toneClass = (tone: DiagramTone): string => `peal-diagram-tone-${tone}`;
+
+const sublabelLinesFor = (
+  sublabel: string | readonly string[] | undefined
+): readonly string[] => {
+  if (sublabel === undefined) {
+    return [];
+  }
+
+  return Array.isArray(sublabel) ? sublabel : sublabel.split("\n");
+};
+
+const edgePillWidth = (label: string): number =>
+  Math.ceil(label.length * 6.2) + 14;
 ---
 
 <figure class="peal-diagram not-prose">
@@ -76,81 +89,145 @@ const toneClass = (tone: DiagramTone): string => `peal-diagram-tone-${tone}`;
         ))
       }
 
-      {
-        definition.edges.map((edge) => (
-          <g
-            class:list={[
-              "peal-diagram-edge",
-              edge.tone === undefined ? undefined : toneClass(edge.tone),
-            ]}
-          >
-            <path
-              d={edge.d}
-              marker-end={`url(#${markerId})`}
-              stroke-dasharray={edge.dashed === true ? "4 4" : undefined}
-            />
-            {edge.label !== undefined &&
-              edge.labelX !== undefined &&
-              edge.labelY !== undefined && (
+      <g class="peal-diagram-edges">
+        {
+          definition.edges.map((edge) => (
+            <g
+              class:list={[
+                "peal-diagram-edge",
+                edge.tone === undefined ? undefined : toneClass(edge.tone),
+              ]}
+            >
+              <path
+                d={edge.d}
+                marker-end={`url(#${markerId})`}
+                stroke-dasharray={edge.dashed === true ? "4 4" : undefined}
+              />
+            </g>
+          ))
+        }
+      </g>
+
+      <g class="peal-diagram-nodes">
+        {
+          definition.nodes.map((node) => {
+            const centerX = node.x + node.width / 2;
+            const midY = node.y + node.height / 2;
+            const hasEyebrow = node.eyebrow !== undefined;
+            const sublabelLines = sublabelLinesFor(node.sublabel);
+            const subCount = sublabelLines.length;
+
+            let eyebrowY = midY - 16;
+            let labelY = midY + 4.5;
+            let subStartY = midY + 19;
+
+            if (hasEyebrow) {
+              if (subCount >= 2) {
+                eyebrowY = midY - 22;
+                labelY = midY - 3;
+                subStartY = midY + 13;
+              } else if (subCount === 1) {
+                eyebrowY = midY - 16;
+                labelY = midY + 3;
+                subStartY = midY + 19;
+              } else {
+                eyebrowY = midY - 7;
+                labelY = midY + 11;
+              }
+            } else if (subCount >= 2) {
+              labelY = midY - 11;
+              subStartY = midY + 5;
+            } else if (subCount === 1) {
+              labelY = midY - 4;
+              subStartY = midY + 12;
+            }
+
+            return (
+              <g class:list={["peal-diagram-node", toneClass(node.tone)]}>
+                <rect
+                  height={node.height}
+                  rx="10"
+                  width={node.width}
+                  x={node.x}
+                  y={node.y}
+                />
+                {hasEyebrow && (
+                  <text
+                    class="peal-diagram-node-eyebrow"
+                    text-anchor="middle"
+                    x={centerX}
+                    y={eyebrowY}
+                  >
+                    {node.eyebrow}
+                  </text>
+                )}
+                <text
+                  class="peal-diagram-node-label"
+                  text-anchor="middle"
+                  x={centerX}
+                  y={labelY}
+                >
+                  {node.label}
+                </text>
+                {subCount > 0 && (
+                  <text
+                    class="peal-diagram-node-sublabel"
+                    text-anchor="middle"
+                    x={centerX}
+                    y={subStartY}
+                  >
+                    {sublabelLines.map((line, index) => (
+                      <tspan dy={index === 0 ? 0 : 13.5} x={centerX}>
+                        {line}
+                      </tspan>
+                    ))}
+                  </text>
+                )}
+              </g>
+            );
+          })
+        }
+      </g>
+
+      <g class="peal-diagram-edge-labels">
+        {
+          definition.edges.map((edge) => {
+            if (
+              edge.label === undefined ||
+              edge.labelX === undefined ||
+              edge.labelY === undefined
+            ) {
+              return null;
+            }
+
+            const pillWidth = edgePillWidth(edge.label);
+            const pillHeight = 18;
+            const pillX = edge.labelX - pillWidth / 2;
+            const pillY = edge.labelY - 12.5;
+
+            return (
+              <g
+                class:list={[
+                  "peal-diagram-edge-label",
+                  edge.tone === undefined ? undefined : toneClass(edge.tone),
+                ]}
+              >
+                <rect
+                  class="peal-diagram-edge-pill"
+                  height={pillHeight}
+                  rx="5"
+                  width={pillWidth}
+                  x={pillX}
+                  y={pillY}
+                />
                 <text text-anchor="middle" x={edge.labelX} y={edge.labelY}>
                   {edge.label}
                 </text>
-              )}
-          </g>
-        ))
-      }
-
-      {
-        definition.nodes.map((node) => {
-          const centerX = node.x + node.width / 2;
-          const hasEyebrow = node.eyebrow !== undefined;
-          const hasSublabel = node.sublabel !== undefined;
-          const labelY = hasEyebrow
-            ? node.y + (hasSublabel ? 38 : 44)
-            : node.y + (hasSublabel ? 24 : node.height / 2 + 5);
-          const subY = labelY + 17;
-
-          return (
-            <g class:list={["peal-diagram-node", toneClass(node.tone)]}>
-              <rect
-                height={node.height}
-                rx="10"
-                width={node.width}
-                x={node.x}
-                y={node.y}
-              />
-              {hasEyebrow && (
-                <text
-                  class="peal-diagram-node-eyebrow"
-                  text-anchor="middle"
-                  x={centerX}
-                  y={node.y + 19}
-                >
-                  {node.eyebrow}
-                </text>
-              )}
-              <text
-                class="peal-diagram-node-label"
-                text-anchor="middle"
-                x={centerX}
-                y={labelY}
-              >
-                {node.label}
-              </text>
-              {hasSublabel && (
-                <text
-                  class="peal-diagram-node-sublabel"
-                  text-anchor="middle"
-                  x={centerX}
-                  y={subY}
-                >
-                  {node.sublabel}
-                </text>
-              )}
-            </g>
-          );
-        })
-      }
+              </g>
+            );
+          })
+        }
+      </g>
     </svg>
   </div>
   <figcaption class="peal-diagram-caption">{resolvedCaption}</figcaption>
@@ -193,15 +270,19 @@ const toneClass = (tone: DiagramTone): string => `peal-diagram-tone-${tone}`;
   }
 
   .peal-diagram-stage {
-    overflow-x: auto;
     padding: 1rem;
     background-color: var(--surface-1);
+  }
+
+  @media (max-width: 640px) {
+    .peal-diagram-stage {
+      padding: 0.75rem 0.5rem;
+    }
   }
 
   .peal-diagram-svg {
     display: block;
     width: 100%;
-    min-width: 560px;
     height: auto;
     font-family: var(--blume-font-body);
   }
@@ -227,8 +308,14 @@ const toneClass = (tone: DiagramTone): string => `peal-diagram-tone-${tone}`;
     stroke-width: 1.5;
   }
 
-  .peal-diagram-edge text {
-    fill: var(--muted-foreground);
+  .peal-diagram-edge-pill {
+    fill: var(--surface-1);
+    stroke: var(--hairline-panel);
+    stroke-width: 0.75;
+  }
+
+  .peal-diagram-edge-label text {
+    fill: var(--ink-subtle);
     font-family: var(--blume-font-mono);
     font-size: 10px;
   }
