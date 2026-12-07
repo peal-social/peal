@@ -25,7 +25,6 @@ This file is the root index of Peal's documentation. Every page is served as cle
 ## Overview pages
 
 - [Security & privacy](https://docs.peal.social/security.md): Authentication, workspace role controls, audit logs, webhook signing, GDPR data exports, and retention periods in Peal.
-- [Capabilities & limits](https://docs.peal.social/limits.md): Platform coverage, media upload limits, Studio render ceilings, API rate limits, webhook limits, and workspace storage allowances.
 - [Glossary](https://docs.peal.social/glossary.md): Canonical definitions for workspaces, channels, posts, Studio, inbox, automations, ad networks, and API primitives in Peal.
 
 ## Machine-readable resources

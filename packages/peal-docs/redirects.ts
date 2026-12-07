@@ -11,6 +11,7 @@
 // out there still land, in both languages; the browser keeps the #anchor.
 export const movedPages: [string, string][] = [
   ["/channels", "/pealcreative/channels"],
+  ["/limits", "/pealapi/conventions#rate-limits"],
   ["/scheduling", "/pealcreative/posts"],
   ["/organise", "/pealcreative/posts/organise"],
   ["/review", "/pealcreative/posts/review"],

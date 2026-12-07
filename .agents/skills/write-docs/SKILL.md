@@ -176,6 +176,20 @@ them.
 - **Verify both light and dark themes at desktop and mobile widths.** Peal docs
   ship dual themes (`DESIGN.md`); a diagram or table that looks fine in light
   mode can fail contrast or clip in dark mode or at `390px`.
+- **Enforce dark-mode solid CTA contrast (`>= 4.5:1` WCAG AA).** Keep
+  `--blume-accent-foreground` on `var(--brand)` (and any solid accent button or
+  badge) at `>= 4.5:1` contrast in both light and dark themes; never drop dark
+  mode solid CTAs below AA.
+- **Scale SVG `<Diagram>` components responsively without overlapping labels.**
+  Never set a fixed `min-width` on diagram SVGs, render edge labels after nodes
+  with pill backdrops so strokes and boxes never collide with text, and verify
+  every diagram with `diagram-check.mjs --all`.
+- **Keep `quickstart.mdx` <= 450 prose words and focus handwritten guides on
+  irreducible contracts.** Blinded evals showed compact quickstarts paired with
+  clean SDK/API ergonomics deliver the fastest zero-error onboarding; invest
+  handwritten prose in non-OpenAPI routes (`/api/partner/*`), security
+  protocols (Standard Webhooks HMAC + dual-secret rotation), and state or
+  idempotency contracts rather than restating OpenAPI schemas.
 
 ## When you finish
 

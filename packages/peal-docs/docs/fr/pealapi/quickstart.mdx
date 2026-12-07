@@ -6,14 +6,13 @@ sidebar:
   order: 2
 ---
 
-Programmez une publication avec une image sur un compte social connecté et relisez son statut par compte en quatre requêtes.
+Programmez une publication avec une image et relisez son statut par compte en quatre requêtes.
 
 ## Prérequis [#prerequisites]
 
-- Un espace de travail avec au moins un compte social `active` connecté dans [PealCreative](/fr/pealcreative/channels).
+- Un compte social `active` connecté dans [PealCreative](/fr/pealcreative/channels).
 - Une clé API (`PEAL_API_KEY`) créée sous **Paramètres -> Clés API** avec `member:read`, `social-accounts:read`, `media:upload`, `media:read`, `post:create`, `post:schedule` et `post:read`.
-- Node.js, Bun, Deno ou un bundler pour `@peal-social/sdk`, la CLI `peal` ou `curl`.
-- L'adresse de votre serveur (`https://app.peal.social` sur Peal Cloud).
+- `@peal-social/sdk` (Node.js/Bun/Deno), la CLI `peal` ou `curl` vers `https://app.peal.social`.
 
 <Prompt
   description="Vous utilisez un agent de code ? Donnez-lui ce prompt."
@@ -26,9 +25,9 @@ Programmez une publication avec une image sur un compte social connecté et reli
   before calling POST /api/v1/posts with an Idempotency-Key header.
 </Prompt>
 
-## 1. Configurer et vérifier vos identifiants [#credential]
+## 1. Vérifier vos identifiants [#credential]
 
-Une clé API agit uniquement dans son propre espace de travail : vous pouvez omettre `Peal-Workspace`. Vérifiez la clé avec `GET /api/v1/workspace`.
+Une clé API est liée à son espace de travail : omettez `Peal-Workspace`. Vérifiez-la via `GET /api/v1/workspace` (`401 unauthenticated` si la clé est invalide ; `403 forbidden` indique la `permission` manquante).
 
 <Tabs syncKey="api-client">
 <Tab title="TypeScript SDK">
@@ -67,11 +66,9 @@ curl https://app.peal.social/api/v1/workspace \
 </Tab>
 </Tabs>
 
-Un statut `401 unauthenticated` indique une clé invalide, révoquée ou expirée. Un statut `403 forbidden` indique la permission manquante dans `permission`.
-
 ## 2. Lister les comptes sociaux actifs [#social-accounts]
 
-Récupérez les comptes connectés et retenez les identifiants dont `status` vaut `active`. Le paramètre numérique `limit` règle la taille de page.
+Passez le paramètre numérique `limit` pour la taille de page et retenez les comptes où `status === "active"`.
 
 <Tabs syncKey="api-client">
 <Tab title="TypeScript SDK">
@@ -115,7 +112,7 @@ curl "https://app.peal.social/api/v1/social-accounts?limit=20" \
 
 ## 3. Téléverser un média et attendre qu'il soit prêt [#media]
 
-Le téléversement se fait en trois étapes : déclarer le fichier, envoyer les octets vers l'URL signée, puis clôturer l'envoi. Peal analyse le fichier de manière asynchrone ; utilisez `waitForMedia` dans le SDK pour éviter toute boucle de sondage manuelle.
+Déclarez le fichier, envoyez les octets en `PUT` vers l'URL signée (ne la journalisez pas avant `expiresAt`), clôturez l'envoi et attendez `waitForMedia`. Pour un fichier HTTPS public, appelez [`POST /api/v1/media/import`](/fr/reference/media/media-import).
 
 <Tabs syncKey="api-client">
 <Tab title="TypeScript SDK">
@@ -207,16 +204,9 @@ curl https://app.peal.social/api/v1/media/0190f3a0-0000-7000-8000-00000000b001 \
 </Tab>
 </Tabs>
 
-Ne journalisez jamais l'URL signée avant `expiresAt`. Pour un fichier déjà hébergé en HTTPS public, appelez [`POST /api/v1/media/import`](/fr/reference/media/media-import).
-
 ## 4. Programmer la publication et relire son état [#post]
 
-Joignez toujours un nouvel en-tête `Idempotency-Key` afin qu'une reprise ne publie jamais deux fois. Utilisez `wallClock` lorsque la publication doit suivre l'heure locale et les changements d'heure.
-
-<Callout type="warning" title="Les publications programmées sortent en public">
-  Une fois publiée sur une plateforme, la suppression dans Peal ne retire pas la
-  publication du réseau. Omettez `schedule` pour enregistrer un brouillon.
-</Callout>
+Joignez un nouvel `Idempotency-Key` à chaque écriture et utilisez `wallClock` pour respecter l'heure locale. Omettez `schedule` pour créer un brouillon (une publication sortie sur un réseau y reste si vous la supprimez dans Peal).
 
 <Tabs syncKey="api-client">
 <Tab title="TypeScript SDK">
@@ -323,10 +313,10 @@ curl https://app.peal.social/api/v1/posts/0190f3a0-0000-7000-8000-00000000d001 \
 </Tab>
 </Tabs>
 
-Un non-respect des règles d'une plateforme renvoie `422 content_rejected` avec chaque infraction dans `violations`. Chaque cible passe de `pending` à `publishing`, puis `published`, `failed` ou `unconfirmed`.
+Un refus de règle plateforme renvoie `422 content_rejected` (`violations`). Les cibles passent par `pending -> publishing -> published | failed | unconfirmed`.
 
 ## Étapes suivantes [#next]
 
-- Configurez les reprises et le règlement des cibles `unconfirmed` dans [Idempotence et fiabilité](/fr/pealapi/conventions/idempotency).
-- Abonnez-vous aux événements `post.published` et `post.failed` dans [Webhooks](/fr/pealapi/webhooks).
-- Découvrez les fils, sondages, files et imports CSV dans [Publication et files](/fr/pealapi/posting).
+- [Idempotence et fiabilité](/fr/pealapi/conventions/idempotency) — reprises et règlement des cibles `unconfirmed`.
+- [Webhooks](/fr/pealapi/webhooks) — événements `post.published` et `post.failed`.
+- [Publication et files](/fr/pealapi/posting) — fils, sondages, files et imports CSV.
