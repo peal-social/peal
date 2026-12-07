@@ -393,3 +393,15 @@ The development stack, in `packages/peal-stacks/dev`, runs Postgres, the S3 stor
 | `PEAL_S3_BUCKET`, `PEAL_S3_ACCESS_KEY_ID`, `PEAL_S3_SECRET_ACCESS_KEY`                   | `peal-media`, `peal`, `peal-development-secret` |
 | `PEAL_SMTP_PORT`, `PEAL_MAILPIT_PORT`                                                    | `11025`, `18025`                                |
 | `PEAL_STRIPE_MOCK_PORT`                                                                  | `12111`                                         |
+
+## Release scripts [#release-scripts]
+
+The skills and MCP Registry publishing script (`scripts/publish-skills.ts`, run by `.github/workflows/release.yml`) reads these settings:
+
+| Variable                    | Default                                    | What it does                                                                                                                                                           |
+| --------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MCP_REGISTRY_TOKEN`        | unset: uses GitHub Actions OIDC            | Optional Official MCP Registry JWT for manual publishes outside GitHub Actions. In CI, the script exchanges the workflow's OIDC token automatically. Keep it secret.   |
+| `MCP_REGISTRY_API_BASE_URL` | `https://registry.modelcontextprotocol.io` | Overrides the Official MCP Registry origin (for example, `https://staging.registry.modelcontextprotocol.io`).                                                          |
+| `CLAWHUB_TOKEN`             | required for live ClawHub publish          | ClawHub API token (`clh_...`) used by `skills-publish-clawhub` in the `release` environment to publish `packages/peal-skills/skills/peal/` to ClawHub. Keep it secret. |
+| `CLAWHUB_OWNER_HANDLE`      | resolved via `Clawhub.whoami`              | Optional ClawHub publisher handle override when publishing under an organisation or explicit handle.                                                                   |
+| `CLAWHUB_API_BASE_URL`      | `https://clawhub.ai`                       | Overrides the ClawHub API origin.                                                                                                                                      |

@@ -636,8 +636,9 @@ jobs:
       - run: bun scripts/publish-skills.ts mcp-registry
 
   # Publishes `packages/peal-skills/skills/peal/` to ClawHub (OpenClaw +
-  # Hermes Skills Hub) using `@distilled.cloud/clawhub` when `CLAWHUB_TOKEN`
-  # is configured in the `release` environment. Idempotent.
+  # Hermes Skills Hub) using `@distilled.cloud/clawhub` with `CLAWHUB_TOKEN`
+  # from the `release` environment. Fails if the secret is missing so
+  # `skills-release` never tags a version that skipped ClawHub. Idempotent.
   skills-publish-clawhub:
     needs: [plan, skills-build]
     runs-on: ubuntu-latest
@@ -647,25 +648,16 @@ jobs:
       url: https://clawhub.ai/skills/peal
     permissions:
       contents: read
-    env:
-      VERSION: ${{ needs.plan.outputs.skills-version }}
-      HAS_CLAWHUB_TOKEN: ${{ secrets.CLAWHUB_TOKEN != '' }}
     steps:
-      - if: env.HAS_CLAWHUB_TOKEN != 'true'
-        run: echo "::notice::No CLAWHUB_TOKEN in the release environment, skipping ClawHub publish for peal-skills ${VERSION}."
-      - if: env.HAS_CLAWHUB_TOKEN == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - if: env.HAS_CLAWHUB_TOKEN == 'true'
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .bun-version
           no-cache: true
-      - if: env.HAS_CLAWHUB_TOKEN == 'true'
-        run: bun install --frozen-lockfile --ignore-scripts
-      - if: env.HAS_CLAWHUB_TOKEN == 'true'
-        env:
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - env:
           CLAWHUB_TOKEN: ${{ secrets.CLAWHUB_TOKEN }}
           CLAWHUB_OWNER_HANDLE: ${{ vars.CLAWHUB_OWNER_HANDLE }}
         run: bun scripts/publish-skills.ts clawhub

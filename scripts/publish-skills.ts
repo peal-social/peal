@@ -325,11 +325,37 @@ export const loadSkillBundle = (
         throw new Error("packages/peal-skills/skills/peal/SKILL.md is missing");
       }
 
+      // ClawHub distributes every published skill under MIT-0 and forbids
+      // conflicting license terms in SKILL.md or bundled LICENSE files. Keep
+      // the repository copy under Apache-2.0 and adapt only the ClawHub upload
+      // bundle (with explicit owner approval of ClawHub's MIT-0 terms).
+      const clawhubFiles = files
+        .filter((file) => file.relPath !== "LICENSE")
+        .map((file): SkillBundleFile => {
+          if (file.relPath !== "SKILL.md") {
+            return file;
+          }
+
+          const updated = new TextDecoder()
+            .decode(file.bytes)
+            .replace(/^license:\s*Apache-2\.0$/mu, "license: MIT-0");
+
+          const encoded = new TextEncoder().encode(updated);
+          const copy = new Uint8Array(new ArrayBuffer(encoded.byteLength));
+          copy.set(encoded);
+
+          return {
+            bytes: copy,
+            contentType: file.contentType,
+            relPath: file.relPath,
+          };
+        });
+
       return {
         changelog,
         displayName:
           manifest.extensions?.["com.openai"]?.interface?.displayName ?? "Peal",
-        files,
+        files: clawhubFiles,
         slug: manifest.name,
         version: manifest.version,
       };

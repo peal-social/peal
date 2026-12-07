@@ -115,7 +115,13 @@ describe("packages/peal-skills manifests and bundle", () => {
     expect(bundle.slug).toBe("peal");
     expect(bundle.version).toBe(version);
     expect(bundle.files.some((file) => file.relPath === "SKILL.md")).toBe(true);
-    expect(bundle.files.some((file) => file.relPath === "LICENSE")).toBe(true);
+    expect(bundle.files.some((file) => file.relPath === "LICENSE")).toBe(false);
+
+    const skillEntry = bundle.files.find((file) => file.relPath === "SKILL.md");
+    const skillText = new TextDecoder().decode(skillEntry?.bytes);
+
+    expect(skillText).toContain("license: MIT-0");
+    expect(skillText).not.toContain("license: Apache-2.0");
   });
 });
 
@@ -413,7 +419,7 @@ describe("publishToClawhub (E2E via @distilled.cloud/clawhub)", () => {
       expect(receivedPayload?.acceptLicenseTerms).toBe(true);
       expect(receivedPayload?.tags).toEqual(["latest"]);
       expect(receivedFiles).toContain("SKILL.md");
-      expect(receivedFiles).toContain("LICENSE");
+      expect(receivedFiles).not.toContain("LICENSE");
       expect(receivedFiles.length).toBeGreaterThanOrEqual(10);
       expect(calls).toEqual([
         "GET /api/v1/whoami",

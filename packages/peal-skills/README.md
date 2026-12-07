@@ -75,9 +75,12 @@ pick when you sign in, with what you allow on Peal's consent page.
 
 ## Licence
 
-The plugin and the skills are under the Apache License 2.0, like the rest
-of the repository: each skill has its own `LICENSE`, so anyone may install,
-change and share them.
+The plugin and the skills in this repository are under the Apache License 2.0,
+like the rest of the repository: each skill has its own `LICENSE`, so anyone
+may install, change and share them. The copy published to ClawHub is
+distributed under `MIT-0` per ClawHub's registry license terms (with its
+bundled frontmatter adjusted to `license: MIT-0` and without the Apache-2.0
+`LICENSE` file).
 
 ## Keeping them true
 
