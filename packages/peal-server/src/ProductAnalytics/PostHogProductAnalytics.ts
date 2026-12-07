@@ -33,32 +33,25 @@ import {
 } from "./ProductEvent.ts";
 
 /** Events waiting to be sent at most: past it, an event is dropped. */
-export const queueCapacity = 5000;
+const queueCapacity = 5000;
 
 /** Events in one request at most. */
-export const maxBatch = 100;
+const maxBatch = 100;
 
 /** The wait after each request: one request every two seconds at most. */
-export const sendPause = Duration.seconds(2);
+const sendPause = Duration.seconds(2);
 
 /** How long a request to PostHog may take. */
-export const requestTimeout = Duration.seconds(10);
+const requestTimeout = Duration.seconds(10);
 
 /** Persons deleted in one request at most, as PostHog takes them. */
-export const maxErasureBatch = 1000;
+const maxErasureBatch = 1000;
 
 /** Who sends, in `PostHog-Sdk-Info`. */
-export const sdkInfo = "peal-server/2.0.0";
+const sdkInfo = "peal-server/2.0.0";
 
 /** What became of an event. */
-export type EventOutcome =
-  | "queued"
-  | "skipped"
-  | "invalid"
-  | "sent"
-  | "dropped"
-  | "failed"
-  | "rejected";
+type EventOutcome = "queued" | "skipped" | "invalid" | "sent" | "dropped" | "failed" | "rejected";
 
 /**
  * Product analytics events, by what became of them: `queued`, `skipped`

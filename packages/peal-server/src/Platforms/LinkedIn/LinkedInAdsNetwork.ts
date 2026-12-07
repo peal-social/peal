@@ -76,6 +76,7 @@ import type {
 } from "../../Ads/ManagementTypes.ts";
 import type { ListedAccount, NetworkAdapter, NetworkSignIn } from "../../Ads/NetworkAdapter.ts";
 import { SignInFailed } from "../../Ads/SignInFailed.ts";
+import { createdManagedAdSet } from "../AdsHelpers.ts";
 import { type OAuthClient, oauthClientOf } from "../OAuthCode.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { type Failed, onLinkedIn, tokenOf } from "./LinkedInApi.ts";
@@ -279,7 +280,7 @@ const pivotForBreakdowns = (breakdowns: ReadonlyArray<string>): string => {
  * Loads LinkedIn Ads settings from `LINKEDIN_ADS_CLIENT_ID`/`LINKEDIN_ADS_CLIENT_SECRET`,
  * falling back to `LINKEDIN_PAGES_CLIENT_ID` or `LINKEDIN_CLIENT_ID` when unset.
  */
-export const linkedinAdsSettings = Effect.gen(function* () {
+const linkedinAdsSettings = Effect.gen(function* () {
   const dedicated = yield* oauthClientOf("LINKEDIN_ADS");
   const base = yield* linkedinSettings;
   const client = dedicated ?? base?.pages ?? base?.profiles ?? null;
@@ -593,21 +594,9 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
         }).pipe(
           call(reach.token),
           Effect.mapError(writeFailure),
-          Effect.map((res): ManagedAdSet => ({
-            id: createdIdOf(res),
-            campaignId: reach.campaignId,
-            name: reach.name,
-            status: "paused",
-            optimizationGoal: reach.optimizationGoal ?? null,
-            billingEvent: "CPM",
-            bidStrategy: reach.bidStrategy ?? null,
-            bidAmount: reach.bidAmount ?? null,
-            dailyBudget: reach.budget.type === "daily" ? reach.budget.amount : null,
-            lifetimeBudget: reach.budget.type === "lifetime" ? reach.budget.amount : null,
-            startsAt: reach.startsAt,
-            endsAt: reach.endsAt,
-            targeting: reach.targeting,
-          })),
+          Effect.map((res) =>
+            createdManagedAdSet(createdIdOf(res), reach, { billingEvent: "CPM" }),
+          ),
         ),
 
       updateAdSet: (reach) =>

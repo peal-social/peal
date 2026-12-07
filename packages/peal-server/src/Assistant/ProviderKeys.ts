@@ -10,7 +10,7 @@ import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { TokenCipher } from "../SocialAccounts/TokenCipher.ts";
 
 /** One key a workspace gave for a provider, sealed: never a key in clear. */
-export interface KeyRow {
+interface KeyRow {
   readonly workspaceId: WorkspaceId;
   readonly provider: ProviderId;
   /** The store's number for it, per workspace and provider, which `ConnectProvider` records. */
@@ -58,7 +58,7 @@ export class KeyRows extends Context.Service<
 >()("Peal/Assistant/KeyRows") {}
 
 /** Whether a row still holds its key: a discarded one keeps its generation only. */
-export const holdsKey = (row: KeyRow): boolean => row.sealed !== "";
+const holdsKey = (row: KeyRow): boolean => row.sealed !== "";
 
 /** The rows in memory, fresh each time the Layer is built. */
 export const MemoryKeyRows = Layer.sync(KeyRows, () => {

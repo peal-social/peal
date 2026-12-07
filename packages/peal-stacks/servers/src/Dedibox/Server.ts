@@ -37,18 +37,6 @@ export interface ServerAttributes {
 }
 
 /**
- * How a server is found: its host name at the hosting company, in its zone
- * and project. The API refuses to list servers without a project
- * (`project_id: This value should not be blank`, the first live run,
- * 2026-12-01).
- */
-export interface ServerLookup {
-  readonly hostname: string;
-  readonly zone: string;
-  readonly projectId: string;
-}
-
-/**
  * A dedicated server at the hosting company (its Dedibox offer). Peal's
  * servers are made by hand: this resource is only ever looked up
  * (`Server.lookup({ hostname, zone, projectId })`), which reads, binds like a declared
@@ -57,16 +45,32 @@ export interface ServerLookup {
  *
  * @resource
  */
-export interface Server extends Resource<
+interface Server extends Resource<
   "Peal.Dedibox.Server",
-  ServerLookup,
+  {
+    /**
+     * How a server is found: its host name at the hosting company, in its zone
+     * and project. The API refuses to list servers without a project
+     * (`project_id: This value should not be blank`, the first live run,
+     * 2026-12-01).
+     */
+    readonly hostname: string;
+    readonly zone: string;
+    readonly projectId: string;
+  },
   ServerAttributes,
   never,
   Providers,
-  ServerLookup
+  {
+    readonly hostname: string;
+    readonly zone: string;
+    readonly projectId: string;
+  }
 > {}
 
 export const Server = Resource<Server>("Peal.Dedibox.Server");
+
+type ServerLookup = Server["Lookup"];
 
 const architectureOf = (arch: string | undefined): Architecture =>
   arch === "amd64" || arch === "arm64" || arch === "x86" || arch === "arm" ? arch : "unknown";
@@ -105,7 +109,7 @@ export const attributesOf = (
  * matches parts of names, so the exact name is checked here; two servers of
  * the same name are refused rather than one picked.
  */
-export const findServer = Effect.fn(function* ({ hostname, zone, projectId }: ServerLookup) {
+const findServer = Effect.fn(function* ({ hostname, zone, projectId }: ServerLookup) {
   const summaries = yield* Dedibox.listServers
     .items({ zone, project_id: projectId, search: hostname })
     .pipe(Stream.runCollect);

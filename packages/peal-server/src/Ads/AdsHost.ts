@@ -21,8 +21,6 @@ import { NetworkLive, ReachingLive } from "./NetworkLive.ts";
 import { fillPlacings, NoPromotedPosts, PlacingsSlot, type PromotedPosts } from "./Placings.ts";
 import { MemoryStagedChanges, type StagedChanges } from "./StagedChanges.ts";
 
-export { grants, personOnly } from "peal-domain-ads/Permissions";
-
 /** The stores the ads model and its server keep outside the model. */
 export type AdsStores =
   | AccountIndex
@@ -45,9 +43,6 @@ export const MemoryAdsStores = Layer.mergeAll(
   MemoryLeadMetadata,
   MemoryConversionDedup,
 );
-
-/** The Apis the routes serve: members' only. `ads-internal` is served in process, never over the network. */
-export const adsApis = [AdsApi] as const;
 
 const adsModel = Ads.layer(AdsHandlers);
 

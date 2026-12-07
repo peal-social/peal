@@ -15,7 +15,7 @@ import {
  * OAuth2 scopes delegated to the service account in Google Workspace Admin
  * (Security → Access and data control → API controls → Domain-wide delegation).
  */
-export const GOOGLE_WORKSPACE_SCOPES: ReadonlyArray<string> = [
+const GOOGLE_WORKSPACE_SCOPES: ReadonlyArray<string> = [
   "https://www.googleapis.com/auth/admin.directory.user.alias",
   "https://www.googleapis.com/auth/gmail.settings.basic",
   "https://www.googleapis.com/auth/gmail.settings.sharing",
@@ -48,7 +48,7 @@ const invalidServiceAccountLayer = Layer.succeed(
  * Builds a `@distilled.cloud/gcp` `Credentials` layer from a service account
  * JSON string and Workspace subject email using Domain-Wide Delegation.
  */
-export const fromServiceAccountJson = (
+const fromServiceAccountJson = (
   serviceAccountJson: Redacted.Redacted<string>,
   subject: string,
   scopes: ReadonlyArray<string> = GOOGLE_WORKSPACE_SCOPES,
@@ -75,7 +75,7 @@ export const fromServiceAccountJson = (
  * The SDK's credentials, from the Alchemy profile that deploys (or Varlock /
  * environment variables).
  */
-export const fromAuthProvider = () =>
+const fromAuthProvider = () =>
   Layer.effect(
     Credentials,
     lazyCredentials<GoogleWorkspaceResolvedCredentials>()(

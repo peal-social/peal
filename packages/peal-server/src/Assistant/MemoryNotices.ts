@@ -5,7 +5,7 @@ import * as Ref from "effect/Ref";
 import { Notices } from "peal-domain-assistant/Generation/Notices.external";
 
 /** The notices the assistant told, by key, once each: what a test reads where notifications are not hosted. */
-export class ToldNotices extends Context.Service<ToldNotices, Ref.Ref<ReadonlyArray<string>>>()(
+class ToldNotices extends Context.Service<ToldNotices, Ref.Ref<ReadonlyArray<string>>>()(
   "Peal/Assistant/ToldNotices",
 ) {}
 
@@ -21,9 +21,6 @@ const overRef = Notices.toLayer(
 );
 
 const Told = Layer.effect(ToldNotices, Ref.make<ReadonlyArray<string>>([]));
-
-/** The notices, with what was told for a test to read. */
-export const RecordedNotices = overRef.pipe(Layer.provideMerge(Told));
 
 /** The same, kept nowhere a test reads. */
 export const MemoryNotices = overRef.pipe(Layer.provide(Told));

@@ -1,7 +1,7 @@
 import type { UptimeSettings } from "./Settings.ts";
 
 /** Where Caddy reaches each Gatus, by its alias on the stack's network. */
-export const upstreams = { monitor: "monitor:8080", status: "status:8080" } as const;
+const upstreams = { monitor: "monitor:8080", status: "status:8080" } as const;
 
 /** Where the status page's mark and fonts are in Caddy's image. */
 export const brandRoot = "/srv/peal-brand";

@@ -5,14 +5,6 @@
  */
 export type HttpSurface = "public_api" | "domain" | "mcp" | "auth" | "internal";
 
-export const httpSurfaces: ReadonlyArray<HttpSurface> = [
-  "public_api",
-  "domain",
-  "mcp",
-  "auth",
-  "internal",
-];
-
 /** Classifies a request path into one of the five bounded HTTP surfaces. */
 export const surfaceOfPath = (rawPath: string): HttpSurface => {
   const path = stripQueryAndTrailingSlash(rawPath);

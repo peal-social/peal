@@ -30,7 +30,7 @@ import * as Semaphore from "effect/Semaphore";
 export const sharedDrizzlePoolSize = 16;
 
 /** Idle connections above minimum are reclaimed after 30 seconds. */
-export const sharedDrizzleIdleTimeout = "30 seconds" as const;
+const sharedDrizzleIdleTimeout = "30 seconds" as const;
 
 export type DrizzleDatabase = Effect.Success<ReturnType<typeof Drizzle.Postgres>>;
 
@@ -82,7 +82,7 @@ const Holders = Context.Reference<ReadonlyMap<object, Holder>>("Peal/SharedDrizz
  * Sharing both `db` and `scope` is essential because `@alchemy.run/sql`'s
  * `DeferredClient` memoizes its underlying `PgPool` per `Scope` instance.
  */
-export class SharedDrizzle extends Context.Service<SharedDrizzle, SharedDrizzleHandle>()(
+class SharedDrizzle extends Context.Service<SharedDrizzle, SharedDrizzleHandle>()(
   "Peal/SharedDrizzle",
 ) {}
 
@@ -150,7 +150,7 @@ const makeHandle = (db: DrizzleDatabase, scope: Scope.Scope): SharedDrizzleHandl
 export const SharedDrizzleLive = <E, R>(
   url: Effect.Effect<Redacted.Redacted<string>, E, R>,
   options?: { readonly maxConnections?: number },
-): Layer.Layer<SharedDrizzle, E, R> =>
+) =>
   Layer.effect(
     SharedDrizzle,
     Effect.gen(function* () {
@@ -164,6 +164,31 @@ export const SharedDrizzleLive = <E, R>(
       return SharedDrizzle.of(makeHandle(db, scope));
     }),
   );
+
+/**
+ * Decodes up to `take` rows from a `take + 1` Drizzle query and computes the
+ * next cursor when more rows exist.
+ */
+export const decodeCursorPage = <Row, Entry, Cursor, E, R>(
+  rows: ReadonlyArray<Row>,
+  take: number,
+  decode: (row: Row) => Effect.Effect<Entry, E, R>,
+  cursorOf: (last: Entry) => Cursor,
+): Effect.Effect<
+  { readonly entries: ReadonlyArray<Entry>; readonly cursor: Cursor | null },
+  never,
+  R
+> =>
+  Effect.gen(function* () {
+    const entries = yield* Effect.forEach(rows.slice(0, take), (row) =>
+      decode(row).pipe(Effect.orDie),
+    );
+    const last = entries.at(-1);
+    return {
+      entries,
+      cursor: rows.length > take && last !== undefined ? cursorOf(last) : null,
+    };
+  });
 
 /**
  * Resolves the process-shared Drizzle pool when `SharedDrizzle` is in scope,

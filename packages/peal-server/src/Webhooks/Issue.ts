@@ -74,7 +74,7 @@ export interface UpdateRequest {
 }
 
 /** How many endpoints a draw settles with the model first, at most. */
-export const settledPerDraw = 5;
+const settledPerDraw = 5;
 
 const originOfInput = (url: string): Option.Option<string> => {
   const parsed = parseUrl(url);
@@ -139,7 +139,7 @@ const settle = (endpointId: EndpointId) =>
   }).pipe(Effect.catchCause(() => Effect.succeed(false)));
 
 /** {@link settle}, whatever it answers. */
-export const reconcile = (endpointId: EndpointId) => settle(endpointId).pipe(Effect.asVoid);
+const reconcile = (endpointId: EndpointId) => settle(endpointId).pipe(Effect.asVoid);
 
 /**
  * How long a command's own settling may wait on the model after an
@@ -154,7 +154,7 @@ export const settleWithin = Duration.seconds(5);
  * were drawn more than a quarter of an hour ago, or recorded before
  * versions were kept: nothing leaves the vault without the model's word.
  */
-export const settleStale = Effect.gen(function* () {
+const settleStale = Effect.gen(function* () {
   const vault = yield* WebhookVault;
   const endpointIds = yield* vault.unsettled(yield* cutoff, settledPerDraw);
   yield* Effect.forEach(endpointIds, (endpointId) => reconcile(EndpointId.make(endpointId)), {
@@ -166,7 +166,7 @@ export const settleStale = Effect.gen(function* () {
 export const settledPerRound = 50;
 
 /** How many rounds {@link settleAll} runs at most, so a run ends whatever the vault holds. */
-export const settleRounds = 100;
+const settleRounds = 100;
 
 /** After this many endpoints in a row the model could not answer for, {@link settleAll} stops: the cluster is likely down. */
 export const failuresInARow = 5;

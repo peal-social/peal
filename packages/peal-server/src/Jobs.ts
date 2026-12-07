@@ -152,12 +152,10 @@ export const jobs = {
 export type JobName = keyof typeof jobs;
 
 /** What every job reads: the services `hostPeal`'s `jobs` gives. */
-export type JobServices = (typeof jobs)[JobName] extends Job<infer R> ? R : never;
+type JobServices = (typeof jobs)[JobName] extends Job<infer R> ? R : never;
 
 /** Every cron job name emitted to metrics, including the S3 orphan sweep. */
 export const allCronNames = [...(Object.keys(jobs) as Array<JobName>), "mediaOrphanSweep"] as const;
-
-export type CronName = (typeof allCronNames)[number];
 
 /**
  * When each cron last finished a run, in seconds since the epoch, by
@@ -172,13 +170,13 @@ export const cronLastSuccess = Metric.gauge("peal.cron.last_success", {
  * Initialized to 0 on runner startup (`initCronMetrics`) so fresh stages and
  * runner restarts never go blind waiting for historical offsets.
  */
-export const cronRuns = Metric.counter("peal.cron.runs", {
+const cronRuns = Metric.counter("peal.cron.runs", {
   description: "Count of scheduled cron executions by cron name and outcome",
   incremental: true,
 });
 
 /** Duration of each scheduled cron execution, in seconds, by `cron`. */
-export const cronDuration = Metric.histogram("peal.cron.duration", {
+const cronDuration = Metric.histogram("peal.cron.duration", {
   description: "Duration of scheduled cron executions in seconds",
   boundaries: [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 15, 30, 60, 180],
 });

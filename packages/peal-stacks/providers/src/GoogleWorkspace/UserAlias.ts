@@ -7,25 +7,6 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Providers } from "./Providers.ts";
 
-export interface UserAliasProps {
-  /**
-   * The Google Workspace user's primary email address or unique user ID
-   * (e.g. `maxime@peal.social`). Changing it replaces the alias.
-   */
-  readonly userKey: string;
-  /**
-   * The email alias to attach to the user (e.g. `hello@peal.social`).
-   * Changing it replaces the alias.
-   */
-  readonly alias: string;
-}
-
-export interface UserAliasAttributes {
-  readonly userKey: string;
-  readonly alias: string;
-  readonly primaryEmail: string | undefined;
-}
-
 /**
  * A Google Workspace user email alias, through `@distilled.cloud/gcp/admin_directory_v1`
  * (`insertUsersAliases`, `listUsersAliases`, `deleteUsersAliases`).
@@ -41,14 +22,31 @@ export interface UserAliasAttributes {
  * });
  * ```
  */
-export type UserAlias = Resource<
+type UserAlias = Resource<
   "GoogleWorkspace.UserAlias",
-  UserAliasProps,
-  UserAliasAttributes,
+  {
+    /**
+     * The Google Workspace user's primary email address or unique user ID
+     * (e.g. `maxime@peal.social`). Changing it replaces the alias.
+     */
+    readonly userKey: string;
+    /**
+     * The email alias to attach to the user (e.g. `hello@peal.social`).
+     * Changing it replaces the alias.
+     */
+    readonly alias: string;
+  },
+  {
+    readonly userKey: string;
+    readonly alias: string;
+    readonly primaryEmail: string | undefined;
+  },
   never,
   Providers
 >;
 export const UserAlias = Resource<UserAlias>("GoogleWorkspace.UserAlias");
+
+type UserAliasAttributes = UserAlias["Attributes"];
 
 const AliasEntrySchema = Schema.Struct({
   alias: Schema.String,

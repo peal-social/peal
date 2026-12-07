@@ -1,15 +1,12 @@
 import { Credentials as PinterestCredentials } from "@distilled.cloud/pinterest/Credentials";
 import * as Pinterest from "@distilled.cloud/pinterest/pinterest";
 import { Retry as PinterestRetry } from "@distilled.cloud/pinterest/Retry";
-import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
-import type { AdEntityStatus, AdObjective, AdWritableStatus } from "peal-contract/AdsSchemas";
+import type { AdEntityStatus, AdObjective } from "peal-contract/AdsSchemas";
 import type { AdInsightRow } from "peal-contract/AdsSchemasB2";
 import type { AdTargetingOption } from "peal-contract/AdsSchemasC1";
 import type { AccountStatus } from "peal-domain-ads/AdAccount/AccountStatus";
@@ -22,7 +19,6 @@ import {
   TokenRejected,
 } from "peal-domain-ads/Placement/NetworkErrors";
 import type { Campaign, InsightDay, Snapshot } from "peal-domain-ads/Reads/Insights";
-import { TimeZone } from "peal-domain-ads/TimeZone";
 import type { HashedAudienceUser, HashedConversionEvent } from "../../Ads/AudienceHashing.ts";
 import type {
   ManagedAd,
@@ -45,11 +41,25 @@ import type {
 } from "../../Ads/ManagementTypes.ts";
 import type { ListedAccount, NetworkAdapter, NetworkSignIn } from "../../Ads/NetworkAdapter.ts";
 import { SignInFailed } from "../../Ads/SignInFailed.ts";
+import {
+  adsOAuthClient,
+  asArray,
+  asRecord,
+  decodeCurrency,
+  decodeTimeZone,
+  microsFromMinor,
+  minorFromDecimal,
+  minorFromMicros,
+  numOf,
+  rawAccountId,
+  strOf,
+  toActivePaused as toPinterestStatus,
+} from "../AdsHelpers.ts";
 import { json } from "../Exchange.ts";
-import { type OAuthClient, oauthClientOf } from "../OAuthCode.ts";
+import type { OAuthClient } from "../OAuthCode.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { type Failed, onPinterest } from "./PinterestApi.ts";
-import type { PinterestSettings } from "./PinterestSettings.ts";
+import { type PinterestSettings, pinterestSettingsFor } from "./PinterestSettings.ts";
 
 export interface PinterestAdsSettings {
   readonly client: OAuthClient;
@@ -64,64 +74,18 @@ const pinterestAdsScopes = [
   "user_accounts:read",
 ];
 
-export const pinterestAdsSettings: Effect.Effect<PinterestAdsSettings | null> = Effect.gen(
-  function* () {
-    const dedicated = yield* oauthClientOf("PINTEREST_ADS", "APP_ID", "APP_SECRET");
-    const fallback = dedicated ?? (yield* oauthClientOf("PINTEREST", "APP_ID", "APP_SECRET"));
-    if (fallback === null) return null;
-    const sandbox = yield* Config.Boolean("PINTEREST_SANDBOX").pipe(Config.withDefault(false));
-    const pinterest: PinterestSettings = {
-      client: fallback,
-      api: new URL(sandbox ? "https://api-sandbox.pinterest.com" : "https://api.pinterest.com"),
-      authorization: new URL("https://www.pinterest.com/oauth/"),
-      processingPoll: Duration.seconds(5),
-      processingPolls: 120,
-    };
-    return { client: fallback, pinterest };
-  },
-).pipe(Effect.orElseSucceed(() => null));
-
-const decodeCurrency = Schema.decodeUnknownOption(Currency);
-const decodeTimeZone = Schema.decodeUnknownOption(TimeZone);
-
-const rawAccountId = (networkAccountId: NetworkAccountId): string => {
-  const idx = networkAccountId.indexOf(":");
-  return idx === -1 ? networkAccountId : networkAccountId.slice(idx + 1);
-};
-
-const asRecord = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-
-const asArray = (value: unknown): ReadonlyArray<Record<string, unknown>> =>
-  Array.isArray(value) ? value.map(asRecord) : [];
-
-const strOf = (value: unknown, fallback = ""): string =>
-  typeof value === "string" ? value : typeof value === "number" ? String(value) : fallback;
-
-const numOf = (value: unknown, fallback = 0): number => {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string") {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : fallback;
-  }
-  return fallback;
-};
-
-// Pinterest uses micro-currency (1 USD = 1_000_000 micros; 1 minor cent = 10_000 micros).
-const microsFromMinor = (minor: number): number => Math.round(minor * 10_000);
-const minorFromMicros = (micros: unknown): number => Math.round(numOf(micros, 0) / 10_000);
-const minorFromDecimal = (val: unknown): number => Math.round(numOf(val, 0) * 100);
+const pinterestAdsSettings: Effect.Effect<PinterestAdsSettings | null> = Effect.gen(function* () {
+  const client = yield* adsOAuthClient("PINTEREST_ADS", "PINTEREST", "APP_ID", "APP_SECRET");
+  if (client === null) return null;
+  const pinterest = yield* pinterestSettingsFor(client);
+  return { client, pinterest };
+}).pipe(Effect.orElseSucceed(() => null));
 
 const parseUnixSeconds = (value: unknown): DateTime.Utc | null => {
   const n = numOf(value, 0);
   if (n <= 0) return null;
   return Option.getOrNull(DateTime.make(n > 1e12 ? n : n * 1000));
 };
-
-const toPinterestStatus = (status: AdWritableStatus): "ACTIVE" | "PAUSED" =>
-  status === "active" ? "ACTIVE" : "PAUSED";
 
 const fromPinterestStatus = (status: unknown): AdEntityStatus => {
   const upper = strOf(status, "PAUSED").toUpperCase();

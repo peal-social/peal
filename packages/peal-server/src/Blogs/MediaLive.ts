@@ -7,9 +7,7 @@ import type { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
 /** An article's file as the media model answered its hold. */
-export type Hold =
-  | { readonly _tag: "Held"; readonly image: boolean }
-  | { readonly _tag: "Missing" };
+type Hold = { readonly _tag: "Held"; readonly image: boolean } | { readonly _tag: "Missing" };
 
 /**
  * The media library's holds, for articles, over the media model's

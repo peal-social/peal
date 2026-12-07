@@ -24,16 +24,16 @@ const endStreamKeyword = bytesOf("endstream");
  * count never holds the process for longer than a slice takes, so a
  * timeout on it fires, and requests are answered meanwhile.
  */
-export const sliceBytes = 256 * 1024;
+const sliceBytes = 256 * 1024;
 
 /** The most object streams a file's count reads. */
-export const maxObjectStreams = 8192;
+const maxObjectStreams = 8192;
 
 /** The most one object stream may inflate to. */
 export const maxInflatedStream = 8 * 1024 * 1024;
 
 /** The most a file's object streams may inflate to, together. */
-export const maxInflatedTotal = 128 * 1024 * 1024;
+const maxInflatedTotal = 128 * 1024 * 1024;
 
 // What the count reads of a dictionary: its own keys, never those of the
 // dictionaries and arrays inside it.

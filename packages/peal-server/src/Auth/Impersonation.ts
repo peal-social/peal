@@ -35,7 +35,7 @@ const changesAccount: ReadonlySet<string> = new Set([
 const twoStepRoutes = "/two-factor/";
 
 /** Whether staff acting as someone are refused a Better Auth route. */
-export const refusedWhileImpersonating = (path: string): boolean =>
+const refusedWhileImpersonating = (path: string): boolean =>
   grantsAccess.has(path) || changesAccount.has(path) || path.startsWith(twoStepRoutes);
 
 /** The answer to a request staff make as someone that would outlive it. */

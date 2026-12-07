@@ -12,7 +12,7 @@ import { sharedFolder, writeShared } from "./SharedFiles.ts";
 import { steadyBuild } from "./SteadyBuild.ts";
 
 /** The base image's Dockerfile: Node, sharp's C++ runtime and a static ffprobe. */
-export const runtimeDockerfile = pealDockerfile("runtime");
+const runtimeDockerfile = pealDockerfile("runtime");
 
 /** The pictures the emails show (`peal-emails/src/assets`). */
 const emailAssetsFolder = fileURLToPath(

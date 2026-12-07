@@ -18,7 +18,7 @@ import { dockerPackageSpecs, forRelease, type HostFile, sharedFiles } from "../H
  * (AGENTS.md, "What a first boot cannot keep up"). A dated file is never
  * edited: its bytes are what the state compares.
  */
-export const firstBootRevisions = {
+const firstBootRevisions = {
   next: "first-boot.yaml",
   "2026-11-30": "first-boot.2026-11-30.yaml",
 } as const;
@@ -33,9 +33,7 @@ export const firstBootFile = (revision: FirstBootRevision): string =>
  * A revision's script, with the keys' line to fill: a file of the stack's
  * own, missing only from a broken checkout.
  */
-export const firstBootTemplate = Effect.fn("firstBootTemplate")(function* (
-  revision: FirstBootRevision,
-) {
+const firstBootTemplate = Effect.fn("firstBootTemplate")(function* (revision: FirstBootRevision) {
   const fs = yield* FileSystem.FileSystem;
   return yield* fs.readFileString(firstBootFile(revision));
 }, Effect.orDie);
@@ -64,7 +62,7 @@ export const publicKeysOf = (setting: string): ReadonlyArray<string> => {
 };
 
 /** The system the first boot's image runs: Docker's pins name its release. */
-export const firstBootRelease = { version: "24.04", codename: "noble" } as const;
+const firstBootRelease = { version: "24.04", codename: "noble" } as const;
 
 /** A file as a `write_files` entry of the script, its content a literal block. */
 export const writeFileEntry = (file: HostFile): string =>

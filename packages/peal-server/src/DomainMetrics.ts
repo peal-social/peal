@@ -57,12 +57,12 @@ export type PublishMetricOutcome =
   | "unavailable"
   | "error";
 
-export const publishingOutcomes = Metric.counter("peal.publishing.outcomes", {
+const publishingOutcomes = Metric.counter("peal.publishing.outcomes", {
   description: "Publishing send outcomes by platform and outcome",
   incremental: true,
 });
 
-export const publishingRetries = Metric.counter("peal.publishing.retries", {
+const publishingRetries = Metric.counter("peal.publishing.retries", {
   description: "Publishing retries and token renewals by platform and kind",
   incremental: true,
 });
@@ -94,12 +94,12 @@ export const recordPublishRetry = (
 export type PlatformHttpStatusClass = "2xx" | "3xx" | "4xx" | "429" | "5xx" | "unsent" | "lost";
 export type PlatformHttpOutcome = "ok" | "rate_limited" | "token_refused" | "error";
 
-export const platformHttpRequests = Metric.counter("peal.platform.http.requests", {
+const platformHttpRequests = Metric.counter("peal.platform.http.requests", {
   description: "Outbound HTTP requests to social platforms by platform, status class, and outcome",
   incremental: true,
 });
 
-export const platformHttpDuration = Metric.histogram("peal.platform.http.duration", {
+const platformHttpDuration = Metric.histogram("peal.platform.http.duration", {
   description: "Duration of outbound HTTP requests to social platforms in seconds",
   boundaries: [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 60],
 });
@@ -146,12 +146,12 @@ export const recordPlatformHttp = (input: {
 export type MediaProbeEngine = "sharp" | "ffprobe" | "pdf";
 export type MediaProbeOutcome = "read" | "contradicted" | "failed" | "error";
 
-export const mediaProbeOutcomes = Metric.counter("peal.media.probe.outcomes", {
+const mediaProbeOutcomes = Metric.counter("peal.media.probe.outcomes", {
   description: "Media file probe outcomes by engine and outcome",
   incremental: true,
 });
 
-export const mediaProbeDuration = Metric.histogram("peal.media.probe.duration", {
+const mediaProbeDuration = Metric.histogram("peal.media.probe.duration", {
   description: "Media file probe duration in seconds by engine",
   boundaries: [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 15, 60],
 });
@@ -174,12 +174,12 @@ export const recordMediaProbe = (
 
 export type MediaS3Op = "open" | "inspect" | "remove" | "abort" | "empty" | "read";
 
-export const mediaS3Outcomes = Metric.counter("peal.media.s3.outcomes", {
+const mediaS3Outcomes = Metric.counter("peal.media.s3.outcomes", {
   description: "S3 media store operations by op and outcome",
   incremental: true,
 });
 
-export const mediaS3Duration = Metric.histogram("peal.media.s3.duration", {
+const mediaS3Duration = Metric.histogram("peal.media.s3.duration", {
   description: "S3 media store operation duration in seconds by op",
   boundaries: [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 15],
 });

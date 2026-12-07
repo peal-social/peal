@@ -39,7 +39,7 @@ const limits = {
 } as const;
 
 /** How long a call is waited for: an image, a voice-over or a transcript in the request; a video or a render in its job. */
-export const callTimeouts = {
+const callTimeouts = {
   answer: Duration.seconds(90),
   film: Duration.minutes(15),
   compose: Duration.minutes(20),
@@ -48,7 +48,7 @@ export const callTimeouts = {
 const failed = (reason: MakeFailed["reason"]) => new MakeFailed({ reason });
 
 /** A status that is not a success, as a failure reason. */
-export const reasonOfStatus = (status: number): MakeFailed["reason"] => {
+const reasonOfStatus = (status: number): MakeFailed["reason"] => {
   if (status >= 300 && status < 400) return "redirected";
   if (status >= 401 && status <= 404) return "settingsRefused";
   if (status === 429 || status >= 500) return "unreachable";
@@ -430,7 +430,7 @@ const speak = (
   });
 
 /** One `multipart/form-data` body: text fields, then the file. */
-export const multipartOf = (
+const multipartOf = (
   fields: Readonly<Record<string, string>>,
   file: { readonly name: string; readonly fileName: string; readonly given: Given },
 ) => {

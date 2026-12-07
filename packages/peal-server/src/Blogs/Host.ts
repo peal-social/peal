@@ -15,10 +15,7 @@ import { WorkspaceApprovalsLive } from "./WorkspaceApprovals.ts";
 const blogsModel = Blogs.layer(BlogsHandlers);
 
 /** The Apis the blogs model's routes serve, for the session to judge: the member Api only (the internal one is in process). */
-export const blogsApis = [BlogsApi] as const;
-
-/** What the blogs model grants each role, to join into the role table. */
-export { grants as blogsGrants };
+const blogsApis = [BlogsApi] as const;
 
 /**
  * Hosts the blogs model with every port it declares:

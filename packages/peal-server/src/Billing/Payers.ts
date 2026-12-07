@@ -15,7 +15,7 @@ export type PayerClients = Domain.Api.ClientKey<"billing-internal"> | Partners;
  * hear that its own customer won. Under one id per pair, the second is
  * decided, and answered `BilledElsewhere` with the customer that pays.
  */
-export const enrolId = (workspaceId: WorkspaceId, customerId: WorkspaceId) =>
+const enrolId = (workspaceId: WorkspaceId, customerId: WorkspaceId) =>
   `enrol:${workspaceId}:${customerId}`;
 
 /**

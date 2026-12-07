@@ -14,7 +14,7 @@ import {
 // Contains rule configs, zero-PII run summaries, check logs, action logs,
 // cooldowns, loop-prevention output markers, schedule tick cursors, and
 // workspace contact tags/fields seam.
-export const automationsSchema = pgSchema("automations");
+const automationsSchema = pgSchema("automations");
 
 export const rules = automationsSchema.table(
   "rules",

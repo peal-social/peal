@@ -19,7 +19,7 @@ const FfprobeStream = Schema.Struct({
   ),
 });
 
-export const FfprobeOutput = Schema.Struct({
+const FfprobeOutput = Schema.Struct({
   format: Schema.optionalKey(
     Schema.Struct({ duration: Schema.optionalKey(Schema.FiniteFromString) }),
   ),
@@ -81,10 +81,6 @@ const demuxers: Readonly<Partial<Record<ContentType, string>>> = {
   "audio/wav": "wav",
 };
 
-/** Whether the media prober reads this type. */
-export const isProbedByFfprobe = (contentType: ContentType): boolean =>
-  demuxers[contentType] !== undefined;
-
 /**
  * The prober's arguments: only the protocols the address needs (HTTP(S) for
  * the bucket, a file for the in-memory one), the type's own demuxer, and
@@ -111,7 +107,7 @@ const collect = (output: Stream.Stream<Uint8Array, PlatformError.PlatformError>)
   output.pipe(Stream.decodeText(), Stream.mkString);
 
 /** What the prober did: its exit code and what it printed. */
-export interface Ran {
+interface Ran {
   readonly exitCode: number;
   readonly stdout: string;
   readonly stderr: string;

@@ -13,7 +13,7 @@ import { FolderRecordFromConfig, s3Settings } from "./S3Bucket.ts";
  * marker there now, and this database's id (if it has one yet) and
  * cluster, which a new marker names. Writes nothing, creates nothing.
  */
-export const folderClaim = Effect.gen(function* () {
+const folderClaim = Effect.gen(function* () {
   const record = yield* FolderRecord;
   const markers = yield* MarkerStore;
   return {

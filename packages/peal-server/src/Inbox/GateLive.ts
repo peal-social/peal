@@ -48,7 +48,7 @@ import { InboxSettings } from "./InboxSettings.ts";
 const isInboxPlatform = Schema.is(InboxPlatform);
 
 /** The social account's adapter, its workspace and the token in force, inside its gate. */
-export interface Granted {
+interface Granted {
   readonly adapter: InboxAdapter;
   readonly secret: Secret;
   readonly workspaceId: WorkspaceId;

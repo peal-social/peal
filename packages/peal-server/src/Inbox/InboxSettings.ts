@@ -6,9 +6,8 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { Platform } from "peal-domain-inbox/Platform";
-import { secretOrStandIn } from "../DeployStandIns.ts";
 import { humanAgentConfig } from "../Platforms/Meta/MetaSettings.ts";
-import { isLoopback, publicUrlConfig } from "../PublicUrl.ts";
+import { secretOrLoopbackDefault } from "../ReceiptKey.ts";
 
 const isPlatform = Schema.is(Platform);
 
@@ -78,17 +77,10 @@ const platformsOf = Effect.fn(function* (name: string) {
  * start, since anyone could recompute its digests from the public key. The
  * App stack generates one for a server's stage (`Docker/RunnerSettings.ts`).
  */
-export const digestKeyOf = Effect.gen(function* () {
-  const key = yield* secretOrStandIn("PEAL_INBOX_DIGEST_KEY");
-  if (Option.isSome(key)) return key.value;
-  const publicUrl = yield* publicUrlConfig;
-  if (isLoopback(publicUrl)) return Redacted.make("synthetic-inbox-digest-key-for-development");
-  return yield* Effect.die(
-    new Error(
-      `PEAL_INBOX_DIGEST_KEY is not set, and PUBLIC_URL (${publicUrl}) is not this machine's: set a key of your own.`,
-    ),
-  );
-});
+export const digestKeyOf = secretOrLoopbackDefault(
+  "PEAL_INBOX_DIGEST_KEY",
+  "synthetic-inbox-digest-key-for-development",
+);
 
 export const InboxSettingsLive = Layer.effect(
   InboxSettings,

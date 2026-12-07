@@ -47,7 +47,7 @@ export const sshConnectorDigest = (
     .slice(0, 8);
 
 /** Where the deploy reaches the server's engine: SSH through the SSH name, the way the operators sign in. */
-export const sshConnectorEngine = (settings: EnvironmentSettings): string =>
+const sshConnectorEngine = (settings: EnvironmentSettings): string =>
   `host=ssh://${adminUser}@${hostOf(settings, settings.hostnames.ssh)}`;
 
 /** The container's props, but its engine. */

@@ -23,7 +23,7 @@ import { PublicHttp } from "../Outbound/PublicHttp.ts";
 import { MediaAnswers } from "./Answering.ts";
 import { answer, atSurface } from "./Domain.ts";
 
-export type PublicMedia = typeof MediaSchema.Type;
+type PublicMedia = typeof MediaSchema.Type;
 
 export const mediaNotFound = (rejection: { readonly assetId: string }) =>
   MediaNotFound.make({ mediaId: rejection.assetId });

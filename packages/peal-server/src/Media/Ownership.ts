@@ -15,9 +15,9 @@ import { type Marker, type MarkerRead, MarkerStore } from "./OwnerMarker.ts";
  * the folder (`unmarked`), or a marker that changed while this run held it
  * (`contended`).
  */
-export type Refusal = "foreign" | "restored" | "rewound" | "unmarked" | "contended";
+type Refusal = "foreign" | "restored" | "rewound" | "unmarked" | "contended";
 
-export type Verdict =
+type Verdict =
   | { readonly _tag: "Owned"; readonly marker: Marker }
   | { readonly _tag: "Refused"; readonly reason: Refusal };
 
@@ -76,7 +76,7 @@ export class Ownership extends Context.Service<
  * then on the word claims nothing, and another word is needed to claim
  * again. Unset, only an operator's `ClaimFolder` claims.
  */
-export const folderClaimConfig = Config.option(Config.NonEmptyString("PEAL_MEDIA_FOLDER_CLAIM"));
+const folderClaimConfig = Config.option(Config.NonEmptyString("PEAL_MEDIA_FOLDER_CLAIM"));
 
 /** The ownership with a stage's claim word, or none. */
 export const ownershipWith = (word: Option.Option<string>) =>

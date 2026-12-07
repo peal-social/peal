@@ -18,7 +18,7 @@ export const ProductAnalyticsToken = Schema.String.check(
 );
 
 /** An event's name: lowercase snake case, such as `post_published`. */
-export const EventName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_]{0,63}$/u));
+const EventName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_]{0,63}$/u));
 
 /** Words no property key may hold, as a key that holds one would carry what it names. */
 export const refusedKeyWords: ReadonlySet<string> = new Set([
@@ -39,17 +39,17 @@ export const refusedKeyWords: ReadonlySet<string> = new Set([
 ]);
 
 /** Whether a property's key may leave: lowercase snake case, and none of {@link refusedKeyWords}. */
-export const isPropertyKey = (key: string) =>
+const isPropertyKey = (key: string) =>
   /^[a-z][a-z0-9_]{0,63}$/u.test(key) && !key.split("_").some((word) => refusedKeyWords.has(word));
 
 /** A property's value: a token, a finite number or a boolean. */
-export const PropertyValue = Schema.Union([ProductAnalyticsToken, Schema.Finite, Schema.Boolean]);
+const PropertyValue = Schema.Union([ProductAnalyticsToken, Schema.Finite, Schema.Boolean]);
 
 /**
  * An event's properties. The keys are checked on the whole record, as a
  * record's key schema is not checked when it decodes.
  */
-export const Properties = Schema.Record(Schema.String, PropertyValue).check(
+const Properties = Schema.Record(Schema.String, PropertyValue).check(
   Schema.makeFilter(
     (properties: Readonly<Record<string, unknown>>) => Object.keys(properties).every(isPropertyKey),
     {
@@ -59,14 +59,14 @@ export const Properties = Schema.Record(Schema.String, PropertyValue).check(
 );
 
 /** The groups an event is linked to, by their ids. */
-export const Groups = Schema.Struct({
+const Groups = Schema.Struct({
   workspace: Schema.optionalKey(ProductAnalyticsToken),
   billing_account: Schema.optionalKey(ProductAnalyticsToken),
 });
 
 /** Group types managed in PostHog for Peal. */
-export const GroupType = Schema.Literals(["workspace", "billing_account"]);
-export type GroupType = typeof GroupType.Type;
+const GroupType = Schema.Literals(["workspace", "billing_account"]);
+type GroupType = typeof GroupType.Type;
 
 /**
  * Something that happened, for product analytics: who it is about (a

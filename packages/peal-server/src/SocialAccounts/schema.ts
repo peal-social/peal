@@ -4,7 +4,7 @@ import { index, integer, pgSchema, primaryKey, text, timestamp } from "drizzle-o
 // its `AccountLedger` projection writes (`social_accounts.accounts`), and the sealed tokens its `Tokens`
 // external system keeps. Ids are the model's branded strings, so text,
 // without foreign keys: the model is the source of truth.
-export const socialAccountsSchema = pgSchema("social_accounts");
+const socialAccountsSchema = pgSchema("social_accounts");
 
 /** Each account a workspace holds and whether it holds its place: counted across a customer's workspaces. */
 export const accounts = socialAccountsSchema.table(

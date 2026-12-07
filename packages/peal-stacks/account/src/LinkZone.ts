@@ -12,7 +12,7 @@ import type { AccountSettings } from "./Settings.ts";
  * a path that is /api/l/ already, so the rule never applies twice (Access
  * may send a tester back from its sign-in to the rewritten path).
  */
-export const linkRewriteExpression =
+const linkRewriteExpression =
   '(http.request.uri.path ne "/" and not starts_with(http.request.uri.path, "/cdn-cgi/") and not starts_with(http.request.uri.path, "/api/l/"))';
 
 /**

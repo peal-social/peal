@@ -29,7 +29,7 @@ export const claimOf = (
   );
 
 /** A new account id: `acc_` and 32 random hex digits. */
-export const newSocialAccountId = () =>
+const newSocialAccountId = () =>
   SocialAccountId.make(`acc_${crypto.randomUUID().replaceAll("-", "")}`);
 
 /** Where a sign-in connects what it reached: the workspace, the platform and way in, and the account it connects again, if any. */

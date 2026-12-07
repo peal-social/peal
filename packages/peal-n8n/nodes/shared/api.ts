@@ -20,7 +20,7 @@ import { calls, pathOf } from "./routes";
 export const credentialName = "pealApi";
 
 /** Peal Cloud's address, which a self-hosted server replaces in the credential. */
-export const defaultServer = "https://app.peal.social";
+const defaultServer = "https://app.peal.social";
 
 type ApiFunctions =
   | IExecuteSingleFunctions
@@ -75,31 +75,36 @@ export const pealRequest = async <Answer>(
   return read(answer);
 };
 
-const platformNames = new Map<string, string>([
-  ["bluesky", "Bluesky"],
-  ["devto", "DEV"],
-  ["discord", "Discord"],
-  ["facebook", "Facebook"],
-  ["googleBusiness", "Google Business Profile"],
-  ["hashnode", "Hashnode"],
-  ["instagram", "Instagram"],
-  ["linkedin", "LinkedIn"],
-  ["mastodon", "Mastodon"],
-  ["pinterest", "Pinterest"],
-  ["slack", "Slack"],
-  ["snapchat", "Snapchat"],
-  ["telegram", "Telegram"],
-  ["threads", "Threads"],
-  ["tiktok", "TikTok"],
-  ["wordpress", "WordPress"],
-  ["wordpressCom", "WordPress.com"],
-  ["x", "X"],
-  ["youtube", "YouTube"],
-]);
+const platformNames = {
+  bluesky: "Bluesky",
+  devto: "DEV",
+  discord: "Discord",
+  facebook: "Facebook",
+  googleBusiness: "Google Business Profile",
+  hashnode: "Hashnode",
+  instagram: "Instagram",
+  linkedin: "LinkedIn",
+  mastodon: "Mastodon",
+  pinterest: "Pinterest",
+  slack: "Slack",
+  snapchat: "Snapchat",
+  telegram: "Telegram",
+  threads: "Threads",
+  tiktok: "TikTok",
+  wordpress: "WordPress",
+  wordpressCom: "WordPress.com",
+  x: "X",
+  youtube: "YouTube",
+} as const satisfies Readonly<Record<string, string>>;
+
+const isKnownPlatform = (
+  platform: string
+): platform is keyof typeof platformNames =>
+  Object.hasOwn(platformNames, platform);
 
 /** How a platform is called on screen. */
-export const platformName = (platform: string): string =>
-  platformNames.get(platform) ?? platform;
+const platformName = (platform: string): string =>
+  isKnownPlatform(platform) ? platformNames[platform] : platform;
 
 const statusNames: Readonly<Record<SocialAccount["status"], string>> = {
   active: "Connected",
@@ -109,7 +114,7 @@ const statusNames: Readonly<Record<SocialAccount["status"], string>> = {
 };
 
 /** Social accounts as the options of a picker: name, platform and status. */
-export const socialAccountOptions = (
+const socialAccountOptions = (
   accounts: readonly SocialAccount[]
 ): INodePropertyOptions[] =>
   accounts

@@ -20,16 +20,16 @@ import { apiVersion, apiVersionHeader, apiVersions } from "peal-contract/Version
 // the former server's `answers` middleware, as one global router middleware.
 
 /** The public API's paths. */
-export const publicPrefix = "/api/v1/";
+const publicPrefix = "/api/v1/";
 
 /** The routes that draw a webhook endpoint's secret (`Webhooks/WebhookRoutes.ts`), which answer errors in the API's envelope. */
-export const webhookRoutesPrefix = "/api/webhooks/";
+const webhookRoutesPrefix = "/api/webhooks/";
 
 /** A request id a caller may choose: 8 to 128 letters, digits, `_`, `.`, `:` or `-`. */
 const callerRequestId = /^[\w.:-]{8,128}$/u;
 
 /** The id a request is known by: the caller's `X-Request-Id` when it is one, else a new one. */
-export const requestIdOf = (headers: Headers.Headers): string => {
+const requestIdOf = (headers: Headers.Headers): string => {
   const sent = headers["x-request-id"];
   return sent !== undefined && callerRequestId.test(sent) ? sent : randomUUID();
 };
@@ -40,7 +40,7 @@ export const requestIdOf = (headers: Headers.Headers): string => {
  * answered 413 before any route; a body sent without one stops being read
  * there.
  */
-export const bodyLimitOf = (path: string): number =>
+const bodyLimitOf = (path: string): number =>
   path.startsWith("/api/v1/posts") ? 8 * 1024 * 1024 : 1024 * 1024;
 
 /** How many requests sent which version: a release's day, `none`, or `unknown`. */
@@ -114,7 +114,7 @@ const jsonBodyOf = (
  * that is no error of the contract (none, Effect's own text) becomes the
  * general error of its status.
  */
-export const enveloped = (
+const enveloped = (
   response: HttpServerResponse.HttpServerResponse,
   requestId: string,
   catalogue: ReturnType<typeof errorsByTag>,

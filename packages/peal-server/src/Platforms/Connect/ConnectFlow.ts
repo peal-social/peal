@@ -60,7 +60,7 @@ const refusedOnPage = (platform: string, error: string) =>
         Effect.andThen(Effect.fail(SignInRefused.make({ reason: "failed" }))),
       );
 
-export class NotConnectable extends Schema.TaggedError<NotConnectable>()("NotConnectable", {}) {}
+class NotConnectable extends Schema.TaggedError<NotConnectable>()("NotConnectable", {}) {}
 
 /**
  * The workspace tried too many secrets this hour: a secret sign-in (a
@@ -68,10 +68,10 @@ export class NotConnectable extends Schema.TaggedError<NotConnectable>()("NotCon
  * hands the platform what the member typed, so a workspace cannot have
  * Peal try secrets at will. Nothing was sent.
  */
-export class ConnectLimited extends Schema.TaggedError<ConnectLimited>()("ConnectLimited", {}) {}
+class ConnectLimited extends Schema.TaggedError<ConnectLimited>()("ConnectLimited", {}) {}
 
 /** The secret sign-ins a workspace may try an hour: enough to fix a mistyped address or token many times over. */
-export const secretTriesPerHour = 30;
+const secretTriesPerHour = 30;
 
 /** The hour `at` falls in, UTC, as the ledger's day: `YYYY-MM-DDTHH`. */
 const hourOf = (at: DateTime.Utc) => DateTime.formatIso(at).slice(0, 13);
@@ -80,7 +80,7 @@ const hourOf = (at: DateTime.Utc) => DateTime.formatIso(at).slice(0, 13);
 const keptFor = Duration.minutes(15);
 
 /** Where a platform sends the member back: the address registered at each platform, as the old server served it. */
-export const callbackPath = (platform: Platform): string =>
+const callbackPath = (platform: Platform): string =>
   `/connect/${platform === "wordpressCom" ? "wordpress-com" : platform}/callback`;
 
 /** A random secret a browser holds, and the digest the server keeps it under. */
@@ -236,8 +236,8 @@ export class ConnectFlow extends Context.Service<
 export type ConnectFailure =
   | SignInRefused
   | Unavailable
-  | NotConnectable
-  | ConnectLimited
+  | { readonly _tag: "NotConnectable" }
+  | { readonly _tag: "ConnectLimited" }
   | Effect.Error<ReturnType<SocialAccountsClient["StartAttempt"]>>
   | Effect.Error<ReturnType<SocialAccountsClient["CompleteAttempt"]>>
   | Effect.Error<ReturnType<SocialAccountsClient["MakeChoice"]>>

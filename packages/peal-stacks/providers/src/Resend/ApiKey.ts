@@ -7,30 +7,6 @@ import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
 import type { Providers } from "./Providers.ts";
 
-export interface ApiKeyProps {
-  /** The key's name in Resend's screens. Renamed in place. */
-  readonly name: string;
-  /**
-   * `sending_access` (the default: it can send email and nothing else) or
-   * `full_access`. Fixed at creation: changing it replaces the key.
-   */
-  readonly permission?: Resend.CreateApiKeyRequestPermission;
-  /**
-   * The one domain a sending key may send from (a `Domain`'s `domainId`).
-   * Fixed at creation: changing it replaces the key.
-   */
-  readonly domainId?: string;
-}
-
-export interface ApiKeyAttributes {
-  readonly apiKeyId: string;
-  readonly name: string;
-  readonly permission: Resend.CreateApiKeyRequestPermission;
-  readonly domainId: string | undefined;
-  /** The key itself: Resend shows it once, at creation, and it lives in the stack's state from then on. */
-  readonly token: Redacted.Redacted<string>;
-}
-
 /**
  * A Resend API key, through `@distilled.cloud/resend` (`createApiKey`,
  * `listApiKeys`, `updateApiKey`, `deleteApiKey`). The server's key is
@@ -54,7 +30,33 @@ export interface ApiKeyAttributes {
  * // key.token: RESEND_API_KEY for the server
  * ```
  */
-export type ApiKey = Resource<"Resend.ApiKey", ApiKeyProps, ApiKeyAttributes, never, Providers>;
+type ApiKey = Resource<
+  "Resend.ApiKey",
+  {
+    /** The key's name in Resend's screens. Renamed in place. */
+    readonly name: string;
+    /**
+     * `sending_access` (the default: it can send email and nothing else) or
+     * `full_access`. Fixed at creation: changing it replaces the key.
+     */
+    readonly permission?: Resend.CreateApiKeyRequestPermission;
+    /**
+     * The one domain a sending key may send from (a `Domain`'s `domainId`).
+     * Fixed at creation: changing it replaces the key.
+     */
+    readonly domainId?: string;
+  },
+  {
+    readonly apiKeyId: string;
+    readonly name: string;
+    readonly permission: Resend.CreateApiKeyRequestPermission;
+    readonly domainId: string | undefined;
+    /** The key itself: Resend shows it once, at creation, and it lives in the stack's state from then on. */
+    readonly token: Redacted.Redacted<string>;
+  },
+  never,
+  Providers
+>;
 export const ApiKey = Resource<ApiKey>("Resend.ApiKey");
 
 const allKeys = Resend.listApiKeys.items({}).pipe(Stream.runCollect);

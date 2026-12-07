@@ -12,7 +12,7 @@ import type { Placed, Promoted } from "../../src/Ads/Placings.ts";
 // What the ad networks' tests give `create`: a boost's order as the
 // `Placing` view holds it, and the post it promotes. Synthetic only.
 
-export const adsWorkspaceId = WorkspaceId.make("ws-ads-network");
+const adsWorkspaceId = WorkspaceId.make("ws-ads-network");
 
 export const orderOf = (overrides: Partial<Order> = {}): Order => ({
   workspaceId: adsWorkspaceId,

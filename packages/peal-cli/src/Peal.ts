@@ -30,7 +30,7 @@ import { credential, defaultServerUrl, login, logout } from "./SignIn.ts";
  * `list` and `snapshot` answer the model's own events and cursors, so they
  * are left out, as the staff and internal Apis are.
  */
-export const shortLinksCommands = [
+const shortLinksCommands = [
   "ChooseDefault",
   "List",
   "Default.get",
@@ -38,7 +38,7 @@ export const shortLinksCommands = [
 ] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof ShortLinksApi>>;
 
 /** What `peal audit-logs` gives: the list. */
-export const auditLogsCommands = ["List"] as const satisfies ReadonlyArray<
+const auditLogsCommands = ["List"] as const satisfies ReadonlyArray<
   DomainCli.Exposable<typeof AuditLogsApi>
 >;
 
@@ -47,7 +47,7 @@ export const auditLogsCommands = ["List"] as const satisfies ReadonlyArray<
  * and a month's usage meter by meter. Spend caps are a person's to set, in
  * their own session in the web app: the command line's token is refused.
  */
-export const billingCommands = ["Standing.get", "Usage.get"] as const satisfies ReadonlyArray<
+const billingCommands = ["Standing.get", "Usage.get"] as const satisfies ReadonlyArray<
   DomainCli.Exposable<typeof BillingApi>
 >;
 
@@ -56,7 +56,7 @@ export const billingCommands = ["Standing.get", "Usage.get"] as const satisfies 
  * details, naming, turning off and on and disconnecting them, and connect
  * links. Connecting one goes through a platform's sign-in in a browser.
  */
-export const socialAccountsCommands = [
+const socialAccountsCommands = [
   "RenameAccount",
   "DisableAccount",
   "EnableAccount",
@@ -73,7 +73,7 @@ export const socialAccountsCommands = [
  * its bytes (`target`), completing it, describing and deleting it, the
  * list, one file's details and the workspace's storage.
  */
-export const mediaCommands = [
+const mediaCommands = [
   "CreateUpload",
   "Target",
   "CompleteUpload",
@@ -90,7 +90,7 @@ export const mediaCommands = [
  * signatures, social account sets and each social account's defaults, the list and the
  * reads. Feeds, recycling, follow-ups and review links wait.
  */
-export const publishingCommands = [
+const publishingCommands = [
   "CreatePost",
   "EditPost",
   "SchedulePost",
@@ -150,7 +150,7 @@ export const publishingCommands = [
  * Turning messages on or off and allowing an application are a person's,
  * in their own session in the web app.
  */
-export const inboxCommands = [
+const inboxCommands = [
   "ReplyToComment",
   "ConfirmReply",
   "CommentOnPost",
@@ -194,7 +194,7 @@ export const inboxCommands = [
 ] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof InboxApi>>;
 
 /** What `peal analytics` gives: every report the workspace reads. */
-export const analyticsCommands = [
+const analyticsCommands = [
   "PostSnapshots",
   "PostTimeline",
   "SocialAccountSnapshots",
@@ -216,7 +216,7 @@ export const analyticsCommands = [
  * own session), taking an ad account off, and the reads. Connecting an ad
  * account goes through the network's sign-in in a browser.
  */
-export const adsCommands = [
+const adsCommands = [
   "RequestBoost",
   "PauseBoost",
   "ResumeBoost",
@@ -237,7 +237,7 @@ export const adsCommands = [
 ] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof AdsApi>>;
 
 /** What `peal automations` gives: managing automation rules, inspecting runs/checks/actions, and updating controls. */
-export const automationsCommands = [
+const automationsCommands = [
   "CreateAutomation",
   "UpdateAutomation",
   "ActivateAutomation",
@@ -255,7 +255,7 @@ export const automationsCommands = [
 ] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof AutomationsApi>>;
 
 /** What `peal blogs` gives: every command on articles, one article's details and the list. */
-export const blogsCommands = [
+const blogsCommands = [
   "CreateArticle",
   "EditArticle",
   "ScheduleArticle",
@@ -276,7 +276,7 @@ export const blogsCommands = [
  * /api/v1/webhooks`, `POST /api/v1/webhooks/{webhookId}/rotate-secret` and
  * `PATCH /api/v1/webhooks/{webhookId}`.
  */
-export const webhooksCommands = [
+const webhooksCommands = [
   "UpdateEndpoint",
   "DeleteEndpoint",
   "SendTest",
@@ -288,7 +288,7 @@ export const webhooksCommands = [
 ] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof WebhooksApi>>;
 
 /** What `peal notifications` gives a person signed in: their notices, marking them read, and their choices. */
-export const notificationsCommands = [
+const notificationsCommands = [
   "MarkRead",
   "MarkAllRead",
   "ChoosePreferences",
@@ -302,7 +302,7 @@ export const notificationsCommands = [
  * progress, the providers connected. Connecting a provider seals its key
  * (the web app's route); the agent's sessions are the web app's only.
  */
-export const assistantCommands = [
+const assistantCommands = [
   "DisconnectProvider",
   "ChooseModel",
   "ClearModel",
@@ -388,77 +388,77 @@ const over = (path: string) =>
     ),
   );
 
-export const shortLinks = toCli(ShortLinksApi, {
+const shortLinks = toCli(ShortLinksApi, {
   name: "short-links",
   expose: shortLinksCommands,
   headers,
 }).pipe(Command.provide(over(rpcPaths["short-links"])));
 
-export const auditLogs = toCli(AuditLogsApi, {
+const auditLogs = toCli(AuditLogsApi, {
   name: "audit-logs",
   expose: auditLogsCommands,
   headers,
 }).pipe(Command.provide(over(rpcPaths["audit-logs"])));
 
-export const billing = toCli(BillingApi, {
+const billing = toCli(BillingApi, {
   name: "billing",
   expose: billingCommands,
   headers,
 }).pipe(Command.provide(over(rpcPaths.billing)));
 
-export const socialAccounts = toCli(SocialAccountsApi, {
+const socialAccounts = toCli(SocialAccountsApi, {
   name: "social-accounts",
   expose: socialAccountsCommands,
   headers,
 }).pipe(Command.provide(over(rpcPaths["social-accounts"])));
 
-export const media = toCli(MediaApi, { name: "media", expose: mediaCommands, headers }).pipe(
+const media = toCli(MediaApi, { name: "media", expose: mediaCommands, headers }).pipe(
   Command.provide(over(rpcPaths.media)),
 );
 
-export const publishing = toCli(PublishingApi, {
+const publishing = toCli(PublishingApi, {
   name: "publishing",
   expose: publishingCommands,
   headers,
 }).pipe(Command.provide(over(rpcPaths.publishing)));
 
-export const inbox = toCli(InboxApi, { name: "inbox", expose: inboxCommands, headers }).pipe(
+const inbox = toCli(InboxApi, { name: "inbox", expose: inboxCommands, headers }).pipe(
   Command.provide(over(rpcPaths.inbox)),
 );
 
-export const analytics = toCli(AnalyticsApi, {
+const analytics = toCli(AnalyticsApi, {
   name: "analytics",
   expose: analyticsCommands,
   headers,
 }).pipe(Command.provide(over(rpcPaths.analytics)));
 
-export const ads = toCli(AdsApi, { name: "ads", expose: adsCommands, headers }).pipe(
+const ads = toCli(AdsApi, { name: "ads", expose: adsCommands, headers }).pipe(
   Command.provide(over(rpcPaths.ads)),
 );
 
-export const automations = toCli(AutomationsApi, {
+const automations = toCli(AutomationsApi, {
   name: "automations",
   expose: automationsCommands,
   headers,
 }).pipe(Command.provide(over(rpcPaths.automations)));
 
-export const blogs = toCli(BlogsApi, { name: "blogs", expose: blogsCommands, headers }).pipe(
+const blogs = toCli(BlogsApi, { name: "blogs", expose: blogsCommands, headers }).pipe(
   Command.provide(over(rpcPaths.blogs)),
 );
 
-export const webhooks = toCli(WebhooksApi, {
+const webhooks = toCli(WebhooksApi, {
   name: "webhooks",
   expose: webhooksCommands,
   headers,
 }).pipe(Command.provide(over(rpcPaths.webhooks)));
 
-export const notifications = toCli(NotificationsApi, {
+const notifications = toCli(NotificationsApi, {
   name: "notifications",
   expose: notificationsCommands,
   headers,
 }).pipe(Command.provide(over(rpcPaths.notifications)));
 
-export const assistant = toCli(AssistantApi, {
+const assistant = toCli(AssistantApi, {
   name: "assistant",
   expose: assistantCommands,
   headers,

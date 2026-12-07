@@ -1,19 +1,8 @@
 import * as Schema from "effect/Schema";
 import type { PostHogSessionId, ProductSurface, TraceId } from "./Correlation.ts";
-import {
-  type GroupIdentifyEvent,
-  type ProductEvent,
-  ProductAnalyticsToken,
-  workspaceSubject,
-} from "./ProductEvent.ts";
+import { type GroupIdentifyEvent, type ProductEvent, workspaceSubject } from "./ProductEvent.ts";
 
-/**
- * Append-only catalogue of canonical server-side product event names.
- * Persisted in PostHog and referenced by dashboards, HogQL views, and
- * correlation tests: add new names, never rename existing ones.
- */
-export const catalogueEventNames = [
-  // Acquisition & Access
+const accessEventNames = [
   "user_signed_up",
   "workspace_created",
   "workspace_deleted",
@@ -22,12 +11,16 @@ export const catalogueEventNames = [
   "api_key_created",
   "api_key_revoked",
   "oauth_app_authorized",
-  // Social accounts
+] as const;
+
+const socialAccountEventNames = [
   "social_account_connected",
   "social_account_disconnected",
   "social_account_reconnect_needed",
   "social_account_expiring",
-  // Publishing
+] as const;
+
+const publishingEventNames = [
   "post_created",
   "post_scheduled",
   "post_published",
@@ -38,10 +31,11 @@ export const catalogueEventNames = [
   "post_approval_requested",
   "post_approved",
   "post_changes_requested",
-  // Media
-  "media_uploaded",
-  "media_failed",
-  // Billing & Stripe revenue lifecycle
+] as const;
+
+const mediaEventNames = ["media_uploaded", "media_failed"] as const;
+
+const billingEventNames = [
   "billing_checkout_opened",
   "billing_portal_opened",
   "billing_subscription_changed",
@@ -56,7 +50,9 @@ export const catalogueEventNames = [
   "billing_spend_cap_used",
   "billing_contract_cancelled",
   "billing_contract_withdrawn",
-  // Engagement & growth domains
+] as const;
+
+const engagementEventNames = [
   "inbox_reply_sent",
   "inbox_broadcast_sent",
   "analytics_synced",
@@ -71,14 +67,31 @@ export const catalogueEventNames = [
   "assistant_generation_completed",
   "agent_message_sent",
   "notification_sent",
-  // Domain-wide & friction observability
+] as const;
+
+const observabilityEventNames = [
   "domain_command_executed",
   "domain_command_rejected",
   "rate_limit_hit",
   "client_error_reported",
 ] as const;
 
-export const CatalogueEventName = Schema.Literals(catalogueEventNames);
+/**
+ * Append-only catalogue of canonical server-side product event names.
+ * Persisted in PostHog and referenced by dashboards, HogQL views, and
+ * correlation tests: add new names, never rename existing ones.
+ */
+export const catalogueEventNames = [
+  ...accessEventNames,
+  ...socialAccountEventNames,
+  ...publishingEventNames,
+  ...mediaEventNames,
+  ...billingEventNames,
+  ...engagementEventNames,
+  ...observabilityEventNames,
+] as const;
+
+const CatalogueEventName = Schema.Literals(catalogueEventNames);
 export type CatalogueEventName = typeof CatalogueEventName.Type;
 
 export const catalogueEventNameSet: ReadonlySet<string> = new Set(catalogueEventNames);
@@ -233,7 +246,3 @@ export const workspaceEnvelope = (input: {
   sessionId: input.sessionId,
   traceId: input.traceId,
 });
-
-/** Validates a token against `ProductAnalyticsToken` (used in correlation tests). */
-export const isAnalyticsToken = (value: unknown): value is string =>
-  Schema.is(ProductAnalyticsToken)(value);

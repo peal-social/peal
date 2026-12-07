@@ -4,7 +4,7 @@ import { index, integer, pgSchema, primaryKey, text, timestamp } from "drizzle-o
 // what an adapter notes of a call in progress so another run can resume it.
 // Ids and step names only, never content, a token or an address. Every
 // table of `platforms` is declared on `platformsSchema` here.
-export const platformsSchema = pgSchema("platforms");
+const platformsSchema = pgSchema("platforms");
 
 /** What a multi-step publish noted under its call's idempotency key (`CallNotes`), until it expires. */
 export const callNotes = platformsSchema.table(

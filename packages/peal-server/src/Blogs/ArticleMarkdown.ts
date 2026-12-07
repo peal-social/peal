@@ -58,7 +58,7 @@ const foremEscapes = new Map([
 const wordJoiner = "\u2060";
 
 /** Text as the dialect's Markdown shows it, and nothing else. */
-export const escapeMarkdown = (text: string, dialect: MarkdownDialect = "commonmark"): string => {
+const escapeMarkdown = (text: string, dialect: MarkdownDialect = "commonmark"): string => {
   const flat = text.replaceAll(/\r\n?|\n/gu, " ");
 
   if (dialect === "commonmark") {

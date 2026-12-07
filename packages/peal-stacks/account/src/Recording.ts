@@ -1,49 +1,27 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { AlchemyContext } from "alchemy/AlchemyContext";
-import * as Apply from "alchemy/Apply";
-import { provideFreshArtifactStore } from "alchemy/Artifacts";
-import { AuthProviders } from "alchemy/Auth/AuthProvider";
-import { CredentialsStoreLive } from "alchemy/Auth/Credentials";
-import { ProfileStoreLive } from "alchemy/Auth/Profile";
-import * as Interaction from "alchemy/Interaction";
-import * as Plan from "alchemy/Plan";
-import type { ProviderCollectionService, ProviderService } from "alchemy/Provider";
-import type { ResourceLike } from "alchemy/Resource";
-import { make as makeStack } from "alchemy/Stack";
-import { Stage } from "alchemy/Stage";
-import { InMemoryService, State } from "alchemy/State";
-import type { ResourceState } from "alchemy/State/ResourceState";
-import { PlatformServices } from "alchemy/Util/PlatformServices";
+import type { Stage } from "alchemy/Stage";
 import * as Effect from "effect/Effect";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import {
+  makeRecordingCollection,
+  runRecordedStack,
+  type Recorded,
+  type RecordedProps,
+} from "../../providers/src/Recording.ts";
 
-/**
- * A resource a stack program declared, as the engine persisted it once
- * applied: its type, its logical id, its props (resolved: what it reads of
- * another resource is that resource's synthetic identifiers) and its
- * removal policy.
- */
-export interface Recorded {
-  readonly type: string;
-  readonly id: string;
-  readonly props: unknown;
-  readonly removalPolicy: string | undefined;
-}
+export type { Recorded };
 
 /** The synthetic account every recording runs in. */
-export const syntheticAccountId = "account-synthetic";
+const syntheticAccountId = "account-synthetic";
 
 const synthetic = (id: string, value: string) => Redacted.make(`${id}-${value}-synthetic`);
-
-type Props = Readonly<Record<string, unknown>>;
 
 /**
  * The identifiers a recorded resource answers with, by type: what the
  * stacks read of each Cloudflare resource, named after its logical id.
  */
-const identifiers: Readonly<Record<string, (id: string, props: Props) => Props>> = {
+const identifiers: Readonly<Record<string, (id: string, props: RecordedProps) => RecordedProps>> = {
   "Cloudflare.Zone.Zone": (id, props) => ({
     zoneId: `${id}-zone-id`,
     name: props["name"],
@@ -90,44 +68,22 @@ const identifiers: Readonly<Record<string, (id: string, props: Props) => Props>>
 };
 
 /** What a recorded resource answers with: its props and its identifiers. */
-const attributesOf = (type: string, id: string, props: Props): Props => ({
+const attributesOf = (type: string, id: string, props: RecordedProps): RecordedProps => ({
   ...props,
   ...identifiers[type]?.(id, props),
 });
 
-/**
- * A provider that records instead of calling Cloudflare: nothing exists
- * before (no adoption), every reconcile answers with the identifiers above,
- * and a lookup finds what it is asked for.
- */
-const recordingProvider = (type: string) => ({
-  list: () => Effect.succeed([]),
-  read: () => Effect.undefined,
-  lookup: (props: Props) =>
-    Effect.succeed(
-      attributesOf(type, `lookup-${type.split(".").at(-1)}-${String(props["name"])}`, props),
-    ),
-  reconcile: ({ id, news }: { readonly id: string; readonly news: Props }) =>
-    Effect.succeed(attributesOf(type, id, news)),
-  delete: () => Effect.void,
+const recordingCollection = makeRecordingCollection({
+  reconcile: attributesOf,
+  lookup: (type, props) =>
+    attributesOf(type, `lookup-${type.split(".").at(-1)}-${String(props["name"])}`, props),
 });
-
-const recordingCollection: ProviderCollectionService = {
-  kind: "ProviderCollection",
-  // SAFETY: the engine hands each provider its own resource's props and
-  // reads back attributes it only stores and resolves outputs from; a
-  // recording provider answers every type with its props and identifiers,
-  // which is all the stacks read, and the tests pin what they read.
-  get: <R extends ResourceLike>(type: string) =>
-    recordingProvider(type) as unknown as ProviderService<R>,
-  providers: {},
-};
 
 /**
  * Cloudflare's providers, every one recording instead of calling the API,
  * in an account that is no one's.
  */
-export const recordingCloudflare = Layer.mergeAll(
+const recordingCloudflare = Layer.mergeAll(
   Layer.succeed(Cloudflare.Providers, recordingCollection),
   Layer.succeed(
     Cloudflare.CloudflareEnvironment,
@@ -140,13 +96,6 @@ export const recordingCloudflare = Layer.mergeAll(
   ),
 );
 
-const toRecorded = (row: ResourceState): Recorded => ({
-  type: row.resourceType,
-  id: row.logicalId,
-  props: row.props,
-  removalPolicy: row.removalPolicy,
-});
-
 /**
  * Plans and applies a stack program as `alchemy deploy` does, against
  * {@link recordingCloudflare} and a state held in memory, and returns what
@@ -157,42 +106,4 @@ const toRecorded = (row: ResourceState): Recorded => ({
 export const recordStack = <A, E>(
   program: Effect.Effect<A, E, Layer.Success<typeof recordingCloudflare> | Stage>,
   options: { readonly stack: string; readonly stage: string },
-) => {
-  const rows: Record<string, Record<string, Record<string, ResourceState>>> = {};
-
-  return Effect.gen(function* () {
-    const compiled = yield* makeStack({
-      name: options.stack,
-      providers: recordingCloudflare,
-      state: Layer.succeed(State, InMemoryService(rows)),
-    })(program);
-    const output = yield* Plan.make(compiled).pipe(
-      Effect.flatMap((plan) => Apply.apply(plan)),
-      Effect.provide(compiled.services),
-    );
-    const recorded = Object.values(rows[options.stack]?.[options.stage] ?? {}).map(toRecorded);
-
-    return { output, recorded };
-  }).pipe(
-    provideFreshArtifactStore,
-    Effect.provide(
-      Layer.mergeAll(
-        Layer.succeed(Stage, options.stage),
-        Layer.succeed(State, InMemoryService(rows)),
-        Layer.succeed(AuthProviders, {}),
-        // Nothing is written: no state on disk, no artifact, no profile.
-        Layer.succeed(AlchemyContext, {
-          dotAlchemy: "/nonexistent/.alchemy",
-          dev: false,
-          adopt: false,
-        }),
-        Interaction.layerNonInteractive(),
-        PlatformServices,
-        FetchHttpClient.layer,
-        Layer.provide(ProfileStoreLive, PlatformServices),
-        Layer.provide(CredentialsStoreLive, PlatformServices),
-      ),
-    ),
-    Effect.scoped,
-  );
-};
+) => runRecordedStack(program, { ...options, providers: recordingCloudflare });

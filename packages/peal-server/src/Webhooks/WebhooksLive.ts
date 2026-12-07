@@ -1,5 +1,4 @@
 import * as Layer from "effect/Layer";
-import { grants as webhooksGrants } from "peal-domain-webhooks/Grants";
 import { InternalApi } from "peal-domain-webhooks/InternalApi.api";
 import { MemberApi } from "peal-domain-webhooks/MemberApi.api";
 import { StaffApi } from "peal-domain-webhooks/StaffApi.api";
@@ -11,7 +10,7 @@ import { SendBudgetLive } from "./SendBudgetLive.ts";
 import { WebhookVaultLive } from "./WebhookVault.ts";
 
 /** The webhooks model, with its handlers. */
-export const webhooksModel = Webhooks.layer(WebhooksHandlers);
+const webhooksModel = Webhooks.layer(WebhooksHandlers);
 
 /**
  * The webhooks model's Apis: `webhooks` (members, their keys and agents:
@@ -22,9 +21,6 @@ export const webhooksModel = Webhooks.layer(WebhooksHandlers);
  * `Issue.ts`).
  */
 export const webhooksApis = { member: MemberApi, staff: StaffApi, internal: InternalApi } as const;
-
-/** What each role holds of `webhooks:read` and `webhooks:manage`, for the server's role table. */
-export const grants = webhooksGrants;
 
 /**
  * The webhooks model, hosted: over `member` (the `Session` and `Audited`

@@ -57,7 +57,7 @@ export interface SweepSettings {
  * past which no signed request can still store anything, nor a file be
  * waiting for its asset's events to reach the index.
  */
-export const minimumOrphanAge = Duration.hours(7);
+const minimumOrphanAge = Duration.hours(7);
 
 /** On a page of at least this many old files, more than this share of orphans stops the run. */
 const shareFloor = 50;
@@ -80,7 +80,7 @@ export const sweepSettings = Effect.gen(function* () {
 });
 
 /** What one run did. `stopped` says why it stopped before the end: the folder not this database's, or the breaker. */
-export interface SweepReport {
+interface SweepReport {
   readonly swept: number;
   readonly bytes: number;
   readonly stopped: Option.Option<

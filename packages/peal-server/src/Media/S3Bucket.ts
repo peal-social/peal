@@ -91,7 +91,7 @@ const batch = 1000;
  * `FolderNotOwned`, unless the folder's owner marker names this database
  * on the cluster and timeline it runs on.
  */
-export const s3BucketOwnedBy = (settings: S3Settings) =>
+const s3BucketOwnedBy = (settings: S3Settings) =>
   Bucket.toLayer(
     Effect.gen(function* () {
       const services = yield* Effect.context<S3Services>();

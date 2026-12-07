@@ -5,9 +5,8 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import { StaffIndex, StaffRow, staffCursorOf } from "peal-domain-audit-logs/Staff/StaffIndex";
-import { sharedDrizzle } from "../SharedDrizzle.ts";
+import { decodeCursorPage, sharedDrizzle } from "../SharedDrizzle.ts";
 import { staffEntries } from "./schema.ts";
 
 // A row back from Postgres, checked against the model's own row schema, so
@@ -23,9 +22,7 @@ export const DrizzleStaffIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
   Layer.effect(
     StaffIndex,
     Effect.gen(function* () {
-      const { db, scope } = yield* sharedDrizzle(url);
-      const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) =>
-        query.pipe(Scope.provide(scope), Effect.orDie);
+      const { db, run } = yield* sharedDrizzle(url);
 
       return {
         insert: (rows) =>
@@ -81,18 +78,13 @@ export const DrizzleStaffIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 .orderBy(desc(staffEntries.occurredAt), desc(staffEntries.id))
                 .limit(page.take + 1),
             );
-            const entries = yield* Effect.forEach(
-              rows.slice(0, page.take),
+            return yield* decodeCursorPage(
+              rows,
+              page.take,
               ({ targetIds: _, ...row }) =>
-                decodeRow({ ...row, occurredAt: DateTime.makeUnsafe(row.occurredAt) }).pipe(
-                  Effect.orDie,
-                ),
+                decodeRow({ ...row, occurredAt: DateTime.makeUnsafe(row.occurredAt) }),
+              staffCursorOf,
             );
-            const last = entries.at(-1);
-            return {
-              entries,
-              cursor: rows.length > page.take && last !== undefined ? staffCursorOf(last) : null,
-            };
           }),
       };
     }),

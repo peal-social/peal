@@ -89,7 +89,7 @@ interface AccountStanding {
  * messages where `PEAL_INBOX_MESSAGES` does too. The social account's scopes
  * are not compared yet: the adapters that know them are not ported.
  */
-export class Standings extends Context.Service<
+class Standings extends Context.Service<
   Standings,
   {
     readonly of: (

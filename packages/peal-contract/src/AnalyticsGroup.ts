@@ -25,7 +25,7 @@ import { PlatformSchema } from "./platform.ts";
 
 /** The most days one export or analytics range covers. */
 export const maxExportRangeDays = 366;
-export const maxAnalyticsRangeDays = maxExportRangeDays;
+const maxAnalyticsRangeDays = maxExportRangeDays;
 /** The default number of UTC days covered when `from` and `to` are omitted. */
 export const defaultAnalyticsRangeDays = 30;
 /** Page sizes for `GET /api/v1/analytics/posts`. */

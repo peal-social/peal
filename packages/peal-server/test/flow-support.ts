@@ -52,7 +52,7 @@ import { MemoryStores, hostPeal } from "../src/PealLive.ts";
 import { type FakeMode, FakePlatform } from "../src/SocialAccounts/FakePlatform.ts";
 import { browser, origin, secretOf, signUp } from "./accounts.ts";
 import { databaseMissing, databaseUrl } from "./stores/support.ts";
-import { ports } from "./support.ts";
+import { ports, postJson as post } from "./support.ts";
 
 // One person's whole flow, through the server's own routes and its
 // in-process clients with the person's API key: sign up, create a
@@ -99,15 +99,6 @@ export const served = (where: keyof typeof stores, billing = true) => {
 };
 
 const Connected = Schema.Struct({ socialAccountId: SocialAccountId });
-
-/** Calls a test route with the headers given, and reads its JSON answer. */
-export const post = (path: string, headers: Record<string, string>, body: unknown) =>
-  HttpClient.execute(
-    HttpClientRequest.post(path).pipe(
-      HttpClientRequest.setHeaders(headers),
-      HttpClientRequest.bodyJsonUnsafe(body),
-    ),
-  ).pipe(Effect.orDie);
 
 /** A person, their workspace, and an API key that does what the flow needs, sent as a script would. */
 export const opened = (name: string, more: ReadonlyArray<string> = []) =>

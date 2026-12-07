@@ -7,7 +7,7 @@ import { now } from "./metaFake.ts";
 // (`PUBLISHED`), a second publish refused; the account's media listed
 // newest first; comments and replies under them. Synthetic data only.
 
-export interface FakeMedia {
+interface FakeMedia {
   readonly id: string;
   readonly containerId: string;
   readonly caption: string;
@@ -16,14 +16,14 @@ export interface FakeMedia {
   readonly replyTo: string | null;
 }
 
-export interface FakeContainer {
+interface FakeContainer {
   reads: number;
   status: string;
   readonly params: Record<string, unknown>;
   mediaId: string | null;
 }
 
-export interface FakeComment {
+interface FakeComment {
   readonly id: string;
   readonly on: string;
   readonly parent: string | null;

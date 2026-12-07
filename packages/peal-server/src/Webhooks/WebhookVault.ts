@@ -15,16 +15,16 @@ import { TokenCipher } from "../SocialAccounts/TokenCipher.ts";
 import { type Keep, SecretRows } from "./SecretRows.ts";
 
 /** What every secret starts with, so it is told from other keys (the Standard Webhooks specification's prefix). */
-export const secretPrefix = "whsec_";
+const secretPrefix = "whsec_";
 
 /** How many random bytes a secret holds: the specification asks 24 to 64. */
-export const secretBytes = 32;
+const secretBytes = 32;
 
 /** How long a secret or a header set drawn for a command waits before the vault asks the model whether the endpoint holds it. */
 export const unrecordedFor = Duration.minutes(15);
 
 /** A header a change keeps without giving its value again: the value is copied from the endpoint's set, for the same origin only. */
-export interface KeptHeader {
+interface KeptHeader {
   readonly name: string;
   readonly value: Redacted.Redacted<string> | null;
 }

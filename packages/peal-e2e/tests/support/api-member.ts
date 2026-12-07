@@ -5,7 +5,7 @@ import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
-import { confirmedAccount } from "./accounts.ts";
+import { confirmedAccount, cookieHeader } from "./accounts.ts";
 import { clientAt } from "./domain.ts";
 
 /**
@@ -34,11 +34,7 @@ export const apiMember = async (
     throw new Error(`Signing in answered ${String(signedIn.status)}`);
   }
 
-  return signedIn.headers
-    .getSetCookie()
-    .map((header) => header.split(";")[0] ?? "")
-    .filter((pair) => !pair.endsWith("="))
-    .join("; ");
+  return cookieHeader(signedIn);
 };
 
 /**

@@ -23,7 +23,7 @@ export const videoPolls = 60;
 /** A service token lasts half an hour, as Bluesky's guide advises: long enough for the upload. */
 export const serviceTokenLifetime = Duration.minutes(30);
 
-export const BlobRef = Schema.Struct({
+const BlobRef = Schema.Struct({
   $type: Schema.Literal("blob"),
   ref: Schema.Struct({ $link: Schema.String }),
   mimeType: Schema.String,
@@ -31,7 +31,7 @@ export const BlobRef = Schema.Struct({
 });
 export type BlobRef = typeof BlobRef.Type;
 
-export const JobStatus = Schema.Struct({
+const JobStatus = Schema.Struct({
   jobId: Schema.String,
   state: Schema.String,
   blob: Schema.optionalKey(BlobRef),

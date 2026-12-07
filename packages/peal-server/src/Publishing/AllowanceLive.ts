@@ -26,7 +26,7 @@ import { type PayerClients, payerOf } from "../Billing/Payers.ts";
 import { ClaimLedger } from "./ClaimLedger.ts";
 import { OutgoingReader } from "./OutgoingReader.ts";
 
-export type ClaimResult =
+type ClaimResult =
   | {
       readonly _tag: "Granted";
       readonly month: Month;
@@ -39,13 +39,13 @@ export type ClaimResult =
       readonly reason: "monthFull" | "overPlan";
     };
 
-export interface ClaimArgs {
+interface ClaimArgs {
   readonly claimId: string;
   readonly workspaceId: WorkspaceId;
   readonly month: Month;
 }
 
-export interface ReleaseArgs extends ClaimArgs {
+interface ReleaseArgs extends ClaimArgs {
   readonly expectedRound?: number;
 }
 

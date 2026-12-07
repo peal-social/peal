@@ -204,7 +204,7 @@ const publishingModel = Publishing.layer(PublishingHandlers);
  * but the social accounts' own, which the sign-in routes call with a
  * member's headers.
  */
-export const servedApis = [
+const servedApis = [
   ShortLinksApi,
   ShortLinksStaffApi,
   AuditLogsApi,

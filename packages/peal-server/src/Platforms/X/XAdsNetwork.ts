@@ -2,8 +2,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
-import type { AdEntityStatus, AdObjective, AdWritableStatus } from "peal-contract/AdsSchemas";
+import type { AdEntityStatus, AdObjective } from "peal-contract/AdsSchemas";
 import type { AdInsightRow } from "peal-contract/AdsSchemasB2";
 import type { AdTargetingOption } from "peal-contract/AdsSchemasC1";
 import type { AccountStatus } from "peal-domain-ads/AdAccount/AccountStatus";
@@ -16,7 +15,6 @@ import {
   TokenRejected,
 } from "peal-domain-ads/Placement/NetworkErrors";
 import type { Campaign, InsightDay, Snapshot } from "peal-domain-ads/Reads/Insights";
-import { TimeZone } from "peal-domain-ads/TimeZone";
 import type { HashedAudienceUser, HashedConversionEvent } from "../../Ads/AudienceHashing.ts";
 import type {
   ManagedAd,
@@ -32,8 +30,22 @@ import type {
 } from "../../Ads/ManagementTypes.ts";
 import type { ListedAccount, NetworkAdapter, NetworkSignIn } from "../../Ads/NetworkAdapter.ts";
 import { SignInFailed } from "../../Ads/SignInFailed.ts";
+import {
+  adsOAuthClient,
+  asArray,
+  asRecord,
+  decodeCurrency,
+  decodeTimeZone,
+  microsFromMinor,
+  minorFromMicros,
+  numOf,
+  parseIso,
+  rawAccountId,
+  strOf,
+  toActivePaused as toXStatus,
+} from "../AdsHelpers.ts";
 import { json } from "../Exchange.ts";
-import { type OAuthClient, oauthClientOf } from "../OAuthCode.ts";
+import type { OAuthClient } from "../OAuthCode.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 
 const X_ADS_BASE = "https://ads-api.x.com/12";
@@ -46,51 +58,9 @@ export interface XAdsSettings {
 
 const xAdsScopes = ["tweet.read", "users.read", "offline.access"];
 
-export const xAdsSettings: Effect.Effect<XAdsSettings | null> = Effect.gen(function* () {
-  const dedicated = yield* oauthClientOf("X_ADS");
-  const client = dedicated ?? (yield* oauthClientOf("X"));
-  return client === null ? null : { client };
-}).pipe(Effect.orElseSucceed(() => null));
-
-const decodeCurrency = Schema.decodeUnknownOption(Currency);
-const decodeTimeZone = Schema.decodeUnknownOption(TimeZone);
-
-const rawAccountId = (networkAccountId: NetworkAccountId): string => {
-  const idx = networkAccountId.indexOf(":");
-  return idx === -1 ? networkAccountId : networkAccountId.slice(idx + 1);
-};
-
-const asRecord = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-
-const asArray = (value: unknown): ReadonlyArray<Record<string, unknown>> =>
-  Array.isArray(value) ? value.map(asRecord) : [];
-
-const strOf = (value: unknown, fallback = ""): string =>
-  typeof value === "string" ? value : typeof value === "number" ? String(value) : fallback;
-
-const numOf = (value: unknown, fallback = 0): number => {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string") {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : fallback;
-  }
-  return fallback;
-};
-
-// X Ads API v12 uses micro-currency (1 USD = 1_000_000; 1 minor cent = 10_000).
-const microsFromMinor = (minor: number): number => Math.round(minor * 10_000);
-const minorFromMicros = (micros: unknown): number => Math.round(numOf(micros, 0) / 10_000);
-
-const parseIso = (value: unknown): DateTime.Utc | null => {
-  const s = strOf(value);
-  return s ? Option.getOrNull(DateTime.make(s)) : null;
-};
-
-const toXStatus = (status: AdWritableStatus): "ACTIVE" | "PAUSED" =>
-  status === "active" ? "ACTIVE" : "PAUSED";
+const xAdsSettings: Effect.Effect<XAdsSettings | null> = adsOAuthClient("X_ADS", "X").pipe(
+  Effect.map((client) => (client === null ? null : { client })),
+);
 
 const fromXStatus = (status: unknown): AdEntityStatus => {
   const upper = strOf(status, "PAUSED").toUpperCase();

@@ -15,8 +15,8 @@ import * as FileSystem from "effect/FileSystem";
  * here is a secret: a secret goes in a service's environment, never in an
  * image.
  */
-export const sharedFolderMode = 0o755;
-export const sharedFileMode = 0o644;
+const sharedFolderMode = 0o755;
+const sharedFileMode = 0o644;
 
 /** A folder and the folders above it that this makes, readable by every user. */
 export const sharedFolder = Effect.fn("sharedFolder")(function* (path: string) {

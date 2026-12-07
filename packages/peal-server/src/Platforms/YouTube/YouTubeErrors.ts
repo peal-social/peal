@@ -1,10 +1,8 @@
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import type { CallRefusal } from "../Adapter.ts";
-import { retryAfterMillis } from "../Exchange.ts";
-import { answered, type Failed } from "../Google/Gcp.ts";
+import type { Failed } from "../Google/Gcp.ts";
 import { untilQuotaReset } from "../Google/Quota.ts";
-import type { PlatformAnswer } from "../PlatformHttp.ts";
 import { ContentRefused } from "../Refusal/ContentRefused.ts";
 import { MediaRefused } from "../Refusal/MediaRefused.ts";
 import { RateLimited } from "../Refusal/RateLimited.ts";
@@ -13,17 +11,6 @@ import { Unavailable } from "../Refusal/Unavailable.ts";
 
 // What the YouTube Data API's refusals mean (developers.google.com/youtube/v3/docs/errors),
 // by status and `errors[].reason`, never the message.
-
-/** A failure as the SDK's, from an answer a hand-written request got (the uploads). */
-export const failedOfAnswer = (answer: PlatformAnswer): Failed => {
-  let body: unknown;
-  try {
-    body = JSON.parse(new TextDecoder().decode(answer.body));
-  } catch {
-    body = undefined;
-  }
-  return answered(answer.status, body, retryAfterMillis(answer, Date.now()));
-};
 
 type Answered = Extract<Failed, { readonly _tag: "Answered" }>;
 

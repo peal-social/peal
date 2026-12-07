@@ -41,7 +41,7 @@ export const mcpProviders: ReadonlyArray<McpProvider> = [
 export const providerHeader = "x-peal-mcp-provider";
 
 /** Query parameter allowing an explicit provider profile override (e.g. `?provider=claude`). */
-export const providerQueryParam = "provider";
+const providerQueryParam = "provider";
 
 /** Declarative per-provider visibility rule. Any individual tool can be exposed or hidden here. */
 export interface ProviderPolicy {

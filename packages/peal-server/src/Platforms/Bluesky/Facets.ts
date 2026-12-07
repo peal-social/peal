@@ -9,7 +9,7 @@ import * as Schema from "effect/Schema";
 // stays text.
 
 /** A facet of a post's record, as the lexicon writes it. */
-export const FacetSchema = Schema.Struct({
+const FacetSchema = Schema.Struct({
   features: Schema.Array(
     Schema.Union([
       Schema.Struct({

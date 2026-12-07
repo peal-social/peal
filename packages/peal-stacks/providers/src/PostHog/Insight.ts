@@ -5,45 +5,44 @@ import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import type { Providers } from "./Providers.ts";
 
-export interface InsightProps {
-  /** PostHog project ID (`project_id` path parameter). Changing it replaces the resource. */
-  readonly projectId: number;
-  readonly name: string;
-  readonly description?: string;
-  /** HogQL SQL query rendered via a `DataVisualizationNode` insight. */
-  readonly hogql: string;
-  /** PostHog chart display type (e.g., `ActionsTable`, `ActionsLineGraph`, `BoldNumber`). */
-  readonly display?: string;
-  /** Numeric PostHog dashboard IDs where this insight appears. */
-  readonly dashboards?: ReadonlyArray<number>;
-  readonly tags?: ReadonlyArray<string>;
-}
-
-export interface InsightAttributes {
-  readonly projectId: number;
-  readonly id: number;
-  readonly shortId: string;
-  readonly name: string;
-  readonly description: string;
-  readonly hogql: string;
-  readonly display: string;
-  readonly dashboards: ReadonlyArray<number>;
-  readonly tags: ReadonlyArray<string>;
-}
-
 /**
  * A PostHog HogQL insight managed as code over `@distilled.cloud/posthog/insights`,
  * optionally pinned to one or more `PostHog.Dashboard` resources. Deleting the
  * resource soft-deletes the insight in PostHog (`deleted: true`).
  */
-export type Insight = Resource<
+type Insight = Resource<
   "PostHog.Insight",
-  InsightProps,
-  InsightAttributes,
+  {
+    /** PostHog project ID (`project_id` path parameter). Changing it replaces the resource. */
+    readonly projectId: number;
+    readonly name: string;
+    readonly description?: string;
+    /** HogQL SQL query rendered via a `DataVisualizationNode` insight. */
+    readonly hogql: string;
+    /** PostHog chart display type (e.g., `ActionsTable`, `ActionsLineGraph`, `BoldNumber`). */
+    readonly display?: string;
+    /** Numeric PostHog dashboard IDs where this insight appears. */
+    readonly dashboards?: ReadonlyArray<number>;
+    readonly tags?: ReadonlyArray<string>;
+  },
+  {
+    readonly projectId: number;
+    readonly id: number;
+    readonly shortId: string;
+    readonly name: string;
+    readonly description: string;
+    readonly hogql: string;
+    readonly display: string;
+    readonly dashboards: ReadonlyArray<number>;
+    readonly tags: ReadonlyArray<string>;
+  },
   never,
   Providers
 >;
 export const Insight = Resource<Insight>("PostHog.Insight");
+
+type InsightProps = Insight["Props"];
+type InsightAttributes = Insight["Attributes"];
 
 const toQuery = (hogql: string, display: string): Insights.DataVisualizationNode => ({
   kind: "DataVisualizationNode",

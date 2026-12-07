@@ -23,7 +23,7 @@ const ProjectSchema = Schema.fromJsonString(
  * `project.json`, because it calls the old server and does not build
  * (`MIGRATION.md`, "Parked").
  */
-export const webParked = Effect.gen(function* () {
+const webParked = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const project = yield* fs
     .readFileString(`${repositoryRoot}packages/peal-web/project.json`)

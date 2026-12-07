@@ -49,10 +49,10 @@ const repositoryUrl = `https://github.com/${repository}.git`;
 export const discussionCategory = "Announcements";
 
 /** The origin the entries link to, at /changelog#<slug>. */
-export const site = "https://peal.social";
+const site = "https://peal.social";
 
 /** Where the posts are sent: production's API. */
-export const defaultApiUrl = "https://app.peal.social";
+const defaultApiUrl = "https://app.peal.social";
 
 const root = path.resolve(import.meta.dirname, "..");
 
@@ -80,7 +80,7 @@ const AnswerSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("unknown") }),
 ]);
 
-export type Answer = typeof AnswerSchema.Type;
+type Answer = typeof AnswerSchema.Type;
 
 const decodeAnswer = Schema.decodeUnknownSync(
   Schema.fromJsonString(AnswerSchema)
@@ -302,7 +302,7 @@ const postingSettings = (context: Context) => ({
 });
 
 /** Why the posts cannot go out, by the settings' names only; undefined when they can. */
-export const missingSetting = (env: Context["env"]): string | undefined => {
+const missingSetting = (env: Context["env"]): string | undefined => {
   if ((env["PEAL_CHANGELOG_API_KEY"] ?? "") === "") {
     return "PEAL_CHANGELOG_API_KEY is not set";
   }
@@ -442,7 +442,7 @@ const githubHas = async (context: Context, tag: string): Promise<boolean> => {
 };
 
 /** The line that says what became of a post. */
-export const outcomeLine = (post: Post, outcome: Outcome): string => {
+const outcomeLine = (post: Post, outcome: Outcome): string => {
   const what = `${post.slug} on ${post.socialAccountId}`;
 
   if (outcome.kind === "posted") {
@@ -519,7 +519,7 @@ const sendPosts = async (
 };
 
 /** Whether a post outcome represents a failure that needs attention or retry. */
-export const isFailedOutcome = (outcome: Outcome): boolean =>
+const isFailedOutcome = (outcome: Outcome): boolean =>
   outcome.kind === "refused" || outcome.kind === "unconfirmed";
 
 /** Failed post outcomes (`refused` or `unconfirmed`). */

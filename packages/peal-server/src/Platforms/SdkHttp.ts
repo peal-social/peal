@@ -7,7 +7,6 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -39,7 +38,7 @@ export interface Limits {
 }
 
 /** The limits of the calls below; 20 seconds and a megabyte of answer by default, as `PlatformHttp`. */
-export const SdkLimits = Context.Reference<Limits>("Peal/Platforms/SdkLimits", {
+const SdkLimits = Context.Reference<Limits>("Peal/Platforms/SdkLimits", {
   defaultValue: () => ({
     maxBytes: 1024 * 1024,
     timeout: Duration.seconds(20),
@@ -272,12 +271,6 @@ const sdkClient = Effect.map(Effect.service(PlatformHttp), (http) =>
       );
     }),
   ),
-);
-
-/** Effect's `HttpClient` over `PlatformHttp`: what every platform SDK is given, never a plain fetch client. */
-export const SdkHttp: Layer.Layer<HttpClient.HttpClient, never, PlatformHttp> = Layer.effect(
-  HttpClient.HttpClient,
-  sdkClient,
 );
 
 const NoAnswerSchema = Schema.TaggedStruct("NoAnswer", {

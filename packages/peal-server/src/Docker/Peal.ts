@@ -82,7 +82,7 @@ const Stores = globalThis.__ALCHEMY_RUNTIME__ ? DrizzleStores : MemoryStores;
  * every object is an entity id of the `Peal` entity, named after its model
  * (`ShortLinks.LinkAggregate/…`, `AuditLogs.LogDayAggregate/…`).
  */
-export const Platform = DomainCluster.layerEntities().pipe(
+const Platform = DomainCluster.layerEntities().pipe(
   Layer.provide(Cluster.layerObjectHost("Peal", { main: import.meta.url, pool: Pool })),
 );
 
@@ -107,7 +107,7 @@ export const ApiHost = hostPeal(
  * Better Auth (which every model's session is built over) signs nothing
  * and keeps nothing: memory, with the made-up in-memory secret.
  */
-export const RunnerHost = hostPeal(
+const RunnerHost = hostPeal(
   Platform,
   Stores,
   AuthLive(MemoryAuthDatabase, { secret: inMemorySecret, mail: Mail }),

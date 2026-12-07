@@ -27,7 +27,7 @@ export const requestsFile = path.join(
 );
 
 /** A request as the stand-in received it. */
-export interface RecordedRequest {
+interface RecordedRequest {
   readonly method: string;
   readonly path: string;
   readonly query: string;
@@ -40,7 +40,7 @@ export interface RecordedRequest {
 }
 
 /** An event PostHog's ingestion drops, and the warning it records. */
-export interface IngestionWarning {
+interface IngestionWarning {
   readonly event: string;
   readonly type: string;
 }

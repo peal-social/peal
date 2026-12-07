@@ -10,7 +10,7 @@ import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 // but OAuth's carries `error.code`, "ok" on success. Synthetic data only.
 
 export const tiktokApi = "https://open.tiktokapis.com";
-export const tiktokUpload = "https://open-upload.tiktokapis.com";
+const tiktokUpload = "https://open-upload.tiktokapis.com";
 
 /** A post's id as TikTok writes it: an int64 no JSON number holds exactly. */
 export const bigPostId = "7300000000000000123";
@@ -23,7 +23,7 @@ const failed = (status: number, code: string): Reply => ({
 const answered = (data: unknown): Reply => ({ status: 200, body: { data, error: ok } });
 
 /** A FILE_UPLOAD or PULL_FROM_URL post the fake holds. */
-export interface TikTokPost {
+interface TikTokPost {
   readonly publishId: string;
   readonly source: "FILE_UPLOAD" | "PULL_FROM_URL" | "PHOTO";
   readonly body: Record<string, unknown>;

@@ -17,7 +17,7 @@ type Internal = typeof NotificationsInternalApi.Client.Service;
  * model's internal Api, as the system, with the command id
  * `welcome:<userId>`, so an account told twice is welcomed once.
  */
-export const startWelcome = Effect.fn("Notifications.startWelcome")(function* (userId: string) {
+const startWelcome = Effect.fn("Notifications.startWelcome")(function* (userId: string) {
   const notifications = yield* NotificationsInternalApi.Client;
   yield* notifications
     .StartWelcome({ userId: UserId.make(userId) }, { commandId: startWelcomeCommandId(userId) })

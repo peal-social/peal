@@ -10,7 +10,7 @@ import type { Platform } from "peal-domain-social-accounts/Platform";
 export type TokenSource = "signIn" | "renewal";
 
 /** One token set of an account, sealed: never a token in clear. */
-export interface TokenRow {
+interface TokenRow {
   readonly accountId: SocialAccountId;
   readonly generation: number;
   /** The platform the set is for, so a renewal finds its adapter without asking the model. */

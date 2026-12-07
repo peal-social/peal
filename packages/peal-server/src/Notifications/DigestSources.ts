@@ -21,13 +21,13 @@ export interface Range {
 }
 
 /** A post a digest names: its time and the start of its text. */
-export interface Named {
+interface Named {
   readonly at: DateTime.Utc;
   readonly excerpt: string;
 }
 
 /** What a digest tells of one workspace's posts. */
-export interface Figures {
+interface Figures {
   readonly counts: {
     readonly wentOut: number;
     readonly failed: number;
@@ -42,7 +42,7 @@ export interface Figures {
 }
 
 /** Engagement with the week's posts, as analytics last counted it. */
-export interface Engagement {
+interface Engagement {
   readonly engagement: number;
   readonly impressions: Option.Option<number>;
 }

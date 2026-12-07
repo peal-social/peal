@@ -21,7 +21,7 @@ import { Schema } from "effect";
 
 import { nextVersion, sectionOf } from "./release.ts";
 
-export const jobs = ["e2e", "blog", "n8n"] as const;
+const jobs = ["e2e", "blog", "n8n"] as const;
 
 export type Job = (typeof jobs)[number];
 
@@ -98,7 +98,7 @@ const named =
   (name: string): boolean =>
     names.includes(name);
 
-export const rules: Readonly<Record<Job, Rule>> = {
+const rules: Readonly<Record<Job, Rule>> = {
   // The blog's smoke test builds it and runs it against Postgres and the
   // S3 store the development stack starts.
   blog: { paths: [], project: named("peal-blog", "peal-stacks-dev") },
@@ -336,7 +336,7 @@ export const sdkStale = (change: Pick<Change, "files">): boolean =>
   change.files.includes(contractDocument) && !change.files.includes(sdkRecord);
 
 /** The n8n node's folder: its package is released on every version bump. */
-export const n8nPackage = "packages/peal-n8n";
+const n8nPackage = "packages/peal-n8n";
 
 /** Its files that npm gets, but for package.json, whose fields are compared. */
 const n8nPublishedPaths = [

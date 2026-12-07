@@ -23,13 +23,13 @@ export interface BackupBucket {
 }
 
 /** How often the scheduler looks: it backs up when one is due, and reports each time. */
-export const checkEverySeconds = 600;
+const checkEverySeconds = 600;
 
 /** A backup is due once the last one is this old: daily, a little early so the hour does not drift late. */
 export const dueAfterSeconds = 23 * 3600;
 
 /** A full backup once the last full one is this old (weekly), a differential one otherwise. */
-export const fullAfterSeconds = 7 * 24 * 3600 - 3600;
+const fullAfterSeconds = 7 * 24 * 3600 - 3600;
 
 /**
  * The scheduler's script, run by bash as root in Postgres's own image, which
@@ -210,7 +210,7 @@ done
  * with spaces on an update and the engine splits it again as shell words,
  * so the command holds no space, quote or `#`: `$IFS` separates its words.
  */
-export const schedulerCommand =
+const schedulerCommand =
   "base64$IFS-d<<<$PEAL_BACKUP_SCRIPT>/tmp/backups.sh;exec$IFS/usr/bin/bash$IFS/tmp/backups.sh";
 
 /**

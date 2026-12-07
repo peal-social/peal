@@ -1,7 +1,7 @@
 import * as Alchemy from "alchemy";
 
 /** What the GitHub stack gives: the tap's page. */
-export interface GitHubOutputs {
+interface GitHubOutputs {
   readonly tapUrl: string;
 }
 

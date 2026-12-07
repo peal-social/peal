@@ -14,7 +14,7 @@ import * as FileSystem from "effect/FileSystem";
 const root = new URL("..", import.meta.url).pathname;
 const folder = join(root, "drizzle");
 
-export const embedded = Effect.gen(function* () {
+const embedded = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const names = (yield* fs.readDirectory(folder)).toSorted((a, b) => a.localeCompare(b));
   const migrations: Array<{ readonly name: string; readonly sql: string }> = [];
@@ -25,9 +25,7 @@ export const embedded = Effect.gen(function* () {
   return migrations;
 });
 
-export const render = (
-  migrations: ReadonlyArray<{ readonly name: string; readonly sql: string }>,
-) =>
+const render = (migrations: ReadonlyArray<{ readonly name: string; readonly sql: string }>) =>
   [
     "// Written by scripts/embed-migrations.ts from ./drizzle. Do not edit.",
     "",

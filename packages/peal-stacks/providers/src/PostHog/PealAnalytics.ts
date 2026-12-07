@@ -62,7 +62,7 @@ export const pealProjectPrivacySettings = (stage: PealPostHogStage): ManagedSett
 });
 
 /** Canonical internal/excluded traffic filter cohort (non-PII property based). */
-export const pealInternalCohortSpec: {
+const pealInternalCohortSpec: {
   readonly id: string;
   readonly name: string;
   readonly description: string;

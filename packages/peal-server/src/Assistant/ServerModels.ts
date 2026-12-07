@@ -36,11 +36,3 @@ export const ServerModelsFromConfig = Layer.effect(
     return { text, image, dailyRequests, imageCost: 5 };
   }),
 ).pipe(Layer.orDie);
-
-/** No model of the server's: every request is a workspace's own, or `Off`. */
-export const NoServerModels = Layer.succeed(ServerModels, {
-  text: Option.none(),
-  image: Option.none(),
-  dailyRequests: 100,
-  imageCost: 5,
-});

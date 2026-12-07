@@ -10,7 +10,7 @@ import * as Logger from "effect/Logger";
 import * as Tracer from "effect/Tracer";
 
 /** The `service.name` every process of the server exports under, unless `OTEL_SERVICE_NAME` says otherwise. */
-export const serviceName = "peal-server";
+const serviceName = "peal-server";
 
 /** What Peal's processes reach the OpenTelemetry collector by, on their network. */
 export const collectorAlias = "otel-collector";

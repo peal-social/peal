@@ -24,7 +24,7 @@ export interface OAuthAppRow {
 }
 
 /** Public metadata for a workspace's BYO OAuth app (never contains `clientSecret`). */
-export interface OAuthAppSummary {
+interface OAuthAppSummary {
   readonly id: string;
   readonly workspaceId: WorkspaceId;
   readonly platform: Platform;
@@ -37,7 +37,7 @@ export interface OAuthAppSummary {
 }
 
 /** Opened credentials of a BYO OAuth app, in clear only inside the process for OAuth exchange. */
-export interface OAuthAppCredentials {
+interface OAuthAppCredentials {
   readonly id: string;
   readonly platform: Platform;
   readonly clientId: string;

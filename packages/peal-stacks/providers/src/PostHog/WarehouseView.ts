@@ -5,38 +5,37 @@ import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import type { Providers } from "./Providers.ts";
 
-export interface WarehouseViewProps {
-  /** PostHog project ID (`project_id` path parameter). Changing it replaces the resource. */
-  readonly projectId: number;
-  /** Unique SQL view name referenced in HogQL queries (changing it replaces the view). */
-  readonly name: string;
-  readonly description?: string;
-  /** Multi-line HogQL SELECT query defining this saved view. */
-  readonly query: string;
-  readonly syncFrequency?: "never" | "15min" | "30min" | "1hour" | "6hour" | "12hour" | "24hour";
-}
-
-export interface WarehouseViewAttributes {
-  readonly projectId: number;
-  readonly id: string;
-  readonly name: string;
-  readonly description: string;
-  readonly query: string;
-  readonly syncFrequency: string | null;
-}
-
 /**
  * A PostHog Data Warehouse saved HogQL view managed as code over
  * `@distilled.cloud/posthog/warehouse_saved_queries`.
  */
-export type WarehouseView = Resource<
+type WarehouseView = Resource<
   "PostHog.WarehouseView",
-  WarehouseViewProps,
-  WarehouseViewAttributes,
+  {
+    /** PostHog project ID (`project_id` path parameter). Changing it replaces the resource. */
+    readonly projectId: number;
+    /** Unique SQL view name referenced in HogQL queries (changing it replaces the view). */
+    readonly name: string;
+    readonly description?: string;
+    /** Multi-line HogQL SELECT query defining this saved view. */
+    readonly query: string;
+    readonly syncFrequency?: "never" | "15min" | "30min" | "1hour" | "6hour" | "12hour" | "24hour";
+  },
+  {
+    readonly projectId: number;
+    readonly id: string;
+    readonly name: string;
+    readonly description: string;
+    readonly query: string;
+    readonly syncFrequency: string | null;
+  },
   never,
   Providers
 >;
 export const WarehouseView = Resource<WarehouseView>("PostHog.WarehouseView");
+
+type WarehouseViewProps = WarehouseView["Props"];
+type WarehouseViewAttributes = WarehouseView["Attributes"];
 
 const toAttributes = (
   projectId: number,

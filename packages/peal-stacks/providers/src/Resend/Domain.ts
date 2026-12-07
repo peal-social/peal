@@ -22,33 +22,6 @@ export interface DomainProps {
   readonly tls?: Resend.CreateDomainRequestTls;
 }
 
-/** A DNS record the domain needs, to declare at its DNS host. */
-export interface DnsRecord {
-  /** What it is for: `SPF`, `DKIM`, `Receiving`, `Tracking`, `TrackingCAA`. */
-  readonly record: string;
-  /** Its name, relative to the domain (`resend._domainkey`, `send`). */
-  readonly name: string;
-  readonly type: string;
-  readonly value: string;
-  readonly ttl: string;
-  /** For an MX record. */
-  readonly priority?: number;
-  /** Whether Resend found it yet. */
-  readonly status: string;
-}
-
-export interface DomainAttributes {
-  readonly domainId: string;
-  readonly name: string;
-  readonly region: string;
-  /** `not_started`, `pending`, `verified`, `failed`... Sending works once `verified`. */
-  readonly status: string;
-  /** The records to declare at the domain's DNS host, for the Cloudflare stack. */
-  readonly records: ReadonlyArray<DnsRecord>;
-  readonly openTracking: boolean;
-  readonly clickTracking: boolean;
-}
-
 /**
  * A Resend sending domain, through `@distilled.cloud/resend`
  * (`createDomain`, `getDomain`, `updateDomain`, `verifyDomain`,
@@ -66,8 +39,38 @@ export interface DomainAttributes {
  * // domain.records: SPF (MX and TXT on `send`) and DKIM (TXT on `resend._domainkey`)
  * ```
  */
-export type Domain = Resource<"Resend.Domain", DomainProps, DomainAttributes, never, Providers>;
+type Domain = Resource<
+  "Resend.Domain",
+  DomainProps,
+  {
+    readonly domainId: string;
+    readonly name: string;
+    readonly region: string;
+    /** `not_started`, `pending`, `verified`, `failed`... Sending works once `verified`. */
+    readonly status: string;
+    /** The records to declare at the domain's DNS host, for the Cloudflare stack. */
+    readonly records: ReadonlyArray<{
+      /** What it is for: `SPF`, `DKIM`, `Receiving`, `Tracking`, `TrackingCAA`. */
+      readonly record: string;
+      /** Its name, relative to the domain (`resend._domainkey`, `send`). */
+      readonly name: string;
+      readonly type: string;
+      readonly value: string;
+      readonly ttl: string;
+      /** For an MX record. */
+      readonly priority?: number;
+      /** Whether Resend found it yet. */
+      readonly status: string;
+    }>;
+    readonly openTracking: boolean;
+    readonly clickTracking: boolean;
+  },
+  never,
+  Providers
+>;
 export const Domain = Resource<Domain>("Resend.Domain");
+
+type DomainAttributes = Domain["Attributes"];
 
 const toAttributes = (domain: Resend.Domain): DomainAttributes => ({
   domainId: domain.id,

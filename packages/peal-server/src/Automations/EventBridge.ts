@@ -12,12 +12,6 @@ export class AutomationsEventBridge extends Context.Service<
   }
 >()("Peal/Automations/EventBridge") {}
 
-/** No-op bridge for isolated tests that do not host automations. */
-export const NoopAutomationsEventBridge = Layer.succeed(
-  AutomationsEventBridge,
-  AutomationsEventBridge.of({ dispatch: () => Effect.void }),
-);
-
 /**
  * Deferred slot allowing models hosted before `Automations` (such as Webhooks,
  * Publishing, Inbox, SocialAccounts, and Ads) to forward events into the

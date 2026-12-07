@@ -3,7 +3,7 @@ import { index, integer, pgSchema, primaryKey, text, timestamp } from "drizzle-o
 // The public API's own store, in a Postgres schema of its own: the
 // requests each caller sent in each minute, which its rate limit counts,
 // and the limits staff set for one workspace.
-export const apiSchema = pgSchema("api");
+const apiSchema = pgSchema("api");
 
 /**
  * One caller's requests in one minute: `subject` names a key (`key:<id>`),

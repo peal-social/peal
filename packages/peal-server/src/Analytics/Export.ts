@@ -88,7 +88,7 @@ export const ndjsonLine = (columns: ReadonlyArray<string>, cells: ReadonlyArray<
   `${JSON.stringify(Object.fromEntries(columns.map((column, index) => [column, cells[index] ?? null])))}\n`;
 
 /** A post's cells, in the order of the posts' columns: its latest metrics, null where none was counted. */
-export const postCells = (row: PostRow): ReadonlyArray<Cell> => [
+const postCells = (row: PostRow): ReadonlyArray<Cell> => [
   DateTime.formatIso(row.publishedAt),
   row.postId,
   row.targetId,
@@ -108,7 +108,7 @@ export const postCells = (row: PostRow): ReadonlyArray<Cell> => [
 ];
 
 /** A social account's day, in the order of the days' columns. */
-export const dayCells = (row: SocialAccountDayRow): ReadonlyArray<Cell> => [
+const dayCells = (row: SocialAccountDayRow): ReadonlyArray<Cell> => [
   row.day,
   row.socialAccountId,
   row.platform,

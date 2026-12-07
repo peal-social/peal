@@ -13,9 +13,6 @@ import { Settings } from "peal-server/Docker/Settings";
 import { sharedFolder, writeShared } from "peal-server/Docker/SharedFiles";
 import { steadyBuild } from "peal-server/Docker/SteadyBuild";
 
-// The door's ports and its Caddyfile are the server's (`peal-server/Docker/Door`, tested there).
-export { doorCaddyfile, doorPorts } from "peal-server/Docker/Door";
-
 /**
  * The operators' door on a server (`Settings.operatorDoor`): one Caddy
  * container that joins the Api's edge network and the server's

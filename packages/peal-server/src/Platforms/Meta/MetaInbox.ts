@@ -78,7 +78,7 @@ import {
  * rest. A read that stops before it read anything is put off for half an
  * hour, or as long as Meta said; one that read some keeps it, not complete.
  */
-export const commentsUsageCeiling = 50;
+const commentsUsageCeiling = 50;
 const usageWait = Duration.minutes(30);
 
 /** One read's watch over Meta's usage headers. */
@@ -100,7 +100,7 @@ export const inboxUsage = () => {
 };
 
 /** The Conversations API takes "2 calls per second per Facebook Page", and per Instagram account: two calls this far apart. */
-export const conversationsPace = Duration.millis(500);
+const conversationsPace = Duration.millis(500);
 
 /** The real clock, whatever clock the caller's fiber runs on (a test's). */
 const wallClock = Clock.Clock.defaultValue();
@@ -110,7 +110,7 @@ const wallClock = Clock.Clock.defaultValue();
  * its account's next slot. The account's calls already run one at a time
  * in its gate; this spaces them.
  */
-export const accountPace = (pace: Duration.Duration) => {
+const accountPace = (pace: Duration.Duration) => {
   const next = new Map<string, number>();
   // Meta's limit is in wall-clock time, whatever clock the caller's fiber runs on: real time, read and waited.
   return (account: string) =>
@@ -322,7 +322,7 @@ export const replyCodes = (code: number, subcode: number): FailureReason | null 
         : null;
 
 /** A message's refusals that left nothing (the Messenger Platform's error codes page). */
-export const messageCodes = (code: number, subcode: number): FailureReason | null => {
+const messageCodes = (code: number, subcode: number): FailureReason | null => {
   if (code === 10 && (subcode === 2_018_278 || subcode === 2_534_022 || subcode === 2_018_065))
     return "windowClosed";
   if (code === 100 && subcode === 2_534_014) return "conversationGone";
@@ -340,7 +340,7 @@ export const messageCodes = (code: number, subcode: number): FailureReason | nul
 };
 
 /** A private reply's refusals that left nothing. */
-export const privateReplyCodes = (code: number, subcode: number): FailureReason | null => {
+const privateReplyCodes = (code: number, subcode: number): FailureReason | null => {
   if (code === 100 && subcode === 2_534_025) return "commentGone";
   if (code === 10_900) return "alreadyAnswered";
   if (code === 10_903 || code === 10_904) return "refused";

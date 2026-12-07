@@ -43,16 +43,14 @@ export const expiresAt = (nowMs: number): number => {
 };
 
 /** Why a checkout or a portal could not open, besides the model's own rejections. */
-export type Unopened =
-  | { readonly _tag: "CatalogueIncomplete" }
-  | { readonly _tag: "ProviderUnavailable" };
+type Unopened = { readonly _tag: "CatalogueIncomplete" } | { readonly _tag: "ProviderUnavailable" };
 
 /**
  * The prices of per-social-account pricing, by their lookup keys: the
  * social accounts' price, then each meter's, metered, so without a
  * quantity. None unless every one is found: no checkout opens without them.
  */
-export const lineItems = (settings: StripeSettings) =>
+const lineItems = (settings: StripeSettings) =>
   Effect.gen(function* () {
     const keys = Object.values(settings.lookupKeys);
     const listed = yield* GetPrices({ active: true, limit: 100, lookup_keys: keys });

@@ -69,7 +69,7 @@ const creatorAnswer = (posting: TikTokPosting, takesPhotos: boolean): Answer => 
 });
 
 /** What a TikTok creator's settings restrict on their account: the audiences offered, the interactions off, the longest video. */
-export const tiktokRestrictions = (posting: TikTokPosting): Answer => {
+const tiktokRestrictions = (posting: TikTokPosting): Answer => {
   if (posting._tag === "blocked")
     return { _tag: "Restrictions", restrictions: [], blocked: posting.reason };
   const { creator } = posting;

@@ -8,33 +8,33 @@ import * as Metric from "effect/Metric";
 import * as Schedule from "effect/Schedule";
 
 /** Incremented once when a server process (Api or runner) starts: spikes reveal crash loops. */
-export const processStarts = Metric.counter("peal.process.starts", {
+const processStarts = Metric.counter("peal.process.starts", {
   description: "Count of server process starts",
   incremental: true,
 });
 
 /** Seconds since this process started. */
-export const processUptime = Metric.gauge("peal.process.uptime", {
+const processUptime = Metric.gauge("peal.process.uptime", {
   description: "Process uptime in seconds",
 });
 
 /** 95th percentile Node.js event-loop delay over the last sampling interval, in milliseconds. */
-export const eventLoopLag = Metric.gauge("peal.runtime.eventloop.lag", {
+const eventLoopLag = Metric.gauge("peal.runtime.eventloop.lag", {
   description: "Node.js event-loop lag p95 in milliseconds",
 });
 
 /** V8 heap used divided by configured heap limit (0.0 to 1.0+). */
-export const heapUsedRatio = Metric.gauge("peal.runtime.heap.used_ratio", {
+const heapUsedRatio = Metric.gauge("peal.runtime.heap.used_ratio", {
   description: "Ratio of V8 used heap size to heap limit",
 });
 
 /** V8 heap used in bytes. */
-export const heapUsedBytes = Metric.gauge("peal.runtime.heap.used_bytes", {
+const heapUsedBytes = Metric.gauge("peal.runtime.heap.used_bytes", {
   description: "V8 used heap size in bytes",
 });
 
 /** Node.js garbage collection pause durations in seconds. */
-export const gcDuration = Metric.histogram("peal.runtime.gc.duration", {
+const gcDuration = Metric.histogram("peal.runtime.gc.duration", {
   description: "Node.js GC pause duration in seconds",
   boundaries: [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1],
 });

@@ -4,7 +4,7 @@ import { jobs } from "../../Jobs.ts";
 import { cronJob } from "../Peal.ts";
 
 /** The server's quota ledger past what it still counts, pruned hourly. */
-export class QuotaPrune extends Cluster.Cron<QuotaPrune>()("QuotaPrune") {}
+class QuotaPrune extends Cluster.Cron<QuotaPrune>()("QuotaPrune") {}
 
 /** Once per scheduled time across the cluster. The App stack deploys it (`Crons.ts`). */
 export default QuotaPrune.make(

@@ -31,7 +31,7 @@ import {
   type Sending,
 } from "../../Inbox/InboxPlatforms.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
-import { bodyAs } from "../Exchange.ts";
+import { actionFailureOf, bodyAs, sendingFailureOf, unconfirmedNoResponse } from "../Exchange.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { answerAs } from "../SdkHttp.ts";
 import { type Failed, kindOf, onX, says } from "./XApi.ts";
@@ -201,29 +201,31 @@ export const xInbox = (settings: XSettings) =>
         return { _tag: "Read", complete: false, comments, refreshBy: null } satisfies CommentsRead;
       });
 
-    /** What X's refusal of a reply means for the inbox; a 5xx may have made it. */
-    const replyFailed = (failed: Failed): Effect.Effect<Sending, InboxRefused> => {
-      if (failed._tag === "NoAnswer") {
-        return failed.noAnswer.sent === "unsent"
-          ? Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }))
-          : Effect.succeed({ _tag: "Unconfirmed", reason: "noResponse" });
+    const goneOnX = (failed: Extract<Failed, { readonly _tag: "Answered" }>, deleted: boolean) =>
+      failed.status === 404 ||
+      kindOf(failed.problem) === "resource-not-found" ||
+      (deleted && says(failed.problem, "deleted"));
+
+    const answeredSendReason = (
+      failed: Extract<Failed, { readonly _tag: "Answered" }>,
+      target: "comment" | "conversation",
+    ) => {
+      if (failed.status === 401) return "reconnectNeeded" as const;
+      if (failed.status === 429) return "rateLimited" as const;
+      if (failed.status === 402 || kindOf(failed.problem) === "usage-capped") {
+        return "platformUnavailable" as const;
       }
-      if (failed._tag === "Unreadable" || failed.status >= 500)
-        return Effect.succeed({ _tag: "Unconfirmed", reason: "noResponse" });
-      if (failed.status === 401)
-        return Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }));
-      if (failed.status === 429) return Effect.fail(InboxRefused.make({ reason: "rateLimited" }));
-      if (failed.status === 402 || kindOf(failed.problem) === "usage-capped")
-        return Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }));
-      if (
-        failed.status === 404 ||
-        kindOf(failed.problem) === "resource-not-found" ||
-        says(failed.problem, "deleted")
-      ) {
-        return Effect.fail(InboxRefused.make({ reason: "commentGone" }));
+      if (goneOnX(failed, target === "comment")) {
+        return target === "comment" ? ("commentGone" as const) : ("conversationGone" as const);
       }
-      return Effect.fail(InboxRefused.make({ reason: "refused" }));
+      return "refused" as const;
     };
+
+    /** What X's refusal of a reply or DM means for the inbox; a 5xx may have made it. */
+    const replyFailed = (failed: Failed) =>
+      sendingFailureOf(failed, (answered) => answeredSendReason(answered, "comment"));
+    const dmFailed = (failed: Failed) =>
+      sendingFailureOf(failed, (answered) => answeredSendReason(answered, "conversation"));
 
     const reply = ({
       secret,
@@ -250,14 +252,9 @@ export const xInbox = (settings: XSettings) =>
       );
 
     /** Looks the reply up among the account's replies since the call started: found, it was sent; else unconfirmed, never sent again. */
-    const findReply = (call: {
-      readonly secret: Secret;
-      readonly text: string;
-      readonly platformCommentId: string;
-      readonly startedAt: DateTime.Utc;
-    }) =>
+    const findReply: NonNullable<InboxAdapter["comments"]>["findReply"] = (call) =>
       Effect.gen(function* () {
-        const unconfirmed: Sending = { _tag: "Unconfirmed", reason: "noResponse" };
+        const unconfirmed = unconfirmedNoResponse;
         const user = call.secret.account?.id;
         if (user === undefined || user === "") return unconfirmed;
         const answer = yield* getX(
@@ -301,29 +298,10 @@ export const xInbox = (settings: XSettings) =>
     const actionFailed = (
       failed: Failed,
       treatGoneAsDone: boolean,
-    ): Effect.Effect<void, InboxRefused> => {
-      if (failed._tag !== "Answered")
-        return Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }));
-      if (failed.status === 401)
-        return Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }));
-      if (failed.status === 429) return Effect.fail(InboxRefused.make({ reason: "rateLimited" }));
-      if (
-        failed.status >= 500 ||
-        failed.status === 402 ||
-        kindOf(failed.problem) === "usage-capped"
-      )
-        return Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }));
-      if (
-        failed.status === 404 ||
-        kindOf(failed.problem) === "resource-not-found" ||
-        says(failed.problem, "deleted")
-      ) {
-        return treatGoneAsDone
-          ? Effect.void
-          : Effect.fail(InboxRefused.make({ reason: "commentGone" }));
-      }
-      return Effect.fail(InboxRefused.make({ reason: "refused" }));
-    };
+    ): Effect.Effect<void, InboxRefused> =>
+      actionFailureOf(failed, treatGoneAsDone, (answered) =>
+        answeredSendReason(answered, "comment"),
+      );
 
     const reactTweet = (secret: Secret, tweetId: string, action: "like" | "unlike") => {
       const userId = secret.account?.id;
@@ -339,30 +317,6 @@ export const xInbox = (settings: XSettings) =>
         Effect.asVoid,
         Effect.catch((failed) => actionFailed(failed, action === "unlike")),
       );
-    };
-
-    const dmFailed = (failed: Failed): Effect.Effect<Sending, InboxRefused> => {
-      if (failed._tag === "NoAnswer") {
-        return failed.noAnswer.sent === "unsent"
-          ? Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }))
-          : Effect.succeed({ _tag: "Unconfirmed", reason: "noResponse" });
-      }
-      if (failed._tag === "Unreadable" || failed.status >= 500) {
-        return Effect.succeed({ _tag: "Unconfirmed", reason: "noResponse" });
-      }
-      if (failed.status === 401) {
-        return Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }));
-      }
-      if (failed.status === 429) {
-        return Effect.fail(InboxRefused.make({ reason: "rateLimited" }));
-      }
-      if (failed.status === 402 || kindOf(failed.problem) === "usage-capped") {
-        return Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }));
-      }
-      if (failed.status === 404 || kindOf(failed.problem) === "resource-not-found") {
-        return Effect.fail(InboxRefused.make({ reason: "conversationGone" }));
-      }
-      return Effect.fail(InboxRefused.make({ reason: "refused" }));
     };
 
     const uploadDmMedia = (secret: Secret, url: string, type: "image" | "video") =>

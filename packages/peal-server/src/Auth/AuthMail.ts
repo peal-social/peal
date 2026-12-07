@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import { MailNotSent } from "./MailNotSent.ts";
 
 /** The languages Peal writes its emails in. */
-export const Locale = Schema.Literals(["en", "fr"]);
+const Locale = Schema.Literals(["en", "fr"]);
 export type Locale = typeof Locale.Type;
 
 /**
@@ -18,7 +18,7 @@ export type Locale = typeof Locale.Type;
  * - `ResetPassword`: choose a new password.
  * - `Invitation`: join a workspace, in a role, at someone's invitation.
  */
-export const AuthMessage = Schema.Union([
+const AuthMessage = Schema.Union([
   Schema.TaggedStruct("ConfirmEmail", { to: Schema.String, locale: Locale, url: Schema.String }),
   Schema.TaggedStruct("ResetPassword", { to: Schema.String, locale: Locale, url: Schema.String }),
   Schema.TaggedStruct("Invitation", {

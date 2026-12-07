@@ -28,16 +28,16 @@ import {
  * - `lose`: it takes the call, then the answer is lost (the adapter
  *   breaks): the call reached the platform, and nobody was told.
  */
-export const FakeInboxMode = Schema.Union([
+const FakeInboxMode = Schema.Union([
   Schema.TaggedStruct("answer", {}),
   Schema.TaggedStruct("refuse", { reason: FailureReason }),
   Schema.TaggedStruct("late", { millis: Schema.Int }),
   Schema.TaggedStruct("lose", {}),
 ]);
-export type FakeInboxMode = typeof FakeInboxMode.Type;
+type FakeInboxMode = typeof FakeInboxMode.Type;
 
 /** A comment the fake platform shows under a post (`ReadComment`). */
-export const FakeComment = Schema.Struct({
+const FakeComment = Schema.Struct({
   platformCommentId: Schema.String,
   parentId: Schema.NullOr(Schema.String),
   author: Schema.NullOr(Author),
@@ -49,7 +49,7 @@ export const FakeComment = Schema.Struct({
 export type FakeComment = typeof FakeComment.Type;
 
 /** A review of a location the fake platform shows (`ReadReview`). */
-export const FakeReview = Schema.Struct({
+const FakeReview = Schema.Struct({
   platformReviewId: Schema.String,
   reviewer: Schema.NullOr(Schema.String),
   stars: Schema.NullOr(Schema.Number),
@@ -65,7 +65,7 @@ export const FakeReview = Schema.Struct({
 export type FakeReview = typeof FakeReview.Type;
 
 /** A public mention/tag the fake platform shows (`ReadMention`). */
-export const FakeMention = Schema.Struct({
+const FakeMention = Schema.Struct({
   platformMentionId: Schema.String,
   kind: MentionKind,
   mediaId: Schema.NullOr(Schema.String),
@@ -78,14 +78,14 @@ export const FakeMention = Schema.Struct({
 export type FakeMention = typeof FakeMention.Type;
 
 /** A Messenger custom label the fake platform holds (`ReadLabel`). */
-export const FakeLabel = Schema.Struct({
+const FakeLabel = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
 });
-export type FakeLabel = typeof FakeLabel.Type;
+type FakeLabel = typeof FakeLabel.Type;
 
 /** A conversation the fake platform shows (`ReadConversation`). */
-export const FakeConversation = Schema.Struct({
+const FakeConversation = Schema.Struct({
   platformConversationId: Schema.String,
   participants: Schema.Array(Participant),
   request: Schema.Boolean,
@@ -123,7 +123,7 @@ const SentKind = Schema.Literals([
 type SentKind = typeof SentKind.Type;
 
 /** What the fake platform holds, and what it was sent. Synthetic content only. */
-export const FakeInboxState = Schema.Struct({
+const FakeInboxState = Schema.Struct({
   /** Comments under each post, by the post's id on the platform. */
   comments: Schema.Record(Schema.String, Schema.Array(FakeComment)),
   reviews: Schema.Array(FakeReview),
@@ -668,6 +668,3 @@ export const FakeInboxLive = fakeInboxOver(Effect.sync(() => memoryFakeState(emp
  */
 export const fakeInboxOnPostgres = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   fakeStateOnPostgres(url, "inbox", FakeInboxState, emptyFakeInbox);
-
-/** A short wait, for `late`. */
-export const lateBy = (millis: number): FakeInboxMode => ({ _tag: "late", millis });

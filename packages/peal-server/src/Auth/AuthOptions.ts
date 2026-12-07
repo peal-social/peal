@@ -37,7 +37,7 @@ import { admitsSignUp } from "./SignUpGate.ts";
 export const authBasePath = "/api/auth";
 
 /** Session cookies are `peal.session_token`, or `__Secure-peal.session_token` over HTTPS. */
-export const cookiePrefix = "peal";
+const cookiePrefix = "peal";
 
 /**
  * The cookie naming how this browser last signed in (`email`, `google`,
@@ -45,14 +45,14 @@ export const cookiePrefix = "peal";
  * that way first (peal-web's `lastSignInCookie`). Readable by the page; it
  * names a way, never a person.
  */
-export const lastSignInCookie = "peal.last-sign-in";
+const lastSignInCookie = "peal.last-sign-in";
 
 /**
  * The way a sign-in path signs someone in: a provider's callback names the
  * provider; a password, an emailed confirmation and a second step all
  * complete a sign-in by password. Any other path sets nothing.
  */
-export const signInMethodOf = (path: string): string | null => {
+const signInMethodOf = (path: string): string | null => {
   if (path.startsWith("/oauth2/callback/"))
     return path.slice("/oauth2/callback/".length).split("/")[0] || null;
   if (path === "/sign-in/email" || path === "/sign-up/email" || path === "/verify-email")
@@ -62,10 +62,10 @@ export const signInMethodOf = (path: string): string | null => {
 };
 
 /** The header a sign-up names the invitation it answers with, where sign-up is by invitation. */
-export const signUpInvitationHeader = "peal-invitation";
+const signUpInvitationHeader = "peal-invitation";
 
 /** The code a sign-up the server's mode refuses answers with. */
-export const signUpByInvitationCode = "SIGN_UP_BY_INVITATION";
+const signUpByInvitationCode = "SIGN_UP_BY_INVITATION";
 
 const fifteenMinutes = 15 * 60;
 const oneHour = 60 * 60;

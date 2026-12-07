@@ -12,7 +12,7 @@ import { clientOf, type S3Services, type S3Settings } from "./S3Bucket.ts";
  * folder belongs to (its id), the Postgres cluster and timeline it ran on,
  * and the epoch of its last owned sweep.
  */
-export const Marker = Schema.Struct({
+const Marker = Schema.Struct({
   id: Schema.String,
   epoch: Schema.Int,
   system: Schema.String,
@@ -37,7 +37,7 @@ export interface MarkerRead {
 }
 
 /** Where the marker is kept, relative to the prefix. Never a key the model writes (`media/<workspace>/…`). */
-export const markerKey = "media/.owner";
+const markerKey = "media/.owner";
 
 /**
  * The marker in the bucket. Writes are conditional: `create` only where

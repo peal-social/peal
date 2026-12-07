@@ -14,7 +14,7 @@ export interface BudgetResult {
   readonly exitCode: number;
 }
 
-export const GITHUB_HOSTED_BUDGET_MULTIPLIER = 1.5;
+const GITHUB_HOSTED_BUDGET_MULTIPLIER = 1.5;
 
 const flagValue = (
   args: readonly string[],

@@ -5,7 +5,7 @@ import * as Option from "effect/Option";
 import * as Semaphore from "effect/Semaphore";
 
 /** Where a post's claim on a month stands: held, and the round it was made in. */
-export interface ClaimRow {
+interface ClaimRow {
   readonly claimId: string;
   readonly round: number;
   readonly held: boolean;

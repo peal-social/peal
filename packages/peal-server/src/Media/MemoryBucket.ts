@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import { Bucket } from "peal-domain-media/Systems/Bucket.external";
 
 /** One stored file: its bytes and the type it was sent with. */
-export interface StoredFile {
+interface StoredFile {
   readonly bytes: Uint8Array;
   readonly contentType: string;
 }

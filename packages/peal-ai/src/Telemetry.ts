@@ -1,4 +1,5 @@
 import type { LanguageModel } from "effect/ai";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -42,14 +43,15 @@ export const genAiErrors = Metric.counter("peal.ai.errors", {
 
 const boundModel = (model: string): string => model.trim().slice(0, 64) || "unknown";
 
-const errorTagOf = (cause: unknown): string => {
+const errorTagOf = (cause: Cause.Cause<unknown>): string => {
+  const squashed = Cause.squash(cause);
   if (
-    typeof cause === "object" &&
-    cause !== null &&
-    "_tag" in cause &&
-    typeof (cause as { readonly _tag?: unknown })._tag === "string"
+    typeof squashed === "object" &&
+    squashed !== null &&
+    "_tag" in squashed &&
+    typeof (squashed as { readonly _tag?: unknown })._tag === "string"
   ) {
-    return (cause as { readonly _tag: string })._tag.slice(0, 64);
+    return (squashed as { readonly _tag: string })._tag.slice(0, 64);
   }
   return "UnknownError";
 };
@@ -87,7 +89,7 @@ const extractUsage = (
 };
 
 /** Records OTel GenAI duration, token usage, and error counters (never prompt or completion content). */
-export const recordGenAiOutcome = (input: {
+const recordGenAiOutcome = (input: {
   readonly system: string;
   readonly model: string;
   readonly task: AiTaskKind;

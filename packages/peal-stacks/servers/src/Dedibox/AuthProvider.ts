@@ -9,12 +9,12 @@ import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 
 export const SCALEWAY_AUTH_PROVIDER_NAME = "Scaleway";
-export const SCW_SECRET_KEY_ENV = "SCW_SECRET_KEY";
-export const SCW_DEFAULT_ZONE_ENV = "SCW_DEFAULT_ZONE";
-export const SCW_API_URL_ENV = "SCW_API_URL";
+const SCW_SECRET_KEY_ENV = "SCW_SECRET_KEY";
+const SCW_DEFAULT_ZONE_ENV = "SCW_DEFAULT_ZONE";
+const SCW_API_URL_ENV = "SCW_API_URL";
 
 /** Peal's Dedibox: the zone its server is in, the SDK's default too. */
-export const defaultZone = "fr-par-1";
+const defaultZone = "fr-par-1";
 
 export type ScalewayAuthConfig = StoredAuthConfig;
 

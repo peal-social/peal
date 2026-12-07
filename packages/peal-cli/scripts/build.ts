@@ -18,7 +18,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { ScriptFailed } from "./ScriptFailed.ts";
 
 /** The release's executables, by name, and the Bun target each is built for. */
-export const targets = {
+const targets = {
   "darwin-arm64": "bun-darwin-arm64",
   "darwin-x64": "bun-darwin-x64",
   "linux-arm64": "bun-linux-arm64",

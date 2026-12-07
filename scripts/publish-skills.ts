@@ -33,7 +33,7 @@ import { sectionOf } from "./release.ts";
 const repoRoot = path.resolve(import.meta.dirname, "..");
 
 /** Default ClawHub organisation handle so publishes never land on a personal profile. */
-export const DEFAULT_CLAWHUB_OWNER_HANDLE = "peal";
+const DEFAULT_CLAWHUB_OWNER_HANDLE = "peal";
 
 const PluginManifestSchema = Schema.Struct({
   extensions: Schema.optional(
@@ -112,19 +112,19 @@ const decodeClawhubPublishResponse = Schema.decodeUnknownSync(
   Schema.fromJsonString(ClawhubPublishResponseSchema)
 );
 
-export class PublishSkillsError extends Data.TaggedError("PublishSkillsError")<{
+class PublishSkillsError extends Data.TaggedError("PublishSkillsError")<{
   readonly stage: string;
   readonly message: string;
   readonly cause?: unknown;
 }> {}
 
-export interface SkillBundleFile {
+interface SkillBundleFile {
   readonly contentType: string;
   readonly bytes: Uint8Array<ArrayBuffer>;
   readonly relPath: string;
 }
 
-export interface SkillBundle {
+interface SkillBundle {
   readonly changelog: string;
   readonly displayName: string;
   readonly files: readonly SkillBundleFile[];
@@ -256,9 +256,7 @@ const toServerIcon = (icon: typeof ServerIconSchema.Type): McpRegistry.Icon => {
   return mapped;
 };
 
-export const loadServerManifest = (
-  root: string = repoRoot
-): Effect.Effect<McpRegistry.PublishServerRequest, PublishSkillsError> =>
+export const loadServerManifest = (root: string = repoRoot) =>
   Effect.tryPromise({
     catch: (cause) =>
       new PublishSkillsError({
@@ -266,7 +264,7 @@ export const loadServerManifest = (
         message: `Failed to read packages/peal-skills/server.json: ${String(cause)}`,
         stage: "load-server-manifest",
       }),
-    try: async () => {
+    try: async (): Promise<McpRegistry.PublishServerRequest> => {
       const raw = await readFile(
         path.join(root, "packages", "peal-skills", "server.json"),
         "utf-8"
@@ -291,9 +289,7 @@ export const loadServerManifest = (
     },
   });
 
-export const loadSkillBundle = (
-  root: string = repoRoot
-): Effect.Effect<SkillBundle, PublishSkillsError> =>
+export const loadSkillBundle = (root: string = repoRoot) =>
   Effect.tryPromise({
     catch: (cause) =>
       new PublishSkillsError({
@@ -301,7 +297,7 @@ export const loadSkillBundle = (
         message: `Failed to bundle packages/peal-skills: ${String(cause)}`,
         stage: "load-skill-bundle",
       }),
-    try: async () => {
+    try: async (): Promise<SkillBundle> => {
       const skillsPkgDir = path.join(root, "packages", "peal-skills");
 
       const manifest = decodePluginManifest(
@@ -373,7 +369,7 @@ export const loadSkillBundle = (
  * them. Build files (`project.json`, `tsconfig.json`, `oxlint.config.ts`),
  * tests and the MCP Registry's `server.json` stay out.
  */
-export const PLUGIN_BUNDLE_ENTRIES = [
+const PLUGIN_BUNDLE_ENTRIES = [
   ".claude-plugin",
   ".codex-plugin",
   ".cursor-plugin",
@@ -388,7 +384,7 @@ export const PLUGIN_BUNDLE_ENTRIES = [
   "skills",
 ] as const;
 
-export interface PluginBundle {
+interface PluginBundle {
   readonly changelog: string;
   readonly displayName: string;
   readonly files: readonly SkillBundleFile[];
@@ -396,9 +392,7 @@ export interface PluginBundle {
   readonly version: string;
 }
 
-export const loadPluginBundle = (
-  root: string = repoRoot
-): Effect.Effect<PluginBundle, PublishSkillsError> =>
+export const loadPluginBundle = (root: string = repoRoot) =>
   Effect.tryPromise({
     catch: (cause) =>
       new PublishSkillsError({
@@ -406,7 +400,7 @@ export const loadPluginBundle = (
         message: `Failed to bundle the packages/peal-skills plugin: ${String(cause)}`,
         stage: "load-plugin-bundle",
       }),
-    try: async () => {
+    try: async (): Promise<PluginBundle> => {
       const skillsPkgDir = path.join(root, "packages", "peal-skills");
 
       const manifest = decodePluginManifest(
@@ -475,9 +469,7 @@ export const loadPluginBundle = (
     },
   });
 
-export const assertManifestVersionsMatch = (
-  root: string = repoRoot
-): Effect.Effect<string, PublishSkillsError> =>
+export const assertManifestVersionsMatch = (root: string = repoRoot) =>
   Effect.tryPromise({
     catch: (cause) =>
       new PublishSkillsError({
@@ -485,7 +477,7 @@ export const assertManifestVersionsMatch = (
         message: `Manifest lockstep check failed: ${String(cause)}`,
         stage: "manifest-lockstep",
       }),
-    try: async () => {
+    try: async (): Promise<string> => {
       const skillsDir = path.join(root, "packages", "peal-skills");
 
       const canonical = decodePluginManifest(
@@ -549,7 +541,7 @@ export interface McpRegistryPublishOptions {
   readonly root?: string;
 }
 
-export type McpRegistryPublishResult =
+type McpRegistryPublishResult =
   | {
       readonly serverName: string;
       readonly status: "already-published";
@@ -625,13 +617,7 @@ const fetchGitHubOidcToken = (
     return Redacted.make(parsed.value);
   });
 
-export const publishToMcpRegistry = (
-  options: McpRegistryPublishOptions
-): Effect.Effect<
-  McpRegistryPublishResult,
-  PublishSkillsError,
-  HttpClient.HttpClient
-> =>
+export const publishToMcpRegistry = (options: McpRegistryPublishOptions) =>
   Effect.gen(function* runMcpRegistryPublish() {
     const env = options.env ?? process.env;
 
@@ -685,7 +671,7 @@ export const publishToMcpRegistry = (
         serverName: manifest.name,
         status: "already-published" as const,
         version: manifest.version,
-      };
+      } satisfies McpRegistryPublishResult;
     }
 
     if (options.dryRun) {
@@ -694,7 +680,7 @@ export const publishToMcpRegistry = (
         status: "dry-run" as const,
         valid: true as const,
         version: manifest.version,
-      };
+      } satisfies McpRegistryPublishResult;
     }
 
     const explicitToken = env["MCP_REGISTRY_TOKEN"]?.trim();
@@ -758,7 +744,7 @@ export const publishToMcpRegistry = (
       serverName: manifest.name,
       status: "published" as const,
       version: manifest.version,
-    };
+    } satisfies McpRegistryPublishResult;
   });
 
 export interface ClawhubPublishOptions {
@@ -768,7 +754,7 @@ export interface ClawhubPublishOptions {
   readonly root?: string;
 }
 
-export type ClawhubPublishResult =
+type ClawhubPublishResult =
   | {
       readonly ownerHandle?: string;
       readonly slug: string;
@@ -915,13 +901,7 @@ const postClawhubForm = (input: {
     return responseText;
   });
 
-export const publishToClawhub = (
-  options: ClawhubPublishOptions
-): Effect.Effect<
-  ClawhubPublishResult,
-  PublishSkillsError,
-  HttpClient.HttpClient
-> =>
+export const publishToClawhub = (options: ClawhubPublishOptions) =>
   Effect.gen(function* runClawhubPublish() {
     const env = options.env ?? process.env;
 
@@ -962,7 +942,7 @@ export const publishToClawhub = (
         slug: bundle.slug,
         status: "dry-run" as const,
         version: bundle.version,
-      };
+      } satisfies ClawhubPublishResult;
     }
 
     if (tokenRaw === undefined || tokenRaw === "") {
@@ -1001,7 +981,7 @@ export const publishToClawhub = (
         slug: bundle.slug,
         status: "already-published" as const,
         version: bundle.version,
-      };
+      } satisfies ClawhubPublishResult;
     }
 
     // ClawHub's OpenAPI models both `multipart/form-data` and `application/json`
@@ -1041,10 +1021,10 @@ export const publishToClawhub = (
       status: "published" as const,
       version: bundle.version,
       versionId: published.versionId,
-    };
+    } satisfies ClawhubPublishResult;
   });
 
-export type ClawhubPluginPublishResult =
+type ClawhubPluginPublishResult =
   | {
       readonly name: string;
       readonly ownerHandle: string;
@@ -1118,13 +1098,7 @@ const githubSourceOf = (
  * (`POST /api/v1/packages`, `family: "bundle-plugin"`), the listing
  * OpenClaw installs from `clawhub.ai/<owner>/plugins/peal`.
  */
-export const publishPluginToClawhub = (
-  options: ClawhubPublishOptions
-): Effect.Effect<
-  ClawhubPluginPublishResult,
-  PublishSkillsError,
-  HttpClient.HttpClient
-> =>
+export const publishPluginToClawhub = (options: ClawhubPublishOptions) =>
   Effect.gen(function* runClawhubPluginPublish() {
     const env = options.env ?? process.env;
 
@@ -1174,7 +1148,7 @@ export const publishPluginToClawhub = (
         ownerHandle,
         status: "already-published" as const,
         version: bundle.version,
-      };
+      } satisfies ClawhubPluginPublishResult;
     }
 
     if (options.dryRun) {
@@ -1184,7 +1158,7 @@ export const publishPluginToClawhub = (
         name: bundle.name,
         status: "dry-run" as const,
         version: bundle.version,
-      };
+      } satisfies ClawhubPluginPublishResult;
     }
 
     if (tokenRaw === undefined || tokenRaw === "") {
@@ -1236,7 +1210,7 @@ export const publishPluginToClawhub = (
       releaseId: published.releaseId,
       status: "published" as const,
       version: bundle.version,
-    };
+    } satisfies ClawhubPluginPublishResult;
   });
 
 const runCli = (

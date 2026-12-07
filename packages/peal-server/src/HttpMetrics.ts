@@ -20,7 +20,7 @@ export const boundHttpMethod = (method: string): string => {
 };
 
 /** OpenTelemetry HTTP server duration histogram buckets in seconds. */
-export const httpDurationBoundaries: ReadonlyArray<number> = [
+const httpDurationBoundaries: ReadonlyArray<number> = [
   0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10,
 ];
 

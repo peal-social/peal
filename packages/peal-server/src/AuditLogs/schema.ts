@@ -3,7 +3,7 @@ import { index, jsonb, pgSchema, text, timestamp } from "drizzle-orm/pg-core";
 // The audit logs index keeps its table in a Postgres schema of its own. Its
 // rows are what the EntryLedger projection wrote from the model's events;
 // a day's book removed by retention takes its rows (`day`).
-export const auditLogsSchema = pgSchema("audit_logs");
+const auditLogsSchema = pgSchema("audit_logs");
 
 /** One audit log: one command a member sent, and how it ended. */
 export const logs = auditLogsSchema.table(

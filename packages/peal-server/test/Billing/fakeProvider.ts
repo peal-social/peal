@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
 /** A request the fake took: its method, path, headers and form body. */
-export interface Taken {
+interface Taken {
   readonly method: string;
   readonly path: string;
   readonly idempotencyKey: string | undefined;

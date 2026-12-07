@@ -29,5 +29,17 @@
       "pattern": "packages/peal-web/src/entry.server.ts",
       "exports": ["default"],
     },
+    // Better Auth's schema generator (packages/peal-server/scripts/auth-schema.ts)
+    // passes auth.config.ts to `@better-auth/cli`, which loads its `auth` export.
+    {
+      "pattern": "packages/peal-server/scripts/auth.config.ts",
+      "exports": ["auth"],
+    },
+    // k6 loads lifecycle exports (`default`, `options`, `setup`, `teardown`,
+    // `handleSummary`) from every `*.k6.js` test script by convention.
+    {
+      "pattern": "packages/peal-server/scripts/*.k6.js",
+      "exports": ["default", "options", "setup", "teardown", "handleSummary"],
+    },
   ],
 }

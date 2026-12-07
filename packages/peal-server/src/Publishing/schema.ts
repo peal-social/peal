@@ -4,7 +4,7 @@ import { boolean, index, integer, jsonb, pgSchema, text, timestamp } from "drizz
 // The publishing model's stores, in a Postgres schema of their own: the
 // index its `PostLedger` projection writes and its `List` query reads, and
 // the claims posts hold on their months. Never a post's text.
-export const publishingSchema = pgSchema("publishing");
+const publishingSchema = pgSchema("publishing");
 
 /** Each post of a workspace and where it stands. */
 export const posts = publishingSchema.table(

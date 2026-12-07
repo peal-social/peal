@@ -116,7 +116,7 @@ export const sha256 = (text: string) => createHash("sha256").update(text).digest
 const htuOf = (url: URL) => `${url.origin}${url.pathname}`;
 
 /** A DPoP proof for one request, with the token's hash at a resource server. */
-export const proofOf = (
+const proofOf = (
   key: SigningKey,
   request: { readonly method: string; readonly url: URL },
   extra: { readonly nonce?: string | undefined; readonly accessToken?: string | undefined },

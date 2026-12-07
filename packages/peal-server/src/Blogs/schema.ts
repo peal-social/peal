@@ -4,7 +4,7 @@ import { boolean, index, pgSchema, primaryKey, text, timestamp } from "drizzle-o
 // its `ArticleLedger` projection writes (each article's row and the files
 // it shows) and its `List` query reads, and the files each website took.
 // An article's title only, never its body.
-export const blogsSchema = pgSchema("blogs");
+const blogsSchema = pgSchema("blogs");
 
 /** Each article of a workspace and where it stands. */
 export const articles = blogsSchema.table(

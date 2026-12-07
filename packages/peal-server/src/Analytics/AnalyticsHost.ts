@@ -1,29 +1,20 @@
-import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 import { Analytics, AnalyticsHandlers } from "peal-domain-analytics/Analytics.model";
 import { InternalApi as AnalyticsInternalApi } from "peal-domain-analytics/InternalApi.api";
 import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
-import { grants } from "peal-domain-analytics/Permissions";
 import { MemorySnapshots, type Snapshots } from "peal-domain-analytics/Snapshots";
 import { PlatformCallsLive } from "../Platforms/Calls.ts";
 import { CountingLive } from "./CountingLive.ts";
 import { DrizzleReadClaims, DrizzleSnapshots } from "./DrizzleStores.ts";
-import { fakeMetrics } from "./FakeMetrics.ts";
 import { LikesLive } from "./LikesLive.ts";
 import { MemoryReadClaims, type ReadClaims } from "./ReadClaims.ts";
 import { ReaderLive } from "./ReaderLive.ts";
 import { UsageLive } from "./UsageLive.ts";
 
 /** The analytics model with its policies, projections and queries; its ports come from `hostAnalytics`. */
-export const analyticsModel = Analytics.layer(AnalyticsHandlers);
-
-/** The Apis analytics' routes serve: members read through `analytics`; `analytics-internal` is in process only. */
-export const analyticsServedApis = [AnalyticsApi] as const;
-
-/** Every role reads its workspace's analytics (`analytics:read`), for the server's role table. */
-export const analyticsGrants = grants;
+const analyticsModel = Analytics.layer(AnalyticsHandlers);
 
 /** What analytics keeps: the `Snapshots` store and the billed reads' claims. */
 export type AnalyticsStores = Snapshots | ReadClaims;
@@ -34,18 +25,6 @@ export const MemoryAnalyticsStores = Layer.mergeAll(MemorySnapshots, MemoryReadC
 /** Analytics' stores on Postgres, in the `analytics` schema (the migrations must have run: `DrizzleStores` runs them first). */
 export const DrizzleAnalyticsStores = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.mergeAll(DrizzleSnapshots(url), DrizzleReadClaims(url));
-
-/**
- * The platforms' metrics readers: the fake platform's for every platform
- * when `PEAL_FAKE_PLATFORM=on` (never on a server that reaches people's
- * accounts), and otherwise none, so every read is `unsupported` until the
- * real readers are ported.
- */
-export const MetricsFromConfig = Layer.unwrap(
-  Effect.map(Config.String("PEAL_FAKE_PLATFORM").pipe(Config.withDefault("off")), (fake) =>
-    fakeMetrics(fake === "on"),
-  ),
-).pipe(Layer.orDie);
 
 /**
  * Hosts analytics over what the server already has:

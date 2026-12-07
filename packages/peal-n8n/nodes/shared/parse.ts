@@ -9,7 +9,7 @@ import type { IDataObject, JsonObject } from "n8n-workflow";
 export type Reader<Answer> = (answer: unknown) => Answer;
 
 /** Whether `value` is a JSON object. */
-export const isJsonObject = (value: unknown): value is IDataObject =>
+const isJsonObject = (value: unknown): value is IDataObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const fieldOf = (value: unknown, key: string): unknown =>

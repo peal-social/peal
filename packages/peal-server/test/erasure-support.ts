@@ -2,8 +2,6 @@ import * as Domain from "@alchemy.run/domain";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
@@ -16,7 +14,7 @@ import { servePeal } from "../src/Http.ts";
 import { outsideInMemory } from "../src/Outside.ts";
 import { hostPeal } from "../src/PealLive.ts";
 import { databaseMissing, databaseUrl, url } from "./stores/support.ts";
-import { ports } from "./support.ts";
+import { ports, postJson } from "./support.ts";
 
 export { databaseMissing, databaseUrl };
 
@@ -46,13 +44,7 @@ export const served = () => {
   );
 };
 
-export const post = (path: string, headers: Record<string, string>, body: unknown) =>
-  HttpClient.execute(
-    HttpClientRequest.post(path).pipe(
-      HttpClientRequest.setHeaders(headers),
-      HttpClientRequest.bodyJsonUnsafe(body),
-    ),
-  ).pipe(Effect.orDie);
+export const post = postJson;
 
 export const waitFor = <A, E, R>(
   read: Effect.Effect<A, E, R>,

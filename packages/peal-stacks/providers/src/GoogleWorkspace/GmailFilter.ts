@@ -6,36 +6,6 @@ import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import type { Providers } from "./Providers.ts";
 
-export interface GmailFilterCriteria {
-  readonly to?: string;
-  readonly from?: string;
-  readonly subject?: string;
-  readonly query?: string;
-  readonly negatedQuery?: string;
-  readonly hasAttachment?: boolean;
-  readonly excludeChats?: boolean;
-}
-
-export interface GmailFilterAction {
-  readonly addLabelIds?: ReadonlyArray<string>;
-  readonly removeLabelIds?: ReadonlyArray<string>;
-  readonly forward?: string;
-}
-
-export interface GmailFilterProps {
-  /** Mailbox email or `"me"`. Changing it replaces the filter. */
-  readonly userId: string;
-  readonly criteria: GmailFilterCriteria;
-  readonly action: GmailFilterAction;
-}
-
-export interface GmailFilterAttributes {
-  readonly filterId: string;
-  readonly userId: string;
-  readonly criteria: GmailFilterCriteria;
-  readonly action: GmailFilterAction;
-}
-
 /**
  * A Gmail filter, through `@distilled.cloud/gcp/gmail_v1`
  * (`createUsersSettingsFilters`, `getUsersSettingsFilters`,
@@ -44,14 +14,47 @@ export interface GmailFilterAttributes {
  * Gmail filters are immutable: any change to `criteria` or `action` replaces
  * the filter.
  */
-export type GmailFilter = Resource<
+type GmailFilter = Resource<
   "GoogleWorkspace.GmailFilter",
-  GmailFilterProps,
-  GmailFilterAttributes,
+  {
+    /** Mailbox email or `"me"`. Changing it replaces the filter. */
+    readonly userId: string;
+    readonly criteria: {
+      readonly to?: string;
+      readonly from?: string;
+      readonly subject?: string;
+      readonly query?: string;
+      readonly negatedQuery?: string;
+      readonly hasAttachment?: boolean;
+      readonly excludeChats?: boolean;
+    };
+    readonly action: {
+      readonly addLabelIds?: ReadonlyArray<string>;
+      readonly removeLabelIds?: ReadonlyArray<string>;
+      readonly forward?: string;
+    };
+  },
+  {
+    readonly filterId: string;
+    readonly userId: string;
+    readonly criteria: Readonly<
+      Pick<
+        Gmail.FilterCriteria,
+        "to" | "from" | "subject" | "query" | "negatedQuery" | "hasAttachment" | "excludeChats"
+      >
+    >;
+    readonly action: Readonly<
+      Pick<Gmail.FilterAction, "addLabelIds" | "removeLabelIds" | "forward">
+    >;
+  },
   never,
   Providers
 >;
 export const GmailFilter = Resource<GmailFilter>("GoogleWorkspace.GmailFilter");
+
+type GmailFilterCriteria = GmailFilter["Props"]["criteria"];
+type GmailFilterAction = GmailFilter["Props"]["action"];
+type GmailFilterAttributes = GmailFilter["Attributes"];
 
 const sameStrings = (
   a: ReadonlyArray<string> | undefined,

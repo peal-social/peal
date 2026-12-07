@@ -1,11 +1,8 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
-import { PostNotFound } from "peal-contract/Errors";
+import type { PostNotFound } from "peal-contract/Errors";
 import type { Range } from "peal-domain-analytics/Range";
-import { Snapshots } from "peal-domain-analytics/Snapshots";
-import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import {
@@ -19,7 +16,7 @@ import {
   type MetaDeepInsightsReader,
 } from "../Platforms/Meta/MetaDeepInsights.ts";
 import { metaSettings } from "../Platforms/Meta/MetaSettings.ts";
-import { type LiveInsightError, makeLiveInsightGuard } from "./LiveInsights.ts";
+import { type LiveInsightError, liveInsightsLayer } from "./LiveInsights.ts";
 
 /**
  * Live Meta deep-insights & audience demographics service, guarded by per-account
@@ -69,76 +66,37 @@ export class MetaInsights extends Context.Service<
 >()("Peal/Analytics/MetaInsights") {}
 
 export const metaInsightsFromReader = (reader: MetaDeepInsightsReader) =>
-  Layer.effect(
-    MetaInsights,
-    Effect.gen(function* () {
-      const guard = yield* makeLiveInsightGuard;
-      const snapshots = yield* Snapshots;
-      const context = yield* Effect.context<never>();
-
-      return MetaInsights.of({
-        instagramAccountInsights: ({ workspaceId, socialAccountId, range }) =>
-          guard({
-            workspaceId,
-            socialAccountId,
-            expectedPlatform: "instagram",
-            run: (call) => reader.instagramAccountInsights(call, range),
-          }),
-        instagramDemographics: ({ workspaceId, socialAccountId, metric, timeframe }) =>
-          guard({
-            workspaceId,
-            socialAccountId,
-            expectedPlatform: "instagram",
-            run: (call) => reader.instagramDemographics(call, { metric, timeframe }),
-          }),
-        instagramFollowerHistory: ({ workspaceId, socialAccountId, range }) =>
-          guard({
-            workspaceId,
-            socialAccountId,
-            expectedPlatform: "instagram",
-            run: (call) => reader.instagramFollowerHistory(call, range),
-          }),
-        instagramOnlineFollowers: ({ workspaceId, socialAccountId }) =>
-          guard({
-            workspaceId,
-            socialAccountId,
-            expectedPlatform: "instagram",
-            run: (call) => reader.instagramOnlineFollowers(call),
-          }),
-        facebookPageInsights: ({ workspaceId, socialAccountId, range }) =>
-          guard({
-            workspaceId,
-            socialAccountId,
-            expectedPlatform: "facebook",
-            run: (call) => reader.facebookPageInsights(call, range),
-          }),
-        facebookPageDemographics: ({ workspaceId, socialAccountId }) =>
-          guard({
-            workspaceId,
-            socialAccountId,
-            expectedPlatform: "facebook",
-            run: (call) => reader.facebookPageDemographics(call),
-          }),
-        facebookPostReactions: ({ workspaceId, socialAccountId, postId }) =>
-          Effect.gen(function* () {
-            // Allow either a tracked Peal targetId or a native Facebook page_post_id.
-            const tracked = yield* snapshots.post(workspaceId, PostTargetId.make(postId));
-            const platformPostId = Option.match(tracked, {
-              onNone: () => postId,
-              onSome: (history) => history.platformPostId,
-            });
-            const data = yield* guard({
-              workspaceId,
-              socialAccountId,
-              expectedPlatform: "facebook",
-              mapNotFound: () => PostNotFound.make({ postId }),
-              run: (call) => reader.facebookPostReactions(call, platformPostId),
-            });
-            return { platformPostId, ...data };
-          }).pipe(Effect.provide(context)),
-      });
-    }),
-  );
+  liveInsightsLayer(MetaInsights, ({ forPlatform }) => {
+    const instagram = forPlatform("instagram");
+    const facebook = forPlatform("facebook");
+    return {
+      instagramAccountInsights: instagram.withRange((call, range) =>
+        reader.instagramAccountInsights(call, range),
+      ),
+      instagramDemographics: ({ workspaceId, socialAccountId, metric, timeframe }) =>
+        instagram.run({
+          workspaceId,
+          socialAccountId,
+          run: (call) => reader.instagramDemographics(call, { metric, timeframe }),
+        }),
+      instagramFollowerHistory: instagram.withRange((call, range) =>
+        reader.instagramFollowerHistory(call, range),
+      ),
+      instagramOnlineFollowers: instagram.withoutArgs((call) =>
+        reader.instagramOnlineFollowers(call),
+      ),
+      facebookPageInsights: facebook.withRange((call, range) =>
+        reader.facebookPageInsights(call, range),
+      ),
+      facebookPageDemographics: facebook.withoutArgs((call) =>
+        reader.facebookPageDemographics(call),
+      ),
+      // Allow either a tracked Peal targetId or a native Facebook page_post_id.
+      facebookPostReactions: facebook.withPostId((call, platformPostId) =>
+        reader.facebookPostReactions(call, platformPostId),
+      ),
+    };
+  });
 
 export const MetaInsightsLive = Layer.unwrap(
   Effect.gen(function* () {

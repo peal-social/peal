@@ -12,7 +12,7 @@ import { roleTable } from "../Auth/Roles.ts";
 import { People } from "./People.ts";
 
 /** One member as a request of theirs would be decided now. */
-export interface Acting {
+interface Acting {
   readonly userId: UserId;
   readonly permissions: ReadonlyArray<string>;
 }

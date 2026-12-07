@@ -11,10 +11,10 @@ import { SystemDns } from "./SystemDns.ts";
 import { NodeTransport, Transport } from "./Transport.ts";
 
 /** The one made-up host whose requests stay in this process: `https://receiver.fake.invalid/<anything>`. */
-export const fakeReceiverHost = "receiver.fake.invalid";
+const fakeReceiverHost = "receiver.fake.invalid";
 
 /** One request a fake receiver took, as it was sent. */
-export const Received = Schema.Struct({
+const Received = Schema.Struct({
   method: Schema.String,
   path: Schema.String,
   headers: Schema.Record(Schema.String, Schema.String),

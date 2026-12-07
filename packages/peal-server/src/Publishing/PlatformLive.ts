@@ -15,7 +15,7 @@ import {
   recordPublishRetry,
 } from "../DomainMetrics.ts";
 import type { Grant, Outcome, PlatformAdapter, PublishCall } from "../Platforms/Adapter.ts";
-import { type GateFailure, PlatformCalls, PlatformCallsLive } from "../Platforms/Calls.ts";
+import { type GateFailure, PlatformCalls } from "../Platforms/Calls.ts";
 import type { ContentRefused } from "../Platforms/Refusal/ContentRefused.ts";
 import type { MediaRefused } from "../Platforms/Refusal/MediaRefused.ts";
 import type { RateLimited as PlatformRateLimited } from "../Platforms/Refusal/RateLimited.ts";
@@ -94,12 +94,6 @@ const unknown = (reason: "adapterFailure" | "interrupted"): Unknown => ({
   _tag: "Unknown",
   reason,
 });
-
-/**
- * The platforms' calls, for publishing: the gate (`PlatformCalls`), under
- * the name the server's wiring gives it.
- */
-export const PlatformGateLive = PlatformCallsLive;
 
 /**
  * The publishing model's `Platform`, through the platforms' gate

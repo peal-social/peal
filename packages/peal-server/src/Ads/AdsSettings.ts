@@ -11,12 +11,9 @@ import { Operator } from "peal-domain-ads/Operator.middleware";
 import { Settings } from "peal-domain-ads/Placement/Settings";
 
 /** The operator's ads settings do not parse: the server does not start, as before. */
-export class InvalidAdsSettings extends Schema.TaggedError<InvalidAdsSettings>()(
-  "InvalidAdsSettings",
-  {
-    reason: Schema.String,
-  },
-) {}
+class InvalidAdsSettings extends Schema.TaggedError<InvalidAdsSettings>()("InvalidAdsSettings", {
+  reason: Schema.String,
+}) {}
 
 const decodeMode = Schema.decodeUnknownOption(Mode);
 const decodeNetwork = Schema.decodeUnknownOption(Network);

@@ -125,7 +125,7 @@ const toActionRow = (row: typeof actions.$inferSelect) =>
   }).pipe(Effect.orDie);
 
 /** Postgres implementation of `AutomationIndex` (`automations.rules`). */
-export const DrizzleAutomationIndex = <E, R>(url: Url<E, R>) =>
+const DrizzleAutomationIndex = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     AutomationIndex,
     Effect.gen(function* () {
@@ -252,7 +252,7 @@ export const DrizzleAutomationIndex = <E, R>(url: Url<E, R>) =>
   );
 
 /** Postgres implementation of `RunStore` (`automations.runs`, `checks`, `actions`, `cooldowns`, `automated_outputs`, `schedule_ticks`). */
-export const DrizzleRunStore = <E, R>(url: Url<E, R>) =>
+const DrizzleRunStore = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     RunStore,
     Effect.gen(function* () {
@@ -618,7 +618,7 @@ export const DrizzleRunStore = <E, R>(url: Url<E, R>) =>
   );
 
 /** Postgres implementation of the `Contacts` port seam (`automations.contacts`). */
-export const DrizzleContacts = <E, R>(url: Url<E, R>) =>
+const DrizzleContacts = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     Contacts,
     Effect.gen(function* () {
@@ -761,7 +761,7 @@ const toEnrollmentRow = (row: typeof enrollments.$inferSelect) =>
   }).pipe(Effect.orDie);
 
 /** Postgres implementation of `SequenceStore` (`automations.sequences` & `automations.enrollments`). */
-export const DrizzleSequenceStore = <E, R>(url: Url<E, R>) =>
+const DrizzleSequenceStore = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     SequenceStore,
     Effect.gen(function* () {
@@ -1078,7 +1078,7 @@ const toWorkflowExecutionEventRow = (row: typeof workflowExecutionEvents.$inferS
   }).pipe(Effect.orDie);
 
 /** Postgres implementation of `WorkflowStore` (`automations.workflows`, executions, events, referrals). */
-export const DrizzleWorkflowStore = <E, R>(url: Url<E, R>) =>
+const DrizzleWorkflowStore = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     WorkflowStore,
     Effect.gen(function* () {
@@ -1467,7 +1467,7 @@ const toAdRuleActivityRow = (row: typeof adRuleActivity.$inferSelect) =>
   }).pipe(Effect.orDie);
 
 /** Postgres implementation of `AdRuleStore` (`automations.ad_rules`, `ad_rule_activity`). */
-export const DrizzleAdRuleStore = <E, R>(url: Url<E, R>) =>
+const DrizzleAdRuleStore = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     AdRuleStore,
     Effect.gen(function* () {
@@ -1729,7 +1729,7 @@ const toTemplateRow = (row: typeof templates.$inferSelect) =>
   }).pipe(Effect.orDie);
 
 /** Postgres implementation of `ApprovalStore` (`automations.approvals`). */
-export const DrizzleApprovalStore = <E, R>(url: Url<E, R>) =>
+const DrizzleApprovalStore = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     ApprovalStore,
     Effect.gen(function* () {
@@ -1863,7 +1863,7 @@ export const DrizzleApprovalStore = <E, R>(url: Url<E, R>) =>
   );
 
 /** Postgres implementation of `TemplateStore` (`automations.templates` merged with built-in templates). */
-export const DrizzleTemplateStore = <E, R>(url: Url<E, R>) =>
+const DrizzleTemplateStore = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     TemplateStore,
     Effect.gen(function* () {

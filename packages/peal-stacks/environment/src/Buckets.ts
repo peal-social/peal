@@ -7,10 +7,10 @@ import * as Redacted from "effect/Redacted";
 import { type EnvironmentSettings, hostOf } from "./Settings.ts";
 
 /** Cloudflare's permission group "Workers R2 Storage Bucket Item Write". */
-export const bucketItemWrite = "2efd5506f9c8494dacb1fa10a3e7d5b6";
+const bucketItemWrite = "2efd5506f9c8494dacb1fa10a3e7d5b6";
 
 /** Every bucket is in R2's EU jurisdiction. */
-export const jurisdiction = "eu";
+const jurisdiction = "eu";
 
 /**
  * The backup copy: how long the lock keeps every object from an overwrite
@@ -25,7 +25,7 @@ export const backupCopyRetentionDays = 49;
 const day = 86_400;
 
 /** Abort the parts of an upload left unfinished after `days`. */
-export const abortIncompleteUploads = (id: string, days: number) => ({
+const abortIncompleteUploads = (id: string, days: number) => ({
   id,
   enabled: true,
   prefix: "",
@@ -35,7 +35,7 @@ export const abortIncompleteUploads = (id: string, days: number) => ({
 });
 
 /** Delete what is under `prefix` once `days` old. */
-export const expire = (id: string, prefix: string, days: number) => ({
+const expire = (id: string, prefix: string, days: number) => ({
   id,
   enabled: true,
   prefix,
@@ -48,7 +48,7 @@ export const expire = (id: string, prefix: string, days: number) => ({
  * Browsers upload media straight to the bucket, and the editor's preview
  * reads it there (the rule peal-server:media-cors wrote).
  */
-export const uploadRule = (origin: string) => ({
+const uploadRule = (origin: string) => ({
   allowedMethods: ["GET" as const, "PUT" as const],
   allowedOrigins: [origin],
   allowedHeaders: ["content-type", "if-none-match", "range"],
@@ -57,7 +57,7 @@ export const uploadRule = (origin: string) => ({
 });
 
 /** The blog's admin uploads with a presigned PUT, signed with the type. */
-export const blogUploadRule = (origin: string) => ({
+const blogUploadRule = (origin: string) => ({
   allowedMethods: ["PUT" as const],
   allowedOrigins: [origin],
   allowedHeaders: ["content-type"],
@@ -65,7 +65,7 @@ export const blogUploadRule = (origin: string) => ({
 });
 
 /** The physical name of an environment's bucket. */
-export const bucketName = (environment: string, kind: string) => `peal-${environment}-${kind}`;
+const bucketName = (environment: string, kind: string) => `peal-${environment}-${kind}`;
 
 /**
  * An environment's buckets, each with a key of its own. A bucket is

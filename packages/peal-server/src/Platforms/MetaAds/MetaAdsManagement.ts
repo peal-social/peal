@@ -67,6 +67,7 @@ import type {
   NetworkManagementAdapter,
 } from "../../Ads/ManagementTypes.ts";
 import type { Reach } from "../../Ads/NetworkAdapter.ts";
+import { createdManagedAdSet } from "../AdsHelpers.ts";
 import {
   decoded,
   type Failed,
@@ -800,21 +801,11 @@ export const metaAdsManagement = (
             ...(reach.payer === null ? {} : { dsa_payor: reach.payer }),
           }),
         ).pipe(Effect.flatMap(decoded(Made)), Effect.mapError(writeFailure));
-        return {
-          id: idOf(created.id),
-          campaignId: reach.campaignId,
-          name: reach.name,
-          status: "paused" as const,
+        return createdManagedAdSet(idOf(created.id), reach, {
           optimizationGoal,
           billingEvent: "IMPRESSIONS",
           bidStrategy,
-          bidAmount: reach.bidAmount ?? null,
-          dailyBudget: reach.budget.type === "daily" ? reach.budget.amount : null,
-          lifetimeBudget: reach.budget.type === "lifetime" ? reach.budget.amount : null,
-          startsAt: reach.startsAt,
-          endsAt: reach.endsAt,
-          targeting: reach.targeting,
-        };
+        });
       }),
 
     updateAdSet: (reach) =>

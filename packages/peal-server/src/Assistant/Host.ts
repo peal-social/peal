@@ -1,7 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { Assistant, AssistantHandlers } from "peal-domain-assistant/Assistant.model";
-import { grants as assistantGrants } from "peal-domain-assistant/Grants";
 import { InternalApi as AssistantInternalApi } from "peal-domain-assistant/InternalApi.api";
 import { MemberApi as AssistantApi } from "peal-domain-assistant/MemberApi.api";
 import { AllowanceLive, StandingLive } from "./BillingPorts.ts";
@@ -16,9 +15,6 @@ import { TermsLive } from "./TermsLive.ts";
 
 /** The Apis the assistant's routes serve: its members' (the session judges it) and the in-process one. */
 export const assistantApis = { member: AssistantApi, internal: AssistantInternalApi } as const;
-
-/** What the assistant grants each role: `assistant:use` and `assistant:configure` (the agent's grants name the same). */
-export { assistantGrants };
 
 /**
  * The assistant model, hosted: its member-facing commands behind the

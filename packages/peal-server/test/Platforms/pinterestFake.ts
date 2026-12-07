@@ -9,7 +9,7 @@ import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 // analytics, boards and sections. Errors are Pinterest's JSON (`code`,
 // `message`). Synthetic data only.
 
-export interface FakePin {
+interface FakePin {
   readonly id: string;
   readonly body: Record<string, unknown>;
   readonly createdAt: string;

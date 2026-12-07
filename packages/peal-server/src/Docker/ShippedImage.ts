@@ -54,7 +54,7 @@ export const shipScript = [
 ].join("\n");
 
 /** What a service takes of an image: its reference, ready on the stage's engine. */
-export interface ShippedImage {
+interface ShippedImage {
   readonly imageRef: Output.Output<string>;
 }
 

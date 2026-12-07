@@ -34,7 +34,7 @@ export const metricsUser = "peal_metrics";
 export const alias = "postgres";
 
 /** Production's Postgres image, with pgBackRest: built from `packages/peal-docker/postgres.Dockerfile`. */
-export const dockerfile = pealDockerfile("postgres");
+const dockerfile = pealDockerfile("postgres");
 
 /**
  * The overlay network of Peal's processes: Postgres, the cluster's runners,
@@ -59,7 +59,7 @@ export const Network = Effect.gen(function* () {
  * (and the one-shot container that makes the blog's role and database).
  * Attachable, for that container.
  */
-export const BlogDatabaseNetwork = Effect.gen(function* () {
+const BlogDatabaseNetwork = Effect.gen(function* () {
   const swarm = yield* Swarm;
   return yield* Docker.Network("BlogDatabaseNetwork", {
     driver: "overlay",
@@ -82,7 +82,7 @@ export const ServerPlatform = Context.Reference<Output.Output<string> | undefine
 );
 
 /** Postgres's image, built once on the stage's engine; the blog's setup runs `psql` from it too. */
-export const PostgresImage = Effect.gen(function* () {
+const PostgresImage = Effect.gen(function* () {
   const engine = yield* Engine;
   const platform = yield* ServerPlatform;
   return yield* Docker.Image("PostgresImage", {
@@ -99,14 +99,14 @@ export const PostgresImage = Effect.gen(function* () {
 });
 
 /** The superuser's password, generated once and kept in the stack's state. */
-export const PostgresPassword = makeRandom("PostgresPassword", { bytes: 24 });
+const PostgresPassword = makeRandom("PostgresPassword", { bytes: 24 });
 
 /**
  * The read-only monitoring role's password, generated once and kept in the
  * stack's state. Logical ID bumped to V2 to rotate the credential after
  * Backups.ts fixed its `ALTER ROLE ... SET` SQL stderr leak.
  */
-export const PostgresMetricsPassword = makeRandom("PostgresMetricsPasswordV2", { bytes: 24 });
+const PostgresMetricsPassword = makeRandom("PostgresMetricsPasswordV2", { bytes: 24 });
 
 /**
  * Where a server's stage keeps its backups: the Environment stack's backups
@@ -133,7 +133,7 @@ export const fullBackupsKept = 4;
 export const stanza = "peal";
 
 /** PGDATA, below the volume's mount: Postgres 18 keeps it in a versioned folder. */
-export const dataPath = "/var/lib/postgresql/18/docker";
+const dataPath = "/var/lib/postgresql/18/docker";
 
 /** Where a developer's stage's repository volume is mounted, pgBackRest's own default. */
 export const localRepositoryPath = "/var/lib/pgbackrest";
@@ -143,7 +143,7 @@ export const localRepositoryPath = "/var/lib/pgbackrest";
  * the old release kept its own, so the two never touch each other's
  * stanza.
  */
-export const bucketRepositoryPath = "/app-stack";
+const bucketRepositoryPath = "/app-stack";
 
 /**
  * pgBackRest's settings, the same for Postgres (which archives each
@@ -155,7 +155,7 @@ export const bucketRepositoryPath = "/app-stack";
  * wins), four weekly full backups kept with the daily differential ones and
  * the log between them.
  */
-export const BackupSettings = Effect.gen(function* () {
+const BackupSettings = Effect.gen(function* () {
   const engine = yield* Engine;
   const settings = yield* Settings;
   const bucket = yield* BackupRepository;

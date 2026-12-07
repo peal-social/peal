@@ -73,7 +73,7 @@ interface PostId {
 }
 
 /** The message a post id names, if it is one of Peal's. */
-export const postIdOf = (id: string): Option.Option<PostId> => {
+const postIdOf = (id: string): Option.Option<PostId> => {
   const groups = postIdPattern.exec(id)?.groups;
   const webhookId = groups?.["webhook"];
   const channelId = groups?.["channel"];

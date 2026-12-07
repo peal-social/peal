@@ -23,8 +23,6 @@ export const oauthWorld = {
   handle: "oauth-user.bsky.test",
 } as const;
 
-const decoder = new TextDecoder();
-
 interface Jwt {
   readonly header: Record<string, unknown>;
   readonly claims: Record<string, unknown>;
@@ -73,7 +71,7 @@ const thumbprintOf = (jwk: Record<string, unknown>) =>
 const sha256 = (text: string) => createHash("sha256").update(text).digest("base64url");
 
 /** A record the fake PDS keeps. */
-export interface StoredRecord {
+interface StoredRecord {
   readonly collection: string;
   readonly rkey: string;
   readonly uri: string;
@@ -696,5 +694,3 @@ export const fakeOAuthWorld = (
     },
   };
 };
-
-export const textOf = (bytes: Uint8Array) => decoder.decode(bytes);

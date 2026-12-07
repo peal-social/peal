@@ -12,7 +12,7 @@ import { excerptOf, signedContent, signedHeaders } from "./Signature.ts";
 import { WebhookVault } from "./WebhookVault.ts";
 
 /** The most of a receiver's answer read: a megabyte. */
-export const maxAnswerBytes = 1_048_576;
+const maxAnswerBytes = 1_048_576;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: false });

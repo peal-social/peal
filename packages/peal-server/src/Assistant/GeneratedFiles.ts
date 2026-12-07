@@ -68,7 +68,7 @@ const tagOf = (rejection: unknown): string | undefined =>
     : undefined;
 
 /** The files over media's member client (in process, its actor named per call) and the bucket's {@link StoredFiles}. */
-export const GeneratedFilesLive = Layer.effect(
+const GeneratedFilesLive = Layer.effect(
   GeneratedFiles,
   Effect.gen(function* () {
     const media = yield* MediaApi.client;

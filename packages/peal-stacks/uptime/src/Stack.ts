@@ -6,7 +6,7 @@ import type * as Redacted from "effect/Redacted";
  * and production's heartbeat token, for an alerting that sends one, kept
  * `Redacted` in the stack's encrypted state.
  */
-export interface UptimeOutputs {
+interface UptimeOutputs {
   readonly heartbeatUrl: string;
   readonly statusPage: string;
   readonly alerting: "telegram" | "off";

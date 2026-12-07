@@ -55,7 +55,7 @@ export const lineOf = (text: string): Option.Option<string> =>
   nonEmpty(storableLine(text.slice(0, maxLineInput), maxFeedTitleLength));
 
 /** An address an item gives, absolute against the feed's own, kept only when HTTP or HTTPS and not too long. */
-export const addressOf = (raw: string, base: string): Option.Option<string> => {
+const addressOf = (raw: string, base: string): Option.Option<string> => {
   const trimmed = raw.slice(0, maxAddressLength + 64).trim();
   if (trimmed.length === 0 || trimmed.length > maxAddressLength || !URL.canParse(trimmed, base))
     return Option.none();

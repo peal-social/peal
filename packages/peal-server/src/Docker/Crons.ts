@@ -21,7 +21,7 @@ import WebhooksSettleLive from "./Crons/WebhooksSettle.ts";
  * orphans.
  * The App stack yields `deployCrons`.
  */
-export const crons = [
+const crons = [
   InboxCommentsSweepLive,
   InboxReviewsSweepLive,
   InboxMessagesSweepLive,

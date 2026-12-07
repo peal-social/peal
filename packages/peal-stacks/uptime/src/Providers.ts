@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import { SteadyBuilds } from "peal-server/Docker/SteadyBuild";
 
 /** Alchemy's random secrets, which no package of this stack's registers. */
-export class Providers extends Provider.ProviderCollection<Providers>()("Peal.Uptime") {}
+class Providers extends Provider.ProviderCollection<Providers>()("Peal.Uptime") {}
 
 /**
  * Docker's providers, for the containers and their images on the server's

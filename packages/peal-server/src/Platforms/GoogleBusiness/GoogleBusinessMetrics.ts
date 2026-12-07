@@ -19,7 +19,7 @@ import { TokenRefused } from "../Refusal/TokenRefused.ts";
 // keep these numbers 30 days, which analytics' retention caps.
 
 /** The impressions a location's views are the sum of. */
-export const viewMetrics = [
+const viewMetrics = [
   "BUSINESS_IMPRESSIONS_DESKTOP_MAPS",
   "BUSINESS_IMPRESSIONS_DESKTOP_SEARCH",
   "BUSINESS_IMPRESSIONS_MOBILE_MAPS",

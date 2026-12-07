@@ -20,7 +20,7 @@ import { ShortLinkBase } from "../ShortLinks/ShortLinkBase.ts";
 // run of an attempt sends the same text. The text stored is never touched.
 
 /** One part of a post on one social account, as it goes out. */
-export interface PartSent {
+interface PartSent {
   readonly workspaceId: WorkspaceId;
   readonly socialAccountId: SocialAccountId;
   readonly postId: PostId;
@@ -84,7 +84,7 @@ export const ShortenerLive = Layer.effect(
 );
 
 /** Where the server's short addresses start (`SHORT_LINK_BASE`); unset, links go out as written. */
-export const ShortLinkBaseFromConfig = Layer.effect(
+const ShortLinkBaseFromConfig = Layer.effect(
   ShortLinkBase,
   Effect.map(Config.option(Config.String("SHORT_LINK_BASE")), (base) => ({
     base: Option.flatMap(base, (href) => Option.fromNullishOr(URL.parse(href))),

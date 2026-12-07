@@ -226,7 +226,7 @@ export const dockerMemory = (budget: Budget, service: Budgeted): string =>
   `${budget.processes[service]}m`;
 
 /** Postgres's `max_connections`, its default, which Peal keeps: what `work_mem` is divided by. */
-export const postgresConnections = 100;
+const postgresConnections = 100;
 
 /**
  * Postgres's memory settings from its budget, in MiB: a quarter in shared
@@ -236,7 +236,7 @@ export const postgresConnections = 100;
  * connection, two sorts or hashes each at once, never under Postgres's
  * own default of 4 MiB.
  */
-export const postgresMemorySettings = (budget: Budget): Readonly<Record<string, string>> => {
+const postgresMemorySettings = (budget: Budget): Readonly<Record<string, string>> => {
   const total = budget.processes.postgres;
   const sharedBuffers = mib(total / 4);
   const maintenance = Math.min(2048, Math.max(16, mib(total / 16)));

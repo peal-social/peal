@@ -34,7 +34,7 @@ interface LookUpArgs {
  * the workspace that is ready and not audio (`Delivery`). One left out is
  * not the workspace's, is gone, or is not ready. It only reads.
  */
-export class PostFacts extends Context.Service<
+class PostFacts extends Context.Service<
   PostFacts,
   { readonly lookUp: (args: LookUpArgs) => Effect.Effect<Facts> }
 >()("Peal/Publishing/PostFacts") {}

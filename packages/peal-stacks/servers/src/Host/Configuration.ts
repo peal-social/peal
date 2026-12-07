@@ -11,13 +11,6 @@ import { runOnHost } from "./Remote.ts";
 import { digestOf, missingSteps } from "./Script.ts";
 import type { Step } from "./Step.ts";
 
-export interface ConfigurationProps {
-  /** Where SSH reaches the server, `ssh://ops@<host>`: the Servers stage's `sshTarget`. */
-  readonly target: Redacted.Redacted<string>;
-  /** What the server holds, in the order it is made (`hostSteps`). */
-  readonly steps: ReadonlyArray<Step>;
-}
-
 export interface ConfigurationAttributes {
   /** The steps' digest, as last applied. */
   readonly digest: string;
@@ -41,9 +34,14 @@ export interface ConfigurationAttributes {
  *
  * @resource
  */
-export interface Configuration extends Resource<
+interface Configuration extends Resource<
   "Peal.Host.Configuration",
-  ConfigurationProps,
+  {
+    /** Where SSH reaches the server, `ssh://ops@<host>`: the Servers stage's `sshTarget`. */
+    readonly target: Redacted.Redacted<string>;
+    /** What the server holds, in the order it is made (`hostSteps`). */
+    readonly steps: ReadonlyArray<Step>;
+  },
   ConfigurationAttributes,
   never,
   Providers

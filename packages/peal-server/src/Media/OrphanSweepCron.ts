@@ -13,7 +13,7 @@ import { OrphanSweep, orphanSweep, s3FolderListing, sweepSettings } from "./Orph
 import { FolderRecordFromConfig, s3Ownership, s3Settings } from "./S3Bucket.ts";
 
 /** The media folder's orphan sweep, hourly, on the cluster's runners: once per hour across the cluster. */
-export class MediaOrphanSweep extends Cluster.Cron<MediaOrphanSweep>()("MediaOrphanSweep") {}
+class MediaOrphanSweep extends Cluster.Cron<MediaOrphanSweep>()("MediaOrphanSweep") {}
 
 /**
  * What a run needs, from the settings: the bucket (`PEAL_S3_*`), the index
@@ -21,7 +21,7 @@ export class MediaOrphanSweep extends Cluster.Cron<MediaOrphanSweep>()("MediaOrp
  * settings (`PEAL_MEDIA_SWEEPS` and the others). Without a bucket, a run
  * does nothing.
  */
-export const OrphanSweepFromConfig = Layer.unwrap(
+const OrphanSweepFromConfig = Layer.unwrap(
   Effect.gen(function* () {
     const s3 = yield* s3Settings;
     const settings = yield* sweepSettings;

@@ -6,7 +6,7 @@ import * as Option from "effect/Option";
 import { RESEND_AUTH_PROVIDER_NAME, type ResendResolvedCredentials } from "./AuthProvider.ts";
 
 /** The SDK's credentials, from the Alchemy profile that deploys (or CI's environment). */
-export const fromAuthProvider = () =>
+const fromAuthProvider = () =>
   Layer.effect(
     Credentials,
     lazyCredentials<ResendResolvedCredentials>()(RESEND_AUTH_PROVIDER_NAME, (creds) => ({

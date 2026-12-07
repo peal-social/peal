@@ -18,7 +18,6 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Option from "effect/Option";
-import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { Outcome } from "../Adapter.ts";
@@ -29,7 +28,14 @@ import { MediaRefused } from "../Refusal/MediaRefused.ts";
 import { RateLimited } from "../Refusal/RateLimited.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { Unavailable } from "../Refusal/Unavailable.ts";
-import { type Limits, noAnswerOf, redirectOf, withLimits, withSdk } from "../SdkHttp.ts";
+import {
+  matchHttpClientFailure,
+  retryAfterOf,
+  sdkClassStatus,
+  sdkErrorFieldsOf,
+  unsentNoAnswer,
+} from "../SdkFailure.ts";
+import { type Limits, withLimits, withSdk } from "../SdkHttp.ts";
 
 // How Facebook Pages, Instagram and Threads reach Meta: the Graph API
 // through `@distilled.cloud/meta-business`, the Threads API through
@@ -47,7 +53,7 @@ import { type Limits, noAnswerOf, redirectOf, withLimits, withSdk } from "../Sdk
 export const graphVersion = "v27.0";
 
 /** The Threads API's version, which moves on its own. */
-export const threadsVersion = "v1.0";
+const threadsVersion = "v1.0";
 
 /** An app of Meta's developer dashboard: its id and its secret. */
 export interface MetaApp {
@@ -151,61 +157,24 @@ const errorOf = (body: unknown) =>
         : { code: decoded.code ?? null, subcode: null, transient: false },
   });
 
-// The status of each of core's classes for a failed response.
-const statusOfClass: Readonly<Record<string, number>> = {
-  BadRequest: 400,
-  Unauthorized: 401,
-  Forbidden: 403,
-  NotFound: 404,
-  Conflict: 409,
-  UnprocessableEntity: 422,
-  Locked: 423,
-  TooManyRequests: 429,
-  InternalServerError: 500,
-  BadGateway: 502,
-  ServiceUnavailable: 503,
-  GatewayTimeout: 504,
-};
-
-const Fields = Schema.Struct({
-  status: Schema.optional(Schema.Number),
-  body: Schema.optional(Schema.Unknown),
-});
-
-const retryAfterOf = (error: object): number | null =>
-  Predicate.hasProperty(error, "retryAfter") && Duration.isDuration(error.retryAfter)
-    ? Duration.toMillis(error.retryAfter)
-    : null;
-
 /** Reads what an SDK call failed with: its status, Meta's code and subcode from the body, never the message. */
-export const failedOf = (error: { readonly _tag: string }): Failed => {
+const failedOf = (error: { readonly _tag: string }): Failed => {
   if (error instanceof HttpClientError.HttpClientError) {
-    // A redirect, never followed (`SdkHttp`): answered with its status.
-    const redirect = redirectOf(error);
-    if (redirect !== undefined)
-      return {
-        _tag: "Answered",
-        status: redirect.status,
-        ...errorOf(undefined),
-        retryAfterMillis: null,
-      };
-    const noAnswer: NoAnswer = noAnswerOf(error) ?? {
-      _tag: "NoAnswer",
-      sent: "unsent",
-      reason: null,
-    };
-    return { _tag: "NoAnswer", noAnswer };
+    return matchHttpClientFailure(error, (status) => ({
+      _tag: "Answered",
+      status,
+      ...errorOf(undefined),
+      retryAfterMillis: null,
+    }));
   }
   if (error._tag === "MetaBusinessParseError" || error._tag === "MetaThreadsParseError")
     return { _tag: "Unreadable" };
-  const fields = Option.getOrElse(
-    Schema.decodeUnknownOption(Fields)(error),
-    (): typeof Fields.Type => ({}),
-  );
-  const status = statusOfClass[error._tag] ?? fields.status;
+  const fields = sdkErrorFieldsOf(error);
+  const status =
+    sdkClassStatus(error._tag) ?? (typeof fields.status === "number" ? fields.status : undefined);
   if (status === undefined) {
     // The SDK could not make the request (its input, its configuration): nothing left.
-    return { _tag: "NoAnswer", noAnswer: { _tag: "NoAnswer", sent: "unsent", reason: null } };
+    return { _tag: "NoAnswer", noAnswer: unsentNoAnswer };
   }
   return {
     _tag: "Answered",
@@ -216,7 +185,7 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
 };
 
 /** Reads a hand-written call's answer that is not a success. */
-export const failedAnswer = (answer: PlatformAnswer, now: number): Failed => {
+const failedAnswer = (answer: PlatformAnswer, now: number): Failed => {
   let body: unknown;
   try {
     body = JSON.parse(new TextDecoder().decode(answer.body));
@@ -266,7 +235,7 @@ const isRateLimitCode = (code: number) =>
   (code >= 80_001 && code <= 80_014);
 
 /** Meta's code as kept for support: `graph<code>[.<subcode>]`, else the status. */
-export const codeName = (failed: Extract<Failed, { _tag: "Answered" }>): string =>
+const codeName = (failed: Extract<Failed, { _tag: "Answered" }>): string =>
   failed.code === null
     ? `http${failed.status}`
     : failed.subcode === null
@@ -438,7 +407,7 @@ export const usageOf = (
 };
 
 /** The share of Meta's limits past which a sweep stops reading and leaves the rest for later, as the old server did. */
-export const haltAtPercent = 75;
+const haltAtPercent = 75;
 
 /** The usage that answers what a series of reads saw: the highest share, and the longest wait. */
 export const usageWatch = () => {

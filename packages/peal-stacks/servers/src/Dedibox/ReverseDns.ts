@@ -5,23 +5,6 @@ import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import type { Providers } from "./Providers.ts";
 
-export interface ReverseDnsProps {
-  /** The server the address belongs to, by the hosting company's id. */
-  readonly serverId: number;
-  readonly zone: string;
-  /** The address, by the hosting company's id (`Server`'s `ipv4Id`). */
-  readonly ipId: number;
-  /** The host name the address answers a reverse lookup with. Its forward record must point back at the address. */
-  readonly reverse: string;
-}
-
-export interface ReverseDnsAttributes {
-  readonly serverId: number;
-  readonly zone: string;
-  readonly ipId: number;
-  readonly reverse: string;
-}
-
 /**
  * The reverse DNS of a dedicated server's address, set by hand in the
  * hosting company's console today. Changing it neither reboots nor
@@ -30,10 +13,23 @@ export interface ReverseDnsAttributes {
  *
  * @resource
  */
-export interface ReverseDns extends Resource<
+interface ReverseDns extends Resource<
   "Peal.Dedibox.ReverseDns",
-  ReverseDnsProps,
-  ReverseDnsAttributes,
+  {
+    /** The server the address belongs to, by the hosting company's id. */
+    readonly serverId: number;
+    readonly zone: string;
+    /** The address, by the hosting company's id (`Server`'s `ipv4Id`). */
+    readonly ipId: number;
+    /** The host name the address answers a reverse lookup with. Its forward record must point back at the address. */
+    readonly reverse: string;
+  },
+  {
+    readonly serverId: number;
+    readonly zone: string;
+    readonly ipId: number;
+    readonly reverse: string;
+  },
   never,
   Providers
 > {}

@@ -11,10 +11,10 @@ import { dateAt } from "../Dates.ts";
 import { canonical } from "./Domain.ts";
 
 /** Pending lease duration while a request is in flight (60 seconds). */
-export const pendingLeaseMs = 60_000;
+const pendingLeaseMs = 60_000;
 
 /** Completed idempotency record retention (30 days, matching `@alchemy.run/domain` receipts). */
-export const completedRetentionMs = 30 * 24 * 60 * 60 * 1000;
+const completedRetentionMs = 30 * 24 * 60 * 60 * 1000;
 
 /** Outcome of claiming an `Idempotency-Key` slot for a canonicalized request fingerprint. */
 export type IdempotencyClaim =

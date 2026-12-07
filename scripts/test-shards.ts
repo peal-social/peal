@@ -10,11 +10,6 @@ export const testGroups = ["unit", "server", "prove"] as const;
 
 export type TestGroup = (typeof testGroups)[number];
 
-export interface TimingsFile {
-  readonly files: Readonly<Record<string, number>>;
-  readonly version: number;
-}
-
 const TimingsSchema = Schema.fromJsonString(
   Schema.Struct({
     files: Schema.Record(Schema.String, Schema.Number),

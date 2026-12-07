@@ -14,7 +14,7 @@ import {
 // integers (a count is at most 2^31 − 1, the model's `maxCount`); a count
 // a platform does not give is null, never zero.
 
-export const analyticsSchema = pgSchema("analytics");
+const analyticsSchema = pgSchema("analytics");
 
 const at = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 

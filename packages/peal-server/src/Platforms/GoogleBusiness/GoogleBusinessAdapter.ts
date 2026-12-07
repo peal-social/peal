@@ -60,10 +60,10 @@ import { Unavailable } from "../Refusal/Unavailable.ts";
 export const googleBusinessScopes = [googleScope("business.manage"), "openid"] as const;
 
 /** The scope reviews need: the same, which every location's set holds. */
-export const googleBusinessReviewScope = googleScope("business.manage");
+const googleBusinessReviewScope = googleScope("business.manage");
 
 /** The most accounts and locations one sign-in offers: an agency reaches thousands. */
-export const googleBusinessReach = { accounts: 100, locations: 200 } as const;
+const googleBusinessReach = { accounts: 100, locations: 200 } as const;
 
 const readMask = "name,title,storeCode,storefrontAddress,metadata";
 const accountName = /^accounts\/[^/]+$/u;
@@ -83,7 +83,7 @@ const listPages = 3;
  * location cannot post (lost verification, suspended), is gone or moved,
  * the Google user no longer manages it, or Google rejected the post.
  */
-export const googleBusinessRefusalCodes = {
+const googleBusinessRefusalCodes = {
   locationCannotPost: "locationCannotPost",
   locationNotFound: "locationNotFound",
   permissionDenied: "permissionDenied",
@@ -113,7 +113,7 @@ const operationCodes = within(1300, 1399);
  * the photo; another 403 a location the user no longer manages; a 404 one
  * gone; anything else what was sent, by Google's status and its field.
  */
-export const refusalOf = (failed: Extract<Failed, { readonly _tag: "Answered" }>): CallRefusal => {
+const refusalOf = (failed: Extract<Failed, { readonly _tag: "Answered" }>): CallRefusal => {
   if (failed.status >= 500) return Unavailable.make({ code: `http${failed.status}` });
   if ((failed.status === 401 || failed.status === 403) && failed.name === null)
     return Unavailable.make({ code: `http${failed.status}` });

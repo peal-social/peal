@@ -11,7 +11,7 @@ export interface ContractCall {
 }
 
 /** A subscription as a server that does not reach a provider describes it: active, this calendar month, nothing paid. */
-export const activeThisMonth = (now: DateTime.Utc): ContractFacts => {
+const activeThisMonth = (now: DateTime.Utc): ContractFacts => {
   const start = DateTime.startOf(now, "month");
   return {
     status: "active",

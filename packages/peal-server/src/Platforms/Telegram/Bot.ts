@@ -1,7 +1,6 @@
 import { check, Credentials } from "@distilled.cloud/telegram/Credentials";
 import { Retry } from "@distilled.cloud/telegram/Retry";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { platformRefusalCodes } from "peal-domain-publishing/Send/RefusalCodes";
@@ -71,7 +70,7 @@ const isMigrated = Schema.is(Migrated);
  * a new id); 413 a file too large; any other 4xx what was sent
  * (`telegram<code>`). A 5xx is null: the caller decides.
  */
-export const refusalOf = (failure: Extract<SdkFailure, { readonly _tag: "Answered" }>) => {
+const refusalOf = (failure: Extract<SdkFailure, { readonly _tag: "Answered" }>) => {
   if (failure.status === 401) return TokenRefused.make();
   if (failure.status === 403) return ContentRefused.make({ code: platformRefusalCodes.cannotPost });
   if (failure.status === 429)
@@ -114,7 +113,3 @@ export const plainFailure = (failure: SdkFailure) => {
       return refusalOf(failure) ?? Unavailable.make({ code: `http${failure.status}` });
   }
 };
-
-/** The status of an answered failure, if one came back. */
-export const statusOf = (failure: SdkFailure): Option.Option<number> =>
-  failure._tag === "Answered" ? Option.some(failure.status) : Option.none();

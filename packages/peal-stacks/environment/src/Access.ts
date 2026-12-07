@@ -23,7 +23,7 @@ export interface AccountPolicies {
  * How long the uptime server's service token is valid: a year, in hours.
  * Renewed by bumping its `clientSecretVersion`, which rotates the secret.
  */
-export const uptimeTokenDuration = "8760h";
+const uptimeTokenDuration = "8760h";
 
 /**
  * The uptime token's secret's version: Cloudflare shows a secret only to
@@ -32,7 +32,7 @@ export const uptimeTokenDuration = "8760h";
  * uptime monitor moved into a stack of its own (peal-stacks-uptime), which
  * reads it from this stack's outputs. Bump it to rotate the secret again.
  */
-export const uptimeTokenVersion = 2;
+const uptimeTokenVersion = 2;
 
 /**
  * An environment's Access applications. An application's domain is how an

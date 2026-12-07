@@ -28,7 +28,7 @@ const whiteSpace = new Set([0, 9, lineFeed, 12, carriageReturn, 32]);
  * one stops the reading (`overlong`): a file's objects have none, and
  * reading one through would hold the process for as long as it is.
  */
-export const longestToken = 1024 * 1024;
+const longestToken = 1024 * 1024;
 
 /** Whether the bytes at `at` are `sequence`. */
 export const startsAt = (bytes: Uint8Array, at: number, sequence: readonly number[]) =>

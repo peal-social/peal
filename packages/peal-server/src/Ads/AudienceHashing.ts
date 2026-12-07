@@ -31,16 +31,16 @@ export const normalizeEmail = (value: string): string => value.trim().toLowerCas
 
 export const normalizePhone = (value: string): string => value.replace(/[^\d]/gu, "");
 
-export const normalizeName = (value: string): string =>
+const normalizeName = (value: string): string =>
   value
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]/gu, "");
 
-export const normalizePostalCode = (value: string): string =>
+const normalizePostalCode = (value: string): string =>
   value.trim().toLowerCase().replace(/\s+/gu, "");
 
-export const normalizeCountry = (value: string): string => value.trim().toLowerCase();
+const normalizeCountry = (value: string): string => value.trim().toLowerCase();
 
 /**
  * Server-side hashed representation of a customer record.

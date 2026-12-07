@@ -16,7 +16,6 @@ import {
   type AnalyticsSortOrder,
   type AnalyticsTotals,
   defaultAnalyticsRangeDays,
-  maxAnalyticsRangeDays,
 } from "peal-contract/AnalyticsGroup";
 import { engagementOf, engagementRateOf, type PostMetrics } from "peal-domain-analytics/Metrics";
 import type { Platform } from "peal-domain-analytics/Platform";
@@ -55,13 +54,16 @@ export const resolveRange = (
   return { range, invalid: checkRange(range) };
 };
 
-const sumGiven = (values: ReadonlyArray<number | null>): number | null =>
-  values.some((value) => value !== null)
-    ? values.reduce<number>((sum, value) => sum + (value ?? 0), 0)
-    : null;
+const sumGiven = (values: ReadonlyArray<number | null>): number | null => {
+  let total: number | null = null;
+  for (const value of values) {
+    if (value !== null) total = (total ?? 0) + value;
+  }
+  return total;
+};
 
 /** Converts domain `PostMetrics` to public contract `AnalyticsPostMetrics` with derived fields. */
-export const toPublicMetrics = (metrics: PostMetrics): AnalyticsPostMetrics => ({
+const toPublicMetrics = (metrics: PostMetrics): AnalyticsPostMetrics => ({
   likes: metrics.likes,
   comments: metrics.comments,
   shares: metrics.shares,
@@ -76,7 +78,7 @@ export const toPublicMetrics = (metrics: PostMetrics): AnalyticsPostMetrics => (
 });
 
 /** Converts domain `Totals` to public contract `AnalyticsTotals` with derived engagement & rate. */
-export const toPublicTotals = (totals: Totals): AnalyticsTotals => ({
+const toPublicTotals = (totals: Totals): AnalyticsTotals => ({
   posts: totals.posts,
   likes: totals.likes,
   comments: totals.comments,
@@ -379,7 +381,7 @@ export const buildDashboard = (options: {
 };
 
 /** Maps a UTC calendar day to its bucket start day for `daily`, `weekly` (ISO Monday), or `monthly` (1st of month). */
-export const bucketStartOf = (day: CalendarDay, granularity: AnalyticsGranularity): CalendarDay => {
+const bucketStartOf = (day: CalendarDay, granularity: AnalyticsGranularity): CalendarDay => {
   if (granularity === "daily") return day;
   if (granularity === "monthly") return CalendarDay.make(`${day.slice(0, 7)}-01`);
   // ISO week starting Monday (UTC).
@@ -444,7 +446,7 @@ const bucketAccountDays = (
 };
 
 /** Computes per-account follower stats (current count, absolute growth, growth %, bucketed points). */
-export const accountFollowerStatsOf = (
+const accountFollowerStatsOf = (
   history: SocialAccountHistory,
   granularity: AnalyticsGranularity,
 ): AnalyticsAccountFollowerStats => {
@@ -539,5 +541,3 @@ export const buildFollowerStats = (
     accounts,
   };
 };
-
-export { maxAnalyticsRangeDays };

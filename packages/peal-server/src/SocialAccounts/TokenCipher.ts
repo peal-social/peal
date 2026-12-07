@@ -13,7 +13,7 @@ interface Key {
 }
 
 /** A sealed value that could not be opened: a key no longer in the keyring, or bytes changed. */
-export class Unreadable extends Schema.TaggedError<Unreadable>()("Unreadable", {
+class Unreadable extends Schema.TaggedError<Unreadable>()("Unreadable", {
   reason: Schema.String,
 }) {}
 

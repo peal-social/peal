@@ -18,7 +18,7 @@ export const signedHeaders = (
 });
 
 /** The most of a receiver's answer a delivery keeps. */
-export const maxExcerptLength = 256;
+const maxExcerptLength = 256;
 
 // Control characters, the invisible ones that reorder or hide text, and
 // the private use and unassigned ranges a page may render in ways nobody chose.

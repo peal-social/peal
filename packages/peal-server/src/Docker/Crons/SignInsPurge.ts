@@ -4,7 +4,7 @@ import { jobs } from "../../Jobs.ts";
 import { cronJob } from "../Peal.ts";
 
 /** The connect flow's sign-in state past its 15 minutes, deleted hourly. */
-export class SignInsPurge extends Cluster.Cron<SignInsPurge>()("SignInsPurge") {}
+class SignInsPurge extends Cluster.Cron<SignInsPurge>()("SignInsPurge") {}
 
 /** Once per scheduled time across the cluster. The App stack deploys it (`Crons.ts`). */
 export default SignInsPurge.make(

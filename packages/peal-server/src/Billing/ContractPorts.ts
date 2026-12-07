@@ -16,7 +16,7 @@ import { stripeSettings } from "./StripeSettings.ts";
  * `STRIPE_SECRET_KEY`, memory without one, where billing is off and no
  * request is ever taken.
  */
-export const ContractsLive = Layer.unwrap(
+const ContractsLive = Layer.unwrap(
   Effect.map(stripeSettings, (settings) =>
     Option.match(settings, { onNone: () => MemoryContracts, onSome: stripeContracts }),
   ),

@@ -8,7 +8,7 @@ import type { Actor } from "peal-domain-shared/Actor";
 import { Owners, type Refusal } from "./Rounds.ts";
 
 /** The assistant refused the request (quota, no model, busy, permission): its rejection, as the route answers it. */
-export class SuggestionRefused extends Data.TaggedError("SuggestionRefused")<{
+class SuggestionRefused extends Data.TaggedError("SuggestionRefused")<{
   readonly refusal: Refusal;
 }> {}
 

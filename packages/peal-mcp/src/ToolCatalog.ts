@@ -638,7 +638,7 @@ const internalRpcFields: ReadonlySet<string> = new Set(["atLeast", "where", "con
  * - Strips `not`, empty `{}`, and `Infinity`/`-Infinity`/`NaN` unions
  * - Makes `key` or `input.workspaceId` optional when auto-bound from the signed-in caller
  */
-export const sanitizeInputSchema = (raw: unknown, meta: ToolMeta): JsonObject => {
+const sanitizeInputSchema = (raw: unknown, meta: ToolMeta): JsonObject => {
   const sanitized = sanitizeSchemaNode(raw, 0);
   if (!isRecord(sanitized)) {
     return { type: "object", properties: {}, additionalProperties: false };
@@ -692,7 +692,7 @@ export const sanitizeInputSchema = (raw: unknown, meta: ToolMeta): JsonObject =>
 };
 
 /** Removes machine-generated `@alchemy.run/domain` prefixes so tool descriptions read cleanly. */
-export const cleanDescription = (raw: string | undefined, meta: ToolMeta): string => {
+const cleanDescription = (raw: string | undefined, meta: ToolMeta): string => {
   const base = (raw ?? meta.title)
     .replace(/^Get the current [A-Za-z0-9]+ of a key\.\s*/u, "")
     .replace(/^Ask the [A-Za-z0-9]+ query for a page of entries\.\s*/u, "")
@@ -708,7 +708,7 @@ export const cleanDescription = (raw: string | undefined, meta: ToolMeta): strin
 };
 
 /** Compact JSON object schema that preserves `structuredContent` without 300 KB of outputSchema bloat. */
-export const CompactResultSchema = Schema.Record(Schema.String, Schema.Unknown);
+const CompactResultSchema = Schema.Record(Schema.String, Schema.Unknown);
 
 /** Injects the signed-in caller's bound `workspaceId` when omitted on workspace-scoped tools. */
 const injectWorkspaceId = (

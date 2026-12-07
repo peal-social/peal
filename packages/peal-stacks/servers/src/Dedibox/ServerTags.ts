@@ -5,21 +5,6 @@ import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import type { Providers } from "./Providers.ts";
 
-export interface ServerTagsProps {
-  /** The server, by the hosting company's id. */
-  readonly serverId: number;
-  readonly zone: string;
-  /** The tags this stack puts on the server. Tags someone else put there are kept. */
-  readonly tags: ReadonlyArray<string>;
-}
-
-export interface ServerTagsAttributes {
-  readonly serverId: number;
-  readonly zone: string;
-  /** The tags this stack put on the server. */
-  readonly tags: ReadonlyArray<string>;
-}
-
 /**
  * Tags on a dedicated server at the hosting company, the labels a person
  * sets in its console today. Changing them neither reboots nor reinstalls
@@ -29,10 +14,21 @@ export interface ServerTagsAttributes {
  *
  * @resource
  */
-export interface ServerTags extends Resource<
+interface ServerTags extends Resource<
   "Peal.Dedibox.ServerTags",
-  ServerTagsProps,
-  ServerTagsAttributes,
+  {
+    /** The server, by the hosting company's id. */
+    readonly serverId: number;
+    readonly zone: string;
+    /** The tags this stack puts on the server. Tags someone else put there are kept. */
+    readonly tags: ReadonlyArray<string>;
+  },
+  {
+    readonly serverId: number;
+    readonly zone: string;
+    /** The tags this stack put on the server. */
+    readonly tags: ReadonlyArray<string>;
+  },
   never,
   Providers
 > {}

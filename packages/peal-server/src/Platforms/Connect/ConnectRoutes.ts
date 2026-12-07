@@ -254,10 +254,10 @@ export const ConnectRoutes = Layer.mergeAll(
 );
 
 /** The header a connect link's token travels in: never in an address, which is logged. */
-export const linkTokenHeader = "x-connect-link-token";
+const linkTokenHeader = "x-connect-link-token";
 
 /** The cookie that binds a link's sign-in to the browser that started it. */
-export const linkCookie = "peal_connect_link";
+const linkCookie = "peal_connect_link";
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 

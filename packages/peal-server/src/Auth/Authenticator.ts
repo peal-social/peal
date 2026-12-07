@@ -68,7 +68,7 @@ export interface PartnerCaller {
 }
 
 /** Why a request is refused: no credential Peal accepts, no such workspace for it, or a missing second step. */
-export type Refusal = Unauthorized | WorkspaceNotFound | SecondStepRequired;
+type Refusal = Unauthorized | WorkspaceNotFound | SecondStepRequired;
 
 /** Who the request is from, judged afresh each time. */
 export class Authenticator extends Context.Service<

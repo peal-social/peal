@@ -16,15 +16,6 @@ export interface SshKeyProps {
   readonly projectId: string;
 }
 
-export interface SshKeyAttributes {
-  /** The hosting company's id of the key, which an install names. */
-  readonly sshKeyId: string;
-  readonly name: string;
-  readonly publicKey: string;
-  readonly projectId: string;
-  readonly fingerprint: string | undefined;
-}
-
 /**
  * An administrator's SSH key registered with the hosting company's project
  * (Scaleway's IAM). It is the one SSH setting the Dedibox API has: an
@@ -35,15 +26,24 @@ export interface SshKeyAttributes {
  *
  * @resource
  */
-export interface SshKey extends Resource<
+interface SshKey extends Resource<
   "Peal.Dedibox.SshKey",
   SshKeyProps,
-  SshKeyAttributes,
+  {
+    /** The hosting company's id of the key, which an install names. */
+    readonly sshKeyId: string;
+    readonly name: string;
+    readonly publicKey: string;
+    readonly projectId: string;
+    readonly fingerprint: string | undefined;
+  },
   never,
   Providers
 > {}
 
 export const SshKey = Resource<SshKey>("Peal.Dedibox.SshKey");
+
+type SshKeyAttributes = SshKey["Attributes"];
 
 /** The key's type and body, without its comment: what the hosting company compares. */
 export const keyBodyOf = (publicKey: string): string =>

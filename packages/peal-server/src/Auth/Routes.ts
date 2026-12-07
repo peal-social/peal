@@ -415,7 +415,7 @@ const mcpUnauthorizedResponse = (
  *    missing/invalid credentials while preserving 403 (`SecondStepRequired`) and 404
  *    (`WorkspaceNotFound`) so compliant clients do not loop OAuth.
  */
-export const McpOriginGuard = HttpRouter.middleware(
+const McpOriginGuard = HttpRouter.middleware(
   Effect.gen(function* () {
     const auth = yield* Auth;
     const authenticator = yield* Authenticator;

@@ -27,14 +27,14 @@ const release = Config.option(Config.String("OTEL_SERVICE_VERSION")).pipe(
 );
 
 /** How many accounts to connect again the page lists; it counts them all. */
-export const reconnectingListed = 100;
+const reconnectingListed = 100;
 
 /**
  * The crons the server runs, by name and expression (UTC): every job of
  * `Jobs.ts`, and the media folder's orphan sweep (`Media/OrphanSweepCron.ts`,
  * where the server has a bucket), whose module the Stack deploys alone.
  */
-export const cronsOf = (): ReadonlyArray<{ readonly name: string; readonly cron: string }> => [
+const cronsOf = (): ReadonlyArray<{ readonly name: string; readonly cron: string }> => [
   ...Object.entries(jobs).map(([name, definition]) => ({ name, cron: definition.cron })),
   { name: "mediaOrphanSweep", cron: "23 * * * *" },
 ];

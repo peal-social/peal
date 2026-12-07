@@ -2,7 +2,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { bodyAs } from "../Exchange.ts";
 import type { PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts";
-import { type Failed, XProblem } from "./XApi.ts";
+import { XProblem } from "./XApi.ts";
 
 // X's reads that name fields: by hand over `PlatformHttp`, because the SDK
 // (`@distilled.cloud/x` at 4a00df6) sends `post.fields` where X's API
@@ -12,7 +12,7 @@ import { type Failed, XProblem } from "./XApi.ts";
 // uploads stay on the SDK.
 
 /** A post as X lists it, the fields Peal reads. */
-export const ListedPost = Schema.Struct({
+const ListedPost = Schema.Struct({
   id: Schema.String,
   text: Schema.optional(Schema.String),
   author_id: Schema.optional(Schema.String),
@@ -50,7 +50,7 @@ export const ListedPost = Schema.Struct({
 export type ListedPost = typeof ListedPost.Type;
 
 /** A user as X shows one. */
-export const ListedUser = Schema.Struct({
+const ListedUser = Schema.Struct({
   id: Schema.String,
   username: Schema.String,
   name: Schema.optional(Schema.String),
@@ -65,7 +65,7 @@ export const ListedUser = Schema.Struct({
 });
 
 /** A media object in X's `includes.media`, read for its video view count. */
-export const IncludedMedia = Schema.Struct({
+const IncludedMedia = Schema.Struct({
   media_key: Schema.optional(Schema.String),
   type: Schema.optional(Schema.String),
   public_metrics: Schema.optional(
@@ -105,14 +105,6 @@ export const OneUser = Schema.Struct({ data: ListedUser });
 
 /** X's problem for a post or user it does not have. */
 export const notFoundProblem = "https://api.x.com/2/problems/resource-not-found";
-
-/** A failed answer, as the SDK's failures are read: its status, its problem, its headers. */
-export const answeredOf = (answer: PlatformAnswer): Failed => ({
-  _tag: "Answered",
-  status: answer.status,
-  problem: Option.getOrElse(bodyAs(XProblem)(answer), (): XProblem => ({})),
-  headers: answer.headers,
-});
 
 /** Whether the body is X's own JSON problem, not a page from something on the way. */
 export const isXProblem = (answer: PlatformAnswer): boolean =>

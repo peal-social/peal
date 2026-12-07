@@ -20,7 +20,7 @@ import type { LinkedInSettings } from "./LinkedInSettings.ts";
 // From the old server's `linkedin-lookups.ts`.
 
 /** A page a post may name: its full name, exactly as LinkedIn links it, and its URN. */
-export interface FoundPage {
+interface FoundPage {
   readonly name: string;
   readonly urn: string;
 }
@@ -33,7 +33,7 @@ const Organizations = Schema.Struct({
   }).pipe(Schema.Array, Schema.optional),
 });
 
-export const linkedinLookups = (settings: LinkedInSettings) =>
+const linkedinLookups = (settings: LinkedInSettings) =>
   Effect.gen(function* () {
     const http = yield* PlatformHttp;
     /** What a lookup's failure means: no page for a 404 or an answer in another shape. */

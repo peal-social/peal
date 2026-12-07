@@ -34,7 +34,7 @@ export const dockerfile = (version: string, revision: string) =>
   ].join("\n");
 
 /** The checksums SHA256SUMS lists, by file name. */
-export const readChecksums = (text: string): ReadonlyMap<string, string> =>
+const readChecksums = (text: string): ReadonlyMap<string, string> =>
   new Map(
     text
       .split("\n")

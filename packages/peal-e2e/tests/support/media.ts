@@ -25,7 +25,7 @@ const chunk = (type: string, data: Buffer): Buffer => {
 };
 
 /** A plain PNG of one colour, `width` × `height`: a file a probe reads. */
-export const pngOf = (width: number, height: number): Buffer => {
+const pngOf = (width: number, height: number): Buffer => {
   const header = Buffer.alloc(13);
 
   header.writeUInt32BE(width, 0);
@@ -50,7 +50,7 @@ export const pngOf = (width: number, height: number): Buffer => {
 };
 
 /** A one-second synthetic video (320 × 180, H.264), committed beside the tests. */
-export const syntheticVideo = (): Buffer =>
+const syntheticVideo = (): Buffer =>
   readFileSync(
     path.join(import.meta.dirname, "..", "fixtures", "synthetic-video.mp4")
   );
@@ -62,7 +62,7 @@ export const syntheticVideo = (): Buffer =>
  * bucket), completed, described, and waited for until the server's probe
  * has read it and it is ready. Answers its id.
  */
-export const seedMedia = async (
+const seedMedia = async (
   browser: Browser,
   baseUrl: string,
   workspaceId: string,

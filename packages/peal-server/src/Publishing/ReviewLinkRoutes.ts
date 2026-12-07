@@ -24,10 +24,10 @@ import { atSurface } from "../Public/Domain.ts";
 export const reviewLinkPath = "/api/review-links";
 
 /** How many random bytes a token holds: 256 bits. */
-export const tokenBytes = 32;
+const tokenBytes = 32;
 
 /** A new token: 32 random bytes in base64url without padding, which an address's fragment carries as it is. */
-export const drawToken = (): string => randomBytes(tokenBytes).toString("base64url");
+const drawToken = (): string => randomBytes(tokenBytes).toString("base64url");
 
 const LinkBody = Schema.Struct({
   postId: PostId,

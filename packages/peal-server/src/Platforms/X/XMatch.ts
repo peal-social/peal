@@ -19,7 +19,7 @@ const entities: ReadonlyMap<string, string> = new Map([
 const spaces = /\s+/gu;
 
 /** A post's text, as compared with what X shows of it: links left out, spaces collapsed. */
-export const comparableText = (text: string): string => {
+const comparableText = (text: string): string => {
   const normalized = text.normalize("NFC");
   let kept = "";
   let from = 0;

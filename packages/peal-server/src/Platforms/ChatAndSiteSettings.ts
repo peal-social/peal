@@ -42,7 +42,7 @@ export const telegramSettings: Effect.Effect<TelegramSettings, Config.ConfigErro
 );
 
 /** `DISCORD_API_URL`: Discord's API with its version, `https://discord.com/api/v10` by default. */
-export const discordSettings: Effect.Effect<DiscordSettings, Config.ConfigError> = Effect.gen(
+const discordSettings: Effect.Effect<DiscordSettings, Config.ConfigError> = Effect.gen(
   function* () {
     return { api: yield* apiUrl("DISCORD_API_URL", defaultDiscordApi) };
   },

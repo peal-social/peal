@@ -39,28 +39,6 @@ export interface ManagedSettings {
 
 type Key = keyof ManagedSettings;
 
-export interface ProjectSettingsProps {
-  /** The organization's id (a UUID). */
-  readonly organizationId: string;
-  /** The project's numeric id. The identity: changing it replaces the resource. */
-  readonly projectId: number;
-  readonly settings: ManagedSettings;
-}
-
-export interface ProjectSettingsAttributes {
-  readonly organizationId: string;
-  readonly projectId: number;
-  /** The project's name, as PostHog shows it. */
-  readonly name: string;
-  /** The managed settings as PostHog holds them now. */
-  readonly settings: ManagedSettings;
-  /**
-   * What the managed settings were before Alchemy first wrote them:
-   * written back when the resource is deleted.
-   */
-  readonly initial: ManagedSettings;
-}
-
 /**
  * The privacy settings of a PostHog project that already exists, through
  * `@distilled.cloud/posthog` (`getOrganizationsProject`,
@@ -93,14 +71,35 @@ export interface ProjectSettingsAttributes {
  * });
  * ```
  */
-export type ProjectSettings = Resource<
+type ProjectSettings = Resource<
   "PostHog.ProjectSettings",
-  ProjectSettingsProps,
-  ProjectSettingsAttributes,
+  {
+    /** The organization's id (a UUID). */
+    readonly organizationId: string;
+    /** The project's numeric id. The identity: changing it replaces the resource. */
+    readonly projectId: number;
+    readonly settings: ManagedSettings;
+  },
+  {
+    readonly organizationId: string;
+    readonly projectId: number;
+    /** The project's name, as PostHog shows it. */
+    readonly name: string;
+    /** The managed settings as PostHog holds them now. */
+    readonly settings: ManagedSettings;
+    /**
+     * What the managed settings were before Alchemy first wrote them:
+     * written back when the resource is deleted.
+     */
+    readonly initial: ManagedSettings;
+  },
   never,
   Providers
 >;
 export const ProjectSettings = Resource<ProjectSettings>("PostHog.ProjectSettings");
+
+type ProjectSettingsProps = ProjectSettings["Props"];
+type ProjectSettingsAttributes = ProjectSettings["Attributes"];
 
 type Project = Organizations.ProjectBackwardCompat;
 

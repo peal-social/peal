@@ -38,10 +38,6 @@ import type { LinkedInSettings } from "./LinkedInSettings.ts";
 // written by hand here, marked as an SDK gap; the bytes of an upload go to
 // the presigned address LinkedIn gave (its storage, not its API), also by hand.
 
-/** A URN as Rest.li 2.0 takes one in a path or a query: every reserved character escaped, parentheses included. */
-export const encodedUrn = (urn: string): string =>
-  encodeURIComponent(urn).replaceAll("(", "%28").replaceAll(")", "%29");
-
 /** Whether the account is a company page: its id is the page's URN. */
 export const isOrganization = (accountId: string): boolean =>
   accountId.startsWith("urn:li:organization:");
@@ -111,7 +107,7 @@ const answered = (status: number, body: unknown, retryAfter: number | null): Ans
 };
 
 /** Reads what an SDK call failed with. */
-export const failedOf = (error: unknown): Failed => {
+const failedOf = (error: unknown): Failed => {
   const failure = sdkFailureOf(error);
   return failure._tag === "Answered"
     ? answered(failure.status, failure.body, failure.retryAfterMillis)

@@ -41,7 +41,7 @@ export class ReviewLocations extends Context.Service<
   }
 >()("Peal/Inbox/ReviewLocations") {}
 
-export const memoryReviewLocationsOf = (rows: Map<string, LocationRow>) => {
+const memoryReviewLocationsOf = (rows: Map<string, LocationRow>) => {
   const ops = memoryScheduleOps(rows);
   return Layer.succeed(ReviewLocations, {
     follow: (socialAccountId, workspaceId, at) =>

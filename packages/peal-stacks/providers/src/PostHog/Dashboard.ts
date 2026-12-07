@@ -5,36 +5,35 @@ import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import type { Providers } from "./Providers.ts";
 
-export interface DashboardProps {
-  /** PostHog project ID (`project_id` path parameter). Changing it replaces the resource. */
-  readonly projectId: number;
-  readonly name: string;
-  readonly description?: string;
-  readonly pinned?: boolean;
-  readonly tags?: ReadonlyArray<string>;
-}
-
-export interface DashboardAttributes {
-  readonly projectId: number;
-  readonly id: number;
-  readonly name: string;
-  readonly description: string;
-  readonly pinned: boolean;
-  readonly tags: ReadonlyArray<string>;
-}
-
 /**
  * A PostHog dashboard managed as code over `@distilled.cloud/posthog/dashboards`.
  * Deleting the resource soft-deletes the dashboard in PostHog (`deleted: true`).
  */
-export type Dashboard = Resource<
+type Dashboard = Resource<
   "PostHog.Dashboard",
-  DashboardProps,
-  DashboardAttributes,
+  {
+    /** PostHog project ID (`project_id` path parameter). Changing it replaces the resource. */
+    readonly projectId: number;
+    readonly name: string;
+    readonly description?: string;
+    readonly pinned?: boolean;
+    readonly tags?: ReadonlyArray<string>;
+  },
+  {
+    readonly projectId: number;
+    readonly id: number;
+    readonly name: string;
+    readonly description: string;
+    readonly pinned: boolean;
+    readonly tags: ReadonlyArray<string>;
+  },
   never,
   Providers
 >;
 export const Dashboard = Resource<Dashboard>("PostHog.Dashboard");
+
+type DashboardProps = Dashboard["Props"];
+type DashboardAttributes = Dashboard["Attributes"];
 
 const toAttributes = (
   projectId: number,

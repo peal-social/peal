@@ -18,7 +18,7 @@ const Payload = Schema.Struct({
 const decodePayload = Schema.decodeUnknownOption(Payload);
 
 /** How long a count is kept after its hour. */
-export const countsKeptFor = Duration.days(1);
+const countsKeptFor = Duration.days(1);
 
 /** When a refused send may be tried again, when the count itself is out of reach. */
 const unavailableRetry = 60;

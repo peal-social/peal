@@ -12,13 +12,13 @@ import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 // statistics, asked in `shares` and `ugcPosts`; the page's followers. Every call names `Linkedin-Version`. Errors are
 // LinkedIn's JSON, which repeats the status. Synthetic data only.
 
-export interface FakeLinkedInPost {
+interface FakeLinkedInPost {
   readonly urn: string;
   readonly body: Record<string, unknown>;
   readonly createdAt: number;
 }
 
-export interface FakeLinkedInComment {
+interface FakeLinkedInComment {
   readonly urn: string;
   readonly on: string;
   readonly actor: string;

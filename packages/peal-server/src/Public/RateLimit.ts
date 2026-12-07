@@ -38,7 +38,7 @@ export class RateWindows extends Context.Service<
 >()("Peal/Public/RateWindows") {}
 
 /** One caller's requests in one minute. */
-export interface RateWindow {
+interface RateWindow {
   readonly subject: string;
   readonly window: Date;
   readonly count: number;
@@ -79,7 +79,7 @@ export const requestsPerMinuteConfig = Config.Int("PEAL_API_REQUESTS_PER_MINUTE"
 );
 
 /** Requests refused for the rate limit, by the kind of caller. Never the caller. */
-export const rateLimited = Metric.counter("peal.api.rate_limited", {
+const rateLimited = Metric.counter("peal.api.rate_limited", {
   description: "Public API requests refused for the rate limit",
   incremental: true,
 });

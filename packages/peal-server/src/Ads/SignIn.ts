@@ -32,24 +32,24 @@ import { holdingAccounts } from "./PlatformUsers.ts";
 import { SignInFailed } from "./SignInFailed.ts";
 
 /** The server has no adapter for this network: nothing is offered. */
-export class NetworkNotConnectable extends Schema.TaggedError<NetworkNotConnectable>()(
+class NetworkNotConnectable extends Schema.TaggedError<NetworkNotConnectable>()(
   "NetworkNotConnectable",
   {},
 ) {}
 
 /** The connection listed what it reaches too often lately: the next listing is allowed at `until`. */
-export class ListingLimited extends Schema.TaggedError<ListingLimited>()("ListingLimited", {
+class ListingLimited extends Schema.TaggedError<ListingLimited>()("ListingLimited", {
   until: Schema.String,
 }) {}
 
 /** An account picked that the listing did not offer, or offered without a time zone Peal counts days in. */
-export class NotOffered extends Schema.TaggedError<NotOffered>()("NotOffered", {}) {}
+class NotOffered extends Schema.TaggedError<NotOffered>()("NotOffered", {}) {}
 
 /** What a sign-in keeps: as long as the social accounts' sign-ins keep theirs. */
 const keptFor = Duration.minutes(15);
 
 /** Where the network sends the member back: the web app's page, which posts what came back to the callback route. */
-export const adsCallbackPath = (network: Network): string => `/connect/ads/${network}/callback`;
+const adsCallbackPath = (network: Network): string => `/connect/ads/${network}/callback`;
 
 const digestOf = (...parts: ReadonlyArray<string>) =>
   createHash("sha256").update(parts.join("\u0000")).digest("hex");
@@ -89,7 +89,7 @@ const Choosing = Schema.fromJsonString(
 );
 
 /** The accounts a sign-in reached, for the member to pick from with `selection`. */
-export interface Listing {
+interface Listing {
   readonly selection: string;
   readonly expiresAt: DateTime.Utc;
   /** `connectable` false where the network gave no time zone Peal counts days in. */
@@ -101,7 +101,7 @@ type SignerFailure = Effect.Error<ReturnType<AdsClient["Signer"]>>;
 type InternalClient = typeof AdsInternalApi.Client.Service;
 type InternalFailure = Effect.Error<ReturnType<InternalClient["RecordSignIn"]>>;
 
-export type SignInFailure =
+type SignInFailure =
   | SignerFailure
   | InternalFailure
   | NetworkNotConnectable

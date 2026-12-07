@@ -29,7 +29,7 @@ const Choose = Schema.Struct({
 });
 
 /** The status of each refusal: the model's, the network's, the server's. */
-export const statusOf = (tag: string): number => {
+const statusOf = (tag: string): number => {
   switch (tag) {
     case "Unauthorized":
     case "NotSignedIn":

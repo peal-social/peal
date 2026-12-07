@@ -36,6 +36,7 @@ import type {
   NetworkManagementAdapter,
 } from "../../Ads/ManagementTypes.ts";
 import type { Reach } from "../../Ads/NetworkAdapter.ts";
+import { createdManagedAdSet } from "../AdsHelpers.ts";
 import { type Failed, google } from "../Google/Gcp.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { minorUnitsOfMicros, refusalOf } from "./GoogleAdsNetwork.ts";
@@ -593,21 +594,10 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
             );
           }
 
-          return {
-            id: adGroupId,
-            campaignId: reach.campaignId,
-            name: reach.name,
-            status: "paused" as const,
-            optimizationGoal: reach.optimizationGoal ?? null,
+          return createdManagedAdSet(adGroupId, reach, {
             billingEvent: "CLICKS",
             bidStrategy: reach.bidStrategy ?? "manualCpc",
-            bidAmount: reach.bidAmount ?? null,
-            dailyBudget: reach.budget.type === "daily" ? reach.budget.amount : null,
-            lifetimeBudget: reach.budget.type === "lifetime" ? reach.budget.amount : null,
-            startsAt: reach.startsAt,
-            endsAt: reach.endsAt,
-            targeting: reach.targeting,
-          };
+          });
         }),
       ),
 

@@ -8,7 +8,7 @@ import type { Signal, TelemetryStage } from "./Settings.ts";
  * ingest token, which may only write to its three datasets. The token
  * stays `Redacted`, in the stack's encrypted state.
  */
-export interface TelemetryOutputs {
+interface TelemetryOutputs {
   readonly edgeUrl: string;
   readonly datasets: Readonly<Record<Signal, string>>;
   readonly ingestToken: Redacted.Redacted<string>;

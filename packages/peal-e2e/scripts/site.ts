@@ -31,7 +31,7 @@ export const siteUrlFile = path.join(
 );
 
 /** The address the edge says the visitor came from: a documentation range. */
-export const visitorAddress = "203.0.113.7";
+const visitorAddress = "203.0.113.7";
 
 const types: ReadonlyMap<string, string> = new Map([
   [".css", "text/css"],

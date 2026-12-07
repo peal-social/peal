@@ -16,7 +16,7 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
 /** The command line's OAuth client, which every Peal server registers under this id. */
-export const cliClientId = "peal-cli";
+const cliClientId = "peal-cli";
 
 /** The device authorization grant (RFC 8628). */
 const deviceGrant = "urn:ietf:params:oauth:grant-type:device_code";
@@ -28,7 +28,7 @@ const scope = "offline_access workspace:read workspace:write workspace:publish w
 export const defaultServerUrl = "https://app.peal.social";
 
 /** The server's address, from `PEAL_URL`, Peal Cloud by default. */
-export const serverUrl = Config.String("PEAL_URL").pipe(
+const serverUrl = Config.String("PEAL_URL").pipe(
   Config.withDefault(defaultServerUrl),
   Config.map((url) => new URL(url).origin),
 );
@@ -266,7 +266,7 @@ const savedFrom = (answer: typeof TokenAnswer.Type, resource: string, previous?:
   );
 
 /** Signed in at a terminal and refused or abandoned. */
-export class SignInFailed extends Schema.TaggedError<SignInFailed>()("SignInFailed", {
+class SignInFailed extends Schema.TaggedError<SignInFailed>()("SignInFailed", {
   reason: Schema.String,
 }) {}
 
@@ -368,7 +368,7 @@ export const logout = Command.make("logout", {}, () =>
  * when it ends within a minute, and saved again. None when this terminal
  * is not signed in, or its sign-in can no longer be renewed.
  */
-export const savedAccessToken = Effect.gen(function* () {
+const savedAccessToken = Effect.gen(function* () {
   const base = yield* serverUrl;
   const file = yield* readFile;
   const saved = file.servers[base];

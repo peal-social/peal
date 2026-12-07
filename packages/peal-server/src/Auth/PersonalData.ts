@@ -40,7 +40,7 @@ import {
 // route's own (`Me.ts`).
 
 /** The copy's sections, by model, each in its model's own schema. */
-export const ModelsData = Schema.Struct({
+const ModelsData = Schema.Struct({
   publishing: Publishing.Section,
   blogs: Blogs.Section,
   media: Media.Section,
@@ -58,7 +58,7 @@ export const ModelsData = Schema.Struct({
     hold: Schema.Struct({ held: Schema.Boolean, closedAt: Schema.NullOr(Schema.DateTimeUtc) }),
   }),
 });
-export type ModelsData = typeof ModelsData.Type;
+type ModelsData = typeof ModelsData.Type;
 
 const encode = Schema.encodeEffect(Schema.toCodecJson(ModelsData));
 
@@ -66,7 +66,7 @@ const encode = Schema.encodeEffect(Schema.toCodecJson(ModelsData));
 const asSections = Schema.decodeUnknownEffect(Schema.Record(Schema.String, Schema.Unknown));
 
 /** Each model's port, as the server implements it, reading as the person. */
-export const personalDataLayers = Layer.mergeAll(
+const personalDataLayers = Layer.mergeAll(
   PublishingPersonalDataLive,
   BlogsPersonalDataLive,
   MediaPersonalDataLive,

@@ -26,10 +26,10 @@ import type { SiteFile } from "./SiteFiles.ts";
 // and adopted only when exactly one matches.
 
 /** How far before the call a post made by it may say it was made: the site's clock and Peal's may differ. */
-export const clockSlack = Duration.minutes(1);
+const clockSlack = Duration.minutes(1);
 
 /** How long after its call a post may have been made by it: one of the same title made later is another. */
-export const searchWindow = Duration.days(1);
+const searchWindow = Duration.days(1);
 
 /** Whether `at` lies in the window of a call that began at `startedAt`. */
 export const inWindow = (startedAt: DateTime.Utc, at: string | null | undefined): boolean => {
@@ -67,9 +67,7 @@ export const outageOf = (
       : null;
 
 /** The media model's refusal of a file, in the blogs model's words. */
-export const mediaFailure = (
-  failure: MediaRefused | Unavailable,
-): MediaRejected | PlatformUnavailable =>
+const mediaFailure = (failure: MediaRefused | Unavailable): MediaRejected | PlatformUnavailable =>
   failure._tag === "MediaRefused"
     ? MediaRejected.make({ code: failure.code })
     : PlatformUnavailable.make({ code: failure.code });

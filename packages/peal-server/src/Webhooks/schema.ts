@@ -16,7 +16,7 @@ import {
 // reads, the sealed signing secrets and header values of endpoints, and
 // the counts of what members send by hand. Never a secret or a header
 // value in clear; never a request body or a receiver's whole answer.
-export const webhooksSchema = pgSchema("webhooks");
+const webhooksSchema = pgSchema("webhooks");
 
 /**
  * Each delivery of an event to an endpoint, as its log shows it: the

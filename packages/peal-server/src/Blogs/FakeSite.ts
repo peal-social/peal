@@ -29,11 +29,11 @@ import {
  * or takes them and its answer never comes back (`lose`): the post is
  * made, changed or taken off, and the server cannot know.
  */
-export const FakeSiteMode = Schema.Literals(["answer", "refuse", "unavailable", "lose"]);
+const FakeSiteMode = Schema.Literals(["answer", "refuse", "unavailable", "lose"]);
 export type FakeSiteMode = typeof FakeSiteMode.Type;
 
 /** A post the fake site holds: what it was sent, in the format its platform takes, and what became of it. */
-export const FakeSitePost = Schema.Struct({
+const FakeSitePost = Schema.Struct({
   platformPostId: Schema.String,
   socialAccountId: Schema.String,
   /** The key of the call that made it; null for one planted, made by someone else. */
@@ -46,10 +46,10 @@ export const FakeSitePost = Schema.Struct({
   removed: Schema.Boolean,
   updates: Schema.Int,
 });
-export type FakeSitePost = typeof FakeSitePost.Type;
+type FakeSitePost = typeof FakeSitePost.Type;
 
 /** How many calls of each kind reached it, taken or not, and how many files it took. */
-export const FakeSiteCalls = Schema.Struct({
+const FakeSiteCalls = Schema.Struct({
   publish: Schema.Int,
   resume: Schema.Int,
   find: Schema.Int,
@@ -57,10 +57,10 @@ export const FakeSiteCalls = Schema.Struct({
   update: Schema.Int,
   uploads: Schema.Int,
 });
-export type FakeSiteCalls = typeof FakeSiteCalls.Type;
+type FakeSiteCalls = typeof FakeSiteCalls.Type;
 
 /** Everything the fake site holds: its mode, how many posts it made, its posts and its counts. */
-export const FakeSiteState = Schema.Struct({
+const FakeSiteState = Schema.Struct({
   mode: FakeSiteMode,
   made: Schema.Int,
   posts: Schema.Array(FakeSitePost),
@@ -69,7 +69,7 @@ export const FakeSiteState = Schema.Struct({
 export type FakeSiteState = typeof FakeSiteState.Type;
 
 /** The fake site as it starts. */
-export const emptyFakeSite: FakeSiteState = {
+const emptyFakeSite: FakeSiteState = {
   mode: "answer",
   made: 0,
   posts: [],

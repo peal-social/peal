@@ -11,7 +11,7 @@ type ValidateUserInfo = NonNullable<NonNullable<BetterAuthOptions["user"]>["vali
  * the browser is sent back to (`?error=<code>`), which the web app says in
  * words.
  */
-export const providerRefusals = {
+const providerRefusals = {
   /** The provider did not say it confirmed the address (`email_verified`). */
   unverified: "provider_email_unverified",
   /** What the provider gave as the address is none. */
@@ -31,7 +31,7 @@ export const providerRefusals = {
  * says: a Gmail address, or one of the domain Google Workspace manages it
  * for (`hd`). For any other, the mailbox may have changed hands since.
  */
-export const googleVouchesFor = (email: string, hd: unknown) => {
+const googleVouchesFor = (email: string, hd: unknown) => {
   const address = email.trim().toLowerCase();
   const domain = address.slice(address.lastIndexOf("@") + 1);
   return (

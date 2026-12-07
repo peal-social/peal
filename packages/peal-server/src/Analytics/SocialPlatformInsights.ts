@@ -1,12 +1,8 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
-import { PostNotFound } from "peal-contract/Errors";
-import { PlatformUnreachable } from "peal-contract/LookupsGroup";
+import type { PostNotFound } from "peal-contract/Errors";
 import type { Range } from "peal-domain-analytics/Range";
-import { Snapshots } from "peal-domain-analytics/Snapshots";
-import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import {
@@ -24,7 +20,7 @@ import {
   type TikTokDemographicsData,
 } from "../Platforms/TikTok/TikTokDeepInsights.ts";
 import { tiktokSettings } from "../Platforms/TikTok/TikTokSettings.ts";
-import { type LiveInsightError, makeLiveInsightGuard } from "./LiveInsights.ts";
+import { type LiveInsightError, liveInsightsLayer } from "./LiveInsights.ts";
 
 /**
  * Live LinkedIn Organization & TikTok deep-insights service, guarded by
@@ -66,71 +62,29 @@ export const socialPlatformInsightsFromReaders = (readers: {
   readonly linkedin: LinkedInDeepInsightsReader | null;
   readonly tiktok: TikTokDeepInsightsReader | null;
 }) =>
-  Layer.effect(
-    SocialPlatformInsights,
-    Effect.gen(function* () {
-      const guard = yield* makeLiveInsightGuard;
-      const snapshots = yield* Snapshots;
-      const context = yield* Effect.context<never>();
-
-      return SocialPlatformInsights.of({
-        linkedinOrganizationInsights: ({ workspaceId, socialAccountId, range }) =>
-          readers.linkedin === null
-            ? Effect.fail(PlatformUnreachable.make({}))
-            : guard({
-                workspaceId,
-                socialAccountId,
-                expectedPlatform: "linkedin",
-                run: (call) => readers.linkedin!.organizationInsights(call, range),
-              }),
-        linkedinFollowerDemographics: ({ workspaceId, socialAccountId }) =>
-          readers.linkedin === null
-            ? Effect.fail(PlatformUnreachable.make({}))
-            : guard({
-                workspaceId,
-                socialAccountId,
-                expectedPlatform: "linkedin",
-                run: (call) => readers.linkedin!.followerDemographics(call),
-              }),
-        linkedinPostReactions: ({ workspaceId, socialAccountId, postId }) =>
-          readers.linkedin === null
-            ? Effect.fail(PlatformUnreachable.make({}))
-            : Effect.gen(function* () {
-                const tracked = yield* snapshots.post(workspaceId, PostTargetId.make(postId));
-                const platformPostId = Option.match(tracked, {
-                  onNone: () => postId,
-                  onSome: (history) => history.platformPostId,
-                });
-                const data = yield* guard({
-                  workspaceId,
-                  socialAccountId,
-                  expectedPlatform: "linkedin",
-                  mapNotFound: () => PostNotFound.make({ postId }),
-                  run: (call) => readers.linkedin!.postReactions(call, platformPostId),
-                });
-                return { platformPostId, ...data };
-              }).pipe(Effect.provide(context)),
-        tiktokAccountInsights: ({ workspaceId, socialAccountId, range }) =>
-          readers.tiktok === null
-            ? Effect.fail(PlatformUnreachable.make({}))
-            : guard({
-                workspaceId,
-                socialAccountId,
-                expectedPlatform: "tiktok",
-                run: (call) => readers.tiktok!.accountInsights(call, range),
-              }),
-        tiktokDemographics: ({ workspaceId, socialAccountId }) =>
-          readers.tiktok === null
-            ? Effect.fail(PlatformUnreachable.make({}))
-            : guard({
-                workspaceId,
-                socialAccountId,
-                expectedPlatform: "tiktok",
-                run: (call) => readers.tiktok!.demographics(call),
-              }),
-      });
-    }),
-  );
+  liveInsightsLayer(SocialPlatformInsights, ({ forPlatform }) => {
+    const linkedin = forPlatform("linkedin");
+    const tiktok = forPlatform("tiktok");
+    return {
+      linkedinOrganizationInsights: linkedin.optionalWithRange(
+        readers.linkedin,
+        (reader, call, range) => reader.organizationInsights(call, range),
+      ),
+      linkedinFollowerDemographics: linkedin.optionalWithoutArgs(readers.linkedin, (reader, call) =>
+        reader.followerDemographics(call),
+      ),
+      linkedinPostReactions: linkedin.optionalWithPostId(
+        readers.linkedin,
+        (reader, call, platformPostId) => reader.postReactions(call, platformPostId),
+      ),
+      tiktokAccountInsights: tiktok.optionalWithRange(readers.tiktok, (reader, call, range) =>
+        reader.accountInsights(call, range),
+      ),
+      tiktokDemographics: tiktok.optionalWithoutArgs(readers.tiktok, (reader, call) =>
+        reader.demographics(call),
+      ),
+    };
+  });
 
 export const SocialPlatformInsightsLive = Layer.unwrap(
   Effect.gen(function* () {

@@ -30,8 +30,8 @@ import { locationPath } from "./GoogleBusinessAdapter.ts";
 // to settle a reply left in doubt. Peal keeps the reviewer's name only
 // (none for an anonymous one), and counts the photos.
 
-export const reviewsPageSize = 50;
-export const reviewsPagesPerRead = 10;
+const reviewsPageSize = 50;
+const reviewsPagesPerRead = 10;
 
 const ratings: Readonly<Record<string, number>> = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
 

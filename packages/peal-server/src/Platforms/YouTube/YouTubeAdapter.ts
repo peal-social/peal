@@ -205,7 +205,7 @@ const optionsOf = (call: PublishCall): YouTubeOptions | null =>
   call.options?.platform === "youtube" ? call.options : null;
 
 /** What videos.insert is given of the options: each field only when chosen. */
-export const metadataOf = (text: string, chosen: YouTubeOptions) => {
+const metadataOf = (text: string, chosen: YouTubeOptions) => {
   const snippet: VideoSnippet = {
     title: chosen.title ?? "",
     description: text,

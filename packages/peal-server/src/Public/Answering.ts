@@ -38,7 +38,7 @@ import { connectSocialAccounts, readSocialAccounts } from "peal-domain-social-ac
 // nothing else).
 
 /** What a member's actor reads an answer as: their own permissions, and the reads given, where they hold one of `holds`. */
-export const widened =
+const widened =
   (holds: ReadonlyArray<Permission>, reads: ReadonlyArray<Permission>) =>
   (actor: Actor): Actor =>
     actor._tag === "Member" && holds.some((permission) => actor.permissions.includes(permission))

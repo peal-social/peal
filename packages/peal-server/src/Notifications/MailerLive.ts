@@ -27,6 +27,7 @@ import {
 } from "peal-emails";
 import type { MailDeliveryFailed } from "../Mail/MailDeliveryFailed.ts";
 import { Mailer } from "../Mail/Mailer.ts";
+import { mailIdentityConfig, optionalTrimmedConfig } from "../Mail/MailSettings.ts";
 import { AppLinks } from "./AppLinks.ts";
 import { DigestLinks } from "./DigestLinks.ts";
 import { DigestSources, type Range } from "./DigestSources.ts";
@@ -34,22 +35,15 @@ import { Workforce } from "./MembersLive.ts";
 import { eventOf, type NameOf, pageOf } from "./NoticeEvents.ts";
 import { People, type Person } from "./People.ts";
 
-const optional = (name: string) =>
-  Config.option(Config.String(name)).pipe(
-    Config.map(Option.map((value) => value.trim())),
-    Config.map(Option.filter((value) => value !== "")),
-  );
-
 /**
  * What the notifications' emails carry besides the transport: who sends,
  * in each language (`PEAL_MAIL_IDENTITY`, `PEAL_MAIL_IDENTITY_FR`, as
  * sign-in's emails), and who signs the welcome (`PEAL_MAIL_WELCOME_SIGNER`,
  * unset: no welcome is sent).
  */
-export const NoticeMailSettings = Config.all({
-  en: optional("PEAL_MAIL_IDENTITY"),
-  fr: optional("PEAL_MAIL_IDENTITY_FR"),
-  signer: optional("PEAL_MAIL_WELCOME_SIGNER"),
+const NoticeMailSettings = Config.all({
+  identity: mailIdentityConfig,
+  signer: optionalTrimmedConfig("PEAL_MAIL_WELCOME_SIGNER"),
 });
 
 /**
@@ -136,7 +130,7 @@ export const NotificationsMailerLive = NotificationsMailer.toLayer(
     const settings = yield* NoticeMailSettings;
     const letterheadIn = (locale: "en" | "fr"): Letterhead => ({
       assetsUrl: links.assets,
-      identity: Option.getOrNull(settings[locale]),
+      identity: Option.getOrNull(settings.identity[locale]),
     });
     const render = (rendering: () => Promise<RenderedEmail>) => Effect.promise(rendering);
     const reader = (userId: UserId) =>

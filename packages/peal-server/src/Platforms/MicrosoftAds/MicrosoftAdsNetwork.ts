@@ -3,7 +3,6 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
 import type { AdEntityStatus, AdWritableStatus } from "peal-contract/AdsSchemas";
 import type { AdInsightRow } from "peal-contract/AdsSchemasB2";
 import type { AdTargetingOption } from "peal-contract/AdsSchemasC1";
@@ -17,7 +16,6 @@ import {
   TokenRejected,
 } from "peal-domain-ads/Placement/NetworkErrors";
 import type { Campaign, InsightDay, Snapshot } from "peal-domain-ads/Reads/Insights";
-import { TimeZone } from "peal-domain-ads/TimeZone";
 import type { HashedAudienceUser, HashedConversionEvent } from "../../Ads/AudienceHashing.ts";
 import type {
   ManagedAd,
@@ -32,8 +30,19 @@ import type {
 } from "../../Ads/ManagementTypes.ts";
 import type { ListedAccount, NetworkAdapter, NetworkSignIn } from "../../Ads/NetworkAdapter.ts";
 import { SignInFailed } from "../../Ads/SignInFailed.ts";
+import {
+  adsOAuthClient,
+  asArray,
+  asRecord,
+  decodeCurrency,
+  decodeTimeZone,
+  minorFromDecimal,
+  numOf,
+  rawAccountId,
+  strOf,
+} from "../AdsHelpers.ts";
 import { json } from "../Exchange.ts";
-import { type OAuthClient, oauthClientOf } from "../OAuthCode.ts";
+import type { OAuthClient } from "../OAuthCode.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 
 const MS_OAUTH_AUTH = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize";
@@ -49,47 +58,16 @@ export interface MicrosoftAdsSettings {
 
 const msAdsScopes = ["https://ads.microsoft.com/msads.manage", "offline_access"];
 
-export const microsoftAdsSettings: Effect.Effect<MicrosoftAdsSettings | null> = Effect.gen(
-  function* () {
-    const client = yield* oauthClientOf("MICROSOFT_ADS");
-    if (client === null) return null;
-    const tokenOpt = yield* Config.option(Config.Redacted("MICROSOFT_ADS_DEVELOPER_TOKEN"));
-    const devToken = Option.filter(tokenOpt, (v) => Redacted.value(v).trim().length > 0);
-    if (Option.isNone(devToken)) return null;
-    return { client, developerToken: devToken.value };
-  },
-).pipe(Effect.orElseSucceed(() => null));
-
-const decodeCurrency = Schema.decodeUnknownOption(Currency);
-const decodeTimeZone = Schema.decodeUnknownOption(TimeZone);
-
-const rawAccountId = (networkAccountId: NetworkAccountId): string => {
-  const idx = networkAccountId.indexOf(":");
-  return idx === -1 ? networkAccountId : networkAccountId.slice(idx + 1);
-};
-
-const asRecord = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-
-const asArray = (value: unknown): ReadonlyArray<Record<string, unknown>> =>
-  Array.isArray(value) ? value.map(asRecord) : [];
-
-const strOf = (value: unknown, fallback = ""): string =>
-  typeof value === "string" ? value : typeof value === "number" ? String(value) : fallback;
-
-const numOf = (value: unknown, fallback = 0): number => {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string") {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : fallback;
-  }
-  return fallback;
-};
+const microsoftAdsSettings: Effect.Effect<MicrosoftAdsSettings | null> = Effect.gen(function* () {
+  const client = yield* adsOAuthClient("MICROSOFT_ADS");
+  if (client === null) return null;
+  const tokenOpt = yield* Config.option(Config.Redacted("MICROSOFT_ADS_DEVELOPER_TOKEN"));
+  const devToken = Option.filter(tokenOpt, (v) => Redacted.value(v).trim().length > 0);
+  if (Option.isNone(devToken)) return null;
+  return { client, developerToken: devToken.value };
+}).pipe(Effect.orElseSucceed(() => null));
 
 const decimalFromMinor = (minor: number): number => Math.max(0.01, minor / 100);
-const minorFromDecimal = (val: unknown): number => Math.round(numOf(val, 0) * 100);
 
 const toMsStatus = (status: AdWritableStatus): "Active" | "Paused" =>
   status === "active" ? "Active" : "Paused";

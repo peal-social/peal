@@ -3,16 +3,14 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
-import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { rateCard } from "peal-contract/rate-card";
 import { InternalApi as AuditLogsInternalApi } from "peal-domain-audit-logs/InternalApi.api";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { StaffReason } from "peal-domain-shared/StaffReason";
-import { Authenticator } from "../Auth/Authenticator.ts";
+import { authenticateStaff, noStoreJson } from "../Auth/Me.ts";
 import { dateAt } from "../Dates.ts";
 import { randomUuid } from "../RandomIds.ts";
 import { RateWindows, requestsPerMinuteConfig, windowOf } from "./RateLimit.ts";
@@ -23,17 +21,14 @@ import { maxWorkspacePerMinute, WorkspaceLimits } from "./WorkspaceLimits.ts";
 // in a minute over the last ten (what `api.rate_windows` keeps), each named
 // by its key's id or its application's client id and person, never a secret.
 
-const answer = (status: number, body: unknown) =>
-  HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
-
 /** How many minutes back the page reads: what the windows keep. */
-export const minutesRead = 10;
+const minutesRead = 10;
 
 /** How many of the busiest minutes the page lists. */
-export const callersListed = 50;
+const callersListed = 50;
 
 /** A caller as the windows name it: `key:<id>`, or `app:<client id>:<user id>`. */
-export const callerOf = (subject: string) => {
+const callerOf = (subject: string) => {
   const [kind = "", ...rest] = subject.split(":");
   if (kind === "key")
     return { kind: "key" as const, keyId: rest.join(":"), clientId: null, userId: null };
@@ -46,18 +41,6 @@ export const callerOf = (subject: string) => {
     };
   return { kind: "other" as const, keyId: null, clientId: null, userId: null };
 };
-
-/** Staff in their own session: their id, or the answer that refuses anyone else. */
-const staffOf = (write: boolean) =>
-  Effect.gen(function* () {
-    const request = yield* HttpServerRequest;
-    const authenticator = yield* Authenticator;
-    const actor = yield* authenticator.authenticate(request.headers, { write }).pipe(Effect.option);
-    if (actor._tag === "None") return Result.fail(answer(401, { _tag: "Unauthorized" }));
-    if (actor.value._tag !== "Staff") return Result.fail(answer(403, { _tag: "StaffOnly" }));
-    const staffId: string = actor.value.staffId;
-    return Result.succeed(staffId);
-  });
 
 /**
  * `GET /staff/rate-limits`: `{ perMinute, withoutPaymentMethod, since,
@@ -72,15 +55,15 @@ const staffOf = (write: boolean) =>
  */
 const rateLimits = (perMinute: number) =>
   Effect.gen(function* () {
-    const staff = yield* staffOf(false);
-    if (Result.isFailure(staff)) return staff.failure;
+    const staff = yield* authenticateStaff(false);
+    if (staff._tag === "Denied") return staff.response;
     const windows = yield* RateWindows;
     const since = dateAt(
       windowOf(yield* Clock.currentTimeMillis).getTime() - (minutesRead - 1) * 60_000,
     );
     const busiest = yield* windows.busiest(since, callersListed);
     const own = yield* (yield* WorkspaceLimits).list;
-    return answer(200, {
+    return noStoreJson(200, {
       perMinute,
       withoutPaymentMethod: rateCard.apiRequestsPerMinute.withoutPaymentMethod,
       since: since.toISOString(),
@@ -110,21 +93,21 @@ const LimitBody = Schema.Struct({
  * within a minute, as each process reads a limit again after one.
  */
 const setLimit = Effect.gen(function* () {
-  const staff = yield* staffOf(true);
-  if (Result.isFailure(staff)) return staff.failure;
+  const staff = yield* authenticateStaff(true);
+  if (staff._tag === "Denied") return staff.response;
   const request = yield* HttpServerRequest;
   const body = yield* request.json.pipe(
     Effect.flatMap(Schema.decodeUnknownEffect(LimitBody)),
     Effect.option,
   );
   if (Option.isNone(body)) {
-    return answer(400, {
+    return noStoreJson(400, {
       _tag: "BadRequest",
       message: `Say why, and give a limit from 1 to ${maxWorkspacePerMinute} a minute, or null.`,
     });
   }
   const workspaceId = (yield* HttpRouter.params)["workspaceId"] ?? "";
-  if (workspaceId === "") return answer(404, { _tag: "WorkspaceNotFound" });
+  if (workspaceId === "") return noStoreJson(404, { _tag: "WorkspaceNotFound" });
   const now = yield* DateTime.now;
   const auditLogs = yield* AuditLogsInternalApi.Client;
   const requestId = request.headers["x-request-id"] ?? (yield* randomUuid);
@@ -132,7 +115,7 @@ const setLimit = Effect.gen(function* () {
     .RecordStaffEntry(
       {
         day: calendarDayOf(now),
-        staffId: staff.success,
+        staffId: staff.staffId,
         action: "apiStaff.setRequestLimit",
         reason: body.value.reason,
         result: "success",
@@ -151,10 +134,10 @@ const setLimit = Effect.gen(function* () {
   yield* (yield* WorkspaceLimits).set(workspaceId, {
     perMinute: body.value.requestsPerMinute,
     reason: body.value.reason,
-    setBy: staff.success,
+    setBy: staff.staffId,
     setAt: DateTime.toDateUtc(now),
   });
-  return answer(200, { workspaceId, requestsPerMinute: body.value.requestsPerMinute });
+  return noStoreJson(200, { workspaceId, requestsPerMinute: body.value.requestsPerMinute });
 });
 
 /** The staff's read of the public API's rate limit, and the limits they set for one workspace. */

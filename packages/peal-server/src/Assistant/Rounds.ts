@@ -9,7 +9,7 @@ import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { ownerOf } from "peal-ai/Letter";
-import { languageModelOf, Writer, writerOptions } from "peal-ai/Models";
+import { languageModelOf } from "peal-ai/Models";
 import { InternalApi as AssistantInternalApi } from "peal-domain-assistant/InternalApi.api";
 import type { Source } from "peal-domain-assistant/Request/Regime";
 import { RequestId } from "peal-domain-assistant/Request/Request.id";
@@ -28,7 +28,7 @@ import { ServerModels } from "./ServerModels.ts";
  * each round, as their agent), or the member a writing request was made
  * by. Keyed by what the session's first message names (`peal-ai/Letter`).
  */
-export type Owner =
+type Owner =
   | {
       readonly _tag: "Desk";
       readonly workspaceId: WorkspaceId;
@@ -295,6 +295,3 @@ export const RoundsLive = Layer.effect(
     return service as unknown as LanguageModel.LanguageModel;
   }),
 );
-
-/** The `Writer` backed by {@link RoundsLive}: what the processes' harness runs on. */
-export const WriterLive = Writer.layer(RoundsLive, writerOptions);

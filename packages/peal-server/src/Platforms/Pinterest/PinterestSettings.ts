@@ -14,6 +14,19 @@ export interface PinterestSettings {
   readonly processingPolls: number;
 }
 
+/** Builds Pinterest settings for an already-resolved OAuth client, applying `PINTEREST_SANDBOX`. */
+export const pinterestSettingsFor = (client: OAuthClient) =>
+  Config.Boolean("PINTEREST_SANDBOX").pipe(
+    Config.withDefault(false),
+    Effect.map((sandbox): PinterestSettings => ({
+      client,
+      api: new URL(sandbox ? "https://api-sandbox.pinterest.com" : "https://api.pinterest.com"),
+      authorization: new URL("https://www.pinterest.com/oauth/"),
+      processingPoll: Duration.seconds(5),
+      processingPolls: 120,
+    })),
+  );
+
 /**
  * Pinterest's settings, or none when the operator registered no app there:
  * `PINTEREST_APP_ID` and `PINTEREST_APP_SECRET`, one alone stops the
@@ -24,13 +37,5 @@ export interface PinterestSettings {
 export const pinterestSettings = Effect.gen(function* () {
   const client = yield* oauthClientOf("PINTEREST", "APP_ID", "APP_SECRET");
   if (client === null) return null;
-  const sandbox = yield* Config.Boolean("PINTEREST_SANDBOX").pipe(Config.withDefault(false));
-  const settings: PinterestSettings = {
-    client,
-    api: new URL(sandbox ? "https://api-sandbox.pinterest.com" : "https://api.pinterest.com"),
-    authorization: new URL("https://www.pinterest.com/oauth/"),
-    processingPoll: Duration.seconds(5),
-    processingPolls: 120,
-  };
-  return settings;
+  return yield* pinterestSettingsFor(client);
 });

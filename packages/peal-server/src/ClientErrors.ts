@@ -45,7 +45,7 @@ const upTo = (length: number) => Schema.String.check(Schema.isMaxLength(length))
 const TraceIdSchema = upTo(limits.traceId).check(Schema.isPattern(/^[0-9a-f]{32}$/u));
 
 /** The web app's report: nothing that names who met the error (no user, workspace, query or cookie). */
-export const ClientErrorReportSchema = Schema.Struct({
+const ClientErrorReportSchema = Schema.Struct({
   digest: Schema.NullOr(upTo(limits.digest)),
   kind: Schema.Literals(["uncaught", "unhandledRejection", "boundary", "server"]),
   message: upTo(limits.message),
@@ -61,13 +61,13 @@ export type ClientErrorReport = typeof ClientErrorReportSchema.Type;
 const decodeReport = Schema.decodeUnknownOption(Schema.fromJsonString(ClientErrorReportSchema));
 
 /** Reports logged, by kind. */
-export const clientErrors = Metric.counter("peal.client_errors", {
+const clientErrors = Metric.counter("peal.client_errors", {
   description: "Errors the web app reported, in browsers and on its server",
   incremental: true,
 });
 
 /** Reports dropped, by reason: `rateLimited`, `tooLarge` or `invalid`. */
-export const droppedClientErrors = Metric.counter("peal.client_errors.dropped", {
+const droppedClientErrors = Metric.counter("peal.client_errors.dropped", {
   description: "Error reports from the web app that the server dropped",
   incremental: true,
 });
@@ -92,7 +92,7 @@ const idSegment =
   /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{6,}|[\w-]{24,})$/iu;
 
 /** Text without the addresses, ids, keys, tokens and queries it quotes. */
-export const redactText = (text: string): string =>
+const redactText = (text: string): string =>
   text
     .replaceAll(queries, "$1?[redacted]")
     .replaceAll(emails, "[email]")

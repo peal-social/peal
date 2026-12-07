@@ -45,6 +45,7 @@ import type {
 } from "../../Ads/NetworkAdapter.ts";
 import type { Placed } from "../../Ads/Placings.ts";
 import { SignInFailed } from "../../Ads/SignInFailed.ts";
+import { unavailableFromTransport } from "../AdsHelpers.ts";
 import {
   type As,
   decoded,
@@ -98,8 +99,8 @@ export interface MetaAdsSettings {
 }
 
 /** From Meta's "Authorization" page of the Marketing API: reading, and making ads that show a Page's post. */
-export const readScope = "ads_read";
-export const spendScopes = [
+const readScope = "ads_read";
+const spendScopes = [
   "ads_management",
   "pages_show_list",
   "pages_read_engagement",
@@ -260,14 +261,8 @@ type Reads = NetworkRefused | NetworkUnavailable | TokenRejected;
 type Writes = Reads | OutcomeUnknown;
 
 /** What a failed read means: Meta busy or out is for now; its own refusal by code; a refused token signs in again. */
-export const readFailure = (failed: Failed): Reads => {
-  if (failed._tag === "NoAnswer")
-    return NetworkUnavailable.make({
-      code: failed.noAnswer.reason ?? "noAnswer",
-      retryAfterMillis: null,
-    });
-  if (failed._tag === "Unreadable")
-    return NetworkUnavailable.make({ code: "unreadableAnswer", retryAfterMillis: null });
+const readFailure = (failed: Failed): Reads => {
+  if (failed._tag !== "Answered") return unavailableFromTransport(failed);
   const refusal = refusalOf(failed);
   switch (refusal._tag) {
     case "token":
@@ -307,7 +302,7 @@ export const readFailure = (failed: Failed): Reads => {
  * no answer, an unreadable answer or Meta failing on it says nothing of
  * what it did (`OutcomeUnknown`); any other answer is Meta's refusal.
  */
-export const writeFailure = (failed: Failed): Writes => {
+const writeFailure = (failed: Failed): Writes => {
   if (failed._tag === "NoAnswer") {
     return failed.noAnswer.sent === "unsent"
       ? NetworkUnavailable.make({

@@ -101,7 +101,7 @@ export const pageScopes = [
 ] as const;
 
 /** Reading a page's comments and answering them, asked where the inbox reads LinkedIn. */
-export const commentScopes = ["r_organization_social_feed", "w_organization_social_feed"] as const;
+const commentScopes = ["r_organization_social_feed", "w_organization_social_feed"] as const;
 
 /** The roles that post a page's own updates. */
 const postingRoles: ReadonlySet<string> = new Set(["ADMINISTRATOR", "CONTENT_ADMINISTRATOR"]);

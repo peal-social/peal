@@ -261,7 +261,7 @@ const targetOf = (target: Target, postSchedule: Schedule | null): PublicPost["ta
 };
 
 /** A post as the contract shows it. */
-export const postOf = (
+const postOf = (
   postId: string,
   state: Extract<PostState, { readonly _tag: "Created" }>,
 ): PublicPost => {

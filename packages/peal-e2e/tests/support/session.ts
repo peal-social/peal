@@ -8,8 +8,7 @@ import { serverUrlFile } from "../../scripts/run-files.ts";
  * The run's server's own address (scripts/serve.ts): its test routes
  * (`/test/…`) answer there, as the web app forwards only `/api`.
  */
-export const serverUrl = (): string =>
-  readFileSync(serverUrlFile, "utf-8").trim();
+const serverUrl = (): string => readFileSync(serverUrlFile, "utf-8").trim();
 
 /** What a test route takes: a flat JSON object of ids, names and counts. */
 export type RouteBody = Readonly<Record<string, string | number>>;

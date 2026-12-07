@@ -5,7 +5,7 @@ import { boolean, index, jsonb, pgSchema, primaryKey, text, timestamp } from "dr
 // its `NoticeLedger` and `ReadLedger` projections write and its `List` and
 // `Unread` queries read. Ids, kinds and instants only: a notice holds no
 // text a person wrote, no name and no address.
-export const notificationsSchema = pgSchema("notifications");
+const notificationsSchema = pgSchema("notifications");
 
 /** Each notice still kept, as it was asked for, and whether it was dealt with. */
 export const notices = notificationsSchema.table(

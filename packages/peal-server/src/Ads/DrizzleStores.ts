@@ -19,7 +19,7 @@ import {
 } from "peal-domain-ads/Reads/ListingPace";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { dateAt } from "../Dates.ts";
-import { sharedDrizzle } from "../SharedDrizzle.ts";
+import { decodeCursorPage, sharedDrizzle } from "../SharedDrizzle.ts";
 import { AlertDismissals } from "./AlertDismissals.ts";
 import { ConversionDedup } from "./ConversionDedup.ts";
 import { LeadMetadata, type LeadMetadataRow } from "./LeadMetadata.ts";
@@ -50,7 +50,7 @@ const decodeDescribed = Schema.decodeUnknownEffect(Described);
 const toDate = (at: DateTime.Utc) => new Date(DateTime.toEpochMillis(at));
 
 /** The ad accounts' index on Postgres (`ads.accounts`). */
-export const DrizzleAccountIndex = <E, R>(url: Url<E, R>) =>
+const DrizzleAccountIndex = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     AccountIndex,
     Effect.gen(function* () {
@@ -143,7 +143,7 @@ export const DrizzleAccountIndex = <E, R>(url: Url<E, R>) =>
   );
 
 /** The boosts' index on Postgres (`ads.boosts`). */
-export const DrizzleBoostIndex = <E, R>(url: Url<E, R>) =>
+const DrizzleBoostIndex = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     BoostIndex,
     Effect.gen(function* () {
@@ -199,19 +199,18 @@ export const DrizzleBoostIndex = <E, R>(url: Url<E, R>) =>
                 .orderBy(desc(boosts.requestedAt), desc(boosts.boostId))
                 .limit(page.take + 1),
             );
-            const entries = yield* Effect.forEach(rows.slice(0, page.take), (row) =>
-              decodeBoost({
-                ...row,
-                startsAt: DateTime.makeUnsafe(row.startsAt),
-                endsAt: DateTime.makeUnsafe(row.endsAt),
-                requestedAt: DateTime.makeUnsafe(row.requestedAt),
-              }).pipe(Effect.orDie),
+            return yield* decodeCursorPage(
+              rows,
+              page.take,
+              (row) =>
+                decodeBoost({
+                  ...row,
+                  startsAt: DateTime.makeUnsafe(row.startsAt),
+                  endsAt: DateTime.makeUnsafe(row.endsAt),
+                  requestedAt: DateTime.makeUnsafe(row.requestedAt),
+                }),
+              cursorOf,
             );
-            const last = entries.at(-1);
-            return {
-              entries,
-              cursor: rows.length > page.take && last !== undefined ? cursorOf(last) : null,
-            };
           }),
       });
     }),
@@ -223,7 +222,7 @@ export const DrizzleBoostIndex = <E, R>(url: Url<E, R>) =>
  * nothing; a complete one archives the campaigns it no longer names, and
  * never deletes one.
  */
-export const DrizzleInsights = <E, R>(url: Url<E, R>) =>
+const DrizzleInsights = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     Insights,
     Effect.gen(function* () {
@@ -454,7 +453,7 @@ const day = 24 * hour;
  * instant may both pass the last place: the pace guards the networks'
  * quotas from a person paging, it is not money.
  */
-export const DrizzleListingPace = <E, R>(url: Url<E, R>) =>
+const DrizzleListingPace = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     ListingPace,
     Effect.gen(function* () {
@@ -526,7 +525,7 @@ export const DrizzleListingPace = <E, R>(url: Url<E, R>) =>
   );
 
 /** Dismissed ads alerts on Postgres (`ads.alert_dismissals`). */
-export const DrizzleAlertDismissals = <E, R>(url: Url<E, R>) =>
+const DrizzleAlertDismissals = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     AlertDismissals,
     Effect.gen(function* () {
@@ -551,7 +550,7 @@ export const DrizzleAlertDismissals = <E, R>(url: Url<E, R>) =>
   );
 
 /** Staged ad changes on Postgres (`ads.staged_changes`). */
-export const DrizzleStagedChanges = <E, R>(url: Url<E, R>) =>
+const DrizzleStagedChanges = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     StagedChanges,
     Effect.gen(function* () {
@@ -674,7 +673,7 @@ export const DrizzleStagedChanges = <E, R>(url: Url<E, R>) =>
     }),
   );
 
-export const DrizzleLeadMetadata = <E, R>(url: Url<E, R>) =>
+const DrizzleLeadMetadata = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     LeadMetadata,
     Effect.gen(function* () {
@@ -749,7 +748,7 @@ export const DrizzleLeadMetadata = <E, R>(url: Url<E, R>) =>
     }),
   );
 
-export const DrizzleConversionDedup = <E, R>(url: Url<E, R>) =>
+const DrizzleConversionDedup = <E, R>(url: Url<E, R>) =>
   Layer.effect(
     ConversionDedup,
     Effect.gen(function* () {

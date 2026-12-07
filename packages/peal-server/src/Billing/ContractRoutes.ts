@@ -34,10 +34,10 @@ import { RequestLinks } from "./RequestLinks.ts";
 import { stripeSettings } from "./StripeSettings.ts";
 
 /** How many requests each address may send the form in an hour. */
-export const requestsPerHour = 5;
+const requestsPerHour = 5;
 
 /** How many times each address may open or follow a link in an hour. */
-export const linksPerHour = 30;
+const linksPerHour = 30;
 
 const hour = 3_600_000;
 

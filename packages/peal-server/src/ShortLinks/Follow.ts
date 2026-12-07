@@ -11,7 +11,7 @@ import { emitProductEvents } from "../ProductAnalytics/DomainEvents.ts";
 import { LinkStanding } from "./LinkStanding.ts";
 
 /** What following a code comes to. */
-export type Followed =
+type Followed =
   | { readonly _tag: "found"; readonly destination: string }
   | { readonly _tag: "disabled" }
   | { readonly _tag: "unknown" };

@@ -13,16 +13,16 @@ import { PublicHttp } from "../Outbound/PublicHttp.ts";
  * audio file may be. The guarded client holds an answer in memory, so a
  * larger video is uploaded, not imported.
  */
-export const maxImportBytes = maxByteSize.document;
+const maxImportBytes = maxByteSize.document;
 
 /** Why a file could not be fetched from its address; nothing was stored. */
-export class ImportRefused extends Data.TaggedError("ImportRefused")<{
+class ImportRefused extends Data.TaggedError("ImportRefused")<{
   readonly reason: "refused" | "unreachable" | "tooLarge" | "unsupportedType";
   readonly contentType?: string;
 }> {}
 
 /** What an address answered: its bytes and the type it named. */
-export interface Fetched {
+interface Fetched {
   readonly contentType: ContentType;
   readonly bytes: Uint8Array;
 }

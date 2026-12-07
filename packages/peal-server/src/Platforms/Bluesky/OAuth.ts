@@ -81,7 +81,7 @@ export interface OAuthSettings {
 }
 
 /** The way back the client registers: on `PUBLIC_URL`, or `127.0.0.1` for the loopback client. */
-export const redirectOf = (settings: Pick<OAuthSettings, "mode" | "publicUrl">): string => {
+const redirectOf = (settings: Pick<OAuthSettings, "mode" | "publicUrl">): string => {
   const url = new URL(blueskyPaths.callback, settings.publicUrl);
   if (settings.mode._tag === "loopback") url.hostname = "127.0.0.1";
   return url.href;
@@ -160,14 +160,14 @@ const Kept = Schema.fromJsonString(
 );
 
 /** An account's identity: its DID, its PDS and its handle, when the document names one that points back. */
-export interface Identity {
+interface Identity {
   readonly did: string;
   readonly pds: string;
   readonly handle: string | null;
 }
 
 /** An issued token set, with what the next calls and renewals need. */
-export interface Issued {
+interface Issued {
   readonly secret: Secret;
   readonly expiresAt: DateTime.Utc;
   readonly scopes: ReadonlyArray<string>;
@@ -179,7 +179,7 @@ const handlePattern =
 const didPattern = /^did:(plc:[a-z2-7]{24}|web:[a-z0-9.%-]+)$/u;
 
 /** A handle or a DID as a member typed it: trimmed, without its `@`, lower-case. */
-export const identifierOf = (typed: string): Option.Option<string> => {
+const identifierOf = (typed: string): Option.Option<string> => {
   const trimmed = typed.trim().replace(/^@/u, "");
   if (trimmed.startsWith("did:"))
     return didPattern.test(trimmed) ? Option.some(trimmed) : Option.none();

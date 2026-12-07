@@ -6,7 +6,7 @@ import type { Incoming, Reply } from "./fakeServers.ts";
 // Synthetic data only.
 
 /** A request's parameters, from a JSON, a form or a multipart body; files by field name. */
-export interface Params {
+interface Params {
   readonly fields: Readonly<Record<string, string>>;
   readonly files: ReadonlyArray<{
     readonly name: string;
@@ -47,7 +47,7 @@ const multipartOf = (request: Incoming): Params => {
 };
 
 /** Reads a request's parameters whatever its body. */
-export const paramsOf = (request: Incoming): Params => {
+const paramsOf = (request: Incoming): Params => {
   const read = bodyParamsOf(request);
   return { fields: { ...Object.fromEntries(request.query), ...read.fields }, files: read.files };
 };
@@ -71,7 +71,7 @@ export const botToken = "123456:synthetic-bot-token";
 const botUser = { id: 777, is_bot: true, first_name: "Synthetic bot", username: "synthetic_bot" };
 
 /** A message a fake chat holds. */
-export interface TelegramMessage {
+interface TelegramMessage {
   readonly id: number;
   readonly method: string;
   readonly params: Params;
@@ -283,7 +283,7 @@ export const guildId = "998877";
 export const channelId = "554433";
 
 /** A message a fake webhook made. */
-export interface DiscordMessage {
+interface DiscordMessage {
   readonly id: string;
   readonly channelId: string;
   readonly payload: Record<string, unknown>;
@@ -432,7 +432,7 @@ export const fakeDiscord = (prefix = "/api/v10") => {
 export const slackBotToken = "xoxb-synthetic-bot-token";
 
 /** A message a fake channel holds. */
-export interface SlackPosted {
+interface SlackPosted {
   readonly ts: string;
   readonly channel: string;
   readonly fields: Readonly<Record<string, string>>;

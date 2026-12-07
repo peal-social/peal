@@ -23,7 +23,7 @@ import { isRunningOut, renewAndSave, type Saved } from "./Renewal.ts";
 export type GateFailure = Unusable | Unavailable | NotTaken | Lost;
 
 /** What the social accounts model says of an account Peal may call: its workspace, platform, scopes and switches. */
-export type Connected = Extract<AccessState, { readonly _tag: "Connected" }>;
+type Connected = Extract<AccessState, { readonly _tag: "Connected" }>;
 
 /**
  * Every model's way to a platform: the call runs inside the account's

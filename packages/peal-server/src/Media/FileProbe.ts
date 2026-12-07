@@ -49,7 +49,7 @@ export const loadSharp: Effect.Effect<Option.Option<SharpModule>> = Effect.tryPr
 );
 
 /** How long one file's probe may take, its reading included. */
-export const probeTimeout = Duration.minutes(1);
+const probeTimeout = Duration.minutes(1);
 
 // The formats Peal takes, as the image library names them.
 const sharpFormats: ReadonlyMap<string, ContentType> = new Map([
@@ -74,7 +74,7 @@ export interface ProbeSettings {
   readonly atOnce: number;
 }
 
-export const probeSettings = Effect.gen(function* () {
+const probeSettings = Effect.gen(function* () {
   return {
     ffprobe: yield* Config.String("PEAL_FFPROBE_PATH").pipe(Config.withDefault("ffprobe")),
     atOnce: yield* Config.Int("PEAL_PROBES_AT_ONCE").pipe(Config.withDefault(2)),

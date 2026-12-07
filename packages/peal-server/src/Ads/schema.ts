@@ -15,7 +15,7 @@ import {
 // its projections write and its lists read, what the sweep read from the
 // networks, and the listings' pace. Never a token (the social accounts'
 // vault keeps them), never a targeting, a beneficiary or a payer.
-export const adsSchema = pgSchema("ads");
+const adsSchema = pgSchema("ads");
 
 /** Each ad account a workspace connected (`AccountLedger`). */
 export const accounts = adsSchema.table(

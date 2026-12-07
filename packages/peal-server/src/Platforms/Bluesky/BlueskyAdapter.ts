@@ -137,14 +137,14 @@ const pdsOf = (didDoc: unknown, entryway: URL): string =>
   );
 
 /** A post's public address on the Bluesky app. */
-export const permalinkOf = (did: string, recordKey: string) =>
+const permalinkOf = (did: string, recordKey: string) =>
   `https://bsky.app/profile/${did}/post/${recordKey}`;
 
 /** The record key at the end of an `at://` address. */
-export const keyOf = (uri: string) => uri.slice(uri.lastIndexOf("/") + 1);
+const keyOf = (uri: string) => uri.slice(uri.lastIndexOf("/") + 1);
 
 /** A post record's fields, or none. */
-export const postValueOf = (value: unknown): typeof PostValue.Type =>
+const postValueOf = (value: unknown): typeof PostValue.Type =>
   Option.getOrElse(Schema.decodeUnknownOption(PostValue)(value), () => ({}));
 
 type ThreadNode = Feed.GetPostThreadResponseThread;
@@ -165,7 +165,7 @@ const replyRules = [
  * first part only (a threadgate names the thread's root), quoting on every
  * part (a postgate is each post's).
  */
-export const gatesOf = (
+const gatesOf = (
   options: BlueskyOptions | undefined,
   first: boolean,
   uri: string,
@@ -1429,4 +1429,4 @@ const ReplyOf = Schema.Struct({ reply: Schema.Struct({ root: StrongRef }) });
  * account's own replies (25 parts at most), then replies to replies ten
  * levels down under any of them. The lexicon takes up to 1000.
  */
-export const threadDepth = 35;
+const threadDepth = 35;

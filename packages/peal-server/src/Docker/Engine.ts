@@ -8,8 +8,6 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { Settings } from "./Settings.ts";
 
-export { onServer } from "./Settings.ts";
-
 /**
  * The server's SSH address as the Servers stack gives it
  * (`ssh://ops@<address>`), which the App stack provides on a server's

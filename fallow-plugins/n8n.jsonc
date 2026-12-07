@@ -1,0 +1,24 @@
+// n8n loads each node and credential class listed in packages/peal-n8n/package.json
+// (`n8n.nodes` and `n8n.credentials`) by its named class export.
+{
+  "name": "peal-n8n-exports",
+  "enablers": ["n8n-workflow"],
+  "entryPoints": [
+    "packages/peal-n8n/nodes/**/*.node.ts",
+    "packages/peal-n8n/credentials/**/*.credentials.ts",
+  ],
+  "usedExports": [
+    {
+      "pattern": "packages/peal-n8n/nodes/Peal/Peal.node.ts",
+      "exports": ["Peal"],
+    },
+    {
+      "pattern": "packages/peal-n8n/nodes/PealTrigger/PealTrigger.node.ts",
+      "exports": ["PealTrigger"],
+    },
+    {
+      "pattern": "packages/peal-n8n/credentials/PealApi.credentials.ts",
+      "exports": ["PealApi"],
+    },
+  ],
+}

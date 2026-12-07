@@ -11,7 +11,7 @@ import { RateLimitLive } from "./RateLimit.ts";
  * and its place in the request. An answer the server cannot encode is its
  * own fault: a defect.
  */
-export const RequestValidationLive = HttpApiMiddleware.layerSchemaErrorTransform(
+const RequestValidationLive = HttpApiMiddleware.layerSchemaErrorTransform(
   RequestValidation,
   (error) => {
     if (error.kind === "Body" || error.kind === "ResponseHeaders") return Effect.die(error);
@@ -37,7 +37,7 @@ export const RequestValidationLive = HttpApiMiddleware.layerSchemaErrorTransform
  * is: the models' session reads the credential, and a request without one
  * is refused by the handler's first step (`workspaceOf`).
  */
-export const AuthenticationLive = Layer.succeed(Authentication, {
+const AuthenticationLive = Layer.succeed(Authentication, {
   bearer: (httpEffect) => httpEffect,
 });
 

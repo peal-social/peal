@@ -20,7 +20,6 @@ import {
 } from "./LookupLive.ts";
 import { MemoryReviewLocations } from "./ReviewLocations.ts";
 
-export { grants } from "peal-domain-inbox/Grants";
 export { InboxApi, InboxInternalApi };
 
 const inboxModel = Inbox.layer(InboxHandlers);

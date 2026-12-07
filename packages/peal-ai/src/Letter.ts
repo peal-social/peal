@@ -10,11 +10,11 @@ import * as Schema from "effect/Schema";
  * its tools. It names nobody's credential: who a session acts as is kept
  * with the session, never in what the model reads.
  */
-export const Letter = Schema.Union([
+const Letter = Schema.Union([
   Schema.Struct({ conversationId: Schema.String }),
   Schema.Struct({ requestId: Schema.String }),
 ]);
-export type Letter = typeof Letter.Type;
+type Letter = typeof Letter.Type;
 
 const decodeLetter = Schema.decodeUnknownOption(Schema.fromJsonString(Letter));
 

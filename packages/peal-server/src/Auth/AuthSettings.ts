@@ -3,6 +3,7 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import { optionalTrimmedConfig } from "../Mail/MailSettings.ts";
 import { publicOriginConfig } from "../PublicUrl.ts";
 
 /** A comma- or space-separated list, without blanks. */
@@ -28,13 +29,6 @@ const originListConfig = (name: string) =>
           ),
       }),
     ),
-  );
-
-/** A setting that is set: unset and blank both read as none. */
-const optional = (name: string) =>
-  Config.option(Config.String(name)).pipe(
-    Config.map(Option.map((value) => value.trim())),
-    Config.map(Option.filter((value) => value !== "")),
   );
 
 /** An OAuth client the operator registered at a sign-in provider. */
@@ -64,7 +58,7 @@ export interface Captcha {
 export type SignUpMode = "open" | "invitation";
 
 /** Google's OpenID Provider: only its client is a setting. */
-export const googleIssuer = "https://accounts.google.com";
+const googleIssuer = "https://accounts.google.com";
 
 const discoveryOf = (issuer: string) =>
   `${issuer.replace(/\/+$/u, "")}/.well-known/openid-configuration`;
@@ -75,7 +69,7 @@ const pair = <A>(
   second: string,
   make: (a: string, b: string) => Config.Config<A>,
 ): Config.Config<Option.Option<A>> =>
-  Config.all([optional(first), optional(second)]).pipe(
+  Config.all([optionalTrimmedConfig(first), optionalTrimmedConfig(second)]).pipe(
     Config.flatMap(([a, b]) => {
       if (Option.isSome(a) && Option.isSome(b))
         return Config.map(make(a.value, b.value), Option.some);
@@ -91,7 +85,7 @@ const google = pair(
   "GOOGLE_SIGN_IN_CLIENT_SECRET",
   (clientId, secret) =>
     // `GOOGLE_SIGN_IN_ISSUER` is the tests' alone: a fake Google on this machine.
-    Config.map(optional("GOOGLE_SIGN_IN_ISSUER"), (issuer) => ({
+    Config.map(optionalTrimmedConfig("GOOGLE_SIGN_IN_ISSUER"), (issuer) => ({
       clientId,
       clientSecret: Redacted.make(secret),
       discoveryUrl: discoveryOf(Option.getOrElse(issuer, () => googleIssuer)),
@@ -115,11 +109,11 @@ const oidc = pair("PEAL_OIDC_CLIENT_ID", "PEAL_OIDC_CLIENT_SECRET", (clientId, s
   ),
 );
 
-const captcha = Config.map(optional("TURNSTILE_SECRET_KEY"), (secret) => secret).pipe(
+const captcha = Config.map(optionalTrimmedConfig("TURNSTILE_SECRET_KEY"), (secret) => secret).pipe(
   Config.flatMap((secret) =>
     Option.isNone(secret)
       ? Config.succeed(Option.none<Captcha>())
-      : Config.map(optional("TURNSTILE_VERIFY_URL"), (verifyUrl) =>
+      : Config.map(optionalTrimmedConfig("TURNSTILE_VERIFY_URL"), (verifyUrl) =>
           Option.some<Captcha>({ secretKey: Redacted.make(secret.value), verifyUrl }),
         ),
   ),
@@ -176,7 +170,7 @@ export const authSettingsConfig = Config.all({
     Config.withDefault(false),
   ),
   mcpAllowedOrigins: originListConfig("MCP_ALLOWED_ORIGINS"),
-  openaiAppsChallenge: optional("OPENAI_APPS_CHALLENGE"),
+  openaiAppsChallenge: optionalTrimmedConfig("OPENAI_APPS_CHALLENGE"),
   captcha,
   google,
   oidc,

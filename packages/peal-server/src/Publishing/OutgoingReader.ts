@@ -16,7 +16,7 @@ import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
 type Internal = typeof PublishingInternalApi.Client.Service;
 
 /** One call of a target, as `DispatchCall` names it. */
-export interface CallKey {
+interface CallKey {
   readonly postId: PostId;
   readonly targetId: PostTargetId;
   readonly round: number;

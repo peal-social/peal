@@ -11,7 +11,7 @@ import { type PayerClients, payerOf } from "../Billing/Payers.ts";
 import { ReadClaims } from "./ReadClaims.ts";
 
 /** What a workspace reads on X a UTC day where the server does not bill, unless the operator says. */
-export const defaultDailyReads = 500;
+const defaultDailyReads = 500;
 
 /**
  * The operator's settings for X's reads: `X_ANALYTICS` turns them on (off
@@ -19,7 +19,7 @@ export const defaultDailyReads = 500;
  * `X_ANALYTICS_DAILY_READS` bounds what each workspace reads a UTC day
  * where the server does not bill (500 unless set; 0 reads nothing).
  */
-export const XReadSettings = Config.all({
+const XReadSettings = Config.all({
   on: Config.Boolean("X_ANALYTICS").pipe(Config.withDefault(false)),
   daily: Config.schema(
     Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),

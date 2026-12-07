@@ -55,7 +55,7 @@ const openStatus: Readonly<Record<string, number>> = {
 };
 
 /** A transcript: what it says, its language when the provider named one, and whether it became the file's description. */
-export interface TranscriptAnswer {
+interface TranscriptAnswer {
   readonly text: string;
   readonly language: string | null;
   readonly descriptionSaved: boolean;

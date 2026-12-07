@@ -108,7 +108,7 @@ export const insightsQueryRefused = (
     : graphError(400, 100);
 };
 
-export interface FakePost {
+interface FakePost {
   readonly id: string;
   message: string;
   readonly kind: "feed" | "photo" | "video" | "reel" | "story";
@@ -116,7 +116,7 @@ export interface FakePost {
   readonly createdTime: string;
 }
 
-export interface FakeComment {
+interface FakeComment {
   readonly id: string;
   readonly on: string;
   readonly parent: string | null;

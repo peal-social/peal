@@ -47,7 +47,7 @@ import { WorkflowsGroupLive } from "./WorkflowsGroupLive.ts";
 import { UsageGroupLive, WorkspaceGroupLive } from "./WorkspaceGroupsLive.ts";
 
 /** Every group of the public API, with the middlewares it declares. */
-export const PublicGroupsLive = Layer.mergeAll(
+const PublicGroupsLive = Layer.mergeAll(
   WorkspaceGroupLive,
   SocialAccountsGroupLive,
   LookupsGroupLive,

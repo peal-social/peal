@@ -37,25 +37,12 @@ import {
 import { type StripeSettings, stripeClient } from "./StripeSettings.ts";
 
 /** How a delivery is answered: 200 once handled (or ignored), 400 when refused, 503 so the provider sends it again. */
-export type Delivery = { readonly status: 200 | 400 | 503; readonly outcome: string };
+type Delivery = { readonly status: 200 | 400 | 503; readonly outcome: string };
 
 const handled = (outcome: string): Delivery => ({ status: 200, outcome });
 
-/** The snapshot events the server reads. Every other type it is sent is answered 200 and left alone. */
-export const snapshotEvents = [
-  "customer.subscription.created",
-  "customer.subscription.updated",
-  "customer.subscription.deleted",
-  "customer.subscription.paused",
-  "customer.subscription.resumed",
-  "invoice.paid",
-  "invoice.payment_failed",
-  "charge.refunded",
-  "refund.failed",
-] as const;
-
 /** The thin events the server reads: a meter's usage reports had errors. */
-export const thinEvents = [
+const thinEvents = [
   "v1.billing.meter.error_report_triggered",
   "v1.billing.meter.no_meter_found",
 ] as const;

@@ -28,7 +28,7 @@ export const legalRetention = Config.Boolean("PEAL_LEGAL_RETENTION").pipe(
 );
 
 /** The client's address, from the HTTP request's own headers: see `clientAddressOf`. */
-export const addressOf = clientAddressOf;
+const addressOf = clientAddressOf;
 
 /**
  * Who a connection was, from the actor the session judged: a member or a
@@ -67,7 +67,7 @@ const isNamed = (entry: ContentApi): entry is readonly [Domain.Api.Any, Readonly
   Array.isArray(entry);
 
 /** The rpcs of the content commands, as the middleware sees them. */
-export const contentRpcs = (contentApis: ReadonlyArray<ContentApi>): ReadonlySet<unknown> =>
+const contentRpcs = (contentApis: ReadonlyArray<ContentApi>): ReadonlySet<unknown> =>
   new Set<unknown>(
     contentApis.flatMap((entry) => {
       const named = isNamed(entry);

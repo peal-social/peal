@@ -41,7 +41,7 @@ import type { AdStory, ListedAccount, NetworkAdapter } from "./NetworkAdapter.ts
 import { SignInFailed } from "./SignInFailed.ts";
 
 /** What the fake answers a call: */
-export type FakeAnswer =
+type FakeAnswer =
   /** what was asked is done, and said so; */
   | { readonly _tag: "answer" }
   /** nothing was done, for the reason named, with a synthetic code; */
@@ -55,10 +55,10 @@ export type FakeAnswer =
   /** a lookup (`find`, `isRunning`) cannot tell. */
   | { readonly _tag: "unknown" };
 
-export type FakeOp = "describe" | "create" | "find" | "setRunning" | "isRunning" | "read";
+type FakeOp = "describe" | "create" | "find" | "setRunning" | "isRunning" | "read";
 
 /** One call the fake took, ids and states only. */
-export interface FakeCall {
+interface FakeCall {
   readonly op: FakeOp;
   readonly networkAccountId: NetworkAccountId;
   /** The object a call made, looked up or turned on or off. */
@@ -67,10 +67,10 @@ export interface FakeCall {
 }
 
 /** Which calls a rule answers: any field left out matches every call. */
-export type FakeMatch = Partial<Pick<FakeCall, "op" | "object" | "running">>;
+type FakeMatch = Partial<Pick<FakeCall, "op" | "object" | "running">>;
 
 /** An object a boost made at the fake network. */
-export interface FakeObject {
+interface FakeObject {
   readonly networkAccountId: NetworkAccountId;
   readonly boostId: BoostId;
   readonly object: ObjectKind;

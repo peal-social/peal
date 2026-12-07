@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
 /** One value a sign-in keeps between its steps, sealed. */
-export interface Kept {
+interface Kept {
   /** A digest: of the sign-in's state (`attempt:<sha256>`), or of a choice and an account offered in it. */
   readonly key: string;
   /** Sealed by the token cipher for this key: never a value in clear. */

@@ -4,7 +4,7 @@ import { identityOf, type RawFeed, type RawItem } from "./RawFeed.ts";
 import { attributeOf, childNamed, childrenNamed, type XmlElement } from "./XmlTree.ts";
 
 /** Media RSS's namespace (https://www.rssboard.org/media-rss). */
-export const mediaRssNamespace = "http://search.yahoo.com/mrss/";
+const mediaRssNamespace = "http://search.yahoo.com/mrss/";
 
 // The content module's namespace, whose `encoded` holds an item's HTML.
 const contentNamespace = "http://purl.org/rss/1.0/modules/content/";

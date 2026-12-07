@@ -14,7 +14,7 @@ import {
 // peal-server's shortlinks context does. The model's ids are branded strings,
 // so text, without foreign keys: the model is the source of truth, and these
 // rows are what the LinkLedger projection wrote from its events.
-export const shortLinksSchema = pgSchema("short_links");
+const shortLinksSchema = pgSchema("short_links");
 
 /** Each short link, keyed by its code: what the list shows. */
 export const links = shortLinksSchema.table(

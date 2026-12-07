@@ -69,8 +69,7 @@ export const releasableNamed = (name: string): Releasable => {
 };
 
 /** The tag, and the GitHub release, of a package's version. */
-export const tagOf = (name: string, version: string): string =>
-  `${name}-v${version}`;
+const tagOf = (name: string, version: string): string => `${name}-v${version}`;
 
 const versionPattern = /^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$/u;
 

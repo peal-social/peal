@@ -45,11 +45,11 @@ const isMentionPlatform = Schema.is(MentionPlatform);
 const mentionIdPrefix = "mnt_";
 
 /** URL-safe public mention id (no slashes, compatible with Peal's path spelling rules). */
-export const encodePublicMentionId = (mentionId: MentionId): string =>
+const encodePublicMentionId = (mentionId: MentionId): string =>
   `${mentionIdPrefix}${Buffer.from(mentionId, "utf8").toString("base64url")}`;
 
 /** Resolves a public `{mentionId}` back into the domain's `MentionId`. */
-export const resolveMentionId = (raw: string): MentionId => {
+const resolveMentionId = (raw: string): MentionId => {
   if (raw.startsWith(mentionIdPrefix)) {
     const decoded = Buffer.from(raw.slice(mentionIdPrefix.length), "base64url").toString("utf8");
     if (decoded !== "") return MentionId.make(decoded);

@@ -6,7 +6,7 @@ import * as Alchemy from "alchemy";
  * applications use. The Environment stack reads them through this handle,
  * at its own deploy, from the Account stack's last deployed state.
  */
-export interface AccountOutputs {
+interface AccountOutputs {
   readonly zoneId: string;
   readonly linkZoneId: string;
   readonly ownerPolicyId: string;

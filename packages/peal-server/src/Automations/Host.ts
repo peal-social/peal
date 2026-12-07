@@ -39,8 +39,6 @@ import type { Audited } from "peal-domain-shared/Audit.middleware";
 import type { Session } from "peal-domain-shared/Session.middleware";
 import { AutomationsEventBridge } from "./EventBridge.ts";
 
-export { grants } from "peal-domain-automations/Grants";
-
 /** The stores kept outside the automations model. */
 export type AutomationsStores =
   | AutomationIndex

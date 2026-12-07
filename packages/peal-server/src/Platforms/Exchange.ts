@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { InboxRefused, type Sending } from "../Inbox/InboxPlatforms.ts";
 import type { Outcome } from "./Adapter.ts";
 import type { NoAnswer, PlatformAnswer } from "./PlatformHttp.ts";
 import { RateLimited } from "./Refusal/RateLimited.ts";
@@ -53,6 +54,48 @@ export const unknownOutcome = (noAnswer: NoAnswer): Effect.Effect<Outcome, Unava
   noAnswer.sent === "unsent"
     ? Effect.fail(unanswered(noAnswer))
     : Effect.succeed({ _tag: "Unknown", reason: "noResponse" });
+
+/** An unconfirmed inbox send whose answer did not arrive. */
+export const unconfirmedNoResponse: Sending = { _tag: "Unconfirmed", reason: "noResponse" };
+
+/** No answer to an inbox send: unsent is unavailable, anything sent may have landed. */
+export const unconfirmedSending = (noAnswer: NoAnswer): Effect.Effect<Sending, InboxRefused> =>
+  noAnswer.sent === "unsent"
+    ? Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }))
+    : Effect.succeed(unconfirmedNoResponse);
+
+/** Maps a transport, server, or answered failure on an inbox send into `Sending` or `InboxRefused`. */
+export const sendingFailureOf = <A extends { readonly _tag: "Answered"; readonly status: number }>(
+  failed:
+    | { readonly _tag: "NoAnswer"; readonly noAnswer: NoAnswer }
+    | { readonly _tag: "Unreadable" }
+    | A,
+  reasonOf: (answered: A) => Parameters<typeof InboxRefused.make>[0]["reason"],
+): Effect.Effect<Sending, InboxRefused> => {
+  if (failed._tag === "NoAnswer") return unconfirmedSending(failed.noAnswer);
+  if (failed._tag === "Unreadable" || failed.status >= 500) {
+    return Effect.succeed(unconfirmedNoResponse);
+  }
+  return Effect.fail(InboxRefused.make({ reason: reasonOf(failed) }));
+};
+
+/** Maps a transport, server, or answered failure on an inbox moderation or reaction action. */
+export const actionFailureOf = <A extends { readonly _tag: "Answered"; readonly status: number }>(
+  failed:
+    | { readonly _tag: "NoAnswer"; readonly noAnswer: NoAnswer }
+    | { readonly _tag: "Unreadable" }
+    | A,
+  treatGoneAsDone: boolean,
+  reasonOf: (answered: A) => Parameters<typeof InboxRefused.make>[0]["reason"],
+): Effect.Effect<void, InboxRefused> => {
+  if (failed._tag !== "Answered" || failed.status >= 500) {
+    return Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }));
+  }
+  const reason = reasonOf(failed);
+  return reason === "commentGone" && treatGoneAsDone
+    ? Effect.void
+    : Effect.fail(InboxRefused.make({ reason }));
+};
 
 /** How long a 429 asked to wait, from `Retry-After` in seconds or as a date. */
 export const retryAfterMillis = (answer: PlatformAnswer, now: number): number | null => {

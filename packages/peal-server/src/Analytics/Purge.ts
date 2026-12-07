@@ -6,7 +6,7 @@ import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { ReadClaims } from "./ReadClaims.ts";
 
 /** How long the billed reads' claims are kept: past the month they were billed in, as the old server kept them. */
-export const readsKeptForDays = 35;
+const readsKeptForDays = 35;
 
 const dayMillis = 24 * 60 * 60_000;
 

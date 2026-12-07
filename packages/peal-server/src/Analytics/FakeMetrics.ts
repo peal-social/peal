@@ -8,7 +8,6 @@ import { type PostFound, PutOff, Unreadable } from "peal-domain-analytics/Reader
 import {
   type ExternalPlatformPost,
   type MetricsAdapter,
-  MetricsAdapters,
   metricsAdaptersOf,
   NoMetrics,
 } from "./MetricsAdapters.ts";
@@ -19,7 +18,7 @@ import {
  * the account's platform would for a missing scope (`paused`) or one it
  * reads nothing on (`unsupported`).
  */
-export type FakeReadMode = "answer" | "putOff" | "paused" | "unsupported";
+type FakeReadMode = "answer" | "putOff" | "paused" | "unsupported";
 
 /** The fake platform's metrics: what it answers, and how many reads reached it. */
 export class FakeMetrics extends Context.Service<
@@ -117,6 +116,3 @@ export const fakeMetrics = (registered: boolean) =>
       return Context.add(registry, FakeMetrics, controls);
     }),
   );
-
-/** The services `fakeMetrics` gives. */
-export type FakeMetricsServices = MetricsAdapters | FakeMetrics;

@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { LanguageModel } from "effect/ai";
 import * as Effect from "effect/Effect";
 import * as Metric from "effect/Metric";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import {
   CurrentAiTask,
@@ -9,7 +10,6 @@ import {
   genAiOperationDuration,
   genAiTokenUsage,
   instrumentLanguageModel,
-  recordGenAiOutcome,
 } from "../src/Telemetry.ts";
 
 describe("peal-ai Telemetry", () => {
@@ -99,13 +99,12 @@ describe("peal-ai Telemetry", () => {
         }),
       );
 
-      yield* recordGenAiOutcome({
-        system: "anthropic",
-        model: "claude-sonnet-4-5",
-        task: "hashtags",
-        durationMs: 125,
-        errorType: "ProviderRateLimited",
-      });
+      yield* wrapped
+        .generateObject({
+          prompt: "SECRET_USER_PROMPT",
+          schema: Schema.Struct({ ok: Schema.String }),
+        })
+        .pipe(Effect.provideService(CurrentAiTask, "hashtags"), Effect.ignore);
 
       const errAfter = yield* Metric.value(
         Metric.withAttributes(genAiErrors, {

@@ -16,7 +16,7 @@ import {
 import { Authenticator } from "./Authenticator.ts";
 
 /** How long the session's verdict on a live read holds before the read is judged again. */
-export const liveVerdictMillis = 60_000;
+const liveVerdictMillis = 60_000;
 
 /** What the session reads of an Api: its commands' RPCs, and every RPC it serves. */
 export interface ServedApi {

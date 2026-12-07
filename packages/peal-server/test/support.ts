@@ -1,5 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
@@ -66,11 +68,7 @@ export const ports = (codes: ReadonlyArray<ShortCode>, standing: Standing = {}, 
  * (so a test's own short-links clients find that model) and the server's
  * long-lived clients of both models.
  */
-export const world = (
-  codes: ReadonlyArray<ShortCode>,
-  standing: Standing = {},
-  withBase = true,
-) => {
+const world = (codes: ReadonlyArray<ShortCode>, standing: Standing = {}, withBase = true) => {
   const host = pealInMemory();
   return Layer.mergeAll(host.shortLinks, host.clients, ports(codes, standing, withBase));
 };
@@ -153,3 +151,12 @@ export const apart = <A, E, R>(layer: Layer.Layer<A, E, R>) =>
       return Layer.succeedContext(yield* Layer.buildWithMemoMap(layer, memo, scope));
     }),
   );
+
+/** Sends a JSON POST request with the given headers against the test HTTP client. */
+export const postJson = (path: string, headers: Record<string, string>, body: unknown) =>
+  HttpClient.execute(
+    HttpClientRequest.post(path).pipe(
+      HttpClientRequest.setHeaders(headers),
+      HttpClientRequest.bodyJsonUnsafe(body),
+    ),
+  ).pipe(Effect.orDie);

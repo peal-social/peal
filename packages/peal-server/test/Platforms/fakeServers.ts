@@ -34,7 +34,7 @@ export interface Incoming {
  * A streamed body read whole, as a server receives it, and how it came;
  * a stream whose bytes are not the length it said is a defect.
  */
-export const received = <E>(
+const received = <E>(
   request: PlatformRequest<E>,
 ): Effect.Effect<{ readonly bytes: Uint8Array; readonly streamed: Incoming["streamed"] }, E> =>
   request.stream === undefined
@@ -144,7 +144,7 @@ export const fakeHttp = (servers: Readonly<Record<string, Handler>>) => {
 const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 /** A made-up JWT that says when it expires; no signature anyone checks. */
-export const syntheticJwt = (subject: string, expiresInSeconds: number, nonce: number) =>
+const syntheticJwt = (subject: string, expiresInSeconds: number, nonce: number) =>
   `${base64url({ alg: "none" })}.${base64url({ sub: subject, exp: Math.floor(Date.now() / 1000) + expiresInSeconds, n: nonce })}.synthetic`;
 
 /** A post as the AppView shows it (`app.bsky.feed.defs#postView`). */
@@ -162,7 +162,7 @@ const postView = (
 });
 
 /** A record the fake PDS keeps. */
-export interface BlueskyRecord {
+interface BlueskyRecord {
   readonly collection: string;
   readonly rkey: string;
   readonly uri: string;

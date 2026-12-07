@@ -24,10 +24,7 @@ const isInboxPlatform = Schema.is(InboxPlatformSchema);
  * paid ad creative) on `(socialAccountId, platformPostId)`. Never contains `/`
  * so Bluesky AT-URIs and other slash-bearing platform ids remain safe in URLs.
  */
-export const externalThreadId = (
-  socialAccountId: SocialAccountId,
-  platformPostId: string,
-): ThreadId =>
+const externalThreadId = (socialAccountId: SocialAccountId, platformPostId: string): ThreadId =>
   ThreadId.make(
     `ext_${createHash("sha256").update(`${socialAccountId}\u0000${platformPostId}`).digest("hex").slice(0, 24)}`,
   );

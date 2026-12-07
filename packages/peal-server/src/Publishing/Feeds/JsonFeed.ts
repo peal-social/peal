@@ -5,7 +5,7 @@ import { rfc3339Date } from "./FeedDates.ts";
 import { identityOf, type RawFeed, type RawItem } from "./RawFeed.ts";
 
 /** Where every JSON Feed's `version` starts (https://www.jsonfeed.org/version/1.1/). */
-export const jsonFeedVersionPrefix = "https://jsonfeed.org/version/";
+const jsonFeedVersionPrefix = "https://jsonfeed.org/version/";
 
 // A field of a type other than its own is read as absent: a feed is other
 // people's, and one odd field never refuses the rest.

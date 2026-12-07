@@ -7,7 +7,7 @@ import { textOf } from "./fakeText.ts";
 // Each keeps what it was sent. Synthetic data only.
 
 /** A post a fake site holds. */
-export interface SitePost {
+interface SitePost {
   readonly id: number;
   readonly author: number;
   title: string;
@@ -261,7 +261,7 @@ export const fakeWordPressComAuth =
 export const devtoKey = "synthetic-devto-key";
 
 /** An article DEV holds. */
-export interface DevArticle {
+interface DevArticle {
   readonly id: number;
   readonly user: number;
   title: string;
@@ -372,7 +372,7 @@ export const fakeDevTo = () => {
 export const hashnodeToken = "synthetic-hashnode-token";
 
 /** A post or draft a publication holds. */
-export interface HashnodePost {
+interface HashnodePost {
   readonly id: string;
   readonly draft: boolean;
   title: string;

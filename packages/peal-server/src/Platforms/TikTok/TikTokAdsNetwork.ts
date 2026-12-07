@@ -8,7 +8,6 @@ import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
 import type {
   AdEntityStatus,
   AdObjective,
@@ -27,7 +26,6 @@ import {
   TokenRejected,
 } from "peal-domain-ads/Placement/NetworkErrors";
 import type { Campaign, InsightDay, Snapshot } from "peal-domain-ads/Reads/Insights";
-import { TimeZone } from "peal-domain-ads/TimeZone";
 import type { HashedAudienceUser, HashedConversionEvent } from "../../Ads/AudienceHashing.ts";
 import type {
   ManagedAd,
@@ -49,6 +47,16 @@ import type {
 } from "../../Ads/ManagementTypes.ts";
 import type { ListedAccount, NetworkAdapter, NetworkSignIn } from "../../Ads/NetworkAdapter.ts";
 import { SignInFailed } from "../../Ads/SignInFailed.ts";
+import {
+  asArray,
+  asRecord,
+  decodeCurrency,
+  decodeTimeZone,
+  minorFromDecimal,
+  numOf,
+  rawAccountId as rawAdvertiserId,
+  strOf,
+} from "../AdsHelpers.ts";
 import { json } from "../Exchange.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { noAnswerOf, withSdk } from "../SdkHttp.ts";
@@ -74,7 +82,7 @@ const redactedOpt = (name: string) =>
     Option.filter(opt, (v) => Redacted.value(v).trim().length > 0),
   );
 
-export const tiktokAdsSettings: Effect.Effect<TikTokAdsSettings | null> = Effect.gen(function* () {
+const tiktokAdsSettings: Effect.Effect<TikTokAdsSettings | null> = Effect.gen(function* () {
   const dedicatedId = yield* configOpt("TIKTOK_ADS_APP_ID");
   const dedicatedSecret = yield* redactedOpt("TIKTOK_ADS_APP_SECRET");
   if (Option.isSome(dedicatedId) && Option.isSome(dedicatedSecret)) {
@@ -88,36 +96,7 @@ export const tiktokAdsSettings: Effect.Effect<TikTokAdsSettings | null> = Effect
   return null;
 }).pipe(Effect.orElseSucceed(() => null));
 
-const decodeCurrency = Schema.decodeUnknownOption(Currency);
-const decodeTimeZone = Schema.decodeUnknownOption(TimeZone);
-
-const asRecord = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-
-const asArray = (value: unknown): ReadonlyArray<Record<string, unknown>> =>
-  Array.isArray(value) ? value.map(asRecord) : [];
-
-const strOf = (value: unknown, fallback = ""): string =>
-  typeof value === "string" ? value : typeof value === "number" ? String(value) : fallback;
-
-const numOf = (value: unknown, fallback = 0): number => {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string") {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : fallback;
-  }
-  return fallback;
-};
-
-const minorFromDecimal = (value: unknown): number => Math.round(numOf(value, 0) * 100);
 const decimalFromMinor = (amount: number): number => Math.max(0.01, amount / 100);
-
-const rawAdvertiserId = (account: NetworkAccountId): string => {
-  const idx = account.indexOf(":");
-  return idx === -1 ? account : account.slice(idx + 1);
-};
 
 const toTikTokStatus = (status: AdWritableStatus): string =>
   status === "active" ? "ENABLE" : "DISABLE";

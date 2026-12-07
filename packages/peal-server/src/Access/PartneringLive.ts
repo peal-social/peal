@@ -5,7 +5,7 @@ import { Partnering } from "peal-domain-access/Partner/Partnering.middleware";
 import { PartnerTerms } from "peal-domain-access/Partner/PartnerTerms.context";
 
 /** `PEAL_PARTNER_SELF_SERVICE`: whether a workspace's owners and admins open a partner account themselves (off: staff do). */
-export const partnerSelfService = Config.Boolean("PEAL_PARTNER_SELF_SERVICE").pipe(
+const partnerSelfService = Config.Boolean("PEAL_PARTNER_SELF_SERVICE").pipe(
   Config.withDefault(false),
 );
 

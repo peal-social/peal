@@ -59,10 +59,3 @@ export const openedWorkspace = async (
 
   return { id: workspacePage.exec(url)?.groups?.["id"] ?? "" };
 };
-
-/**
- * The name of the workspace `/` makes for someone without one, in
- * English: their name's first word, then "’s workspace".
- */
-export const defaultWorkspaceOf = (name: string): string =>
-  `${name.trim().split(/\s+/u)[0] ?? ""}’s workspace`;

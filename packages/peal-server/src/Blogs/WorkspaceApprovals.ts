@@ -60,7 +60,3 @@ export const WorkspaceApprovalsLive = <P, E, R>(publishing: Layer.Layer<P, E, R>
     Layer.provide(Domain.protocolInProcess(PublishingApi)),
     Layer.provide(Layer.merge(publishing, SystemReader)),
   );
-
-/** The same choice for every workspace: for tests and a server with no publishing model. */
-export const fixedApprovals = (approvals: Approvals) =>
-  Layer.succeed(WorkspaceApprovals, { of: () => Effect.succeed(approvals) });

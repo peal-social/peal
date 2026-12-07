@@ -15,13 +15,13 @@ import * as Redacted from "effect/Redacted";
 
 const apiUrl = "https://api.axiom.co/v2/annotations";
 
-export const datasetsForStage = (stage: string): ReadonlyArray<string> => [
+const datasetsForStage = (stage: string): ReadonlyArray<string> => [
   `peal-${stage}-traces`,
   `peal-${stage}-logs`,
   `peal-${stage}-metrics`,
 ];
 
-export const deployAnnotationPayload = (
+const deployAnnotationPayload = (
   stage: string,
   sha: string,
   timeIso: string,

@@ -64,7 +64,7 @@ export const telegramText = "Peal: {{.Name}}, {{.Action}} at {{.Timestamp}}. Rea
  * the URL's path, so the URL is a secret, and the body, which names the
  * chat, is kept with it.
  */
-export const telegramWebhook = (chat: TelegramChat) => ({
+const telegramWebhook = (chat: TelegramChat) => ({
   url: Redacted.make(`https://api.telegram.org/bot${Redacted.value(chat.botToken)}/sendMessage`),
   headers: { "Content-Type": "application/json" },
   body: Redacted.make(
@@ -90,8 +90,7 @@ const customWebhookOf = (chat: TelegramChat) => {
 };
 
 /** A monitor's name at Axiom: its title and its stage, as the console lists both stages' together. */
-export const monitorName = (settings: TelemetrySettings, title: string) =>
-  `${title} (${settings.stage})`;
+const monitorName = (settings: TelemetrySettings, title: string) => `${title} (${settings.stage})`;
 
 /**
  * One stage of the Telemetry stack, from its settings:

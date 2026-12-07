@@ -7,29 +7,6 @@ import type { Providers } from "./Providers.ts";
 
 export type ForwardingDisposition = "leaveInInbox" | "archive" | "trash" | "markRead";
 
-export interface GmailForwardingProps {
-  /**
-   * The mailbox to forward from (e.g. `maxime@peal.social` or `"me"`).
-   * Changing it replaces the resource.
-   */
-  readonly userId: string;
-  /** Destination address that receives forwarded mail. */
-  readonly forwardingEmail: string;
-  /** Whether auto-forwarding is enabled. Defaults to `true`. */
-  readonly enabled?: boolean;
-  /** What Gmail does with the original copy after forwarding. Defaults to `"leaveInInbox"`. */
-  readonly disposition?: ForwardingDisposition;
-}
-
-export interface GmailForwardingAttributes {
-  readonly userId: string;
-  readonly forwardingEmail: string;
-  /** `"accepted"` once the destination confirmed the link, or `"pending"`. */
-  readonly verificationStatus: string;
-  readonly enabled: boolean;
-  readonly disposition: string;
-}
-
 /**
  * Gmail auto-forwarding for a mailbox, through `@distilled.cloud/gcp/gmail_v1`
  * (`createUsersSettingsForwardingAddresses`, `getUsersSettingsForwardingAddresses`,
@@ -42,10 +19,29 @@ export interface GmailForwardingAttributes {
  * it leaves `enabled: false` until the address becomes `"accepted"`, and the
  * next deploy enables auto-forwarding automatically.
  */
-export type GmailForwarding = Resource<
+type GmailForwarding = Resource<
   "GoogleWorkspace.GmailForwarding",
-  GmailForwardingProps,
-  GmailForwardingAttributes,
+  {
+    /**
+     * The mailbox to forward from (e.g. `maxime@peal.social` or `"me"`).
+     * Changing it replaces the resource.
+     */
+    readonly userId: string;
+    /** Destination address that receives forwarded mail. */
+    readonly forwardingEmail: string;
+    /** Whether auto-forwarding is enabled. Defaults to `true`. */
+    readonly enabled?: boolean;
+    /** What Gmail does with the original copy after forwarding. Defaults to `"leaveInInbox"`. */
+    readonly disposition?: ForwardingDisposition;
+  },
+  {
+    readonly userId: string;
+    readonly forwardingEmail: string;
+    /** `"accepted"` once the destination confirmed the link, or `"pending"`. */
+    readonly verificationStatus: string;
+    readonly enabled: boolean;
+    readonly disposition: string;
+  },
   never,
   Providers
 >;

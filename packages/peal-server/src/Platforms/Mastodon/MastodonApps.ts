@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
 /** The app Peal registered on one Mastodon instance, for one redirect address. */
-export interface MastodonApp {
+interface MastodonApp {
   readonly instance: string;
   readonly redirectUri: string;
   readonly clientId: string;

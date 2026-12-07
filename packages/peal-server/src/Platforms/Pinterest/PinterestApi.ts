@@ -61,7 +61,7 @@ const waitOf = (error: unknown, retryAfterMillis: number | null): number | null 
 };
 
 /** Reads what an SDK call failed with. */
-export const failedOf = (error: unknown): Failed => {
+const failedOf = (error: unknown): Failed => {
   const failure = sdkFailureOf(error);
   return failure._tag === "Answered"
     ? {

@@ -75,7 +75,7 @@ export const emailAssetsRoute: Route = {
 };
 
 /** The web app's locales (packages/peal-web, src/i18n/routing.ts). */
-export const locales = ["en", "fr"] as const;
+const locales = ["en", "fr"] as const;
 
 /**
  * What Access guards on an environment otherwise public (production):

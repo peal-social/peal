@@ -10,6 +10,7 @@ import * as Schema from "effect/Schema";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { UserId } from "peal-domain-shared/User.id";
 import { Auth } from "./Auth.ts";
+import { Authenticator } from "./Authenticator.ts";
 import { localeOf } from "./AuthOptions.ts";
 import { trustedOriginsOf } from "./AuthSettings.ts";
 import { modelsData } from "./PersonalData.ts";
@@ -21,14 +22,14 @@ const cookieOf = (request: HttpServerRequest) => request.headers["cookie"] ?? ""
 // reads of their account that the session does not carry, their choice about
 // its measurement, an application they stop, and a copy of their data.
 
-const answer = (status: number, body: unknown) =>
+export const noStoreJson = (status: number, body: unknown) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
 
-const inAuth = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+export const inAuth = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(Effect.provide(RuntimeContext.phantom), Effect.scoped);
 
 /** Better Auth's context: its adapter over the tables, and its internal adapter. */
-const authContext = Effect.gen(function* () {
+export const authContext = Effect.gen(function* () {
   const auth = yield* Auth;
   const instance = yield* inAuth(auth.auth);
   return yield* Effect.promise(() => instance.$context);
@@ -64,14 +65,14 @@ const personOf = (write: boolean) =>
   });
 
 /** The choice about the web app's measurement: linking what one does in it to one's account, and recording sessions. */
-export const MeasurementChoice = Schema.Literals(["granted", "refused"]);
-export type MeasurementChoice = typeof MeasurementChoice.Type;
+const MeasurementChoice = Schema.Literals(["granted", "refused"]);
+type MeasurementChoice = typeof MeasurementChoice.Type;
 
 /**
  * How long a choice stands, a consent as a refusal, before the person is
  * asked again: six months, as the CNIL calls good practice.
  */
-export const choiceStandsFor = Duration.days(183);
+const choiceStandsFor = Duration.days(183);
 
 /** The two columns of the person's row the choice is kept in, as Better Auth gives them back. */
 const ChoiceRow = Schema.Struct({
@@ -83,7 +84,7 @@ const ChoiceRow = Schema.Struct({
 });
 
 /** The choice that still stands at `now`: none once it is older than {@link choiceStandsFor}. */
-export const standingChoice = (row: unknown, now: DateTime.Utc) => {
+const standingChoice = (row: unknown, now: DateTime.Utc) => {
   const decoded = Schema.decodeUnknownOption(ChoiceRow)(row);
   if (Option.isNone(decoded)) return null;
   const { measurement, measurementAt } = decoded.value;
@@ -93,7 +94,8 @@ export const standingChoice = (row: unknown, now: DateTime.Utc) => {
     : null;
 };
 
-const userRow = (userId: string) =>
+/** Looks up one Better Auth `user` row by id, returning `null` if absent or unreadable. */
+export const userRow = (userId: string) =>
   Effect.flatMap(authContext, (context) =>
     Effect.promise(() =>
       context.adapter.findOne<Record<string, unknown>>({
@@ -101,7 +103,28 @@ const userRow = (userId: string) =>
         where: [{ field: "id", value: userId }],
       }),
     ),
-  );
+  ).pipe(Effect.orElseSucceed(() => null));
+
+/** Authenticates a staff session on a server route, returning a 401/403 response on refusal. */
+export const authenticateStaff = (write: boolean) =>
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest;
+    const authenticator = yield* Authenticator;
+    const actor = yield* authenticator.authenticate(request.headers, { write }).pipe(Effect.option);
+    if (actor._tag === "None") {
+      return {
+        _tag: "Denied" as const,
+        response: noStoreJson(401, { _tag: "Unauthorized" }),
+      };
+    }
+    if (actor.value._tag !== "Staff") {
+      return {
+        _tag: "Denied" as const,
+        response: noStoreJson(403, { _tag: "StaffOnly" }),
+      };
+    }
+    return { _tag: "Staff" as const, staffId: actor.value.staffId };
+  });
 
 const signInMethodsOf = (userId: string) =>
   Effect.flatMap(authContext, (context) =>
@@ -123,11 +146,11 @@ const signInMethodsOf = (userId: string) =>
  */
 const me = Effect.gen(function* () {
   const person = yield* personOf(false);
-  if (Option.isNone(person)) return answer(401, { _tag: "Unauthorized" });
+  if (Option.isNone(person)) return noStoreJson(401, { _tag: "Unauthorized" });
   const userId = person.value.user.id;
   const methods = yield* signInMethodsOf(userId);
   const row = yield* userRow(userId);
-  return answer(200, {
+  return noStoreJson(200, {
     hasPassword: methods.some(({ providerId }) => providerId === "credential"),
     measurement: standingChoice(row, yield* DateTime.now),
   });
@@ -144,13 +167,13 @@ const ChoiceBody = Schema.Struct({ choice: MeasurementChoice });
 const chooseMeasurement = Effect.gen(function* () {
   const request = yield* HttpServerRequest;
   const person = yield* personOf(true);
-  if (Option.isNone(person)) return answer(401, { _tag: "Unauthorized" });
+  if (Option.isNone(person)) return noStoreJson(401, { _tag: "Unauthorized" });
   const body = yield* request.json.pipe(
     Effect.flatMap(Schema.decodeUnknownEffect(ChoiceBody)),
     Effect.option,
   );
   if (Option.isNone(body))
-    return answer(400, { _tag: "BadRequest", message: "Send { choice: granted | refused }." });
+    return noStoreJson(400, { _tag: "BadRequest", message: "Send { choice: granted | refused }." });
   const now = yield* DateTime.now;
   const context = yield* authContext;
   yield* Effect.promise(() =>
@@ -159,7 +182,7 @@ const chooseMeasurement = Effect.gen(function* () {
       measurementAt: DateTime.toDateUtc(now),
     }),
   );
-  return answer(200, { choice: body.value.choice, decidedAt: DateTime.formatIso(now) });
+  return noStoreJson(200, { choice: body.value.choice, decidedAt: DateTime.formatIso(now) });
 });
 
 const ConsentRow = Schema.Struct({
@@ -196,10 +219,10 @@ const consentsOf = (userId: string) =>
 const revokeApplication = Effect.gen(function* () {
   const params = yield* HttpRouter.params;
   const person = yield* personOf(true);
-  if (Option.isNone(person)) return answer(401, { _tag: "Unauthorized" });
+  if (Option.isNone(person)) return noStoreJson(401, { _tag: "Unauthorized" });
   const userId = person.value.user.id;
   const consent = (yield* consentsOf(userId)).find(({ id }) => id === params["consentId"]);
-  if (consent === undefined) return answer(404, { _tag: "ConsentNotFound" });
+  if (consent === undefined) return noStoreJson(404, { _tag: "ConsentNotFound" });
   const context = yield* authContext;
   const grantWhere = [
     { field: "userId", value: userId },
@@ -225,7 +248,7 @@ const revokeApplication = Effect.gen(function* () {
   return HttpServerResponse.empty({ status: 204 });
 });
 
-const isoOf = (value: unknown): string | null =>
+export const isoOf = (value: unknown): string | null =>
   value instanceof Date ? value.toISOString() : typeof value === "string" ? value : null;
 
 /**
@@ -249,7 +272,7 @@ const isoOf = (value: unknown): string | null =>
 const exportData = Effect.gen(function* () {
   const request = yield* HttpServerRequest;
   const person = yield* personOf(false);
-  if (Option.isNone(person)) return answer(401, { _tag: "Unauthorized" });
+  if (Option.isNone(person)) return noStoreJson(401, { _tag: "Unauthorized" });
   const userId = person.value.user.id;
   const context = yield* authContext;
   const row = (yield* userRow(userId)) ?? {};

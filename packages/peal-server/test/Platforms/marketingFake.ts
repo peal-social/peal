@@ -21,7 +21,7 @@ import {
 // and the `appsecret_proof`; answers carry the usage headers the test
 // sets. Synthetic data only.
 
-export interface FakeObject {
+interface FakeObject {
   readonly id: string;
   readonly kind: "campaign" | "adSet" | "ad";
   readonly account: string;

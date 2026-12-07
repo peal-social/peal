@@ -69,7 +69,7 @@ const decodeClaims = Schema.decodeUnknownOption(Claims);
  * verified again: it came from Google over TLS in answer to Peal's own
  * request (OpenID Connect Core 1.0, 3.1.3.7).
  */
-export const subjectOf = (idToken: string | undefined): string | null => {
+const subjectOf = (idToken: string | undefined): string | null => {
   const payload = idToken?.split(".")[1];
   if (payload === undefined) return null;
   return Option.getOrNull(

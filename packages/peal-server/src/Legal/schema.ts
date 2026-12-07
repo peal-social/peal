@@ -4,7 +4,7 @@ import { index, integer, jsonb, pgSchema, text, timestamp } from "drizzle-orm/pg
 // n° 2021-1362), in a Postgres schema of its own that only the legal model's
 // stores read. Ids are text without foreign keys, so nothing a person's
 // erasure deletes cascades into it: only the model's own terms end a row.
-export const legalSchema = pgSchema("legal");
+const legalSchema = pgSchema("legal");
 
 const instant = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 

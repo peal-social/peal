@@ -1,7 +1,6 @@
 import * as Context from "effect/Context";
 import type * as DateTime from "effect/DateTime";
 import type * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import type * as Option from "effect/Option";
 import type { ArticleId } from "peal-domain-blogs/Article/Article.id";
 import type { Content } from "peal-domain-blogs/Article/Content";
@@ -91,10 +90,3 @@ export class SiteAdapters extends Context.Service<
   SiteAdapters,
   { readonly of: (platform: SitePlatform) => SiteAdapter | undefined }
 >()("Peal/Blogs/SiteAdapters") {}
-
-/** The registry with these adapters. */
-export const siteAdaptersOf = (adapters: Partial<Record<SitePlatform, SiteAdapter>>) =>
-  Layer.succeed(SiteAdapters, { of: (platform) => adapters[platform] });
-
-/** No adapter at all: what a server runs until the sites are ported. */
-export const NoSites = siteAdaptersOf({});

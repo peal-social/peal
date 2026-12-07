@@ -52,7 +52,7 @@ export const publishingConsumers = ["Dispatch", "SendTarget"] as const;
 export const dailyCrons = ["analyticsPurge", "adsPurge", "webhooksSettle"] as const;
 
 /** Server-error HTTP status codes matched as string labels on `peal.http.requests`. */
-export const serverErrorStatuses = [
+const serverErrorStatuses = [
   "500",
   "501",
   "502",

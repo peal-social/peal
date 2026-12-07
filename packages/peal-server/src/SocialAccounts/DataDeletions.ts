@@ -15,7 +15,7 @@ export type MetaApp = typeof MetaApp.Type;
  * user, how many connected accounts it removed, and when. It names
  * nobody: no user id, no account, no workspace.
  */
-export interface Deletion {
+interface Deletion {
   readonly code: string;
   readonly app: MetaApp;
   readonly accountsRemoved: number;

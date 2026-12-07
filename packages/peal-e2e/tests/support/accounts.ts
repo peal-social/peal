@@ -2,6 +2,14 @@ import { emailedLink } from "./mailpit.ts";
 import { testRoute } from "./session.ts";
 import type { RouteBody } from "./session.ts";
 
+/** Extracts the `cookie` header value from a response's `set-cookie` headers. */
+export const cookieHeader = (response: Response): string =>
+  response.headers
+    .getSetCookie()
+    .map((header) => header.split(";")[0] ?? "")
+    .filter((pair) => !pair.endsWith("="))
+    .join("; ");
+
 /**
  * Signs up an account through the server's API and confirms its address
  * from the emailed link, as a person would, without the pages: for the
@@ -27,11 +35,7 @@ export const confirmedAccount = async (
 
   // The link keeps the password only in the browser that signed up: its
   // cookies go with it.
-  const cookie = created.headers
-    .getSetCookie()
-    .map((header) => header.split(";")[0] ?? "")
-    .filter((pair) => !pair.endsWith("="))
-    .join("; ");
+  const cookie = cookieHeader(created);
 
   // The link opens the confirmation page, which posts its token: opening
   // it alone confirms nothing.
@@ -73,27 +77,6 @@ export const makeStaff = async (
     email,
     role: legal ? "admin,legal" : "admin",
   });
-};
-
-/**
- * Sets the language an account keeps, as the Preferences page saves it
- * (Better Auth's `update-user`), for the browser's session: the app's
- * pages follow it on the next one opened.
- */
-export const setAccountLanguage = async (
-  baseUrl: string,
-  cookie: string,
-  locale: "en" | "fr"
-): Promise<void> => {
-  const answer = await fetch(`${baseUrl}/api/auth/update-user`, {
-    body: JSON.stringify({ locale }),
-    headers: { "content-type": "application/json", cookie, origin: baseUrl },
-    method: "POST",
-  });
-
-  if (!answer.ok) {
-    throw new Error(`Saving the language answered ${String(answer.status)}`);
-  }
 };
 
 /**

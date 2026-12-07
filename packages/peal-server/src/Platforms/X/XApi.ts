@@ -1,14 +1,19 @@
 import { Credentials } from "@distilled.cloud/x/Credentials";
 import { Retry } from "@distilled.cloud/x/Retry";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as Option from "effect/Option";
-import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { NoAnswer } from "../PlatformHttp.ts";
-import { type Limits, noAnswerOf, redirectOf, withLimits, withSdk } from "../SdkHttp.ts";
+import {
+  matchHttpClientFailure,
+  retryAfterOf,
+  sdkClassStatus,
+  sdkErrorFieldsOf,
+  unsentNoAnswer,
+} from "../SdkFailure.ts";
+import { type Limits, withLimits, withSdk } from "../SdkHttp.ts";
 
 // How the X adapters call the SDK (`@distilled.cloud/x`): under the
 // account's access token, through `withSdk` (the guarded client, no span,
@@ -52,67 +57,36 @@ export type Failed =
   /** A 2xx whose body is not X's documented shape. */
   | { readonly _tag: "Unreadable" };
 
-// The status of each of core's classes for a failed response.
-const statusOfClass: Readonly<Record<string, number>> = {
-  BadRequest: 400,
-  Unauthorized: 401,
-  Forbidden: 403,
-  NotFound: 404,
-  Conflict: 409,
-  UnprocessableEntity: 422,
-  Locked: 423,
-  TooManyRequests: 429,
-  InternalServerError: 500,
-  BadGateway: 502,
-  ServiceUnavailable: 503,
-  GatewayTimeout: 504,
-};
-
-// `optional`, not `optionalKey`: the SDK sets a field it has no value for to `undefined`.
-const Fields = Schema.Struct({
-  status: Schema.optional(Schema.Number),
-  body: Schema.optional(Schema.Unknown),
-  headers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-});
-
 const problemIn = (body: unknown): XProblem =>
   Option.getOrElse(Schema.decodeUnknownOption(XProblem)(body), () => ({}));
 
 /** Reads what an SDK call failed with. */
-export const failedOf = (error: { readonly _tag: string }): Failed => {
+const failedOf = (error: { readonly _tag: string }): Failed => {
   if (error instanceof HttpClientError.HttpClientError) {
-    // A redirect, never followed (`SdkHttp`): answered with its status.
-    const redirect = redirectOf(error);
-    if (redirect !== undefined)
-      return { _tag: "Answered", status: redirect.status, problem: {}, headers: {} };
-    // Anything but the transport's own `NoAnswer` failed before a request was made: nothing left.
-    const noAnswer: NoAnswer = noAnswerOf(error) ?? {
-      _tag: "NoAnswer",
-      sent: "unsent",
-      reason: null,
-    };
-    return { _tag: "NoAnswer", noAnswer };
+    return matchHttpClientFailure(error, (status) => ({
+      _tag: "Answered",
+      status,
+      problem: {},
+      headers: {},
+    }));
   }
   if (error._tag === "XParseError" || error._tag === "AnswerParseError")
     return { _tag: "Unreadable" };
-  const fields = Option.getOrElse(
-    Schema.decodeUnknownOption(Fields)(error),
-    (): typeof Fields.Type => ({}),
-  );
+  const fields = sdkErrorFieldsOf(error);
   const status =
-    statusOfClass[error._tag] ?? (error._tag === "UnknownXError" ? fields.status : undefined);
+    sdkClassStatus(error._tag) ??
+    (error._tag === "UnknownXError" && typeof fields.status === "number"
+      ? fields.status
+      : undefined);
   if (status === undefined) {
     // The SDK could not make the request (its input, its configuration): nothing left.
-    return { _tag: "NoAnswer", noAnswer: { _tag: "NoAnswer", sent: "unsent", reason: null } };
+    return { _tag: "NoAnswer", noAnswer: unsentNoAnswer };
   }
   const headers = { ...fields.headers };
   // Core reads `Retry-After` into `retryAfter`: kept as the header it came from.
-  if (
-    Predicate.hasProperty(error, "retryAfter") &&
-    Duration.isDuration(error.retryAfter) &&
-    headers["retry-after"] === undefined
-  ) {
-    headers["retry-after"] = String(Math.ceil(Duration.toMillis(error.retryAfter) / 1000));
+  const retryMillis = retryAfterOf(error);
+  if (retryMillis !== null && headers["retry-after"] === undefined) {
+    headers["retry-after"] = String(Math.ceil(retryMillis / 1000));
   }
   return { _tag: "Answered", status, problem: problemIn(fields.body), headers };
 };

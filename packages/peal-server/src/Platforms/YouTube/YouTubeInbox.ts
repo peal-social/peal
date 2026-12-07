@@ -52,7 +52,7 @@ import { isTokenRefusal } from "./YouTubeErrors.ts";
 // are the old server's; the inbox model has no such command yet.
 
 /** How long what the API gave may be kept without reading it again. */
-export const youtubeRefreshWithin = Duration.days(29);
+const youtubeRefreshWithin = Duration.days(29);
 
 const pageSize = 100;
 // A read's bound: threads' pages, then replies' pages, each a unit.
@@ -80,7 +80,7 @@ export interface YouTubeInboxSettings {
 }
 
 /** The top-level comment a comment's reply goes under: itself, or the one a reply answers. */
-export const topLevelOf = (platformCommentId: string) =>
+const topLevelOf = (platformCommentId: string) =>
   platformCommentId.split(".")[0] ?? platformCommentId;
 
 const permalinkOf = (videoId: string, commentId: string) =>

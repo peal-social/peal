@@ -87,7 +87,7 @@ const maxPages = 10;
  * Facebook Login for Business, `/me/accounts` leaves such a Page out of a
  * token without it. Asked as optional.
  */
-export const portfolioPagesScope = "business_management";
+const portfolioPagesScope = "business_management";
 
 /** What Facebook Login connects for one of Peal's platforms. */
 export interface FacebookLoginProduct {

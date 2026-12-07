@@ -2285,11 +2285,6 @@
         "count": 1
       }
     },
-    "packages/peal-server/src/Media/MemoryProbe.ts": {
-      "crap_moderate": {
-        "count": 2
-      }
-    },
     "packages/peal-server/src/Media/OrphanSweep.ts": {
       "complexity_moderate": {
         "count": 1
@@ -2366,14 +2361,6 @@
         "count": 1
       },
       "file_lines_moderate": {
-        "count": 1
-      }
-    },
-    "packages/peal-server/src/Platforms/Bluesky/Xrpc.ts": {
-      "complexity_moderate": {
-        "count": 1
-      },
-      "crap_moderate": {
         "count": 1
       }
     },
@@ -2487,7 +2474,7 @@
         "count": 1
       },
       "complexity_moderate": {
-        "count": 2
+        "count": 1
       },
       "crap_critical": {
         "count": 1
@@ -2496,7 +2483,7 @@
         "count": 1
       },
       "crap_moderate": {
-        "count": 2
+        "count": 1
       },
       "file_lines_moderate": {
         "count": 1
@@ -2649,19 +2636,13 @@
         "count": 1
       },
       "complexity_high": {
-        "count": 3
-      },
-      "complexity_moderate": {
-        "count": 1
+        "count": 2
       },
       "crap_critical": {
         "count": 1
       },
       "crap_high": {
-        "count": 3
-      },
-      "crap_moderate": {
-        "count": 1
+        "count": 2
       },
       "file_lines_moderate": {
         "count": 1
@@ -2773,7 +2754,7 @@
         "count": 3
       },
       "crap_moderate": {
-        "count": 5
+        "count": 4
       },
       "file_lines_moderate": {
         "count": 1
@@ -2884,11 +2865,6 @@
       }
     },
     "packages/peal-server/src/Platforms/RequiredScopes.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "packages/peal-server/src/Platforms/SdkFailure.ts": {
       "complexity_moderate": {
         "count": 1
       }
@@ -3078,7 +3054,7 @@
         "count": 2
       },
       "complexity_moderate": {
-        "count": 5
+        "count": 4
       },
       "crap_critical": {
         "count": 3
@@ -3087,7 +3063,7 @@
         "count": 2
       },
       "crap_moderate": {
-        "count": 6
+        "count": 5
       },
       "file_lines_moderate": {
         "count": 1
@@ -3180,9 +3156,6 @@
       }
     },
     "packages/peal-server/src/Platforms/X/XApi.ts": {
-      "complexity_moderate": {
-        "count": 1
-      },
       "crap_moderate": {
         "count": 1
       }
@@ -3192,13 +3165,13 @@
         "count": 2
       },
       "complexity_moderate": {
-        "count": 4
+        "count": 1
       },
       "crap_critical": {
         "count": 2
       },
       "crap_moderate": {
-        "count": 5
+        "count": 2
       },
       "file_lines_moderate": {
         "count": 1
@@ -8463,14 +8436,6 @@
         "count": 1
       }
     },
-    "packages/peal-server/src/Inbox/PlatformEvents.ts\u0000receiveTikTokDmEvents": {
-      "complexity_critical": {
-        "count": 1
-      },
-      "crap_critical": {
-        "count": 1
-      }
-    },
     "packages/peal-server/src/Inbox/PlatformEvents.ts\u0000receiveTikTokEvents": {
       "complexity_critical": {
         "count": 1
@@ -8522,16 +8487,6 @@
       }
     },
     "packages/peal-server/src/Media/FileProbe.ts\u0000image": {
-      "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/peal-server/src/Media/MemoryProbe.ts\u0000pngSize": {
-      "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/peal-server/src/Media/MemoryProbe.ts\u0000read": {
       "crap_moderate": {
         "count": 1
       }
@@ -8668,14 +8623,6 @@
       }
     },
     "packages/peal-server/src/Platforms/Bluesky/OAuth.ts\u0000start": {
-      "complexity_moderate": {
-        "count": 1
-      },
-      "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/peal-server/src/Platforms/Bluesky/Xrpc.ts\u0000failedOf": {
       "complexity_moderate": {
         "count": 1
       },
@@ -8829,14 +8776,6 @@
         "count": 1
       },
       "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/peal-server/src/Platforms/GoogleAds/GoogleAdsManagement.ts\u0000<anonymous>": {
-      "complexity_moderate": {
-        "count": 1
-      },
-      "crap_moderate": {
         "count": 1
       }
     },
@@ -9189,14 +9128,6 @@
         "count": 1
       }
     },
-    "packages/peal-server/src/Platforms/LinkedIn/LinkedInInbox.ts\u0000commentOnPost": {
-      "complexity_moderate": {
-        "count": 1
-      },
-      "crap_moderate": {
-        "count": 1
-      }
-    },
     "packages/peal-server/src/Platforms/LinkedIn/LinkedInInbox.ts\u0000listOf": {
       "complexity_high": {
         "count": 1
@@ -9218,14 +9149,6 @@
         "count": 1
       },
       "crap_critical": {
-        "count": 1
-      }
-    },
-    "packages/peal-server/src/Platforms/LinkedIn/LinkedInInbox.ts\u0000reply": {
-      "complexity_high": {
-        "count": 1
-      },
-      "crap_high": {
         "count": 1
       }
     },
@@ -9467,11 +9390,6 @@
         "count": 1
       },
       "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/peal-server/src/Platforms/MetaAds/MetaAdsManagement.ts\u0000createAdSet": {
-      "crap_moderate": {
         "count": 1
       }
     },
@@ -9723,11 +9641,6 @@
       }
     },
     "packages/peal-server/src/Platforms/RequiredScopes.ts\u0000requiredScopesOf": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "packages/peal-server/src/Platforms/SdkFailure.ts\u0000sdkFailureOf": {
       "complexity_moderate": {
         "count": 1
       }
@@ -10084,14 +9997,6 @@
         "count": 1
       }
     },
-    "packages/peal-server/src/Platforms/TikTok/TikTokInbox.ts\u0000dmSendFailed": {
-      "complexity_moderate": {
-        "count": 1
-      },
-      "crap_moderate": {
-        "count": 1
-      }
-    },
     "packages/peal-server/src/Platforms/TikTok/TikTokInbox.ts\u0000fetchReplies": {
       "crap_moderate": {
         "count": 1
@@ -10278,31 +10183,12 @@
       }
     },
     "packages/peal-server/src/Platforms/X/XApi.ts\u0000failedOf": {
-      "complexity_moderate": {
-        "count": 1
-      },
       "crap_moderate": {
         "count": 1
       }
     },
     "packages/peal-server/src/Platforms/X/XInbox.ts\u0000<file>": {
       "file_lines_moderate": {
-        "count": 1
-      }
-    },
-    "packages/peal-server/src/Platforms/X/XInbox.ts\u0000actionFailed": {
-      "complexity_moderate": {
-        "count": 1
-      },
-      "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/peal-server/src/Platforms/X/XInbox.ts\u0000dmFailed": {
-      "complexity_moderate": {
-        "count": 1
-      },
-      "crap_moderate": {
         "count": 1
       }
     },
@@ -10332,14 +10218,6 @@
         "count": 1
       },
       "crap_critical": {
-        "count": 1
-      }
-    },
-    "packages/peal-server/src/Platforms/X/XInbox.ts\u0000replyFailed": {
-      "complexity_moderate": {
-        "count": 1
-      },
-      "crap_moderate": {
         "count": 1
       }
     },

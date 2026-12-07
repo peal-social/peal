@@ -11,10 +11,10 @@ import { ManagedAds } from "./ManagedAds.ts";
 import { Reaching } from "./NetworkLive.ts";
 
 /** How often an account is read, and how many accounts one run reads at most. */
-export const sweepEvery = 6 * 3_600_000;
-export const sweepTake = 50;
+const sweepEvery = 6 * 3_600_000;
+const sweepTake = 50;
 /** How far back a read asks for days: the network may still correct them. */
-export const readDays = 30;
+const readDays = 30;
 
 const day = 86_400_000;
 const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);

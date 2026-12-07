@@ -56,10 +56,10 @@ import {
 export const snapchatScopes: ReadonlyArray<string> = ["snapchat-profile-api"];
 
 /** A part's size, as Snap's sample splits the encrypted file: `split -b 32m`. */
-export const snapchatPartSize = 32 * 1024 * 1024;
+const snapchatPartSize = 32 * 1024 * 1024;
 
 /** The most parts Snap takes for one file ("between 1 to 35", for "a file of up to 1 GB"). */
-export const maxParts = 35;
+const maxParts = 35;
 
 const block = 16;
 
@@ -74,7 +74,7 @@ export const partCountOf = (byteSize: number, partSize: number) =>
 const videoType = "video/mp4";
 
 /** What Peal sends as a Spotlight's `locale` when the option is left out. */
-export const defaultLocale = "en_US";
+const defaultLocale = "en_US";
 
 // The error code Snap answers a second request for media it is posting:
 // the first "will complete on its own".

@@ -12,7 +12,7 @@ import { UserId } from "peal-domain-shared/User.id";
 import { linkSecretOr } from "../PublicUrl.ts";
 
 /** Whom an unsubscribe token is for, and which generation of their links. */
-export interface Holder {
+interface Holder {
   readonly userId: UserId;
   readonly generation: number;
 }

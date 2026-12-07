@@ -98,7 +98,7 @@ const wait: Outcome = "wait";
  * the closing deletes the account, its sessions and its sign-ins there,
  * and forgets the person in product analytics (`ProductAnalytics.forget`).
  */
-export const erasureCalls = Effect.gen(function* () {
+const erasureCalls = Effect.gen(function* () {
   const publishing = yield* PublishingInternalApi.Client;
   const inbox = yield* InboxInternalApi.Client;
   const webhooks = yield* WebhooksInternalApi.Client;
@@ -359,9 +359,6 @@ export const erasureCalls = Effect.gen(function* () {
     close: (args: { readonly userId: UserId }) => close(args.userId).pipe(Effect.asVoid),
   };
 });
-
-/** The calls as access's `Erasure`. */
-export const ErasureLive = Erasure.toLayer(erasureCalls);
 
 type Calls = Effect.Success<typeof erasureCalls>;
 

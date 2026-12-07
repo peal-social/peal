@@ -146,7 +146,7 @@ const availableMemory = Effect.gen(function* () {
 }).pipe(Effect.provide(NodeServices.layer));
 
 /** `PEAL_MAX_CONCURRENT_UPLOADS`: the large files one process sends to platforms at once; unset, from its memory. */
-export const uploadSlotsConfig = Effect.gen(function* () {
+const uploadSlotsConfig = Effect.gen(function* () {
   const memory = yield* availableMemory;
   return yield* Config.schema(
     Schema.Int.check(Schema.isGreaterThan(0)),
@@ -165,7 +165,7 @@ export interface Range {
 }
 
 /** How the bytes are read: from the bucket through the signed URL, or from the in-memory bucket. */
-export class FileBytes extends Context.Service<
+class FileBytes extends Context.Service<
   FileBytes,
   {
     readonly read: (file: Delivered) => Effect.Effect<Uint8Array, MediaRefused | Unavailable>;

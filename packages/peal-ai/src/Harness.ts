@@ -18,7 +18,7 @@ import { Writer } from "./Models.ts";
  * The sessions therefore run in the server's own process, behind the same
  * Layer a cluster host would take.
  */
-export const SessionStorage = Config.String("PEAL_AI_SESSIONS_FILE").pipe(
+const SessionStorage = Config.String("PEAL_AI_SESSIONS_FILE").pipe(
   Config.option,
   Effect.map((file) =>
     Option.isSome(file) && file.value !== "" ? Pi.SqliteFile(file.value) : Pi.MemoryStorage,

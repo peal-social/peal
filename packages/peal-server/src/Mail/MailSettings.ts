@@ -3,7 +3,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 
 /** How email leaves Peal: Resend's API, or an SMTP server. */
-export type MailTransport =
+type MailTransport =
   | {
       readonly _tag: "Resend";
       readonly apiKey: Redacted.Redacted<string>;
@@ -12,10 +12,10 @@ export type MailTransport =
   | { readonly _tag: "Smtp"; readonly url: Redacted.Redacted<string> };
 
 /** Mailpit of the development stack. */
-export const developmentSmtpUrl = "smtp://127.0.0.1:11025";
+const developmentSmtpUrl = "smtp://127.0.0.1:11025";
 
 /** The sender outside production, at a domain that never resolves. */
-export const developmentFrom = "Peal <noreply@peal.localhost>";
+const developmentFrom = "Peal <noreply@peal.localhost>";
 
 const production = Config.String("NODE_ENV").pipe(
   Config.withDefault("development"),
@@ -30,13 +30,24 @@ const requiredInProduction = <A>(config: Config.Config<A>, fallback: A) =>
     ),
   );
 
-const optional = (name: string) =>
+/** A string setting trimmed of whitespace; unset and blank both read as none. */
+export const optionalTrimmedConfig = (name: string) =>
   Config.option(Config.String(name)).pipe(
-    Config.map(Option.map((value) => value.trim())),
-    Config.map(Option.filter((value) => value !== "")),
+    Config.map(
+      Option.flatMap((value) => {
+        const trimmed = value.trim();
+        return trimmed === "" ? Option.none<string>() : Option.some(trimmed);
+      }),
+    ),
   );
 
-const transport: Config.Config<MailTransport> = optional("RESEND_API_KEY").pipe(
+/** Localized sender identity overrides (`PEAL_MAIL_IDENTITY`, `PEAL_MAIL_IDENTITY_FR`). */
+export const mailIdentityConfig = Config.all({
+  en: optionalTrimmedConfig("PEAL_MAIL_IDENTITY"),
+  fr: optionalTrimmedConfig("PEAL_MAIL_IDENTITY_FR"),
+});
+
+const transport: Config.Config<MailTransport> = optionalTrimmedConfig("RESEND_API_KEY").pipe(
   Config.flatMap(
     Option.match({
       onNone: () =>
@@ -44,7 +55,7 @@ const transport: Config.Config<MailTransport> = optional("RESEND_API_KEY").pipe(
           Config.map((url): MailTransport => ({ _tag: "Smtp", url })),
         ),
       onSome: (apiKey) =>
-        optional("RESEND_API_BASE_URL").pipe(
+        optionalTrimmedConfig("RESEND_API_BASE_URL").pipe(
           Config.map((apiBaseUrl): MailTransport => ({
             _tag: "Resend",
             apiKey: Redacted.make(apiKey),
@@ -71,4 +82,4 @@ export const MailSettings = Config.all({
   transport,
 });
 
-export type MailSettings = Config.Success<typeof MailSettings>;
+type MailSettings = Config.Success<typeof MailSettings>;

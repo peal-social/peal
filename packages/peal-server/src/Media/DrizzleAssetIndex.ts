@@ -5,10 +5,9 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import { AssetIndex, AssetRow, cursorOf } from "peal-domain-media/Asset/AssetIndex";
 import { formats } from "peal-domain-media/Asset/Format";
-import { sharedDrizzle } from "../SharedDrizzle.ts";
+import { decodeCursorPage, sharedDrizzle } from "../SharedDrizzle.ts";
 import { assets } from "./schema.ts";
 
 const decodeRow = Schema.decodeUnknownEffect(AssetRow);
@@ -25,9 +24,7 @@ export const DrizzleAssetIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
   Layer.effect(
     AssetIndex,
     Effect.gen(function* () {
-      const { db, scope } = yield* sharedDrizzle(url);
-      const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) =>
-        query.pipe(Scope.provide(scope), Effect.orDie);
+      const { db, run } = yield* sharedDrizzle(url);
       return {
         insert: (row) =>
           run(
@@ -132,16 +129,12 @@ export const DrizzleAssetIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 .orderBy(desc(assets.createdAt), desc(assets.assetId))
                 .limit(page.take + 1),
             );
-            const entries = yield* Effect.forEach(rows.slice(0, page.take), (row) =>
-              decodeRow({ ...row, createdAt: DateTime.makeUnsafe(row.createdAt) }).pipe(
-                Effect.orDie,
-              ),
+            return yield* decodeCursorPage(
+              rows,
+              page.take,
+              (row) => decodeRow({ ...row, createdAt: DateTime.makeUnsafe(row.createdAt) }),
+              cursorOf,
             );
-            const last = entries.at(-1);
-            return {
-              entries,
-              cursor: rows.length > page.take && last !== undefined ? cursorOf(last) : null,
-            };
           }),
       };
     }),

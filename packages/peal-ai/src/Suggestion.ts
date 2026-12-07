@@ -5,39 +5,22 @@ import * as Schema from "effect/Schema";
 import { measureText, TextUnitSchema } from "peal-domain-publishing/Rules/PostText";
 
 /** The tones a rewrite or a first post takes. Persisted in no event: the contract's words. */
-export const Tone = Schema.Literals([
-  "professional",
-  "friendly",
-  "casual",
-  "enthusiastic",
-  "witty",
-]);
-export type Tone = typeof Tone.Type;
+const Tone = Schema.Literals(["professional", "friendly", "casual", "enthusiastic", "witty"]);
+type Tone = typeof Tone.Type;
 
 /** The languages the assistant translates into, as BCP 47 tags. */
-export const Language = Schema.Literals([
-  "en",
-  "fr",
-  "de",
-  "es",
-  "it",
-  "pt",
-  "nl",
-  "pl",
-  "ja",
-  "zh-Hans",
-]);
-export type Language = typeof Language.Type;
+const Language = Schema.Literals(["en", "fr", "de", "es", "it", "pt", "nl", "pl", "ja", "zh-Hans"]);
+type Language = typeof Language.Type;
 
 /** At most `maximum` of `unit`: one of the limits a platform sets on a post's text, as publishing counts them. */
-export const Limit = Schema.Struct({ maximum: Schema.Int, unit: TextUnitSchema });
-export type Limit = typeof Limit.Type;
+const Limit = Schema.Struct({ maximum: Schema.Int, unit: TextUnitSchema });
+type Limit = typeof Limit.Type;
 
 /** The longest draft or subject the assistant takes. */
 export const maxDraftLength = 10_000;
 
 /** The longest text it suggests: twice the longest draft, so a translation into a wordier language fits. */
-export const maxSuggestionLength = 2 * maxDraftLength;
+const maxSuggestionLength = 2 * maxDraftLength;
 
 /** The most hashtags one suggestion holds. */
 export const maxHashtags = 8;
@@ -71,14 +54,14 @@ export type Task = typeof Task.Type;
 const hashtagPattern = /^#[\p{N}_]*\p{L}[\p{L}\p{N}_]*$/u;
 
 /** What the assistant offers, for the person to accept or discard: a text that replaces the post's, or hashtags to add. */
-export const Suggestion = Schema.Union([
+const Suggestion = Schema.Union([
   Schema.TaggedStruct("text", { text: Schema.String }),
   Schema.TaggedStruct("hashtags", { hashtags: Schema.Array(Schema.String) }),
 ]);
 export type Suggestion = typeof Suggestion.Type;
 
 /** Why an answer was not offered: never the answer itself. */
-export class AnswerRejected extends Data.TaggedError("AnswerRejected")<{
+class AnswerRejected extends Data.TaggedError("AnswerRejected")<{
   readonly reason: "notJson" | "empty" | "tooLong" | "overLimit" | "noHashtags";
 }> {}
 
@@ -119,10 +102,7 @@ const limitsOf = (task: Task): ReadonlyArray<Limit> =>
  * writes, and within the limits the task gave; for hashtags, those that
  * are hashtags, once each, at most eight, and at least one.
  */
-export const suggestionOf = (
-  task: Task,
-  reply: string,
-): Result.Result<Suggestion, AnswerRejected> => {
+export const suggestionOf = (task: Task, reply: string) => {
   if (task._tag === "hashtags") {
     const answer = Schema.decodeOption(HashtagsAnswer)(jsonOf(reply));
     if (Option.isNone(answer)) return Result.fail(new AnswerRejected({ reason: "notJson" }));
@@ -131,7 +111,7 @@ export const suggestionOf = (
       .slice(0, maxHashtags);
     return kept.length === 0
       ? Result.fail(new AnswerRejected({ reason: "noHashtags" }))
-      : Result.succeed({ _tag: "hashtags", hashtags: kept });
+      : Result.succeed<Suggestion>({ _tag: "hashtags", hashtags: kept });
   }
   const answer = Schema.decodeOption(TextAnswer)(jsonOf(reply));
   if (Option.isNone(answer)) return Result.fail(new AnswerRejected({ reason: "notJson" }));
@@ -142,5 +122,5 @@ export const suggestionOf = (
   if (limitsOf(task).some((limit) => measureText(text, limit.unit) > limit.maximum)) {
     return Result.fail(new AnswerRejected({ reason: "overLimit" }));
   }
-  return Result.succeed({ _tag: "text", text });
+  return Result.succeed<Suggestion>({ _tag: "text", text });
 };

@@ -9,7 +9,7 @@ import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { type PayerClients, payerOf } from "../Billing/Payers.ts";
 
 /** A read the meter let through: whether billing counted it, so a read that returned nothing gives it back. */
-export interface Claimed {
+interface Claimed {
   readonly metered: boolean;
 }
 
@@ -86,10 +86,4 @@ export const InboxMeterLive = Layer.effect(
       },
     });
   }),
-);
-
-/** Every read passes, nothing counted: a stand-in for tests that host no billing. */
-export const NoInboxMeter = Layer.succeed(
-  InboxMeter,
-  InboxMeter.of({ claim: () => Effect.succeed({ metered: false }), giveBack: () => Effect.void }),
 );

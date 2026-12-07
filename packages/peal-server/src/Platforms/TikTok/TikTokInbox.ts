@@ -34,7 +34,7 @@ import {
   type Sending,
 } from "../../Inbox/InboxPlatforms.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
-import { bodyAs, json } from "../Exchange.ts";
+import { bodyAs, json, unconfirmedSending } from "../Exchange.ts";
 import { type NoAnswer, type PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts";
 import { noAnswerOf, withSdk } from "../SdkHttp.ts";
 import { tiktokSettings } from "./TikTokSettings.ts";
@@ -270,17 +270,16 @@ const refusedOf = (failed: SdkFailure, goneOnNotFound = false): InboxRefused => 
   }
 };
 
-const sendFailed = (failed: SdkFailure): Effect.Effect<Sending, InboxRefused> => {
-  if (failed._tag === "NoAnswer") {
-    return failed.noAnswer.sent === "unsent"
-      ? Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }))
-      : Effect.succeed({ _tag: "Unconfirmed", reason: "noResponse" });
-  }
+const sendTransport = (failed: SdkFailure): Effect.Effect<Sending, InboxRefused> | null => {
+  if (failed._tag === "NoAnswer") return unconfirmedSending(failed.noAnswer);
   if (failed._tag === "ServerError" || failed._tag === "Unreadable") {
     return Effect.succeed({ _tag: "Unconfirmed", reason: "noResponse" });
   }
-  return Effect.fail(refusedOf(failed, true));
+  return null;
 };
+
+const sendFailed = (failed: SdkFailure): Effect.Effect<Sending, InboxRefused> =>
+  sendTransport(failed) ?? Effect.fail(refusedOf(failed, true));
 
 const readFailed = (failed: SdkFailure): Effect.Effect<CommentsRead, InboxRefused> => {
   if (failed._tag === "Unauthorized") {
@@ -602,14 +601,8 @@ export const tiktokInbox = (settings: TikTokInboxSettings) =>
       );
 
     const dmSendFailed = (failed: SdkFailure): Effect.Effect<Sending, InboxRefused> => {
-      if (failed._tag === "NoAnswer") {
-        return failed.noAnswer.sent === "unsent"
-          ? Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }))
-          : Effect.succeed({ _tag: "Unconfirmed", reason: "noResponse" });
-      }
-      if (failed._tag === "ServerError" || failed._tag === "Unreadable") {
-        return Effect.succeed({ _tag: "Unconfirmed", reason: "noResponse" });
-      }
+      const transport = sendTransport(failed);
+      if (transport !== null) return transport;
       if (failed._tag === "Unauthorized") {
         return Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }));
       }
@@ -981,7 +974,7 @@ export const tiktokInbox = (settings: TikTokInboxSettings) =>
   });
 
 /** Reads `TIKTOK_BUSINESS_API_BASE_URL` (default `https://business-api.tiktok.com/open_api/v1.3`) when TikTok is configured. */
-export const tiktokInboxSettings: Effect.Effect<TikTokInboxSettings | null, Config.ConfigError> =
+const tiktokInboxSettings: Effect.Effect<TikTokInboxSettings | null, Config.ConfigError> =
   Effect.gen(function* () {
     const base = yield* tiktokSettings;
     if (base === null) return null;

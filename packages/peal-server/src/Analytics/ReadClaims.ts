@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
 /** Where one billed read stands: whose, which UTC day and month, its round, whether it is held, and who counted it. */
-export interface ReadRow {
+interface ReadRow {
   readonly claim: string;
   readonly workspaceId: string;
   /** The UTC day the claim names (`YYYY-MM-DD`). */

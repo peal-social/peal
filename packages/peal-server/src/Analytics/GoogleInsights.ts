@@ -1,11 +1,8 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import { PostNotFound } from "peal-contract/Errors";
 import type { Range } from "peal-domain-analytics/Range";
-import { Snapshots } from "peal-domain-analytics/Snapshots";
-import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import {
@@ -18,7 +15,7 @@ import {
   type YouTubeDemographicsData,
   type YouTubeRetentionPoint,
 } from "../Platforms/Google/GoogleDeepInsights.ts";
-import { type LiveInsightError, makeLiveInsightGuard } from "./LiveInsights.ts";
+import { type LiveInsightError, liveInsightsLayer } from "./LiveInsights.ts";
 
 /**
  * Live Google deep-insights service (YouTube Analytics & Google Business Profile),
@@ -65,69 +62,45 @@ export class GoogleInsights extends Context.Service<
   }
 >()("Peal/Analytics/GoogleInsights") {}
 
-export const googleInsightsFromReader = (reader: GoogleDeepInsightsReader) =>
-  Layer.effect(
-    GoogleInsights,
-    Effect.gen(function* () {
-      const guard = yield* makeLiveInsightGuard;
-      const snapshots = yield* Snapshots;
-      const context = yield* Effect.context<never>();
-
-      return GoogleInsights.of({
-        youtubeChannelInsights: ({ workspaceId, socialAccountId, range }) =>
-          guard({
+const googleInsightsFromReader = (reader: GoogleDeepInsightsReader) =>
+  liveInsightsLayer(GoogleInsights, ({ forPlatform, resolveNativePostId }) => {
+    const youtube = forPlatform("youtube");
+    const googleBusiness = forPlatform("googleBusiness");
+    return {
+      youtubeChannelInsights: youtube.withRange((call, range) =>
+        reader.youtubeChannelInsights(call, range),
+      ),
+      youtubeDailyViews: youtube.withRange((call, range) => reader.youtubeDailyViews(call, range)),
+      youtubeVideoRetention: ({ workspaceId, socialAccountId, videoId, range }) =>
+        Effect.gen(function* () {
+          const nativeVideoId = yield* resolveNativePostId(workspaceId, videoId);
+          const points = yield* youtube.run({
             workspaceId,
             socialAccountId,
-            expectedPlatform: "youtube",
-            run: (call) => reader.youtubeChannelInsights(call, range),
-          }),
-        youtubeDailyViews: ({ workspaceId, socialAccountId, range }) =>
-          guard({
-            workspaceId,
-            socialAccountId,
-            expectedPlatform: "youtube",
-            run: (call) => reader.youtubeDailyViews(call, range),
-          }),
-        youtubeVideoRetention: ({ workspaceId, socialAccountId, videoId, range }) =>
-          Effect.gen(function* () {
-            const tracked = yield* snapshots.post(workspaceId, PostTargetId.make(videoId));
-            const nativeVideoId = Option.match(tracked, {
-              onNone: () => videoId,
-              onSome: (history) => history.platformPostId,
-            });
-            const points = yield* guard({
-              workspaceId,
-              socialAccountId,
-              expectedPlatform: "youtube",
-              mapNotFound: () => PostNotFound.make({ postId: videoId }),
-              run: (call) => reader.youtubeVideoRetention(call, { videoId: nativeVideoId, range }),
-            });
-            return { videoId: nativeVideoId, points };
-          }).pipe(Effect.provide(context)),
-        youtubeDemographics: ({ workspaceId, socialAccountId, range }) =>
-          guard({
-            workspaceId,
-            socialAccountId,
-            expectedPlatform: "youtube",
-            run: (call) => reader.youtubeDemographics(call, range),
-          }),
-        googleBusinessPerformance: ({ workspaceId, socialAccountId, range }) =>
-          guard({
-            workspaceId,
-            socialAccountId,
-            expectedPlatform: "googleBusiness",
-            run: (call) => reader.googleBusinessPerformance(call, range),
-          }),
-        googleBusinessSearchKeywords: ({ workspaceId, socialAccountId, range, limit }) =>
-          guard({
-            workspaceId,
-            socialAccountId,
-            expectedPlatform: "googleBusiness",
-            run: (call) => reader.googleBusinessSearchKeywords(call, { range, limit }),
-          }),
-      });
-    }),
-  );
+            mapNotFound: () => PostNotFound.make({ postId: videoId }),
+            run: (call) => reader.youtubeVideoRetention(call, { videoId: nativeVideoId, range }),
+          });
+          return { videoId: nativeVideoId, points };
+        }),
+      youtubeDemographics: youtube.withRange((call, range) =>
+        reader.youtubeDemographics(call, range),
+      ),
+      googleBusinessPerformance: googleBusiness.withRange((call, range) =>
+        reader.googleBusinessPerformance(call, range),
+      ),
+      googleBusinessSearchKeywords: googleBusiness.call(
+        (
+          call,
+          req: {
+            readonly workspaceId: WorkspaceId;
+            readonly socialAccountId: SocialAccountId;
+            readonly range: Range;
+            readonly limit: number;
+          },
+        ) => reader.googleBusinessSearchKeywords(call, { range: req.range, limit: req.limit }),
+      ),
+    };
+  });
 
 export const GoogleInsightsLive = Layer.unwrap(
   Effect.map(googleDeepInsights, googleInsightsFromReader),

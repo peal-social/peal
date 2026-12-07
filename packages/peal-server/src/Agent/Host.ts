@@ -12,7 +12,6 @@ import { RewritingLive } from "peal-ai/Rewriting.process";
 import { ShorteningLive } from "peal-ai/Shortening.process";
 import { TranslatingLive } from "peal-ai/Translating.process";
 import { Agent, AgentHandlers } from "peal-domain-agent/Agent.model";
-import { grants as agentGrants } from "peal-domain-agent/Grants";
 import { InternalApi as AgentInternalApi } from "peal-domain-agent/InternalApi.api";
 import { MemberApi as AgentApi } from "peal-domain-agent/MemberApi.api";
 import { Session } from "peal-domain-shared/Session.middleware";
@@ -24,8 +23,6 @@ import { SessionsLive } from "./SessionsLive.ts";
 
 /** The Api the agent's routes serve, to the web app alone (never MCP or the command line). */
 export const agentApis = { member: AgentApi } as const;
-
-export { agentGrants };
 
 /**
  * A host's context, with the agent's `Session` in place of the server's:

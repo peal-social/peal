@@ -17,7 +17,7 @@ import {
 // mailboxes are due, how comments were dealt with, automations' matches).
 // Other people's text lives here and nowhere else: never in a log, a
 // trace, an event or the cluster's tables.
-export const inboxSchema = pgSchema("inbox");
+const inboxSchema = pgSchema("inbox");
 
 const at = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 

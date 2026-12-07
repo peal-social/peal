@@ -122,7 +122,7 @@ export const entersWorkspaces = (scopes: ReadonlyArray<string>) =>
   scopes.some((scope) => scope !== "workspace:ads" && isWorkspaceScope(scope));
 
 /** Whether a grant is Peal's own command line's, signed in at a terminal and bound to no workspace. */
-export const isCommandLine = (grant: OAuthGrant) =>
+const isCommandLine = (grant: OAuthGrant) =>
   grant.clientId === cliClientId &&
   grant.workspaceId === undefined &&
   entersWorkspaces(grant.scopes);
@@ -147,14 +147,14 @@ export const publishingPermissions: ReadonlySet<string> = new Set([
 ]);
 
 /** What reaches an ad network: `workspace:ads` leaves it to an application, beside the scope each takes anyway. */
-export const adsPermissions: ReadonlySet<string> = new Set(["ads:manage", "ads:spend"]);
+const adsPermissions: ReadonlySet<string> = new Set(["ads:manage", "ads:spend"]);
 
 /**
  * What only Peal's own command line does of what `workspace:write` covers:
  * choosing where the workspace's drafts and prompts go. Another application
  * would point them at a server of its own.
  */
-export const commandLineOnlyPermissions: ReadonlySet<string> = new Set(["assistant:configure"]);
+const commandLineOnlyPermissions: ReadonlySet<string> = new Set(["assistant:configure"]);
 
 /** Every scope an application needs for a permission its person holds. */
 export const scopesFor = (permission: string): ReadonlyArray<WorkspaceScope> => {

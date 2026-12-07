@@ -2,12 +2,13 @@ import * as Config from "effect/Config";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { optionalTrimmedConfig } from "../Mail/MailSettings.ts";
 
 /** Where PostHog's EU Cloud takes events. */
-export const defaultHost = "https://eu.i.posthog.com";
+const defaultHost = "https://eu.i.posthog.com";
 
 /** Where PostHog's EU Cloud deletes persons. */
-export const defaultAppHost = "https://eu.posthog.com";
+const defaultAppHost = "https://eu.posthog.com";
 
 /** What deleting persons at PostHog needs; without it, erasures are logged for the operator. */
 export interface Erasure {
@@ -33,12 +34,6 @@ export interface ProductAnalyticsSettings {
   /** Users and workspaces nothing is ever sent about, by id. */
   readonly excluded: ReadonlySet<string>;
 }
-
-const optional = (name: string) =>
-  Config.option(Config.String(name)).pipe(
-    Config.map(Option.map((value) => value.trim())),
-    Config.map(Option.filter((value) => value !== "")),
-  );
 
 const loopback: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -82,7 +77,7 @@ const environment = Config.String("NODE_ENV").pipe(
 
 // The personal key and the project's id go together: one without the other stops the server.
 const erasure = Config.all({
-  personalKey: optional("PEAL_POSTHOG_PERSONAL_API_KEY"),
+  personalKey: optionalTrimmedConfig("PEAL_POSTHOG_PERSONAL_API_KEY"),
   projectId: Config.option(Config.schema(ProjectId, "PEAL_POSTHOG_PROJECT_ID")),
 }).pipe(
   Config.flatMap(({ personalKey, projectId }) => {
@@ -111,7 +106,7 @@ const erasure = Config.all({
   }),
 );
 
-const excluded = optional("PEAL_POSTHOG_EXCLUDED_IDS").pipe(
+const excluded = optionalTrimmedConfig("PEAL_POSTHOG_EXCLUDED_IDS").pipe(
   Config.map(
     (ids): ReadonlySet<string> =>
       new Set(
@@ -141,7 +136,7 @@ const excluded = optional("PEAL_POSTHOG_EXCLUDED_IDS").pipe(
  * | `PEAL_POSTHOG_EXCLUDED_IDS` | user and workspace ids, comma-separated, nothing is sent about | none |
  */
 export const ProductAnalyticsSettings: Config.Config<Option.Option<ProductAnalyticsSettings>> =
-  optional("PEAL_POSTHOG_KEY").pipe(
+  optionalTrimmedConfig("PEAL_POSTHOG_KEY").pipe(
     Config.flatMap(
       Option.match({
         onNone: () => Config.succeed(Option.none<ProductAnalyticsSettings>()),
@@ -149,7 +144,7 @@ export const ProductAnalyticsSettings: Config.Config<Option.Option<ProductAnalyt
           Config.all({
             host: host("PEAL_POSTHOG_HOST", defaultHost),
             environment,
-            service: optional("OTEL_SERVICE_NAME").pipe(
+            service: optionalTrimmedConfig("OTEL_SERVICE_NAME").pipe(
               Config.map((value) => Option.getOrElse(value, () => "peal-server")),
             ),
             erasure,

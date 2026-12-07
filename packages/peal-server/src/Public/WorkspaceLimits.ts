@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
 /** A workspace's own rate limit, as staff set it, with why and by whom. */
-export interface WorkspaceLimit {
+interface WorkspaceLimit {
   readonly workspaceId: string;
   /** What each of its keys and applications may send a minute. */
   readonly perMinute: number;

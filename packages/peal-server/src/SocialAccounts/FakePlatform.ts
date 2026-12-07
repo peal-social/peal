@@ -31,7 +31,7 @@ export const FakeMode = Schema.Union([
 export type FakeMode = typeof FakeMode.Type;
 
 /** A post the fake platform holds: what it was sent, under the call's key, and what became of it. */
-export const FakePost = Schema.Struct({
+const FakePost = Schema.Struct({
   platformPostId: Schema.String,
   socialAccountId: Schema.String,
   idempotencyKey: Schema.String,
@@ -47,23 +47,23 @@ export const FakePost = Schema.Struct({
   pinned: Schema.optionalKey(Schema.Boolean),
   commentsEnabled: Schema.optionalKey(Schema.Boolean),
 });
-export type FakePost = typeof FakePost.Type;
+type FakePost = typeof FakePost.Type;
 
 /** How many calls of each kind reached it, taken or not. */
-export const FakeCalls = Schema.Struct({
+const FakeCalls = Schema.Struct({
   publish: Schema.Int,
   remove: Schema.Int,
   edit: Schema.Int,
   reply: Schema.Int,
 });
-export type FakeCalls = typeof FakeCalls.Type;
+type FakeCalls = typeof FakeCalls.Type;
 
 /**
  * One call the fake platform took: when it reached it, when it
  * answered, and the process that made it, so a test sees whether two calls
  * for one account overlapped, and on which of a cluster's runners.
  */
-export const FakeInterval = Schema.Struct({
+const FakeInterval = Schema.Struct({
   kind: Schema.Literals(["publish", "remove", "edit", "reply"]),
   socialAccountId: Schema.String,
   host: Schema.String,
@@ -71,7 +71,7 @@ export const FakeInterval = Schema.Struct({
   /** Null while the call runs, and for good when its process stopped mid-call. */
   endedAt: Schema.NullOr(Schema.Number),
 });
-export type FakeInterval = typeof FakeInterval.Type;
+type FakeInterval = typeof FakeInterval.Type;
 
 /** Everything the fake platform holds: its mode, its counts, its posts and its calls' intervals. */
 export const FakeState = Schema.Struct({
@@ -94,7 +94,7 @@ export const emptyFakeState: FakeState = {
 export type FakeStore = FakeStateStore<FakeState>;
 
 /** The state in this process's memory. */
-export const memoryFakeStore = (): FakeStore => memoryFakeState(emptyFakeState);
+const memoryFakeStore = (): FakeStore => memoryFakeState(emptyFakeState);
 
 /** The fake platform's controls and what it holds. */
 export class FakePlatform extends Context.Service<

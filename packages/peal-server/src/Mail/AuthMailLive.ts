@@ -12,12 +12,7 @@ import { AuthMail, type AuthMessage, type Locale } from "../Auth/AuthMail.ts";
 import { MailNotSent } from "../Auth/MailNotSent.ts";
 import { publicUrlConfig } from "../PublicUrl.ts";
 import { Mailer } from "./Mailer.ts";
-
-const optional = (name: string) =>
-  Config.option(Config.String(name)).pipe(
-    Config.map(Option.map((value) => value.trim())),
-    Config.map(Option.filter((value) => value !== "")),
-  );
+import { mailIdentityConfig } from "./MailSettings.ts";
 
 /**
  * What every email of this server carries: where it serves the emails'
@@ -26,8 +21,7 @@ const optional = (name: string) =>
  */
 const LetterheadSettings = Config.all({
   publicUrl: publicUrlConfig,
-  en: optional("PEAL_MAIL_IDENTITY"),
-  fr: optional("PEAL_MAIL_IDENTITY_FR"),
+  identity: mailIdentityConfig,
 });
 
 /** Sign-in's message as peal-emails names it. */
@@ -70,7 +64,7 @@ export const AuthMailLive = Layer.effect(
     const settings = yield* LetterheadSettings;
     const letterheadIn = (locale: Locale): Letterhead => ({
       assetsUrl: `${settings.publicUrl.replace(/\/+$/u, "")}/api/email-assets`,
-      identity: Option.getOrNull(settings[locale]),
+      identity: Option.getOrNull(settings.identity[locale]),
     });
     return AuthMail.of({
       send: (message) =>

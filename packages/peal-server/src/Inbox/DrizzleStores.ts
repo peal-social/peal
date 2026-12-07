@@ -18,7 +18,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
-import * as Scope from "effect/Scope";
 import {
   type ConversationAnalyticsRecord,
   type InboxActivityEvent,
@@ -143,16 +142,10 @@ const dedupLast = <A>(items: ReadonlyArray<A>, keyOf: (item: A) => string): Read
 };
 
 /** One pool for the inbox's stores, in this Layer's scope; a failed query is a defect, as the ports have no error. */
-const pool = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
-  Effect.gen(function* () {
-    const { db, scope } = yield* sharedDrizzle(url);
-    const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) =>
-      query.pipe(Scope.provide(scope), Effect.orDie);
-    return { db, run };
-  });
+const pool = sharedDrizzle;
 
 /** The `ThreadIndex` on `inbox.threads`, counting comments in `inbox.comments`. */
-export const DrizzleThreadIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+const DrizzleThreadIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.effect(
     ThreadIndex,
     Effect.gen(function* () {
@@ -349,7 +342,7 @@ const factOf = (row: typeof comments.$inferSelect) =>
 const forgotten = { text: "", author: null } as const;
 
 /** The `CommentStore` on `inbox.comments` and `inbox.comment_marks`. */
-export const DrizzleCommentStore = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+const DrizzleCommentStore = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.effect(
     CommentStore,
     Effect.gen(function* () {
@@ -559,7 +552,7 @@ const reviewOf = (row: typeof reviews.$inferSelect) =>
   }) as ReviewFact;
 
 /** The `ReviewStore` on `inbox.reviews` and `inbox.review_doubts`. */
-export const DrizzleReviewStore = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+const DrizzleReviewStore = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.effect(
     ReviewStore,
     Effect.gen(function* () {
@@ -763,9 +756,7 @@ const conversationOf = (row: typeof conversations.$inferSelect) =>
   }) as ConversationFact;
 
 /** The `ConversationStore` on `inbox.conversations` and `inbox.messages`. */
-export const DrizzleConversationStore = <E, R>(
-  url: Effect.Effect<Redacted.Redacted<string>, E, R>,
-) =>
+const DrizzleConversationStore = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.effect(
     ConversationStore,
     Effect.gen(function* () {
@@ -1286,7 +1277,7 @@ export const DrizzleConversationStore = <E, R>(
   );
 
 /** The `MailboxIndex` on `inbox.mailboxes`. */
-export const DrizzleMailboxIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+const DrizzleMailboxIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.effect(
     MailboxIndex,
     Effect.gen(function* () {
@@ -1337,7 +1328,7 @@ export const DrizzleMailboxIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
   );
 
 /** The `MatchIndex` on `inbox.matches` and `inbox.automation_misses`. */
-export const DrizzleMatchIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+const DrizzleMatchIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.effect(
     MatchIndex,
     Effect.gen(function* () {
@@ -1657,7 +1648,7 @@ export const DrizzleMatchIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
   );
 
 /** The reviews sweep's `ReviewLocations` on `inbox.review_locations`. */
-export const DrizzleReviewLocations = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+const DrizzleReviewLocations = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.effect(
     ReviewLocations,
     Effect.gen(function* () {
@@ -1718,7 +1709,7 @@ const mentionOf = (row: typeof mentions.$inferSelect) =>
   }) as MentionFact;
 
 /** The `MentionStore` on `inbox.mentions`. */
-export const DrizzleMentionStore = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+const DrizzleMentionStore = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.effect(
     MentionStore,
     Effect.gen(function* () {
@@ -1868,7 +1859,7 @@ const customFieldOf = (row: typeof customFieldDefinitions.$inferSelect) =>
   }) as CustomFieldDefinition;
 
 /** The `ContactStore` on `inbox.contacts`, `inbox.contact_channels`, `inbox.custom_field_definitions`, and `inbox.contact_field_values`. */
-export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.effect(
     ContactStore,
     Effect.gen(function* () {
@@ -2532,7 +2523,7 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
   );
 
 /** The `BroadcastStore` on `inbox.broadcasts` and `inbox.broadcast_recipients`. */
-export const DrizzleBroadcastStore = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+const DrizzleBroadcastStore = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.effect(
     BroadcastStore,
     Effect.gen(function* () {

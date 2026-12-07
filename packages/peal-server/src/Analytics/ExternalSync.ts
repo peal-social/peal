@@ -41,15 +41,12 @@ export const maxAccountsPerManualSync = 25;
 export const externalSyncSchedule = "23 */6 * * *";
 
 /** Deterministic target id for an external post discovered on a connected social account. */
-export const externalTargetId = (
-  socialAccountId: SocialAccountId,
-  platformPostId: string,
-): PostTargetId =>
+const externalTargetId = (socialAccountId: SocialAccountId, platformPostId: string): PostTargetId =>
   PostTargetId.make(
     `ext_${createHash("sha256").update(`${socialAccountId}\u0000${platformPostId}`).digest("hex").slice(0, 24)}`,
   );
 
-export type ExternalSyncStatus =
+type ExternalSyncStatus =
   | "synced"
   | "unsupported"
   | "paused"
@@ -57,7 +54,7 @@ export type ExternalSyncStatus =
   | "quotaBlocked"
   | "unavailable";
 
-export interface ExternalSyncAccountOutcome {
+interface ExternalSyncAccountOutcome {
   readonly socialAccountId: SocialAccountId;
   readonly platform: Platform;
   readonly status: ExternalSyncStatus;
@@ -67,19 +64,19 @@ export interface ExternalSyncAccountOutcome {
   readonly skippedExpired: number;
 }
 
-export interface ExternalSyncTotals {
+interface ExternalSyncTotals {
   readonly imported: number;
   readonly updated: number;
   readonly skippedExisting: number;
   readonly skippedExpired: number;
 }
 
-export interface ExternalSyncOutcome {
+interface ExternalSyncOutcome {
   readonly accounts: ReadonlyArray<ExternalSyncAccountOutcome>;
   readonly totals: ExternalSyncTotals;
 }
 
-export interface SyncWorkspaceRequest {
+interface SyncWorkspaceRequest {
   readonly workspaceId: WorkspaceId;
   readonly socialAccountId?: SocialAccountId;
   readonly maxPosts?: number;

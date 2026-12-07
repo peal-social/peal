@@ -121,15 +121,15 @@ const Assigned = Schema.Struct({
 // `FINISHED`, and unknown otherwise.
 
 /** Instagram Login's way in, and Facebook Login's through a Page. */
-export type Way = "instagramLogin" | "facebookLogin";
+type Way = "instagramLogin" | "facebookLogin";
 
 /** What Instagram Login asks for: reading the account and publishing for it, and its insights. */
 export const instagramLoginScopes = [
   "instagram_business_basic",
   "instagram_business_content_publish",
 ] as const;
-export const instagramLoginInsightsScope = "instagram_business_manage_insights";
-export const instagramLoginCommentScope = "instagram_business_manage_comments";
+const instagramLoginInsightsScope = "instagram_business_manage_insights";
+const instagramLoginCommentScope = "instagram_business_manage_comments";
 export const instagramLoginMessageScope = "instagram_business_manage_messages";
 
 /** What Facebook Login asks for, for an Instagram account through its Page. */
@@ -139,8 +139,8 @@ export const instagramPageScopes = [
   "pages_show_list",
   "pages_read_engagement",
 ] as const;
-export const instagramPageInsightsScope = "instagram_manage_insights";
-export const instagramPageCommentScope = "instagram_manage_comments";
+const instagramPageInsightsScope = "instagram_manage_insights";
+const instagramPageCommentScope = "instagram_manage_comments";
 export const instagramPageMessageScopes = [
   "instagram_manage_messages",
   "pages_manage_metadata",

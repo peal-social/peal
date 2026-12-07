@@ -113,7 +113,7 @@ class TestGroup extends HttpApiGroup.make("test").add(
   }),
 ) {}
 
-export class ServerApi extends HttpApi.make("PealServer").add(RedirectGroup).add(TestGroup) {}
+class ServerApi extends HttpApi.make("PealServer").add(RedirectGroup).add(TestGroup) {}
 
 const header = (headers: Headers.Headers, name: string) =>
   Option.getOrUndefined(Headers.get(headers, name));
@@ -204,7 +204,7 @@ const AccessStaffHttp = DomainHttp.toHttpApi(AccessStaffApi, {
 const AuditLogsStaffHttp = DomainHttp.toHttpApi(AuditLogsStaffApi, { expose: ["StaffEntries"] });
 // The posts due and overdue across every workspace: the publishing side of the server's health.
 const PublishingStaffHttp = DomainHttp.toHttpApi(PublishingStaffApi, { expose: ["Due"] });
-export class StaffServerApi extends HttpApi.make("PealStaff")
+class StaffServerApi extends HttpApi.make("PealStaff")
   .add(ShortLinksStaffHttp.group.prefix("/staff/short-links"))
   .add(WebhooksStaffHttp.group.prefix("/staff/webhooks"))
   .add(LegalStaffHttp.group.prefix("/staff/legal"))

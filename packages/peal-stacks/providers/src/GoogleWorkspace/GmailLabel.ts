@@ -6,36 +6,34 @@ import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import type { Providers } from "./Providers.ts";
 
-export interface GmailLabelProps {
-  /** Mailbox email or `"me"`. Changing it replaces the label. */
-  readonly userId: string;
-  /** Display name (use `/` for nested labels, e.g. `Peal/Privacy`). */
-  readonly name: string;
-  readonly labelListVisibility?: "labelShow" | "labelShowIfUnread" | "labelHide";
-  readonly messageListVisibility?: "show" | "hide";
-}
-
-export interface GmailLabelAttributes {
-  readonly labelId: string;
-  readonly userId: string;
-  readonly name: string;
-  readonly labelListVisibility: string | undefined;
-  readonly messageListVisibility: string | undefined;
-}
-
 /**
  * A Gmail user label, through `@distilled.cloud/gcp/gmail_v1`
  * (`createUsersLabels`, `getUsersLabels`, `listUsersLabels`,
  * `patchUsersLabels`, `deleteUsersLabels`).
  */
-export type GmailLabel = Resource<
+type GmailLabel = Resource<
   "GoogleWorkspace.GmailLabel",
-  GmailLabelProps,
-  GmailLabelAttributes,
+  {
+    /** Mailbox email or `"me"`. Changing it replaces the label. */
+    readonly userId: string;
+    /** Display name (use `/` for nested labels, e.g. `Peal/Privacy`). */
+    readonly name: string;
+    readonly labelListVisibility?: "labelShow" | "labelShowIfUnread" | "labelHide";
+    readonly messageListVisibility?: "show" | "hide";
+  },
+  {
+    readonly labelId: string;
+    readonly userId: string;
+    readonly name: string;
+    readonly labelListVisibility: string | undefined;
+    readonly messageListVisibility: string | undefined;
+  },
   never,
   Providers
 >;
 export const GmailLabel = Resource<GmailLabel>("GoogleWorkspace.GmailLabel");
+
+type GmailLabelAttributes = GmailLabel["Attributes"];
 
 const toAttributes = (userId: string, label: Gmail.Label): GmailLabelAttributes => ({
   labelId: label.id ?? "",

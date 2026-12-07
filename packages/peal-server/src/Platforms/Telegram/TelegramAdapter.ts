@@ -70,7 +70,7 @@ const mediaPattern = /^m:(?<ids>\d{1,15}(?:,\d{1,15}){0,9})$/u;
 type Sent = { readonly kind: "text" | "media"; readonly ids: ReadonlyArray<number> };
 
 /** The messages a post id names, if it is one of Peal's. */
-export const sentOf = (platformPostId: string): Option.Option<Sent> => {
+const sentOf = (platformPostId: string): Option.Option<Sent> => {
   const text = textPattern.exec(platformPostId)?.groups?.["id"];
   if (text !== undefined) return Option.some({ kind: "text", ids: [Number(text)] });
   const media = mediaPattern.exec(platformPostId)?.groups?.["ids"];

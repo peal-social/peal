@@ -13,7 +13,7 @@ import { Schema } from "effect";
 
 import { loadWorkspaceGraph } from "./ci-plan.ts";
 
-export const typecheckParts = [
+const typecheckParts = [
   "server",
   "web",
   "stacks",
@@ -22,7 +22,7 @@ export const typecheckParts = [
   "packages",
 ] as const;
 
-export type TypecheckPart = (typeof typecheckParts)[number];
+type TypecheckPart = (typeof typecheckParts)[number];
 
 export interface TypecheckPartition {
   readonly docs: readonly string[];

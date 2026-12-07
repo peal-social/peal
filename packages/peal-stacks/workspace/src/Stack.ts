@@ -1,7 +1,7 @@
 import * as Alchemy from "alchemy";
 
 /** What the Workspace stack outputs. */
-export interface WorkspaceOutputs {
+interface WorkspaceOutputs {
   readonly primaryEmail: string;
   readonly forwardingStatus: string;
   readonly forwardingEnabled: boolean;

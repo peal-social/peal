@@ -10,7 +10,7 @@ import {
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 
 /** How the fake answers the next generations: made, or refused for a reason. */
-export type GeneratorMode =
+type GeneratorMode =
   | { readonly _tag: "make" }
   | { readonly _tag: "refuse"; readonly reason: FailureReason };
 
@@ -22,7 +22,7 @@ export type GeneratorMode =
  * real adapters need the media library (the file kept as generated), the
  * outbound guard and each provider's API.
  */
-export class FakeGenerators extends Context.Service<
+class FakeGenerators extends Context.Service<
   FakeGenerators,
   { readonly mode: Ref.Ref<GeneratorMode>; readonly calls: Ref.Ref<ReadonlyArray<string>> }
 >()("Peal/Assistant/FakeGenerators") {}
@@ -49,9 +49,6 @@ const overFake = Generators.toLayer(
     };
   }),
 );
-
-/** The `Generators` external system over the fake, with the fake for a test to steer. */
-export const SteeredGenerators = overFake.pipe(Layer.provideMerge(FakeState));
 
 /** The same, with nothing to steer: every generation is made. */
 export const FakeGeneratorsLive = overFake.pipe(Layer.provide(FakeState));

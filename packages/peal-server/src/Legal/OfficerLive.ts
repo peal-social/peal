@@ -16,7 +16,7 @@ export const staffRole = "admin";
  * requests: a few named people, apart from the staff who help users, since
  * an answer hands closed accounts' identities to an authority.
  */
-export const legalRole = "legal";
+const legalRole = "legal";
 
 /** Whether an account's roles, as Better Auth stores them (comma-separated), make it staff holding the legal role. */
 export const holdsLegalRole = (roles: string | null | undefined): boolean => {

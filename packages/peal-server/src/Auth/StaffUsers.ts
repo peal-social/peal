@@ -1,27 +1,19 @@
-import { RuntimeContext } from "alchemy";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
-import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import type * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { UserId } from "peal-domain-shared/User.id";
-import { Auth } from "./Auth.ts";
-import { Authenticator } from "./Authenticator.ts";
+import { authContext, authenticateStaff, isoOf, noStoreJson, userRow } from "./Me.ts";
 
 // The people who have an account, as the server's staff read them when
 // someone asks for help. Accounts are Better Auth's, not a model's, so
 // these are routes of the server's own, beside each model's staff Api,
 // and read only: no action on an account is offered here.
 
-const answer = (status: number, body: unknown) =>
-  HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
-
-const inAuth = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  effect.pipe(Effect.provide(RuntimeContext.phantom), Effect.scoped);
-
 /** How many accounts a page of the search holds. */
-export const usersPageSize = 30;
+const usersPageSize = 30;
 
 /** The longest search. */
 const maxQueryLength = 200;
@@ -34,18 +26,10 @@ const maxQueryLength = 200;
  */
 const staffOnly = <E, R>(read: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>) =>
   Effect.gen(function* () {
-    const request = yield* HttpServerRequest;
-    const authenticator = yield* Authenticator;
-    const actor = yield* authenticator
-      .authenticate(request.headers, { write: false })
-      .pipe(Effect.option);
-    if (actor._tag === "None") return answer(401, { _tag: "Unauthorized" });
-    if (actor.value._tag !== "Staff") return answer(403, { _tag: "StaffOnly" });
+    const authResult = yield* authenticateStaff(false);
+    if (authResult._tag === "Denied") return authResult.response;
     return yield* read;
   });
-
-const isoOf = (value: unknown): string | null =>
-  value instanceof Date ? value.toISOString() : typeof value === "string" ? value : null;
 
 /** One account as the search lists it. */
 const summaryOf = (row: Record<string, unknown>) => ({
@@ -69,9 +53,7 @@ const users = staffOnly(
     const url = new URL(request.url, "http://peal.invalid");
     const query = (url.searchParams.get("query") ?? "").trim().slice(0, maxQueryLength);
     const offset = Math.max(0, Number.parseInt(url.searchParams.get("offset") ?? "0", 10) || 0);
-    const auth = yield* Auth;
-    const instance = yield* inAuth(auth.auth);
-    const { adapter } = yield* Effect.promise(() => instance.$context);
+    const { adapter } = yield* authContext;
     const rows =
       query === ""
         ? yield* Effect.promise(() =>
@@ -107,7 +89,7 @@ const users = staffOnly(
         String(isoOf(b["createdAt"])).localeCompare(String(isoOf(a["createdAt"]))),
       );
     const page = found.slice(offset, offset + usersPageSize);
-    return answer(200, {
+    return noStoreJson(200, {
       items: page.map(summaryOf),
       nextOffset: found.length > offset + usersPageSize ? offset + usersPageSize : null,
     });
@@ -124,16 +106,9 @@ const user = staffOnly(
   Effect.gen(function* () {
     const params = yield* HttpRouter.params;
     const userId = params["userId"] ?? "";
-    const auth = yield* Auth;
-    const instance = yield* inAuth(auth.auth);
-    const context = yield* Effect.promise(() => instance.$context);
-    const row = yield* Effect.promise(() =>
-      context.adapter.findOne<Record<string, unknown>>({
-        model: "user",
-        where: [{ field: "id", value: userId }],
-      }),
-    ).pipe(Effect.orElseSucceed(() => null));
-    if (row === null) return answer(404, { _tag: "UserNotFound" });
+    const context = yield* authContext;
+    const row = yield* userRow(userId);
+    if (row === null) return noStoreJson(404, { _tag: "UserNotFound" });
     const [accounts, sessions] = yield* Effect.promise(() =>
       Promise.all([
         context.internalAdapter.findAccounts(userId),
@@ -145,7 +120,7 @@ const user = staffOnly(
     const { workspaces } = yield* access
       .WorkspacesOf({ userId: UserId.make(userId) })
       .pipe(Effect.orDie);
-    return answer(200, {
+    return noStoreJson(200, {
       ...summaryOf(row),
       twoStepEnabled: row["twoFactorEnabled"] === true,
       banReason: typeof row["banReason"] === "string" ? row["banReason"] : null,

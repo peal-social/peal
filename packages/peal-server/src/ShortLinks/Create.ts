@@ -12,7 +12,7 @@ import { ShortCodes } from "./ShortCodes.ts";
 import { ShortLinkBase, shortUrlOf } from "./ShortLinkBase.ts";
 
 /** How many codes `create` draws for one link before it gives up. */
-export const maxCodeDraws = 5;
+const maxCodeDraws = 5;
 
 /** The links a part of a post on one social account asks short addresses for. */
 export interface CreateRequest {

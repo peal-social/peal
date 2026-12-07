@@ -24,6 +24,3 @@ export const adaptersOf = (adapters: ReadonlyArray<AnyAdapter>) =>
     of: (platform) => adapters.find((adapter) => adapter.platform === platform),
     platforms: adapters.map((adapter) => adapter.platform),
   });
-
-/** No adapter at all. */
-export const NoPlatforms = adaptersOf([]);

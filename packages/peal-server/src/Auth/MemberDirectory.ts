@@ -22,7 +22,7 @@ const answer = (status: number, body: unknown) => HttpServerResponse.jsonUnsafe(
  * two-step verification is on. `name` and `email` are null for an account
  * that no longer exists.
  */
-export interface Listed {
+interface Listed {
   readonly userId: string;
   readonly role: string;
   readonly name: string | null;

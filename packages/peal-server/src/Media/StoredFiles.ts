@@ -12,7 +12,7 @@ import { MemoryFiles } from "./MemoryBucket.ts";
 import { clientOf, type S3Services, type S3Settings } from "./S3Bucket.ts";
 
 /** What reading a stored file gave: its bytes, nothing under its key, or more bytes than the reader takes. */
-export type Fetched =
+type Fetched =
   | { readonly _tag: "Bytes"; readonly bytes: Uint8Array }
   | { readonly _tag: "Missing" }
   | { readonly _tag: "TooLarge" };

@@ -22,10 +22,10 @@ import * as Schema from "effect/Schema";
 import { ScriptFailed } from "./ScriptFailed.ts";
 
 /** The package people install. */
-export const mainPackage = "@peal-social/cli";
+const mainPackage = "@peal-social/cli";
 
 /** The oldest Node.js it runs on: `@effect/platform-node`'s own floor. */
-export const nodeFloor = ">=22.19.0";
+const nodeFloor = ">=22.19.0";
 
 const root = path.join(import.meta.dirname, "..");
 
@@ -41,7 +41,7 @@ export const workspaceVersion = Effect.gen(function* () {
 });
 
 /** The package.json npm gets. */
-export const mainManifest = (version: string) => ({
+const mainManifest = (version: string) => ({
   name: mainPackage,
   version,
   description:

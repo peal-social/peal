@@ -26,6 +26,7 @@ import type {
   Reach,
 } from "../../Ads/NetworkAdapter.ts";
 import { SignInFailed } from "../../Ads/SignInFailed.ts";
+import { unavailableFromTransport } from "../AdsHelpers.ts";
 import { type Failed, google } from "../Google/Gcp.ts";
 import { type GoogleClient, googleOAuth, googleOAuthEndpoints } from "../Google/GoogleOAuth.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
@@ -45,7 +46,7 @@ import { makeGoogleAdsManagement } from "./GoogleAdsManagement.ts";
 // Google's access levels belong to the OAuth client's Cloud project.
 
 /** The scope the Google Ads API takes: there is no read-only one, and the adapter writes nothing. */
-export const adwordsScope = "https://www.googleapis.com/auth/adwords";
+const adwordsScope = "https://www.googleapis.com/auth/adwords";
 
 export interface GoogleAdsSettings {
   readonly client: GoogleClient;
@@ -60,7 +61,7 @@ const maxPages = 40;
 // A page of rows writes far more than a platform's usual answer.
 const searchLimits = { maxBytes: 16 * 1024 * 1024, timeout: Duration.seconds(60) };
 /** The day's operations spent (`RESOURCE_EXHAUSTED`): the allowance comes back over a sliding day. */
-export const dailyQuotaWait = Duration.hours(6);
+const dailyQuotaWait = Duration.hours(6);
 
 const customerQuery =
   "SELECT customer.id, customer.descriptive_name, customer.currency_code, customer.time_zone, customer.status, customer.manager FROM customer";
@@ -152,13 +153,7 @@ type Reads = NetworkRefused | NetworkUnavailable | TokenRejected;
 
 /** What a Google Ads answer that is not a success means: kept as `google.<kind>.<VALUE>`, never with Google's message. */
 export const refusalOf = (failed: Failed): Reads => {
-  if (failed._tag === "NoAnswer")
-    return NetworkUnavailable.make({
-      code: failed.noAnswer.reason ?? "noAnswer",
-      retryAfterMillis: null,
-    });
-  if (failed._tag === "Unreadable")
-    return NetworkUnavailable.make({ code: "unreadableAnswer", retryAfterMillis: null });
+  if (failed._tag !== "Answered") return unavailableFromTransport(failed);
   const first = Option.getOrUndefined(decodeAdsFailure(failed.body))
     ?.error.details?.flatMap((detail) => detail.errors ?? [])
     .at(0);
@@ -506,7 +501,7 @@ export const googleAdsNetwork = (settings: GoogleAdsSettings) =>
  * by id: what the ads sign-in, once built, offers to connect. A Google
  * account with no Google Ads account reaches none.
  */
-export const accessibleCustomers = (
+const accessibleCustomers = (
   accessToken: string,
   developerToken: Redacted.Redacted<string> | null,
 ) =>

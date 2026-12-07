@@ -1,18 +1,12 @@
-import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { RequestMail } from "peal-domain-billing/Contract/RequestMail.external";
 import { type Letterhead, type RenderedEmail, renderAccountEmail } from "peal-emails";
 import { Mailer } from "../Mail/Mailer.ts";
+import { mailIdentityConfig } from "../Mail/MailSettings.ts";
 import { appLinksAt } from "../Notifications/AppLinks.ts";
 import { publicUrlConfig } from "../PublicUrl.ts";
 import { RequestLinks } from "./RequestLinks.ts";
-
-const optional = (name: string) =>
-  Config.option(Config.String(name)).pipe(
-    Config.map(Option.map((value) => value.trim())),
-    Config.map(Option.filter((value) => value !== "")),
-  );
 
 /**
  * Billing's `RequestMail`: the acknowledgement of a form's request, written
@@ -29,10 +23,7 @@ export const RequestMailLive = RequestMail.toLayer(
     const mailer = yield* Mailer;
     const signer = yield* RequestLinks;
     const publicUrl = yield* publicUrlConfig;
-    const identity = yield* Config.all({
-      en: optional("PEAL_MAIL_IDENTITY"),
-      fr: optional("PEAL_MAIL_IDENTITY_FR"),
-    });
+    const identity = yield* mailIdentityConfig;
     const links = appLinksAt(publicUrl);
     return {
       acknowledge: (request) =>

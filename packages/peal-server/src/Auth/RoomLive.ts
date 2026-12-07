@@ -17,7 +17,7 @@ type Billing = typeof BillingInternalApi.Client.Service;
  * reads access), so the room waits for the client, which
  * {@link fillBillingForRoom} hands it once billing is up, in the same build.
  */
-export class BillingForRoom extends Context.Service<
+class BillingForRoom extends Context.Service<
   BillingForRoom,
   {
     readonly client: Effect.Effect<Billing>;

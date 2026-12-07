@@ -14,6 +14,7 @@ import {
   type Sending,
 } from "../../Inbox/InboxPlatforms.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
+import { actionFailureOf, sendingFailureOf, unconfirmedNoResponse } from "../Exchange.ts";
 import { QuotaLedgerFromConfig } from "../Google/DrizzleQuotaLedger.ts";
 import { QuotaLedger } from "../Google/Quota.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
@@ -48,7 +49,7 @@ import { type LinkedInSettings, linkedinSettings } from "./LinkedInSettings.ts";
 // `linkedin-engagement.ts`.
 
 /** The ledger's buckets for LinkedIn's comment calls: the app's day, and each member's. */
-export const linkedinCommentBuckets = {
+const linkedinCommentBuckets = {
   app: "linkedin.comments.app",
   member: "linkedin.comments.member",
 } as const;
@@ -252,31 +253,12 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
           message: { text },
         }).pipe(Effect.result);
         if (made._tag === "Success") return sentOf(made.success);
-        const failed: Failed = made.failure;
-        if (failed._tag === "NoAnswer") {
-          return failed.noAnswer.sent === "unsent"
-            ? yield* InboxRefused.make({ reason: "platformUnavailable" })
-            : ({ _tag: "Unconfirmed", reason: "noResponse" } satisfies Sending);
-        }
-        // A 2xx in another shape, or LinkedIn failed on the reply itself: it may be there.
-        if (failed._tag === "Unreadable" || failed.status >= 500)
-          return { _tag: "Unconfirmed", reason: "noResponse" } satisfies Sending;
-        if (failed.status === 401 && failed.own)
-          return yield* InboxRefused.make({ reason: "reconnectNeeded" });
-        if (failed.status === 429) return yield* InboxRefused.make({ reason: "rateLimited" });
-        return yield* InboxRefused.make({
-          reason: failed.status === 404 ? "commentGone" : "refused",
-        });
+        return yield* sendingFailureOf(made.failure, answeredReason);
       });
 
-    const findReply = (call: {
-      readonly secret: Secret;
-      readonly text: string;
-      readonly platformCommentId: string;
-      readonly startedAt: DateTime.Utc;
-    }) =>
+    const findReply: NonNullable<InboxAdapter["comments"]>["findReply"] = (call) =>
       Effect.gen(function* () {
-        const unconfirmed: Sending = { _tag: "Unconfirmed", reason: "noResponse" };
+        const unconfirmed = unconfirmedNoResponse;
         const page = call.secret.account?.id ?? "";
         const listed = yield* listOf(call.secret, call.platformCommentId, yield* DateTime.now);
         if (listed._tag === "Gone") return unconfirmed;
@@ -311,39 +293,21 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
           message: { text },
         }).pipe(Effect.result);
         if (made._tag === "Success") return sentOf(made.success);
-        const failed: Failed = made.failure;
-        if (failed._tag === "NoAnswer") {
-          return failed.noAnswer.sent === "unsent"
-            ? yield* InboxRefused.make({ reason: "platformUnavailable" })
-            : ({ _tag: "Unconfirmed", reason: "noResponse" } satisfies Sending);
-        }
-        if (failed._tag === "Unreadable" || failed.status >= 500)
-          return { _tag: "Unconfirmed", reason: "noResponse" } satisfies Sending;
-        if (failed.status === 401 && failed.own)
-          return yield* InboxRefused.make({ reason: "reconnectNeeded" });
-        if (failed.status === 429) return yield* InboxRefused.make({ reason: "rateLimited" });
-        return yield* InboxRefused.make({
-          reason: failed.status === 404 ? "commentGone" : "refused",
-        });
+        return yield* sendingFailureOf(made.failure, answeredReason);
       });
+
+    const answeredReason = (failed: Extract<Failed, { readonly _tag: "Answered" }>) => {
+      if (failed.status === 401 && failed.own) return "reconnectNeeded" as const;
+      if (failed.status === 429) return "rateLimited" as const;
+      if (failed.status === 404) return "commentGone" as const;
+      return "refused" as const;
+    };
 
     const actionFailed = (
       failed: Failed,
       treatGoneAsDone: boolean,
-    ): Effect.Effect<void, InboxRefused> => {
-      if (failed._tag !== "Answered")
-        return Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }));
-      if (failed.status === 401 && failed.own)
-        return Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }));
-      if (failed.status === 429) return Effect.fail(InboxRefused.make({ reason: "rateLimited" }));
-      if (failed.status >= 500)
-        return Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }));
-      if (failed.status === 404)
-        return treatGoneAsDone
-          ? Effect.void
-          : Effect.fail(InboxRefused.make({ reason: "commentGone" }));
-      return Effect.fail(InboxRefused.make({ reason: "refused" }));
-    };
+    ): Effect.Effect<void, InboxRefused> =>
+      actionFailureOf(failed, treatGoneAsDone, answeredReason);
 
     const reactUrn = (secret: Secret, urn: string, action: "like" | "unlike") => {
       const page = secret.account?.id ?? "";

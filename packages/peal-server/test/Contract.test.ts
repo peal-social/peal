@@ -82,7 +82,6 @@ describe("the contract keeps the models' promises", () => {
 
   it("the analytics' ranges, best-times bounds, untrack reasons, and tag filter limit", () => {
     expect(AnalyticsExport.maxExportRangeDays).toBe(AnalyticsRange.maxRangeDays);
-    expect(AnalyticsExport.maxAnalyticsRangeDays).toBe(AnalyticsRange.maxRangeDays);
     expect(AnalyticsExport.bestTimePeriods).toStrictEqual(AnalyticsBestTimes.Period.literals);
     expect(AnalyticsExport.bestTimeMinimumPosts).toBe(AnalyticsBestTimes.minimumPosts);
     expect(AnalyticsExport.bestTimeMinimumPostsPerHour).toBe(

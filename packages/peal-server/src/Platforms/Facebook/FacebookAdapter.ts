@@ -782,6 +782,3 @@ export const facebookAdapter = (settings: FacebookSettings) =>
     };
     return adapter;
   });
-
-/** What every Facebook call for a grant needs, for the inbox and analytics: the Page's id and its call. */
-export const pageIdOf = (grant: Grant) => grant.secret.account?.id ?? null;

@@ -86,11 +86,11 @@ export const resolveConversationId = (raw: string): ConversationId => {
 };
 
 /** URL-safe public outgoing message id (no slashes, compatible with Peal's path spelling rules). */
-export const encodePublicMessageId = (messageId: MessageId): string =>
+const encodePublicMessageId = (messageId: MessageId): string =>
   `${messageIdPrefix}${Buffer.from(messageId, "utf8").toString("base64url")}`;
 
 /** Resolves a public `{messageId}` path value back into the domain's `MessageId`. */
-export const resolveMessageId = (raw: string): MessageId => {
+const resolveMessageId = (raw: string): MessageId => {
   if (raw.startsWith(messageIdPrefix)) {
     const decoded = Buffer.from(raw.slice(messageIdPrefix.length), "base64url").toString("utf8");
     if (decoded !== "") return MessageId.make(decoded);

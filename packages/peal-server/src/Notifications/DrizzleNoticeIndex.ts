@@ -4,7 +4,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import { cursorOf, NoticeIndex, type Row } from "peal-domain-notifications/Inbox/NoticeIndex";
 import { Kind } from "peal-domain-notifications/Notice/Kind";
 import { NoticeId } from "peal-domain-notifications/Notice/Notice.id";
@@ -32,9 +31,7 @@ export const DrizzleNoticeIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
   Layer.effect(
     NoticeIndex,
     Effect.gen(function* () {
-      const { db, scope } = yield* sharedDrizzle(url);
-      const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) =>
-        query.pipe(Scope.provide(scope), Effect.orDie);
+      const { db, run } = yield* sharedDrizzle(url);
       const lockUsers = (tx: Pick<typeof db, "execute">, sortedUserIds: ReadonlyArray<UserId>) =>
         Effect.forEach(sortedUserIds, (userId) =>
           tx.execute(

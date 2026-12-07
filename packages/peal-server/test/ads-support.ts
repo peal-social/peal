@@ -201,11 +201,7 @@ export const connected = (ceiling: number) =>
   });
 
 /** A boost of the workspace's post, a lifetime budget of `amount` over three days from now. */
-export const boostOf = (
-  adAccountId: ReturnType<typeof adAccountIdOf>,
-  boostId: BoostId,
-  amount: number,
-) =>
+const boostOf = (adAccountId: ReturnType<typeof adAccountIdOf>, boostId: BoostId, amount: number) =>
   Effect.map(DateTime.now, (now) => ({
     boostId,
     adAccountId,
@@ -221,7 +217,7 @@ export const boostOf = (
     payer: null,
   }));
 
-export const statusOf = (owner: Effect.Success<ReturnType<typeof adsAs>>, boostId: BoostId) =>
+const statusOf = (owner: Effect.Success<ReturnType<typeof adsAs>>, boostId: BoostId) =>
   Effect.map(
     owner.Boosts({}),
     (page) => page.entries.find((row) => row.boostId === boostId)?.status,

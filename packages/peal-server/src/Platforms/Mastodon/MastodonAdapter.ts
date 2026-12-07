@@ -48,8 +48,8 @@ import { MastodonApps } from "./MastodonApps.ts";
 // Mastodon 4.3 added the `profile` scope, which reads only the account's
 // own profile; older servers need `read:accounts`. Posting needs statuses
 // and media, and reading posts back (analytics, comments) `read:statuses`.
-export const profileScopes = "profile read:statuses write:statuses write:media";
-export const legacyScopes = "read:accounts read:statuses write:statuses write:media";
+const profileScopes = "profile read:statuses write:statuses write:media";
+const legacyScopes = "read:accounts read:statuses write:statuses write:media";
 
 // Mastodon keeps an Idempotency-Key for an hour; resending with it is
 // trusted for a little less, so the key cannot lapse during the resend.
@@ -106,7 +106,7 @@ const Status = Schema.Struct({
   poll: Schema.Unknown.pipe(Schema.NullOr, Schema.optionalKey),
   mentions: Schema.Struct({ id: Schema.String }).pipe(Schema.Array, Schema.optionalKey),
 });
-export type Status = typeof Status.Type;
+type Status = typeof Status.Type;
 const Context = Schema.Struct({
   ancestors: Status.pipe(Schema.Array, Schema.optionalKey),
   descendants: Schema.Array(Status),
@@ -114,7 +114,7 @@ const Context = Schema.Struct({
 const MastodonError = Schema.Struct({ error: Schema.String });
 
 /** What an authenticated context gives at most (the reference: 4,096 descendants): a read that reaches it is not whole. */
-export const contextCeiling = 4096;
+const contextCeiling = 4096;
 
 /** What the adapter needs to know of the server it runs in. */
 export interface MastodonSettings {
@@ -1221,7 +1221,7 @@ export const mastodonAdapter = (settings: MastodonSettings) =>
   Effect.map(mastodonPlatform(settings), ({ adapter }) => adapter);
 
 /** A call of the inbox's that sends: the token in force, the text, and the key every run of it shares. */
-export interface InboxCall {
+interface InboxCall {
   readonly secret: Secret;
   readonly text: string;
   readonly idempotencyKey: string;

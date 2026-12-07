@@ -83,7 +83,7 @@ export const sshdConfigPath = "/etc/ssh/sshd_config.d/000-peal.conf";
  * IPv4 loopback. `::1` is the same machine, should a client on it dial
  * `localhost`. No other address: no Docker bridge reaches port 22.
  */
-export const tunnelSources = "127.0.0.1/32,::1/128";
+const tunnelSources = "127.0.0.1/32,::1/128";
 
 /**
  * sshd's penalties spare the tunnel's own address. Since OpenSSH 9.8
@@ -148,7 +148,7 @@ export const autoUpgrades = rootFile(
 );
 
 /** The time a kernel update's reboot happens, UTC. */
-export const rebootTime = "03:30";
+const rebootTime = "03:30";
 
 /**
  * Reboots when an update asked for it, unless an md array is degraded: a
@@ -216,7 +216,7 @@ export const journaldSize = rootFile(
 export const swappiness = rootFile("/etc/sysctl.d/60-swap.conf", "644", "vm.swappiness = 10\n");
 
 /** Docker Engine and its plugins, at these versions, held there by an apt pin; the suffix names the system's release. */
-export const dockerPackages: Readonly<Record<string, string>> = {
+const dockerPackages: Readonly<Record<string, string>> = {
   "containerd.io": "2.4.2-3",
   "docker-buildx-plugin": "0.38.1-1",
   "docker-ce": "5:29.9.3-1",

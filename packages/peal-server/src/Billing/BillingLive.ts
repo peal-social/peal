@@ -7,7 +7,7 @@ import { BillingVault } from "./BillingVault.ts";
 import { contractsInMemory } from "./ContractPorts.ts";
 
 /** The billing model with its policies, views and query. */
-export const billingModel = Billing.layer(BillingHandlers);
+const billingModel = Billing.layer(BillingHandlers);
 
 /**
  * The billing model hosted: its member Api's middleware (`member`: the

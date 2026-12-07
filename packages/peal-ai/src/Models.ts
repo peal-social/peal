@@ -1,24 +1,17 @@
 import * as AI from "@alchemy.run/ai";
 import { AnthropicClient, AnthropicLanguageModel } from "@effect/ai-anthropic";
 import { OpenAiClient, OpenAiLanguageModel } from "@effect/ai-openai-compat";
-import * as OpenAiImages from "@effect/ai-openai/Generated";
 import { LanguageModel } from "effect/ai";
-import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
-import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
-import * as Base64 from "effect/encoding/Base64";
-import * as Exit from "effect/Exit";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { homeOf, offersUse, ProviderId } from "peal-domain-assistant/Provider/Catalogue";
-import { instrumentLanguageModel, recordGenAiOutcome } from "./Telemetry.ts";
+import { instrumentLanguageModel } from "./Telemetry.ts";
 
 /**
  * The language model Peal writes with: the agent's sessions and the
@@ -84,7 +77,7 @@ export const languageModelOf = (endpoint: Endpoint): Layer.Layer<LanguageModel.L
 };
 
 /** The server's setting named a provider the assistant does not know, or one that writes no text. */
-export class UnknownProvider extends Data.TaggedError("UnknownProvider")<{
+class UnknownProvider extends Data.TaggedError("UnknownProvider")<{
   readonly setting: string;
 }> {}
 
@@ -117,85 +110,3 @@ export const serverWriter = serverEndpoint("PEAL_AI", "text");
 
 /** The server's image model, from `PEAL_AI_IMAGE_*`; none when `PEAL_AI_IMAGE_PROVIDER` is unset. */
 export const serverIllustrator = serverEndpoint("PEAL_AI_IMAGE", "image");
-
-/** What an image model made: the image's bytes and their type. */
-export interface Drawing {
-  readonly data: Uint8Array;
-  readonly mediaType: string;
-}
-
-/** The image model refused or failed, for this reason: never what the provider said. */
-export class DrawingFailed extends Data.TaggedError("DrawingFailed")<{
-  readonly reason: "refused" | "unreachable" | "unusableAnswer";
-}> {}
-
-/**
- * The image model Peal draws with: the server's own (`PEAL_AI_IMAGE_*`) or
- * a workspace's, on an endpoint that serves OpenAI's images API
- * (`/images/generations`). Not an `AI.Model`: `@alchemy.run/ai` names
- * language models only, so the image model is a service of its own,
- * behind a Layer the same way.
- */
-export class Illustrator extends Context.Service<
-  Illustrator,
-  {
-    readonly draw: (
-      prompt: string,
-      options: { readonly size: string },
-    ) => Effect.Effect<Drawing, DrawingFailed>;
-  }
->()("Peal/AI/Illustrator") {}
-
-/** The illustrator on one endpoint, through Effect AI's generated OpenAI client. */
-export const illustratorOf = (endpoint: Endpoint): Layer.Layer<Illustrator> =>
-  Layer.effect(
-    Illustrator,
-    Effect.gen(function* () {
-      const http = (yield* HttpClient.HttpClient).pipe(
-        HttpClient.mapRequest((request) =>
-          request.pipe(
-            HttpClientRequest.prependUrl(endpoint.address),
-            HttpClientRequest.bearerToken(Redacted.value(endpoint.key)),
-          ),
-        ),
-      );
-      const images = OpenAiImages.make(http);
-      return {
-        draw: Effect.fn("gen_ai.generate_image")(function* (prompt, { size }) {
-          const started = yield* Clock.currentTimeMillis;
-          const exit = yield* Effect.exit(
-            images
-              .createImage({
-                payload: { prompt, model: endpoint.model, size, n: 1 },
-                config: undefined,
-              })
-              .pipe(
-                Effect.catchTag(["HttpClientError", "SchemaError"], () =>
-                  Effect.fail(new DrawingFailed({ reason: "unreachable" })),
-                ),
-                Effect.mapError(() => new DrawingFailed({ reason: "refused" })),
-                Effect.flatMap((answer) => {
-                  const encoded = answer.data?.[0]?.b64_json;
-                  if (encoded === undefined)
-                    return Effect.fail(new DrawingFailed({ reason: "unusableAnswer" }));
-                  return Effect.mapError(
-                    Effect.fromResult(Base64.decode(encoded)),
-                    () => new DrawingFailed({ reason: "unusableAnswer" }),
-                  );
-                }),
-                Effect.map((data): Drawing => ({ data, mediaType: "image/png" })),
-              ),
-          );
-          const ended = yield* Clock.currentTimeMillis;
-          yield* recordGenAiOutcome({
-            system: endpoint.provider,
-            model: endpoint.model,
-            task: "image",
-            durationMs: Math.max(0, ended - started),
-            ...(Exit.isFailure(exit) ? { errorType: "DrawingFailed" } : {}),
-          });
-          return yield* exit;
-        }),
-      };
-    }),
-  ).pipe(Layer.provide(FetchHttpClient.layer));

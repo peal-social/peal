@@ -35,7 +35,7 @@ export interface LiveTarget {
 }
 
 /** A social account's `AccountDisconnected` cause, as analytics names why it left. */
-export const leaveCauseOf = (cause: DisconnectCause): LeaveCause =>
+const leaveCauseOf = (cause: DisconnectCause): LeaveCause =>
   cause === "member" ? "disconnected" : cause;
 
 const sending = Effect.gen(function* () {

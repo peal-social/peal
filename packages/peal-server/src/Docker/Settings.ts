@@ -129,7 +129,7 @@ export interface AppSettings {
  * and the short-link base, which the server must know before it starts,
  * are built from it.
  */
-export const localApiPort = (stage: string): number =>
+const localApiPort = (stage: string): number =>
   20000 + (createHash("sha256").update(stage).digest().readUInt32BE(0) % 10000);
 
 const local = (stage: string): AppSettings => {
@@ -269,7 +269,7 @@ const originOf = (name: string, value: string | undefined): string => {
  * `PEAL_TELEMETRY_OTLP_ENDPOINT` names somewhere to send, and keeps its data
  * when destroyed; the site, the docs and the blog are Peal's own.
  */
-export const selfHost = (environment: StageEnvironment): AppSettings => {
+const selfHost = (environment: StageEnvironment): AppSettings => {
   const publicUrl = originOf(publicUrlSetting, environment[publicUrlSetting]);
   const mailFrom = environment["MAIL_FROM"] ?? "";
   if (mailFrom.trim() === "")
@@ -328,9 +328,6 @@ export const Settings = Effect.gen(function* () {
   const stack = yield* Stack;
   return settingsOf(stack.stage);
 });
-
-/** Whether the current stage runs on a server of its own. */
-export const onServer = Effect.map(Settings, (settings) => settings.kind !== "local");
 
 /**
  * What the development services are reached by, on the network the server

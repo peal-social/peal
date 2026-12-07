@@ -14,7 +14,7 @@ import { firstBoot, publicKeysOf } from "./FirstBoot.ts";
  * A server type's architecture, as the App stack names them: Hetzner's
  * Arm types are the `cax` ones, every other is x86.
  */
-export const architectureOf = (serverType: string): Architecture =>
+const architectureOf = (serverType: string): Architecture =>
   serverType.startsWith("cax") ? "arm64" : "amd64";
 
 /**

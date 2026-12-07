@@ -7,7 +7,7 @@ import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { ArticleId } from "peal-domain-blogs/Article/Article.id";
 import { ArticleIndex, ArticleRow, cursorOf } from "peal-domain-blogs/Article/ArticleIndex";
-import { sharedDrizzle } from "../SharedDrizzle.ts";
+import { decodeCursorPage, sharedDrizzle } from "../SharedDrizzle.ts";
 import { articleFiles, articles, siteFiles } from "./schema.ts";
 import { SiteFiles } from "./SiteFiles.ts";
 
@@ -81,21 +81,18 @@ export const DrizzleArticleIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                 .orderBy(desc(articles.createdAt), desc(articles.articleId))
                 .limit(page.take + 1),
             );
-            const entries = yield* Effect.forEach(
-              rows.slice(0, page.take),
+            return yield* decodeCursorPage(
+              rows,
+              page.take,
               ({ stagedTitle: _, ...row }) =>
                 decodeRow({
                   ...row,
                   scheduledAt:
                     row.scheduledAt === null ? null : DateTime.makeUnsafe(row.scheduledAt),
                   createdAt: DateTime.makeUnsafe(row.createdAt),
-                }).pipe(Effect.orDie),
+                }),
+              cursorOf,
             );
-            const last = entries.at(-1);
-            return {
-              entries,
-              cursor: rows.length > page.take && last !== undefined ? cursorOf(last) : null,
-            };
           }),
         stage: (articleId, title) =>
           run(

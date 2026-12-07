@@ -126,7 +126,7 @@ export const parseOperatorHeaders = (text: string | undefined): ReadonlyArray<Op
 };
 
 /** The collector's `memory_limiter` within a budget of `memoryMiB`. */
-export const memoryLimiterOf = (memoryMiB: number) => ({
+const memoryLimiterOf = (memoryMiB: number) => ({
   check_interval: "1s",
   limit_mib: Math.floor((memoryMiB * 4) / 5),
   spike_limit_mib: Math.floor(memoryMiB / 5),
@@ -153,13 +153,10 @@ export const sendsAnywhere = (options: Pick<CollectorOptions, "axiom" | "operato
  * the cumulative temporality Effect uses by default.
  */
 /** Additional internal service healthcheck paths dropped from trace pipelines. */
-export const untracedServiceHealthPaths: ReadonlyArray<string> = [
-  "/healthz",
-  "/_emdash/api/health",
-];
+const untracedServiceHealthPaths: ReadonlyArray<string> = ["/healthz", "/_emdash/api/health"];
 
 /** OTTL conditions matching spans for untraced paths (probes, short-link redirects, capability links). */
-export const untracedSpanConditions = (): ReadonlyArray<string> => [
+const untracedSpanConditions = (): ReadonlyArray<string> => [
   ...[...untracedExactPaths, ...untracedServiceHealthPaths].map(
     (path) => `attributes["url.path"] == "${path}"`,
   ),
@@ -241,7 +238,7 @@ const stripQueryStringStatements: ReadonlyArray<string> = [
 ];
 
 /** Builds the smart tail-sampling configuration keeping 100% of failures/slow/critical flows and sampling healthy traffic. */
-export const tailSamplingOf = (samplePercent: number) => ({
+const tailSamplingOf = (samplePercent: number) => ({
   decision_wait: "10s",
   num_traces: 50_000,
   expected_new_traces_per_sec: 100,

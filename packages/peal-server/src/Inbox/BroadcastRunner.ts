@@ -28,7 +28,7 @@ import { InboxRefused } from "./InboxPlatforms.ts";
 const broadcastFanoutConcurrency = 4;
 
 /** Stale lease window after which a silent `"sending"` broadcast or recipient is reaped. */
-export const broadcastSendingLease = Duration.minutes(5);
+const broadcastSendingLease = Duration.minutes(5);
 
 const findConversationForRecipient = Effect.fn(function* (
   workspaceId: WorkspaceId,

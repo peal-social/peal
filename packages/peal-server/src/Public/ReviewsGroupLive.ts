@@ -35,11 +35,11 @@ type PublicReviewWithdrawal = typeof ReviewWithdrawalSchema.Type;
 const reviewIdPrefix = "rev_";
 
 /** URL-safe public review id (no slashes, compatible with Peal's path spelling rules). */
-export const encodePublicReviewId = (reviewId: ReviewId): string =>
+const encodePublicReviewId = (reviewId: ReviewId): string =>
   `${reviewIdPrefix}${Buffer.from(reviewId, "utf8").toString("base64url")}`;
 
 /** Resolves a public `{reviewId}` path parameter back into the domain's `ReviewId`. */
-export const resolveReviewId = (raw: string): ReviewId => {
+const resolveReviewId = (raw: string): ReviewId => {
   if (raw.startsWith(reviewIdPrefix)) {
     const decoded = Buffer.from(raw.slice(reviewIdPrefix.length), "base64url").toString("utf8");
     if (decoded !== "") return ReviewId.make(decoded);

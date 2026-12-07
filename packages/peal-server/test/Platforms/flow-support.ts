@@ -5,8 +5,6 @@ import { assert } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
@@ -43,6 +41,7 @@ import { metaHosts } from "../../src/Platforms/Meta/Graph.ts";
 import { PlatformAdapters } from "../../src/Platforms/Registry.ts";
 import { youtubeMetrics } from "../../src/Platforms/YouTube/YouTubeMetrics.ts";
 import { browser, origin, secretOf, signUp } from "../accounts.ts";
+import { postJson } from "../support.ts";
 import { fakeDiscord, fakeTelegram } from "./chatFakes.ts";
 import { fakeSlack } from "./chatFakes.ts";
 import { fakeBluesky, fakeHttp, fakeMastodon } from "./fakeServers.ts";
@@ -286,12 +285,7 @@ export const served = (options: { readonly accessSeconds?: number } = {}) => {
 };
 
 export const post = (path: string, headers: Record<string, string>, body: unknown) =>
-  HttpClient.execute(
-    HttpClientRequest.post(path).pipe(
-      HttpClientRequest.setHeaders(headers),
-      HttpClientRequest.bodyJsonUnsafe(body),
-    ),
-  ).pipe(
+  postJson(path, headers, body).pipe(
     Effect.flatMap((response) =>
       Effect.map(response.json, (json) => ({
         status: response.status,

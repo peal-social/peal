@@ -35,7 +35,7 @@ import { noAnswerOf, withSdk } from "../SdkHttp.ts";
 import { defaultWhatsAppApiBaseUrl, whatsappSettings } from "./WhatsAppSettings.ts";
 
 /** Normalizes a WhatsApp recipient identifier (digits only, stripping `+` and separators). */
-export const normalizeWhatsAppRecipient = (raw: string): string => raw.replace(/[^0-9]/gu, "");
+const normalizeWhatsAppRecipient = (raw: string): string => raw.replace(/[^0-9]/gu, "");
 
 const whatsappErrorCodeOf = (error: unknown): number | null => {
   if (typeof error !== "object" || error === null) return null;
@@ -119,7 +119,7 @@ const buildTemplateComponents = (
 };
 
 /** Builds a WhatsApp Cloud API `sendMessage` request body from Peal's unified DM payload. */
-export const buildWhatsAppMessageBody = (
+const buildWhatsAppMessageBody = (
   recipient: string,
   text: string,
   rich: {

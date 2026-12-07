@@ -1,7 +1,7 @@
 import * as Alchemy from "alchemy";
 
 /** What the App stack gives the stacks after it, and the developer who deployed it. */
-export interface AppOutputs {
+interface AppOutputs {
   /** Where people reach the app: the stage's `PUBLIC_URL`. */
   readonly url: string;
   /** The Api's swarm service, for `docker service` commands. */

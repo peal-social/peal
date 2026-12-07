@@ -16,7 +16,7 @@ import { sharedDrizzle } from "./SharedDrizzle.ts";
 // commands, each cron's next run), counted by entity type.
 
 /** The messages one entity type has waiting. */
-export const WaitingWork = Schema.Struct({
+const WaitingWork = Schema.Struct({
   /** The entity type, as the cluster names it (`ClusterCron/inboxComments`, a model's aggregate). */
   entityType: Schema.String,
   /** How many are waiting, the scheduled ones included. */
@@ -26,10 +26,10 @@ export const WaitingWork = Schema.Struct({
   /** When the oldest that is due was due; null when none is due yet. */
   oldestDueAt: Schema.NullOr(Schema.String),
 });
-export type WaitingWork = typeof WaitingWork.Type;
+type WaitingWork = typeof WaitingWork.Type;
 
 /** The cluster, as staff read it. */
-export const ClusterFacts = Schema.Struct({
+const ClusterFacts = Schema.Struct({
   /** Whether a cluster keeps its work in the database; false in memory, where the rest is empty. */
   clustered: Schema.Boolean,
   /** Runners whose heartbeat is recent, and every runner registered. */
@@ -37,10 +37,10 @@ export const ClusterFacts = Schema.Struct({
   /** The entity types with work waiting, the most first, at most `waitingListed`. */
   work: Schema.Array(WaitingWork),
 });
-export type ClusterFacts = typeof ClusterFacts.Type;
+type ClusterFacts = typeof ClusterFacts.Type;
 
 /** How many entity types the read lists. */
-export const waitingListed = 30;
+const waitingListed = 30;
 
 /** How late a message may be before it counts as late. */
 const lateAfter = Duration.minutes(5);

@@ -79,7 +79,7 @@ export const encodePublicCommentId = (commentId: CommentId): string =>
   `${publicIdPrefix}${Buffer.from(commentId, "utf8").toString("base64url")}`;
 
 /** Resolves a public `{commentId}` path/body value back into the domain's `CommentId`. */
-export const resolveCommentId = (threadId: ThreadId, raw: string): CommentId => {
+const resolveCommentId = (threadId: ThreadId, raw: string): CommentId => {
   if (raw.startsWith(publicIdPrefix)) {
     const decoded = Buffer.from(raw.slice(publicIdPrefix.length), "base64url").toString("utf8");
     if (decoded !== "") return CommentId.make(decoded);

@@ -1,7 +1,6 @@
 import * as Context from "effect/Context";
 import type * as DateTime from "effect/DateTime";
 import type * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import type { DmRichPayload } from "peal-domain-inbox/Automation/Actions";
 import type { Author } from "peal-domain-inbox/Comment/CommentStore";
@@ -383,10 +382,3 @@ export class InboxPlatforms extends Context.Service<
   InboxPlatforms,
   { readonly of: (platform: Platform) => InboxAdapter | undefined }
 >()("Peal/Inbox/InboxPlatforms") {}
-
-/** The registry with these adapters. */
-export const inboxAdaptersOf = (adapters: Partial<Record<Platform, InboxAdapter>>) =>
-  Layer.succeed(InboxPlatforms, { of: (platform) => adapters[platform] });
-
-/** No adapter at all: what a server runs until the platforms are ported. */
-export const NoInboxPlatforms = inboxAdaptersOf({});

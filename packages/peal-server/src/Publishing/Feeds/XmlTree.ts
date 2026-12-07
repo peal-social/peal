@@ -28,7 +28,7 @@ export interface XmlElement {
 export const maxXmlDepth = 64;
 
 /** The most elements a document Peal reads holds. */
-export const maxXmlElements = 100_000;
+const maxXmlElements = 100_000;
 
 interface Building {
   allText: string;

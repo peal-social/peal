@@ -10,7 +10,7 @@ import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 // search by conversation. Errors are X's problems
 // (`application/problem+json`). Synthetic data only.
 
-export interface FakeXPost {
+interface FakeXPost {
   readonly id: string;
   readonly text: string;
   readonly authorId: string;

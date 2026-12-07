@@ -3,13 +3,13 @@ import type * as Redacted from "effect/Redacted";
 import type { EnvironmentStage } from "./Settings.ts";
 
 /** A bucket's S3 key: an account token limited to reading and writing it. */
-export interface BucketKey {
+interface BucketKey {
   readonly accessKeyId: string;
   readonly secretAccessKey: Redacted.Redacted<string>;
 }
 
 /** A bucket and its key. */
-export interface BucketWithKey {
+interface BucketWithKey {
   readonly bucket: string;
   readonly key: BucketKey;
 }
@@ -21,7 +21,7 @@ export interface BucketWithKey {
  * service token on an environment behind Access, and the docs' Turnstile
  * keys. The secrets stay `Redacted`, in the stack's encrypted state.
  */
-export interface EnvironmentOutputs {
+interface EnvironmentOutputs {
   readonly tunnelId: string;
   readonly tunnelToken: Redacted.Redacted<string>;
   /** SSH's own tunnel, where the environment has one (`sshTunnel`), whose connector this stack runs. */

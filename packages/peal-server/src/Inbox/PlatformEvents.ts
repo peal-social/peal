@@ -31,19 +31,19 @@ import { InboxSettings } from "./InboxSettings.ts";
 import { readOneThread } from "./Sweeps.ts";
 
 /** The path Meta posts its events to, one per app (`:app`, which secret signed them). */
-export const metaEventsPath = "/api/platform-events/meta/:app";
+const metaEventsPath = "/api/platform-events/meta/:app";
 
 /** The path TikTok posts its real-time comment webhook events to. */
-export const tiktokEventsPath = "/api/platform-events/tiktok";
+const tiktokEventsPath = "/api/platform-events/tiktok";
 
 /** The path WhatsApp Business Cloud API posts its webhook events to. */
-export const whatsappEventsPath = "/api/platform-events/whatsapp";
+const whatsappEventsPath = "/api/platform-events/whatsapp";
 
 /** The path Telegram bots post webhook updates to (`:accountId` identifies the connected Peal social account). */
-export const telegramEventsPath = "/api/platform-events/telegram/:accountId";
+const telegramEventsPath = "/api/platform-events/telegram/:accountId";
 
 /** Slack Events API endpoint (`POST /api/platform-events/slack`, signed via `X-Slack-Signature`). */
-export const slackEventsPath = "/api/platform-events/slack";
+const slackEventsPath = "/api/platform-events/slack";
 
 const MetaId = Schema.Union([Schema.String, Schema.Number]);
 
@@ -154,19 +154,28 @@ const isStale = (time: unknown, now: DateTime.Utc): boolean => {
   return DateTime.toEpochMillis(now) - millis > maxEventAge;
 };
 
+/** Constant-time check that `givenHex` matches `HMAC-SHA256(secret, message)`. */
+const verifyHmacSha256Hex = (
+  secret: Redacted.Redacted<string>,
+  message: string,
+  givenHex: string,
+): boolean => {
+  const expected = Buffer.from(
+    createHmac("sha256", Redacted.value(secret)).update(message).digest("hex"),
+  );
+  const given = Buffer.from(givenHex);
+  return expected.length === given.length && timingSafeEqual(expected, given);
+};
+
 /** Whether `signature` (`sha256=<hex>`) is the body's HMAC under the app's secret. */
 export const signedBy = (
   secret: Redacted.Redacted<string>,
   body: string,
   signature: string | undefined,
-): boolean => {
-  if (signature === undefined || !signature.startsWith("sha256=")) return false;
-  const expected = Buffer.from(
-    createHmac("sha256", Redacted.value(secret)).update(body).digest("hex"),
-  );
-  const given = Buffer.from(signature.slice("sha256=".length));
-  return expected.length === given.length && timingSafeEqual(expected, given);
-};
+): boolean =>
+  signature !== undefined &&
+  signature.startsWith("sha256=") &&
+  verifyHmacSha256Hex(secret, body, signature.slice("sha256=".length));
 
 /**
  * Verifies TikTok's `TikTok-Signature` header (`t=<unix_seconds>,s=<hex>`):
@@ -192,11 +201,7 @@ export const signedByTikTok = (
   if (!Number.isFinite(seconds)) return false;
   const nowSeconds = Math.floor(DateTime.toEpochMillis(now) / 1000);
   if (Math.abs(nowSeconds - seconds) > 300) return false;
-  const expected = Buffer.from(
-    createHmac("sha256", Redacted.value(secret)).update(`${timestamp}.${body}`).digest("hex"),
-  );
-  const given = Buffer.from(receivedSig);
-  return expected.length === given.length && timingSafeEqual(expected, given);
+  return verifyHmacSha256Hex(secret, `${timestamp}.${body}`, receivedSig);
 };
 
 /**
@@ -241,28 +246,31 @@ const tiktokDmEvents: ReadonlySet<string> = new Set([
   "message.receive",
 ]);
 
-export const receiveTikTokDmEvents = Effect.fn("Peal.Inbox.receiveTikTokDmEvents")(function* (
-  body: string,
-  now: DateTime.Utc,
-) {
-  const decoded = decodeTikTokEvent(body);
-  if (Option.isNone(decoded)) return 0;
-  const event = decoded.value;
-  if (!tiktokDmEvents.has(event.event)) return 0;
-  if (isStale(event.create_time, now)) return 0;
+const parseTikTokContent = (content: (typeof TikTokWebhookEvent.Type)["content"]) =>
+  content === undefined
+    ? null
+    : typeof content === "string"
+      ? Option.getOrNull(decodeTikTokContent(content))
+      : content;
+
+const parseTikTokAccount = (event: typeof TikTokWebhookEvent.Type, now: DateTime.Utc) => {
+  if (isStale(event.create_time, now)) return null;
   const accountPlatformId =
     event.business_id !== undefined
       ? String(event.business_id)
       : event.user_openid !== undefined
         ? event.user_openid
         : null;
-  if (accountPlatformId === null || accountPlatformId === "") return 0;
-  const content =
-    event.content === undefined
-      ? null
-      : typeof event.content === "string"
-        ? Option.getOrNull(decodeTikTokContent(event.content))
-        : event.content;
+  return accountPlatformId === null || accountPlatformId === "" ? null : accountPlatformId;
+};
+
+const ingestTikTokDm = Effect.fn("Peal.Inbox.receiveTikTokDmEvents")(function* (
+  event: typeof TikTokWebhookEvent.Type,
+  now: DateTime.Utc,
+) {
+  const accountPlatformId = parseTikTokAccount(event, now);
+  if (accountPlatformId === null) return 0;
+  const content = parseTikTokContent(event.content);
   const convKey = event.conversation_id ?? content?.conversation_id ?? null;
   const messageId = event.message_id ?? content?.message_id ?? null;
   if (convKey === null || convKey === "" || messageId === null || messageId === "") return 0;
@@ -371,13 +379,21 @@ export const receiveTikTokDmEvents = Effect.fn("Peal.Inbox.receiveTikTokDmEvents
   return ingested;
 });
 
+export const receiveTikTokDmEvents = (body: string, now: DateTime.Utc) => {
+  const decoded = decodeTikTokEvent(body);
+  if (Option.isNone(decoded) || !tiktokDmEvents.has(decoded.value.event)) {
+    return Effect.succeed(0);
+  }
+  return ingestTikTokDm(decoded.value, now);
+};
+
 /**
  * Ingests one signed TikTok real-time webhook (`comment.update` or Business DM
  * events): for DMs, ingests into `ConversationStore` and announces privacy-safe
  * `MessageReceived`; for `comment.update`, resolves or attaches the video's
  * thread and refreshes its comments immediately via `readOneThread`.
  */
-export const receiveTikTokEvents = Effect.fn("Peal.Inbox.receiveTikTokEvents")(function* (
+const receiveTikTokEvents = Effect.fn("Peal.Inbox.receiveTikTokEvents")(function* (
   body: string,
   now: DateTime.Utc,
 ) {
@@ -385,16 +401,10 @@ export const receiveTikTokEvents = Effect.fn("Peal.Inbox.receiveTikTokEvents")(f
   if (Option.isNone(decoded)) return 0;
   const event = decoded.value;
   if (tiktokDmEvents.has(event.event)) {
-    return yield* receiveTikTokDmEvents(body, now);
+    return yield* ingestTikTokDm(event, now);
   }
-  if (isStale(event.create_time, now)) return 0;
-  const accountPlatformId =
-    event.business_id !== undefined
-      ? String(event.business_id)
-      : event.user_openid !== undefined
-        ? event.user_openid
-        : null;
-  if (accountPlatformId === null || accountPlatformId === "") return 0;
+  const accountPlatformId = parseTikTokAccount(event, now);
+  if (accountPlatformId === null) return 0;
 
   if (event.event !== "comment.update") return 0;
 
@@ -405,10 +415,7 @@ export const receiveTikTokEvents = Effect.fn("Peal.Inbox.receiveTikTokEvents")(f
         ? String(event.item_id)
         : null;
   if (videoId === null && event.content !== undefined) {
-    const content =
-      typeof event.content === "string"
-        ? Option.getOrNull(decodeTikTokContent(event.content))
-        : event.content;
+    const content = parseTikTokContent(event.content);
     if (content?.video_id !== undefined) videoId = String(content.video_id);
     else if (content?.item_id !== undefined) videoId = String(content.item_id);
   }
@@ -1236,13 +1243,11 @@ export const signedBySlack = (
   if (!Number.isFinite(tsSeconds)) return false;
   const nowSeconds = Math.floor(DateTime.toEpochMillis(now) / 1000);
   if (Math.abs(nowSeconds - tsSeconds) > 300) return false;
-  const expected = Buffer.from(
-    createHmac("sha256", Redacted.value(signingSecret))
-      .update(`v0:${timestamp}:${body}`)
-      .digest("hex"),
+  return verifyHmacSha256Hex(
+    signingSecret,
+    `v0:${timestamp}:${body}`,
+    signature.slice("v0=".length),
   );
-  const given = Buffer.from(signature.slice("v0=".length));
-  return expected.length === given.length && timingSafeEqual(expected, given);
 };
 
 const SlackEventFile = Schema.Struct({

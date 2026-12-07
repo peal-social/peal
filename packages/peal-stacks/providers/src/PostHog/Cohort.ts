@@ -5,31 +5,36 @@ import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import type { Providers } from "./Providers.ts";
 
-export interface CohortProps {
-  /** PostHog project ID (`project_id` path parameter). Changing it replaces the resource. */
-  readonly projectId: number;
-  readonly name: string;
-  readonly description?: string;
-  readonly filters?: Cohorts.CohortFilters;
-  readonly isStatic?: boolean;
-}
-
-export interface CohortAttributes {
-  readonly projectId: number;
-  readonly id: number;
-  readonly name: string;
-  readonly description: string;
-  readonly filters: Cohorts.CohortFilters | null;
-  readonly isStatic: boolean;
-}
-
 /**
  * A PostHog cohort managed as code over `@distilled.cloud/posthog/cohorts`
  * (for example, internal/staff traffic exclusion filters). Deleting the
  * resource soft-deletes the cohort in PostHog (`deleted: true`).
  */
-export type Cohort = Resource<"PostHog.Cohort", CohortProps, CohortAttributes, never, Providers>;
+type Cohort = Resource<
+  "PostHog.Cohort",
+  {
+    /** PostHog project ID (`project_id` path parameter). Changing it replaces the resource. */
+    readonly projectId: number;
+    readonly name: string;
+    readonly description?: string;
+    readonly filters?: Cohorts.CohortFilters;
+    readonly isStatic?: boolean;
+  },
+  {
+    readonly projectId: number;
+    readonly id: number;
+    readonly name: string;
+    readonly description: string;
+    readonly filters: Cohorts.CohortFilters | null;
+    readonly isStatic: boolean;
+  },
+  never,
+  Providers
+>;
 export const Cohort = Resource<Cohort>("PostHog.Cohort");
+
+type CohortProps = Cohort["Props"];
+type CohortAttributes = Cohort["Attributes"];
 
 const toAttributes = (
   projectId: number,

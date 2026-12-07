@@ -6,7 +6,7 @@ import * as Option from "effect/Option";
 import { POSTHOG_AUTH_PROVIDER_NAME, type PostHogResolvedCredentials } from "./AuthProvider.ts";
 
 /** The SDK's credentials, from the Alchemy profile that deploys (or CI's environment). */
-export const fromAuthProvider = () =>
+const fromAuthProvider = () =>
   Layer.effect(
     Credentials,
     lazyCredentials<PostHogResolvedCredentials>()(POSTHOG_AUTH_PROVIDER_NAME, (creds) => ({

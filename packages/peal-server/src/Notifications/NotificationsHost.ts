@@ -2,7 +2,7 @@ import type * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 import type { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
-import { MemoryNoticeIndex, type NoticeIndex } from "peal-domain-notifications/Inbox/NoticeIndex";
+import { MemoryNoticeIndex } from "peal-domain-notifications/Inbox/NoticeIndex";
 import { InternalApi as NotificationsInternalApi } from "peal-domain-notifications/InternalApi.api";
 import { MemberApi as NotificationsApi } from "peal-domain-notifications/MemberApi.api";
 import {
@@ -10,7 +10,6 @@ import {
   NotificationsHandlers,
 } from "peal-domain-notifications/Notifications.model";
 import type { Audited } from "peal-domain-shared/Audit.middleware";
-import type { Grants } from "peal-domain-shared/Grants";
 import type { Session } from "peal-domain-shared/Session.middleware";
 import type { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import type { Mailer } from "../Mail/Mailer.ts";
@@ -23,23 +22,8 @@ import { fillNewAccounts, type NewAccounts } from "./NewAccounts.ts";
 import type { People } from "./People.ts";
 import { ReadersLive } from "./ReadersLive.ts";
 
-/**
- * The notifications model grants nothing: a person's notices and choices
- * are theirs, not a workspace's, and no role reaches them (`Owner.ts`).
- */
-export const grants: Grants = {};
-
-/** The store the model's projections write and its queries read. */
-export type NotificationsStores = NoticeIndex;
-
 /** Its store in memory, fresh each time it is built. */
 export const MemoryNotificationsStores = MemoryNoticeIndex;
-
-/**
- * The Apis the routes serve: the person's own, behind the session. The
- * internal Api is served in process only, never over the network.
- */
-export const notificationsApis = [NotificationsApi] as const;
 
 const notificationsModel = Notifications.layer(NotificationsHandlers);
 
