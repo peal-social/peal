@@ -1,4 +1,5 @@
-import { Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
+import { browserLocalStorage, BrowserStorage } from "#browser/storage.ts";
 
 // A tab that signs out, or signs someone in, tells the browser's other
 // tabs of the app who is signed in now. A tab keeps the agent's chats and
@@ -30,16 +31,6 @@ const decodeNews = Schema.decodeUnknownOption(Schema.fromJsonString(SessionNewsS
 
 type NewsStorage = Pick<Storage, "removeItem" | "setItem">;
 
-// The page's `localStorage`, or none where the browser refuses it.
-const pageStorage = (): Option.Option<NewsStorage> => {
-  try {
-    return Option.fromNullOr(globalThis.localStorage);
-  } catch {
-    // Storage the browser refuses (some private modes) carries nothing.
-    return Option.none();
-  }
-};
-
 /**
  * Tells the browser's other tabs of the app: written, then removed at
  * once. A browser that refuses storage tells nothing, and the other tabs
@@ -47,7 +38,7 @@ const pageStorage = (): Option.Option<NewsStorage> => {
  */
 export const tellOtherTabs = (
   news: SessionNews,
-  storage: Option.Option<NewsStorage> = pageStorage(),
+  storage: Option.Option<NewsStorage> = browserLocalStorage(),
 ): void => {
   for (const kept of Option.toArray(storage)) {
     try {
@@ -58,6 +49,17 @@ export const tellOtherTabs = (
     }
   }
 };
+
+/** Effect-native version of `tellOtherTabs` backed by `BrowserStorage`. */
+export const tellOtherTabsEffect = (
+  news: SessionNews,
+): Effect.Effect<void, never, BrowserStorage> =>
+  Effect.gen(function* tell() {
+    const { local } = yield* BrowserStorage;
+
+    yield* local.set(sessionNewsKey, JSON.stringify(news)).pipe(Effect.ignore);
+    yield* local.remove(sessionNewsKey).pipe(Effect.ignore);
+  });
 
 /** What a storage event says of the session, none for anything else. */
 export const sessionNewsOf = (change: {

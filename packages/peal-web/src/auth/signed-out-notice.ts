@@ -1,4 +1,5 @@
-import { Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
+import { browserSessionStorage, BrowserStorage } from "#browser/storage.ts";
 
 // A sign-out loads the next page anew, which ends the toasts of the page
 // it leaves: what that next page must say is kept in the tab's
@@ -18,15 +19,7 @@ const decodeNotice = Schema.decodeUnknownOption(SignedOutNoticeSchema);
 type TabStorage = Pick<Storage, "getItem" | "removeItem" | "setItem">;
 
 /** The tab's `sessionStorage`, or none where the browser refuses it. */
-export const tabStorage = (): Option.Option<TabStorage> => {
-  try {
-    // A closing tab (one refused `close()`) may answer none.
-    return Option.fromNullOr(globalThis.sessionStorage);
-  } catch {
-    // Storage the browser refuses (some private modes) keeps nothing.
-    return Option.none();
-  }
-};
+export const tabStorage = (): Option.Option<TabStorage> => browserSessionStorage();
 
 /** Keeps the notice for the next page, when the browser lets it. */
 export const keepSignedOutNotice = (storage: TabStorage, notice: SignedOutNotice): void => {
@@ -54,3 +47,31 @@ export const takeSignedOutNotice = (storage: TabStorage): Option.Option<SignedOu
     return Option.none();
   }
 };
+
+/** Effect-native version of `keepSignedOutNotice` backed by `BrowserStorage`. */
+export const keepSignedOutNoticeEffect = (
+  notice: SignedOutNotice,
+): Effect.Effect<void, never, BrowserStorage> =>
+  Effect.gen(function* keepNotice() {
+    const { session } = yield* BrowserStorage;
+
+    yield* session.set(signedOutNoticeKey, notice).pipe(Effect.ignore);
+  });
+
+/** Effect-native version of `takeSignedOutNotice` backed by `BrowserStorage`. */
+export const takeSignedOutNoticeEffect: Effect.Effect<
+  Option.Option<SignedOutNotice>,
+  never,
+  BrowserStorage
+> = Effect.gen(function* takeNotice() {
+  const { session } = yield* BrowserStorage;
+  const kept = yield* session.get(signedOutNoticeKey).pipe(Effect.orElseSucceed(() => undefined));
+
+  if (kept === undefined) {
+    return Option.none();
+  }
+
+  yield* session.remove(signedOutNoticeKey).pipe(Effect.ignore);
+
+  return decodeNotice(kept);
+});

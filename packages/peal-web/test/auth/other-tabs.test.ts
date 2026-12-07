@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
+import { FetchHttpClient } from "effect/http";
 import { Component, Query, Router } from "effect/ui";
 import { HtmlPlay } from "effect/ui/html/testing";
 import { Toaster } from "effect/ui/kit";
@@ -14,6 +15,7 @@ import {
   SignOutCommand,
 } from "#app-context.ts";
 import { App } from "#App.ts";
+import { AuthCommandsLayer } from "#auth/commands.ts";
 import {
   browserTabSide,
   heardOtherTab,
@@ -25,8 +27,12 @@ import {
 } from "#auth/other-tabs.ts";
 import type { BrowserLocationLike, OtherTabsEventTarget, TabSide } from "#auth/other-tabs.ts";
 import { forgetPersonKeys, personKeyOf } from "#auth/person-storage.ts";
+import { AuthService } from "#auth/service.ts";
 import { sessionNewsKey, tellOtherTabs } from "#auth/session-news.ts";
 import { isLeaving, resetTabPerson, showPerson, tabPerson } from "#auth/tab-person.ts";
+import { ReadRouterHashCommand } from "#browser/router-commands.ts";
+import { BrowserStorageCommandsLayer } from "#browser/storage-commands.ts";
+import { BrowserStorage } from "#browser/storage.ts";
 import { AppRoute } from "#routes.ts";
 
 const ada = "user_synthetic_ada";
@@ -515,7 +521,13 @@ describe("mounting multi-tab storage and pageshow listeners", () => {
       ),
     );
 
-    const Root = Component.provide(App, Layer.provideMerge(ShowToastCommand.layer, Toaster.layer));
+    const Root = Component.provide(
+      App,
+      Layer.mergeAll(
+        ReadRouterHashCommand.layer,
+        Layer.provideMerge(ShowToastCommand.layer, Toaster.layer),
+      ),
+    );
     const appLayer = Layer.mergeAll(
       Router.static({ routes: AppRoute, url: "/login" }),
       ServerDomainLayer,
@@ -523,6 +535,11 @@ describe("mounting multi-tab storage and pageshow listeners", () => {
       StaffHttpQueriesLayer,
       signedInSession,
       SignOutCommand.toLayer(Effect.succeed(() => Effect.void)),
+      Layer.mergeAll(AuthCommandsLayer, BrowserStorageCommandsLayer).pipe(
+        Layer.provide(
+          Layer.mergeAll(AuthService.ssrLayer, BrowserStorage.memoryLayer, FetchHttpClient.layer),
+        ),
+      ),
     ).pipe(Layer.provideMerge(Query.layer()));
 
     try {

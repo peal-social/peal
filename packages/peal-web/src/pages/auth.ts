@@ -1,35 +1,31 @@
 import { Effect, Option, Redacted, Schema } from "effect";
-import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
-import { Command, UiSchema } from "effect/ui";
+import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Toaster } from "effect/ui/kit";
 import { labelClasses, uiAlert, uiButton, uiCheckbox, uiInput } from "peal-ui/effect/primitives";
-import { loadAnew } from "#app-context.ts";
-import { authClient } from "#auth/client.ts";
-import { confirmationResultOf } from "#auth/email-confirmation.ts";
+import { loadAnew, ShowToastCommand } from "#app-context.ts";
+import {
+  AuthAcceptInvitationCommand,
+  AuthConfirmEmailCommand,
+  AuthRequestPasswordResetCommand,
+  AuthResetPasswordCommand,
+  AuthSignInCommand,
+  AuthSignUpCommand,
+  AuthVerifyTotpCommand,
+} from "#auth/commands.ts";
 import { nextPathOf } from "#auth/next-path.ts";
-import { tellOtherTabs } from "#auth/session-news.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { plainFrame } from "#pages/shell.ts";
-import { localizePath } from "#routes.ts";
+import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
 import type { Locale } from "#routes.ts";
 
-const SignInDataSchema = Schema.Struct({
-  twoFactorRedirect: Schema.optionalKey(Schema.Boolean),
-  user: Schema.Struct({
-    id: Schema.optionalKey(Schema.String),
-  }).pipe(Schema.NullOr, Schema.optionalKey),
-});
-
-const SignUpDataSchema = Schema.Struct({
-  token: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
-  user: Schema.Struct({
-    id: Schema.optionalKey(Schema.String),
-  }).pipe(Schema.NullOr, Schema.optionalKey),
-});
-
-const decodeSignInData = Schema.decodeUnknownOption(SignInDataSchema);
-const decodeSignUpData = Schema.decodeUnknownOption(SignUpDataSchema);
+const navigateAuthCmd = Command.make(
+  "Auth/LoadAnew",
+  { args: Schema.Struct({ href: Schema.String }) },
+  ({ href }) =>
+    Effect.sync(() => {
+      loadAnew(href);
+    }),
+);
 
 // ---------------------------------------------------------------------------
 // Login Page
@@ -41,123 +37,11 @@ const LoginMsg = UiSchema.TaggedEnum({
   ChangedPassword: { value: Schema.Redacted(Schema.String) },
   Failed: { message: Schema.String },
   NeedsTwoFactor: {},
+  SignedIn: {},
   Submitted: {},
   SubmittedTwoFactor: {},
   ToggledTrustDevice: { checked: Schema.Boolean },
 });
-
-const signInPasswordCmd = Command.make(
-  "Login/SignInPassword",
-  {
-    args: Schema.Struct({
-      email: Schema.String,
-      locale: Schema.Literals(["en", "fr"]),
-      next: Schema.NullOr(Schema.String),
-      password: Schema.Redacted(Schema.String),
-    }),
-  },
-  ({ email, locale, next, password }) =>
-    Effect.tryPromise({
-      catch: () => "unexpected",
-      try: async () => {
-        const res = await authClient.signIn.email({
-          email,
-          password: Redacted.value(password),
-        });
-
-        if (res.error) {
-          return {
-            code: res.error.code ?? res.error.message ?? "INVALID_EMAIL_OR_PASSWORD",
-            kind: "error" as const,
-          };
-        }
-
-        const data = Option.getOrUndefined(decodeSignInData(res.data));
-
-        if (data?.twoFactorRedirect === true) {
-          return { kind: "twoFactor" as const };
-        }
-
-        const userId = data?.user?.id;
-
-        if (userId !== undefined) {
-          tellOtherTabs({ kind: "signedIn", userId });
-        }
-
-        const safeNext = Option.getOrElse(nextPathOf(next ?? undefined), () => "/");
-        const target = localizePath(safeNext, locale);
-
-        loadAnew(target);
-
-        return { kind: "ok" as const };
-      },
-    }).pipe(
-      Effect.match({
-        onFailure: (code) => LoginMsg.Failed({ message: code }),
-        onSuccess: (outcome) => {
-          if (outcome.kind === "twoFactor") {
-            return LoginMsg.NeedsTwoFactor();
-          }
-
-          if (outcome.kind === "error") {
-            return LoginMsg.Failed({ message: outcome.code });
-          }
-
-          return LoginMsg.Failed({ message: "" });
-        },
-      }),
-    ),
-);
-
-const verifyTwoFactorCmd = Command.make(
-  "Login/VerifyTwoFactor",
-  {
-    args: Schema.Struct({
-      code: Schema.Redacted(Schema.String),
-      locale: Schema.Literals(["en", "fr"]),
-      next: Schema.NullOr(Schema.String),
-      trustDevice: Schema.Boolean,
-    }),
-  },
-  ({ code, locale, next, trustDevice }) =>
-    Effect.tryPromise({
-      catch: () => "INVALID_TWO_FACTOR_CODE",
-      try: async () => {
-        const res = await authClient.twoFactor.verifyTotp({
-          code: Redacted.value(code).trim(),
-          trustDevice,
-        });
-
-        if (res.error) {
-          return {
-            code: res.error.code ?? "INVALID_TWO_FACTOR_CODE",
-            kind: "error" as const,
-          };
-        }
-
-        const data = Option.getOrUndefined(decodeSignInData(res.data));
-        const userId = data?.user?.id;
-
-        if (userId !== undefined) {
-          tellOtherTabs({ kind: "signedIn", userId });
-        }
-
-        const safeNext = Option.getOrElse(nextPathOf(next ?? undefined), () => "/");
-
-        loadAnew(localizePath(safeNext, locale));
-
-        return { kind: "ok" as const };
-      },
-    }).pipe(
-      Effect.match({
-        onFailure: (err) => LoginMsg.Failed({ message: err }),
-        onSuccess: (outcome) =>
-          outcome.kind === "error"
-            ? LoginMsg.Failed({ message: outcome.code })
-            : LoginMsg.Failed({ message: "" }),
-      }),
-    ),
-);
 
 export const LoginPage = Html.component({
   message: LoginMsg,
@@ -196,27 +80,44 @@ export const LoginPage = Html.component({
         submitting: false,
       }),
     NeedsTwoFactor: ($) => $.evolve({ error: null, step: "twoFactor" as const, submitting: false }),
+    SignedIn: ($) => {
+      const safeNext = Option.getOrElse(nextPathOf($.props.next ?? undefined), () => "/");
+
+      return $.evolve({ error: null, submitting: false }).run(
+        navigateAuthCmd.make({ href: localizePath(safeNext, $.props.locale) }).pipe(Command.asNoop),
+      );
+    },
     Submitted: ($) =>
       $.model.submitting
         ? $.model
         : $.evolve({ error: null, submitting: true }).run(
-            signInPasswordCmd.make({
+            AuthSignInCommand.make({
               email: $.model.email.trim(),
-              locale: $.props.locale,
-              next: $.props.next,
               password: $.model.password,
-            }),
+            }).pipe(
+              Command.match({
+                onFailure: (error) => LoginMsg.Failed({ message: error.code }),
+                onSuccess: (outcome) =>
+                  outcome._tag === "TwoFactorRequired"
+                    ? LoginMsg.NeedsTwoFactor()
+                    : LoginMsg.SignedIn(),
+              }),
+            ),
           ),
     SubmittedTwoFactor: ($) =>
       $.model.submitting
         ? $.model
         : $.evolve({ error: null, submitting: true }).run(
-            verifyTwoFactorCmd.make({
+            AuthVerifyTotpCommand.make({
               code: $.model.code,
-              locale: $.props.locale,
-              next: $.props.next,
+              notifyTabs: true,
               trustDevice: $.model.trustDevice,
-            }),
+            }).pipe(
+              Command.match({
+                onFailure: (error) => LoginMsg.Failed({ message: error.code }),
+                onSuccess: () => LoginMsg.SignedIn(),
+              }),
+            ),
           ),
     ToggledTrustDevice: ($, { checked }) => $.evolve({ trustDevice: checked }),
   },
@@ -354,75 +255,9 @@ const SignupMsg = UiSchema.TaggedEnum({
   ChangedPassword: { value: Schema.Redacted(Schema.String) },
   Failed: { message: Schema.String },
   NeedsConfirmation: {},
+  SignedIn: {},
   Submitted: {},
 });
-
-const signUpCmd = Command.make(
-  "Signup/Submit",
-  {
-    args: Schema.Struct({
-      email: Schema.String,
-      locale: Schema.Literals(["en", "fr"]),
-      name: Schema.String,
-      next: Schema.NullOr(Schema.String),
-      password: Schema.Redacted(Schema.String),
-    }),
-  },
-  ({ email, locale, name, next, password }) =>
-    Effect.tryPromise({
-      catch: () => "unexpected",
-      try: async () => {
-        const callbackURL = localizePath("/confirm-email", locale);
-
-        const res = await authClient.signUp.email({
-          callbackURL,
-          email,
-          name,
-          password: Redacted.value(password),
-        });
-
-        if (res.error) {
-          return {
-            code: res.error.code ?? res.error.message ?? "SIGN_UP_FAILED",
-            kind: "error" as const,
-          };
-        }
-
-        const data = Option.getOrUndefined(decodeSignUpData(res.data));
-
-        if (data?.token !== undefined && data.token !== null && data.token !== "") {
-          const userId = data.user?.id;
-
-          if (userId !== undefined) {
-            tellOtherTabs({ kind: "signedIn", userId });
-          }
-
-          const safeNext = Option.getOrElse(nextPathOf(next ?? undefined), () => "/");
-
-          loadAnew(localizePath(safeNext, locale));
-
-          return { kind: "signedIn" as const };
-        }
-
-        return { kind: "confirm" as const };
-      },
-    }).pipe(
-      Effect.match({
-        onFailure: (code) => SignupMsg.Failed({ message: code }),
-        onSuccess: (outcome) => {
-          if (outcome.kind === "confirm") {
-            return SignupMsg.NeedsConfirmation();
-          }
-
-          if (outcome.kind === "error") {
-            return SignupMsg.Failed({ message: outcome.code });
-          }
-
-          return SignupMsg.Failed({ message: "" });
-        },
-      }),
-    ),
-);
 
 export const SignupPage = Html.component({
   message: SignupMsg,
@@ -456,17 +291,31 @@ export const SignupPage = Html.component({
     Failed: ($, { message }) =>
       $.evolve({ error: message === "" ? null : message, submitting: false }),
     NeedsConfirmation: ($) => $.evolve({ confirmedPrompt: true, error: null, submitting: false }),
+    SignedIn: ($) => {
+      const safeNext = Option.getOrElse(nextPathOf($.props.next ?? undefined), () => "/");
+
+      return $.evolve({ error: null, submitting: false }).run(
+        navigateAuthCmd.make({ href: localizePath(safeNext, $.props.locale) }).pipe(Command.asNoop),
+      );
+    },
     Submitted: ($) =>
       $.model.submitting
         ? $.model
         : $.evolve({ error: null, submitting: true }).run(
-            signUpCmd.make({
+            AuthSignUpCommand.make({
+              callbackURL: localizePath("/confirm-email", $.props.locale),
               email: $.model.email.trim(),
-              locale: $.props.locale,
               name: $.model.name.trim(),
-              next: $.props.next,
               password: $.model.password,
-            }),
+            }).pipe(
+              Command.match({
+                onFailure: (error) => SignupMsg.Failed({ message: error.code }),
+                onSuccess: (outcome) =>
+                  outcome._tag === "NeedsConfirmation"
+                    ? SignupMsg.NeedsConfirmation()
+                    : SignupMsg.SignedIn(),
+              }),
+            ),
           ),
   },
   view: (h, model) => {
@@ -577,49 +426,12 @@ const ConfirmMsg = UiSchema.TaggedEnum({
   Succeeded: {},
 });
 
-const stripConfirmTokenCmd = Command.make(
-  "ConfirmEmail/StripToken",
-  { args: Schema.Struct({}) },
-  () =>
-    Effect.sync(() => {
-      if (typeof globalThis.window !== "undefined" && globalThis.window.location.search !== "") {
-        globalThis.window.history.replaceState(null, "", globalThis.window.location.pathname);
-      }
-    }),
-);
-
-const confirmEmailCmd = Command.make(
-  "ConfirmEmail/Verify",
-  {
-    args: Schema.Struct({
-      token: Schema.Redacted(Schema.String),
-    }),
-  },
-  ({ token }) =>
-    Effect.tryPromise({
-      catch: () => "failed" as const,
-      try: async () => {
-        const res = await authClient.$fetch("/confirm-email", {
-          body: { token: Redacted.value(token) },
-          method: "POST",
-        });
-
-        return confirmationResultOf(res);
-      },
-    }).pipe(
-      Effect.match({
-        onFailure: (message) => ConfirmMsg.Failed({ message }),
-        onSuccess: (result) =>
-          result === "signedIn" ? ConfirmMsg.Succeeded() : ConfirmMsg.Failed({ message: result }),
-      }),
-    ),
-);
-
 export const ConfirmEmailPage = Html.component({
   message: ConfirmMsg,
   model: Schema.Struct({
     confirmed: Schema.Boolean,
     error: Schema.NullOr(Schema.String),
+    next: Schema.NullOr(Schema.String),
     submitting: Schema.Boolean,
     token: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
   }),
@@ -628,24 +440,47 @@ export const ConfirmEmailPage = Html.component({
     email: Schema.NullOr(Schema.String),
     locale: Schema.Literals(["en", "fr"]),
     next: Schema.NullOr(Schema.String),
+    routeTag: Schema.optionalKey(Schema.Literals(["ConfirmEmail", "VerifyEmail"])),
     token: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
   }),
 }).make({
-  init: ($) =>
-    $.set({
+  init: ($) => {
+    const initial = {
       confirmed: false,
       error: null,
+      next: $.props.next,
       submitting: false,
       token: $.props.token,
-    }).run(stripConfirmTokenCmd.make({}).pipe(Command.asNoop)),
+    };
+    const hasSearch = $.props.token !== null || $.props.email !== null || $.props.next !== null;
+
+    if (!hasSearch) {
+      return initial;
+    }
+
+    const cleanRoute =
+      $.props.routeTag === "VerifyEmail"
+        ? AppRoute.VerifyEmail({ search: {} })
+        : AppRoute.ConfirmEmail({ search: {} });
+
+    return $.set(initial).run(
+      Router.replace(AppRoute, localizedRouteOf(cleanRoute, $.props.locale)).pipe(Command.asNoop),
+    );
+  },
   update: {
     ClickedConfirm: ($) =>
       $.model.token === null || $.model.submitting
         ? $.model
         : $.evolve({ error: null, submitting: true }).run(
-            confirmEmailCmd.make({
+            AuthConfirmEmailCommand.make({
               token: $.model.token,
-            }),
+            }).pipe(
+              Command.map((result) =>
+                result === "signedIn"
+                  ? ConfirmMsg.Succeeded()
+                  : ConfirmMsg.Failed({ message: result }),
+              ),
+            ),
           ),
     Failed: ($, { message }) => $.evolve({ error: message, submitting: false }),
     Succeeded: ($) => $.evolve({ confirmed: true, error: null, submitting: false }),
@@ -654,7 +489,10 @@ export const ConfirmEmailPage = Html.component({
     const tr = createTranslator(h.props.locale);
 
     if (model.confirmed) {
-      const safeNext = Option.getOrElse(nextPathOf(h.props.next ?? undefined), () => "/");
+      const safeNext = Option.getOrElse(
+        nextPathOf(model.next ?? h.props.next ?? undefined),
+        () => "/",
+      );
 
       return plainFrame(
         h,
@@ -712,34 +550,6 @@ const ForgotMsg = UiSchema.TaggedEnum({
   Submitted: {},
 });
 
-const forgotPasswordCmd = Command.make(
-  "ForgotPassword/Request",
-  {
-    args: Schema.Struct({
-      email: Schema.String,
-      locale: Schema.Literals(["en", "fr"]),
-    }),
-  },
-  ({ email, locale }) =>
-    Effect.gen(function* requestReset() {
-      const client = yield* HttpClient.HttpClient;
-      const req = HttpClientRequest.post("/api/auth/request-password-reset").pipe(
-        HttpClientRequest.bodyJsonUnsafe({
-          email,
-          redirectTo: localizePath("/reset-password", locale),
-        }),
-      );
-
-      yield* client.execute(req);
-    }).pipe(
-      Effect.provide(FetchHttpClient.layer),
-      Effect.match({
-        onFailure: () => ForgotMsg.Sent(),
-        onSuccess: () => ForgotMsg.Sent(),
-      }),
-    ),
-);
-
 export const ForgotPasswordPage = Html.component({
   message: ForgotMsg,
   model: Schema.Struct({
@@ -758,10 +568,10 @@ export const ForgotPasswordPage = Html.component({
       $.model.submitting
         ? $.model
         : $.evolve({ submitting: true }).run(
-            forgotPasswordCmd.make({
+            AuthRequestPasswordResetCommand.make({
               email: $.model.email.trim(),
-              locale: $.props.locale,
-            }),
+              redirectTo: localizePath("/reset-password", $.props.locale),
+            }).pipe(Command.map(() => ForgotMsg.Sent())),
           ),
   },
   view: (h, model) => {
@@ -809,48 +619,6 @@ const ResetMsg = UiSchema.TaggedEnum({
   Succeeded: {},
 });
 
-const resetPasswordCmd = Command.make(
-  "ResetPassword/Submit",
-  {
-    args: Schema.Struct({
-      locale: Schema.Literals(["en", "fr"]),
-      newPassword: Schema.Redacted(Schema.String),
-      token: Schema.Redacted(Schema.String),
-    }),
-  },
-  ({ locale, newPassword, token }) =>
-    Effect.gen(function* resetPasswordCmd() {
-      const ok = yield* Effect.tryPromise({
-        catch: () => "RESET_FAILED",
-        try: async () => {
-          const res = await authClient.resetPassword({
-            newPassword: Redacted.value(newPassword),
-            token: Redacted.value(token),
-          });
-
-          return !res.error;
-        },
-      });
-
-      if (!ok) {
-        return ResetMsg.Failed({ message: "RESET_FAILED" });
-      }
-
-      const toaster = yield* Effect.serviceOption(Toaster);
-
-      if (toaster._tag === "Some") {
-        yield* toaster.value.add({
-          id: "password-reset",
-          title: createTranslator(locale).t("ResetPasswordPage.done"),
-        });
-      }
-
-      loadAnew(localizePath("/login", locale));
-
-      return ResetMsg.Succeeded();
-    }).pipe(Effect.catch((error) => Effect.succeed(ResetMsg.Failed({ message: String(error) })))),
-);
-
 export const ResetPasswordPage = Html.component({
   message: ResetMsg,
   model: Schema.Struct({
@@ -872,13 +640,24 @@ export const ResetPasswordPage = Html.component({
       $.props.token === null || $.model.submitting
         ? $.model
         : $.evolve({ error: null, submitting: true }).run(
-            resetPasswordCmd.make({
-              locale: $.props.locale,
+            AuthResetPasswordCommand.make({
               newPassword: $.model.password,
               token: $.props.token,
-            }),
+            }).pipe(
+              Command.match({
+                onFailure: () => ResetMsg.Failed({ message: "RESET_FAILED" }),
+                onSuccess: () => ResetMsg.Succeeded(),
+              }),
+            ),
           ),
-    Succeeded: ($) => $.evolve({ submitting: false }),
+    Succeeded: ($) =>
+      $.evolve({ submitting: false }).run(
+        ShowToastCommand.make({
+          id: "password-reset",
+          title: createTranslator($.props.locale).t("ResetPasswordPage.done"),
+        }).pipe(Command.asNoop),
+        navigateAuthCmd.make({ href: localizePath("/login", $.props.locale) }).pipe(Command.asNoop),
+      ),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -937,38 +716,6 @@ const InviteMsg = UiSchema.TaggedEnum({
   Succeeded: {},
 });
 
-const acceptInviteCmd = Command.make(
-  "Invitation/Accept",
-  {
-    args: Schema.Struct({
-      id: Schema.String,
-      locale: Schema.Literals(["en", "fr"]),
-    }),
-  },
-  ({ id, locale }) =>
-    Effect.gen(function* acceptInvite() {
-      const client = yield* HttpClient.HttpClient;
-      const res = yield* client.execute(
-        HttpClientRequest.post(`/api/invitations/${encodeURIComponent(id)}/accept`),
-      );
-
-      if (res.status < 200 || res.status >= 300) {
-        return false;
-      }
-
-      loadAnew(localizePath("/", locale));
-
-      return true;
-    }).pipe(
-      Effect.provide(FetchHttpClient.layer),
-      Effect.match({
-        onFailure: () => InviteMsg.Failed({ message: "ACCEPT_FAILED" }),
-        onSuccess: (ok) =>
-          ok ? InviteMsg.Succeeded() : InviteMsg.Failed({ message: "ACCEPT_FAILED" }),
-      }),
-    ),
-);
-
 export const InvitationPage = Html.component({
   message: InviteMsg,
   model: Schema.Struct({
@@ -988,10 +735,18 @@ export const InvitationPage = Html.component({
       $.model.submitting
         ? $.model
         : $.evolve({ error: null, submitting: true }).run(
-            acceptInviteCmd.make({ id: $.props.id, locale: $.props.locale }),
+            AuthAcceptInvitationCommand.make({ id: $.props.id }).pipe(
+              Command.match({
+                onFailure: () => InviteMsg.Failed({ message: "ACCEPT_FAILED" }),
+                onSuccess: () => InviteMsg.Succeeded(),
+              }),
+            ),
           ),
     Failed: ($, { message }) => $.evolve({ error: message, submitting: false }),
-    Succeeded: ($) => $.evolve({ submitting: false }),
+    Succeeded: ($) =>
+      $.evolve({ submitting: false }).run(
+        navigateAuthCmd.make({ href: localizePath("/", $.props.locale) }).pipe(Command.asNoop),
+      ),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);

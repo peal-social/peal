@@ -90,6 +90,7 @@ export const startMeasurement = async (
   element: MeasuredElement,
   load: () => Promise<SiteSdk> = loadSdk,
   watch: typeof watchWebVitals = watchWebVitals,
+  now: () => number = Date.now,
 ): Promise<void> => {
   const key = present(element.dataset["key"]);
   const host = present(element.dataset["host"]);
@@ -113,7 +114,7 @@ export const startMeasurement = async (
     return;
   }
 
-  const today = dayOf(Date.now());
+  const today = dayOf(now());
   const given = givenAnswerOf(document.cookie, today);
 
   // What the SDK may keep of the visit's source: the page without its
@@ -142,7 +143,7 @@ export const startMeasurement = async (
   // Brings the SDK in line with the answer cookie, as `alignmentOf` says.
   const align = () => {
     const alignment = alignmentOf({
-      answer: answerOf(document.cookie, dayOf(Date.now())),
+      answer: answerOf(document.cookie, dayOf(now())),
       following,
       lostCookie: lostCookie(),
       retired: sdk.get_distinct_id() === retiredVisitor(),
@@ -197,7 +198,7 @@ export const startMeasurement = async (
         if (
           following &&
           !aligning &&
-          (answerOf(document.cookie, dayOf(Date.now())) !== "allowed" ||
+          (answerOf(document.cookie, dayOf(now())) !== "allowed" ||
             lostCookie() ||
             event.properties["distinct_id"] === retiredVisitor())
         ) {

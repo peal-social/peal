@@ -1,5 +1,7 @@
 import { Effect, Option, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+import { Command } from "effect/ui";
+import { HtmlFiles } from "effect/ui/html";
 import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 
 /** The name of the file an answer's `Content-Disposition` gives, if any. */
@@ -21,6 +23,17 @@ export type ExportAnswer =
     }
   | { readonly _tag: "Failed" | "Refused" | "SignedOut" | "TwoStepRequired" };
 
+export const ExportOutcomeSchema = Schema.Literals([
+  "File",
+  "Failed",
+  "Refused",
+  "SignedOut",
+  "TwoStepRequired",
+]);
+
+/** What became of a download, for the page to tell. */
+export type ExportOutcome = typeof ExportOutcomeSchema.Type;
+
 // The export route words a refusal by the model's tag, as `code`.
 const decodeCode = Schema.decodeUnknownOption(Schema.Struct({ code: Schema.String }));
 
@@ -37,16 +50,14 @@ const refusalOf = (code: string | undefined): Exclude<ExportAnswer["_tag"], "Fil
 };
 
 /**
- * Fetches an export of the workspace's analytics with the visitor's
- * cookie, the workspace named in its header: a link cannot carry it,
- * hence the fetch. The server reads it through the analytics model, which
- * refuses it as any read.
+ * Fetches an export of the workspace's analytics using the `HttpClient`
+ * provided by the Effect runtime, naming the workspace in its header.
  */
-export const fetchExport = (
+export const fetchExportWithClient = (
   workspaceId: string,
   url: string,
   baseUrl = "",
-): Effect.Effect<ExportAnswer> =>
+): Effect.Effect<ExportAnswer, never, HttpClient.HttpClient> =>
   Effect.gen(function* fetched() {
     const client = yield* HttpClient.HttpClient;
 
@@ -78,43 +89,71 @@ export const fetchExport = (
       }),
       name: fileNameOf(answer.headers["content-disposition"] ?? null),
     };
-  }).pipe(
-    Effect.orElseSucceed(() => ({ _tag: "Failed" as const })),
-    Effect.provide(FetchHttpClient.layer),
-  );
-
-/** What became of a download, for the page to tell. */
-export type ExportOutcome = ExportAnswer["_tag"];
+  }).pipe(Effect.orElseSucceed(() => ({ _tag: "Failed" as const })));
 
 /**
- * Saves an export of the workspace's analytics under the name the server
- * gives, else `fallbackName`, and answers what became of it. The anchor is
- * put in the document for its click, as some browsers ignore one outside.
+ * Fetches an export of the workspace's analytics with the visitor's cookie
+ * via `FetchHttpClient.layer`.
  */
-export const downloadExport = async (
+export const fetchExport = (
   workspaceId: string,
   url: string,
-  fallbackName: string,
-): Promise<ExportOutcome> => {
-  const answer = await Effect.runPromise(fetchExport(workspaceId, url));
+  baseUrl = "",
+): Effect.Effect<ExportAnswer> =>
+  fetchExportWithClient(workspaceId, url, baseUrl).pipe(Effect.provide(FetchHttpClient.layer));
 
-  if (answer._tag !== "File") {
-    return answer._tag;
-  }
+/**
+ * Fetches an analytics export via `HttpClient` and hands the resulting `File`
+ * to Effect UI's `HtmlFiles.download` (testable via `TestFiles` with no manual
+ * anchor/object-URL lifecycle).
+ */
+export const downloadExportEffect = ({
+  baseUrl = "",
+  fallbackName,
+  url,
+  workspaceId,
+}: {
+  readonly baseUrl?: string;
+  readonly fallbackName: string;
+  readonly url: string;
+  readonly workspaceId: string;
+}): Effect.Effect<ExportOutcome, never, HttpClient.HttpClient> =>
+  Effect.gen(function* download() {
+    const answer = yield* fetchExportWithClient(workspaceId, url, baseUrl);
 
-  const href = URL.createObjectURL(answer.file);
-  const anchor = document.createElement("a");
+    if (answer._tag !== "File") {
+      return answer._tag;
+    }
 
-  anchor.href = href;
-  anchor.download = answer.name ?? fallbackName;
-  anchor.hidden = true;
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  // Some browsers start the download after the click returns.
-  setTimeout(() => {
-    URL.revokeObjectURL(href);
-  }, 1000);
+    const fileName = answer.name ?? fallbackName;
+    const type = answer.file.type === "" ? "text/csv" : answer.file.type;
 
-  return "File";
-};
+    yield* HtmlFiles.download(new File([answer.file], fileName, { type }));
+
+    return "File" as const;
+  });
+
+/**
+ * Effect UI `Command.Service` that fetches and downloads an analytics export
+ * through `HttpClient` and `HtmlFiles.download`.
+ */
+export class DownloadExportCommand extends Command.Service<DownloadExportCommand>()(
+  "peal/Analytics/DownloadExport",
+  {
+    args: Schema.Struct({
+      fallbackName: Schema.String,
+      url: Schema.String,
+      workspaceId: Schema.String,
+    }),
+    success: ExportOutcomeSchema,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* layer() {
+      const client = yield* HttpClient.HttpClient;
+
+      return (args) =>
+        downloadExportEffect(args).pipe(Effect.provideService(HttpClient.HttpClient, client));
+    }),
+  );
+}

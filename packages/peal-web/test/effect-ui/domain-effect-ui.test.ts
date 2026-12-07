@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as DomainEffectUI from "@alchemy.run/domain/EffectUI";
 import { assert, describe, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Redacted, Schema, Stream } from "effect";
-import { HttpServerRequest } from "effect/http";
+import { FetchHttpClient, HttpServerRequest } from "effect/http";
 import * as RpcClientError from "effect/rpc/RpcClientError";
 import { Component, MessageLog, Query, Router, UiSchema } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
@@ -50,6 +50,13 @@ import {
 } from "#api/domain-ui.ts";
 import { NewEntitySuffix } from "#api/entity-ids.ts";
 import { ShowToastCommand } from "#app-context.ts";
+import {
+  AuthCommandsLayer,
+  AuthConfirmEmailCommand,
+  AuthOAuthContinueCommand,
+} from "#auth/commands.ts";
+import { AuthService } from "#auth/service.ts";
+import { BrowserStorage } from "#browser/storage.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { ConfirmEmailPage, LoginPage } from "#pages/auth.ts";
 import { CreateWorkspaceComponent, OAuthWorkspacePage } from "#pages/public.ts";
@@ -768,6 +775,15 @@ describe("Domain EffectUI + HtmlPlay (Domain.InMemory)", () => {
           Effect.provide(
             Layer.mergeAll(
               TestHost.layer(),
+              AuthCommandsLayer.pipe(
+                Layer.provide(
+                  Layer.mergeAll(
+                    AuthService.testLayer(),
+                    BrowserStorage.memoryLayer,
+                    FetchHttpClient.layer,
+                  ),
+                ),
+              ),
               Layer.succeed(MessageLog.MessageLog, {
                 enabled: true,
                 record: (entry) => {
@@ -805,7 +821,15 @@ describe("Domain EffectUI + HtmlPlay (Domain.InMemory)", () => {
             token: Redacted.make(syntheticToken),
           },
           { includeProps: true },
-        ).pipe(Effect.provide(Query.layer()));
+        ).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              Query.layer(),
+              Router.static({ routes: AppRoute, url: "/confirm-email" }),
+              AuthConfirmEmailCommand.layer.pipe(Layer.provide(AuthService.ssrLayer)),
+            ),
+          ),
+        );
 
         const serialized = HtmlServer.serializeState(rendered.state);
 
@@ -995,6 +1019,9 @@ describe("Domain EffectUI + HtmlPlay (Domain.InMemory)", () => {
         TestHost.layer(),
         Query.layer(),
         AccessUI.layer.pipe(Layer.provide(Layer.merge(clientLayer, commandHeadersFor(null)))),
+        AuthOAuthContinueCommand.layer.pipe(
+          Layer.provide(Layer.merge(AuthService.testLayer(), FetchHttpClient.layer)),
+        ),
       );
 
       yield* Effect.gen(function* () {

@@ -1,3 +1,4 @@
+import { DateTime } from "effect";
 import type {
   SiteFooterColumn,
   SiteFooterProps,
@@ -373,6 +374,7 @@ export const footerProps = (
   pages: PageLinks,
   settings: SiteSettings,
   accounts: readonly SocialAccount[],
+  year: number = DateTime.getPartUtc(DateTime.nowUnsafe(), "year"),
 ): SiteFooterProps => {
   const t = messages.footer;
 
@@ -436,7 +438,7 @@ export const footerProps = (
 
   return {
     captions: {
-      start: `© ${new Date().getFullYear()} ${messages.nav.brand}. ${t.rights}`,
+      start: `© ${String(year)} ${messages.nav.brand}. ${t.rights}`,
     },
     columns: columns.filter((column) => column.links.length > 0),
     home: {

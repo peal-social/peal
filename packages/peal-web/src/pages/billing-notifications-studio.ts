@@ -48,11 +48,12 @@ import {
 import { AllocateIdCommand } from "#api/entity-ids.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { CurrentCalendarDayQuery, loadAnew, ShowToastCommand } from "#app-context.ts";
+import { LoadStudioDraftCommand, SaveStudioDraftCommand } from "#browser/storage-commands.ts";
 import { channelsOf } from "#channels/accounts.ts";
 import { channelTitle } from "#channels/channel-name.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { localizePath } from "#routes.ts";
-import { clearDraft, readDraft, writeDraft } from "#studio/draft.ts";
+import { storedDraftOf } from "#studio/draft.ts";
 import { emptyEdit, mediaRefOf, renderedOf, textClipOf } from "#studio/edit-document.ts";
 import { figureClipOf } from "#studio/figures.ts";
 
@@ -106,17 +107,14 @@ const openCheckoutHttpCmd = Command.make(
     args: Schema.Struct({
       customerId: WorkspaceId,
       locale: Schema.Literals(["en", "fr"]),
+      origin: Schema.String,
       workspaceId: Schema.String,
     }),
   },
-  ({ customerId, locale, workspaceId }) => {
+  ({ customerId, locale, origin, workspaceId }) => {
     const tr = createTranslator(locale);
 
     return Effect.gen(function* runCheckout() {
-      const origin =
-        typeof globalThis.window === "undefined"
-          ? "https://app.peal.social"
-          : globalThis.window.location.origin;
       const billingUrl = `${origin}${localizePath(`/${workspaceId}/billing`, locale)}`;
       const client = yield* HttpClient.HttpClient;
       const req = HttpClientRequest.post("/api/billing/checkout").pipe(
@@ -161,17 +159,14 @@ const openPortalHttpCmd = Command.make(
     args: Schema.Struct({
       customerId: WorkspaceId,
       locale: Schema.Literals(["en", "fr"]),
+      origin: Schema.String,
       workspaceId: Schema.String,
     }),
   },
-  ({ customerId, locale, workspaceId }) => {
+  ({ customerId, locale, origin, workspaceId }) => {
     const tr = createTranslator(locale);
 
     return Effect.gen(function* runPortal() {
-      const origin =
-        typeof globalThis.window === "undefined"
-          ? "https://app.peal.social"
-          : globalThis.window.location.origin;
       const billingUrl = `${origin}${localizePath(`/${workspaceId}/billing`, locale)}`;
       const client = yield* HttpClient.HttpClient;
       const req = HttpClientRequest.post("/api/billing/portal").pipe(
@@ -234,6 +229,7 @@ const BillingCustomerPanel = Html.component({
     customerId: WorkspaceId,
     locale: Schema.Literals(["en", "fr"]),
     month: CalendarMonth,
+    origin: Schema.String,
     workspaceId: Schema.String,
   }),
   queries: {
@@ -272,6 +268,7 @@ const BillingCustomerPanel = Html.component({
             openCheckoutHttpCmd.make({
               customerId: $.props.customerId,
               locale: $.props.locale,
+              origin: $.props.origin,
               workspaceId: $.props.workspaceId,
             }),
           ),
@@ -282,6 +279,7 @@ const BillingCustomerPanel = Html.component({
             openPortalHttpCmd.make({
               customerId: $.props.customerId,
               locale: $.props.locale,
+              origin: $.props.origin,
               workspaceId: $.props.workspaceId,
             }),
           ),
@@ -561,6 +559,7 @@ export const BillingPage = Html.component({
   name: "BillingPage",
   props: Schema.Struct({
     locale: Schema.Literals(["en", "fr"]),
+    origin: Schema.String,
     workspaceId: Schema.String,
   }),
   queries: {
@@ -629,6 +628,7 @@ export const BillingPage = Html.component({
                     customerId,
                     locale: h.props.locale,
                     month,
+                    origin: h.props.origin,
                     workspaceId: h.props.workspaceId,
                   },
                 })
@@ -1051,35 +1051,12 @@ const retryStudioMediaCmd = Command.make("Studio/RetryMedia", {}, () =>
   MediaUI.List.invalidate({ input: {} }),
 );
 
-const loadStudioDraftCmd = Command.make(
-  "Studio/LoadDraft",
-  { args: Schema.Struct({ userId: Schema.String, workspaceId: Schema.String }) },
-  ({ userId, workspaceId }) =>
-    Effect.sync(() =>
-      StudioMsg.LoadedDraft({
-        restored: Option.isSome(readDraft({ userId, workspaceId })),
-      }),
-    ),
-);
-
-const saveStudioDraftCmd = Command.make(
-  "Studio/SaveDraft",
-  {
-    args: Schema.Struct({
-      clips: Schema.Array(StudioClipItemSchema),
-      userId: Schema.String,
-      workspaceId: Schema.String,
-    }),
-  },
-  ({ clips, userId, workspaceId }) =>
-    Effect.sync(() => {
-      if (clips.length === 0) {
-        clearDraft({ userId, workspaceId });
-      } else {
-        writeDraft({ userId, workspaceId }, buildStudioEdit(clips));
-      }
-    }),
-);
+const saveStudioDraft = (clips: readonly StudioClipItem[], userId: string, workspaceId: string) =>
+  SaveStudioDraftCommand.make({
+    payload: clips.length === 0 ? null : storedDraftOf(buildStudioEdit(clips)),
+    userId,
+    workspaceId,
+  }).pipe(Command.asNoop);
 
 const StudioGenerationProgress = Html.component({
   message: UiSchema.TaggedEnum({}),
@@ -1150,15 +1127,18 @@ export const StudioEditorPage = Html.component({
       rendering: false,
       restoredDraft: false,
       titleText: "",
-    }).run(loadStudioDraftCmd.make({ userId: $.props.userId, workspaceId: $.props.workspaceId })),
+    }).run(
+      LoadStudioDraftCommand.make({
+        userId: $.props.userId,
+        workspaceId: $.props.workspaceId,
+      }).pipe(Command.map((restored) => StudioMsg.LoadedDraft({ restored }))),
+    ),
   update: {
     AddedClip: ($, { item }) => {
       const clips = [...$.model.clips, item];
 
       return $.evolve({ clips, nextClipSeq: $.model.nextClipSeq + 1, titleText: "" }).run(
-        saveStudioDraftCmd
-          .make({ clips, userId: $.props.userId, workspaceId: $.props.workspaceId })
-          .pipe(Command.asNoop),
+        saveStudioDraft(clips, $.props.userId, $.props.workspaceId),
       );
     },
     AllocatedGenerationId: ($, { generationId }) => {
@@ -1199,9 +1179,7 @@ export const StudioEditorPage = Html.component({
       const clips = [...$.model.clips, item];
 
       return $.evolve({ clips, nextClipSeq: $.model.nextClipSeq + 1 }).run(
-        saveStudioDraftCmd
-          .make({ clips, userId: $.props.userId, workspaceId: $.props.workspaceId })
-          .pipe(Command.asNoop),
+        saveStudioDraft(clips, $.props.userId, $.props.workspaceId),
       );
     },
     ClickedAddMedia: ($, { label, mediaId }) => {
@@ -1215,9 +1193,7 @@ export const StudioEditorPage = Html.component({
       const clips = [...$.model.clips, item];
 
       return $.evolve({ clips, nextClipSeq: $.model.nextClipSeq + 1 }).run(
-        saveStudioDraftCmd
-          .make({ clips, userId: $.props.userId, workspaceId: $.props.workspaceId })
-          .pipe(Command.asNoop),
+        saveStudioDraft(clips, $.props.userId, $.props.workspaceId),
       );
     },
     ClickedAddTitle: ($) => {
@@ -1237,26 +1213,18 @@ export const StudioEditorPage = Html.component({
       const clips = [...$.model.clips, item];
 
       return $.evolve({ clips, nextClipSeq: $.model.nextClipSeq + 1, titleText: "" }).run(
-        saveStudioDraftCmd
-          .make({ clips, userId: $.props.userId, workspaceId: $.props.workspaceId })
-          .pipe(Command.asNoop),
+        saveStudioDraft(clips, $.props.userId, $.props.workspaceId),
       );
     },
     ClickedClearDraft: ($) =>
       $.evolve({ clips: [], restoredDraft: false }).run(
-        saveStudioDraftCmd
-          .make({ clips: [], userId: $.props.userId, workspaceId: $.props.workspaceId })
-          .pipe(Command.asNoop),
+        saveStudioDraft([], $.props.userId, $.props.workspaceId),
       ),
     ClickedLoadMoreMedia: ($) => $.loadMore("media"),
     ClickedRemoveClip: ($, { id }) => {
       const clips = $.model.clips.filter((c) => c.id !== id);
 
-      return $.evolve({ clips }).run(
-        saveStudioDraftCmd
-          .make({ clips, userId: $.props.userId, workspaceId: $.props.workspaceId })
-          .pipe(Command.asNoop),
-      );
+      return $.evolve({ clips }).run(saveStudioDraft(clips, $.props.userId, $.props.workspaceId));
     },
     ClickedRender: ($) => {
       if ($.model.rendering || $.model.clips.length === 0) {

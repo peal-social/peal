@@ -2,8 +2,8 @@ import {
   oauthDeviceAuthorizationClient,
   oauthProviderClient,
 } from "@better-auth/oauth-provider/client";
+import { createAuthClient } from "better-auth/client";
 import { adminClient, inferAdditionalFields, twoFactorClient } from "better-auth/client/plugins";
-import { createAuthClient } from "better-auth/react";
 
 // Better Auth's client, for the browser. Without a base URL it calls
 // /api/auth on the page's own origin, which the proxy forwards to the

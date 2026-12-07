@@ -41,6 +41,7 @@ const optionalString = Schema.optionalKey(Schema.String);
 const frSearchKeys = [
   "answer",
   "channel",
+  "client_id",
   "code",
   "date",
   "email",
@@ -55,6 +56,7 @@ const frSearchKeys = [
   "outcome",
   "q",
   "reconnect",
+  "scope",
   "state",
   "status",
   "tab",
@@ -68,6 +70,7 @@ type FrSearchKey = (typeof frSearchKeys)[number];
 const frSearchSchema: Record<FrSearchKey, typeof optionalString> = {
   answer: optionalString,
   channel: optionalString,
+  client_id: optionalString,
   code: optionalString,
   date: optionalString,
   email: optionalString,
@@ -82,6 +85,7 @@ const frSearchSchema: Record<FrSearchKey, typeof optionalString> = {
   outcome: optionalString,
   q: optionalString,
   reconnect: optionalString,
+  scope: optionalString,
   state: optionalString,
   status: optionalString,
   tab: optionalString,
@@ -154,7 +158,12 @@ export const AppRoute = Route.union({
     search: { user_code: optionalString },
   }),
   OAuthWorkspace: Route.make("/oauth/workspace"),
-  OAuthConsent: Route.make("/oauth/consent"),
+  OAuthConsent: Route.make("/oauth/consent", {
+    search: {
+      client_id: optionalString,
+      scope: optionalString,
+    },
+  }),
 
   // Platform & ad network connect callbacks + hosted connect link
   ConnectLink: Route.make("/connect/link", {

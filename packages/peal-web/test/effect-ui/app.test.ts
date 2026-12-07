@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
+import { FetchHttpClient } from "effect/http";
 import { Component, Query, Router } from "effect/ui";
 import { HtmlServer } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
@@ -14,6 +15,11 @@ import {
   SignOutCommand,
 } from "#app-context.ts";
 import { App } from "#App.ts";
+import { AuthCommandsLayer } from "#auth/commands.ts";
+import { AuthService } from "#auth/service.ts";
+import { ReadRouterHashCommand } from "#browser/router-commands.ts";
+import { BrowserStorageCommandsLayer } from "#browser/storage-commands.ts";
+import { BrowserStorage } from "#browser/storage.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { LoginPage } from "#pages/auth.ts";
 import { AppRoute, localeFromPathname, localizePath, stripLocalePrefix } from "#routes.ts";
@@ -60,7 +66,19 @@ describe("Effect UI SSR and component play tests", () => {
 
   const NoopSignOut = SignOutCommand.toLayer(Effect.succeed(() => Effect.void));
 
-  const Root = Component.provide(App, Layer.provideMerge(ShowToastCommand.layer, Toaster.layer));
+  const TestAppCommands = Layer.mergeAll(AuthCommandsLayer, BrowserStorageCommandsLayer).pipe(
+    Layer.provide(
+      Layer.mergeAll(AuthService.ssrLayer, BrowserStorage.memoryLayer, FetchHttpClient.layer),
+    ),
+  );
+
+  const Root = Component.provide(
+    App,
+    Layer.mergeAll(
+      ReadRouterHashCommand.layer,
+      Layer.provideMerge(ShowToastCommand.layer, Toaster.layer),
+    ),
+  );
 
   it.effect("renders /login on the server with HtmlServer.renderToHtml", () =>
     Effect.gen(function* () {
@@ -81,6 +99,7 @@ describe("Effect UI SSR and component play tests", () => {
           StaffHttpQueriesLayer,
           SignedOutSession,
           NoopSignOut,
+          TestAppCommands,
         ).pipe(Layer.provideMerge(Query.layer())),
       ),
     ),
@@ -104,6 +123,7 @@ describe("Effect UI SSR and component play tests", () => {
           StaffHttpQueriesLayer,
           SignedOutSession,
           NoopSignOut,
+          TestAppCommands,
         ).pipe(Layer.provideMerge(Query.layer())),
       ),
     ),
@@ -122,6 +142,6 @@ describe("Effect UI SSR and component play tests", () => {
       yield* play.type(HtmlLocator.label(tr.t("Auth.email")), "ada@peal.social");
       yield* play.type(HtmlLocator.label(tr.t("Auth.password")), "secret123456");
       yield* play.expect(HtmlLocator.label(tr.t("Auth.email"))).toHaveValue("ada@peal.social");
-    }).pipe(Effect.provide(TestHost.layer())),
+    }).pipe(Effect.provide(Layer.merge(TestHost.layer(), TestAppCommands))),
   );
 });

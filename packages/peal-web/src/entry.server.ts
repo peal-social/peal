@@ -8,6 +8,9 @@ import { document } from "virtual:effect/ui/document";
 import { AllDomainUILayers, commandHeadersFor, ServerClientsLayer } from "#api/domain-ui.ts";
 import { AppRuntimeServicesLayer, ShowToastCommand } from "#app-context.ts";
 import { App } from "#App.ts";
+import { AuthService } from "#auth/service.ts";
+import { ReadRouterHashCommand } from "#browser/router-commands.ts";
+import { BrowserStorage } from "#browser/storage.ts";
 import { AppRoute } from "#routes.ts";
 
 // Per-request local Query.Cache, Toaster, and root Domain EffectUI layers (including
@@ -19,13 +22,23 @@ const Root = Component.provide(
     Layer.mergeAll(
       Query.layer(),
       AllDomainUILayers.pipe(Layer.provide(commandHeadersFor(null))),
+      ReadRouterHashCommand.layer,
       Layer.provideMerge(ShowToastCommand.layer, Toaster.layer),
     ),
   ),
   { local: true },
 );
 
-const Services = Layer.mergeAll(ServerClientsLayer, AppRuntimeServicesLayer, FetchHttpClient.layer);
+const SsrInfra = Layer.mergeAll(
+  AuthService.ssrLayer,
+  BrowserStorage.ssrLayer,
+  FetchHttpClient.layer,
+);
+
+const Services = Layer.mergeAll(
+  ServerClientsLayer,
+  AppRuntimeServicesLayer.pipe(Layer.provideMerge(SsrInfra)),
+);
 
 export const prerender: readonly string[] = [];
 

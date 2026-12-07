@@ -1,6 +1,12 @@
-import { Option, Schema } from "effect";
-import { browserStorage, dropWorkspaceKey, personKeyOf } from "#auth/person-storage.ts";
+import { Effect, Option, Schema } from "effect";
+import {
+  browserStorage,
+  dropWorkspaceKey,
+  dropWorkspaceKeyEffect,
+  personKeyOf,
+} from "#auth/person-storage.ts";
 import type { KeptFor, PersonStorage } from "#auth/person-storage.ts";
+import { BrowserStorage } from "#browser/storage.ts";
 import type { StudioEdit } from "#studio/edit-document.ts";
 
 // The editor keeps the person's work in this browser, per person and
@@ -88,3 +94,35 @@ export const clearDraft = (
     }
   }
 };
+
+/** Effect-native version of `readDraft` backed by `BrowserStorage`. */
+export const readDraftEffect = (
+  owner: KeptFor,
+): Effect.Effect<Option.Option<StudioEdit>, never, BrowserStorage> =>
+  Effect.gen(function* read() {
+    yield* dropWorkspaceKeyEffect("studio-draft", owner.workspaceId);
+
+    const { local } = yield* BrowserStorage;
+    const raw = yield* local.get(draftKeyOf(owner)).pipe(Effect.orElseSucceed(() => undefined));
+
+    return draftOf(raw ?? null);
+  });
+
+/** Effect-native version of `writeDraft` backed by `BrowserStorage`. */
+export const writeDraftEffect = (
+  owner: KeptFor,
+  edit: StudioEdit,
+): Effect.Effect<void, never, BrowserStorage> =>
+  Effect.gen(function* write() {
+    const { local } = yield* BrowserStorage;
+
+    yield* local.set(draftKeyOf(owner), storedDraftOf(edit)).pipe(Effect.ignore);
+  });
+
+/** Effect-native version of `clearDraft` backed by `BrowserStorage`. */
+export const clearDraftEffect = (owner: KeptFor): Effect.Effect<void, never, BrowserStorage> =>
+  Effect.gen(function* clear() {
+    const { local } = yield* BrowserStorage;
+
+    yield* local.remove(draftKeyOf(owner)).pipe(Effect.ignore);
+  });

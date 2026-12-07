@@ -1,3 +1,6 @@
+import { Context, Effect } from "effect";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+
 // The idempotency key an import is sent under. `crypto.randomUUID` exists
 // in secure contexts only: a server opened over plain HTTP at another
 // address than localhost has `getRandomValues` alone, from which a version
@@ -34,3 +37,11 @@ export const newImportKey = (source: KeySource): string => {
     digits.slice(20),
   ].join("-");
 };
+
+/**
+ * Generates an idempotency key for CSV post imports via Effect `SecureRandom`.
+ * Pin via `Layer.succeed(NewImportKey, Effect.succeed("..."))` in tests.
+ */
+export const NewImportKey = Context.Reference<Effect.Effect<string>>("@peal/web/NewImportKey", {
+  defaultValue: () => Effect.sync(() => SecureRandom.uuidV4Unsafe()),
+});

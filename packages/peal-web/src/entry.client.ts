@@ -6,6 +6,9 @@ import { Toaster } from "effect/ui/kit";
 import { BrowserDomainLayer } from "#api/domain-ui.ts";
 import { AppRuntimeServicesLayer, ShowToastCommand } from "#app-context.ts";
 import { App } from "#App.ts";
+import { AuthService } from "#auth/service.ts";
+import { ReadRouterHashCommand } from "#browser/router-commands.ts";
+import { BrowserStorage } from "#browser/storage.ts";
 import { AppRoute } from "#routes.ts";
 import { registerTiptapElement, registerTurnstileElement } from "#ui/widgets.ts";
 
@@ -13,17 +16,28 @@ registerTiptapElement();
 
 registerTurnstileElement();
 
-const Root = Component.provide(App, Layer.provideMerge(ShowToastCommand.layer, Toaster.layer));
+const Root = Component.provide(
+  App,
+  Layer.mergeAll(
+    ReadRouterHashCommand.layer,
+    Layer.provideMerge(ShowToastCommand.layer, Toaster.layer),
+  ),
+);
 
 const container = document.querySelector("#app");
 const stateScript = document.querySelector("#state");
 
 if (container !== null) {
+  const BrowserInfra = Layer.mergeAll(
+    AuthService.liveLayer.pipe(Layer.provide(FetchHttpClient.layer)),
+    BrowserStorage.liveLayer,
+    FetchHttpClient.layer,
+  );
+
   const AppServices = Layer.mergeAll(
     BrowserRouter.layer({ routes: AppRoute }),
     BrowserDomainLayer,
-    AppRuntimeServicesLayer,
-    FetchHttpClient.layer,
+    AppRuntimeServicesLayer.pipe(Layer.provideMerge(BrowserInfra)),
   ).pipe(Layer.provideMerge(Query.layer()));
 
   let main;

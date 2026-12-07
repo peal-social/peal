@@ -1,4 +1,4 @@
-import { DateTime } from "effect";
+import { DateTime, Option } from "effect";
 import type {
   PostRow,
   SocialAccountDayRow,
@@ -123,15 +123,22 @@ const engagementOf = (metrics: PostMetrics): number =>
 
 /** Every UTC day from `from` to `to`, both included. */
 export const daysOf = (from: CalendarDay, to: CalendarDay): readonly CalendarDay[] => {
+  const start = DateTime.make(`${from}T00:00:00Z`);
+  const end = DateTime.make(`${to}T00:00:00Z`);
+
+  if (Option.isNone(start) || Option.isNone(end)) {
+    return [];
+  }
+
   const days: CalendarDay[] = [];
-  const end = Date.parse(`${to}T00:00:00Z`);
+  const endMillis = DateTime.toEpochMillis(end.value);
 
   for (
-    let at = Date.parse(`${from}T00:00:00Z`);
-    at <= end && days.length <= 400;
-    at += 86_400_000
+    let cursor = start.value;
+    DateTime.toEpochMillis(cursor) <= endMillis && days.length <= 400;
+    cursor = DateTime.add(cursor, { days: 1 })
   ) {
-    days.push(new Date(at).toISOString().slice(0, 10));
+    days.push(DateTime.formatIsoDateUtc(cursor));
   }
 
   return days;

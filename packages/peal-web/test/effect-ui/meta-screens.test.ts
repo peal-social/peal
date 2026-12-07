@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Option, Schema, Stream } from "effect";
+import { FetchHttpClient } from "effect/http";
 import { Component, Query, Router } from "effect/ui";
 import { HtmlServer } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
@@ -30,6 +31,10 @@ import {
 } from "#api/domain-ui.ts";
 import { RouteRefused } from "#api/server-route.ts";
 import { CurrentCalendarDayQuery, ShowToastCommand } from "#app-context.ts";
+import { AuthCommandsLayer } from "#auth/commands.ts";
+import { AuthService } from "#auth/service.ts";
+import { StartAdSignInCommand } from "#browser/storage-commands.ts";
+import { BrowserStorage } from "#browser/storage.ts";
 import { connectPath, EndedSchema } from "#channels/connect-api.ts";
 import { AdsPage } from "#pages/ads.ts";
 import { LoginPage } from "#pages/auth.ts";
@@ -138,6 +143,7 @@ const noopAdsCommands = Layer.mergeAll(
   AdsUI.DisconnectAdAccount.toLayer(Effect.succeed(unexpectedCommand)),
   AdsUI.StopBoost.toLayer(Effect.succeed(unexpectedCommand)),
   CurrentCalendarDayQuery.layer,
+  StartAdSignInCommand.layer.pipe(Layer.provide(BrowserStorage.memoryLayer)),
 );
 
 const noopComposerLayers = Layer.mergeAll(
@@ -507,6 +513,23 @@ describe("Effect UI Meta App Review screens", () => {
 
       yield* play.type(HtmlLocator.label("Email"), "ada@peal.social");
       yield* play.expect(HtmlLocator.label("Email")).toHaveValue("ada@peal.social");
-    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
+    }).pipe(
+      Effect.provide(
+        Layer.merge(
+          TestHost.layer(),
+          AuthCommandsLayer.pipe(
+            Layer.provide(
+              Layer.mergeAll(
+                AuthService.testLayer(),
+                BrowserStorage.memoryLayer,
+                FetchHttpClient.layer,
+              ),
+            ),
+          ),
+        ),
+      ),
+      Effect.scoped,
+      Effect.runPromise,
+    );
   });
 });

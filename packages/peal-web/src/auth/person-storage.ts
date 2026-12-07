@@ -1,4 +1,6 @@
-import { Option } from "effect";
+import { Effect, Option } from "effect";
+import { browserLocalStorage, BrowserStorage } from "#browser/storage.ts";
+import type { StorageLike } from "#browser/storage.ts";
 
 // What the browser keeps of a person's work in a workspace (the Studio's
 // draft, the agent panel's tabs, the analytics board) is keyed by the
@@ -9,7 +11,7 @@ import { Option } from "effect";
 // Deleting the account forgets all of the person's (`forgetPersonKeys`).
 
 /** What a page reads and writes of the browser's `localStorage`. */
-export type PersonStorage = Pick<Storage, "getItem" | "key" | "length" | "removeItem" | "setItem">;
+export type PersonStorage = StorageLike;
 
 /** What the browser keeps per person and workspace. */
 export type KeptKind = "agent-panel" | "analytics-board" | "studio-draft";
@@ -41,14 +43,7 @@ export const personKeyOf = (kind: KeptKind, { userId, workspaceId }: KeptFor): s
  * on the server, which renders with no window (and never a storage that
  * every request would share).
  */
-export const browserStorage = (): Option.Option<PersonStorage> => {
-  try {
-    return Option.fromNullOr(window.localStorage);
-  } catch {
-    // No window, or storage the browser refuses (some private modes).
-    return Option.none();
-  }
-};
+export const browserStorage = (): Option.Option<PersonStorage> => browserLocalStorage();
 
 /**
  * Drops what an older page kept of this kind under the workspace alone,
@@ -87,3 +82,27 @@ export const forgetPersonKeys = (storage: Option.Option<PersonStorage>, userId: 
     }
   }
 };
+
+/** Effect-native version of `dropWorkspaceKey` backed by `BrowserStorage`. */
+export const dropWorkspaceKeyEffect = (
+  kind: KeptKind,
+  workspaceId: string,
+): Effect.Effect<void, never, BrowserStorage> =>
+  Effect.gen(function* dropKey() {
+    const { local } = yield* BrowserStorage;
+
+    yield* local.remove(workspaceKeys[kind](workspaceId)).pipe(Effect.ignore);
+  });
+
+/** Effect-native version of `forgetPersonKeys` backed by `BrowserStorage`. */
+export const forgetPersonKeysEffect = (
+  userId: string,
+): Effect.Effect<void, never, BrowserStorage> =>
+  Effect.gen(function* forgetKeys() {
+    const { local } = yield* BrowserStorage;
+    const prefixes = keptKinds.map((kind) => `peal.${kind}.${userId}.`);
+
+    yield* Effect.forEach(prefixes, (prefix) => local.clearPrefix(prefix).pipe(Effect.ignore), {
+      discard: true,
+    });
+  });

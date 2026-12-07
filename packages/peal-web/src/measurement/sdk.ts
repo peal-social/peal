@@ -1,3 +1,5 @@
+import { Effect, Option } from "effect";
+import { browserLocalStorage, browserSessionStorage, BrowserStorage } from "#browser/storage.ts";
 import type { ExceptionProperties } from "./exceptions.ts";
 import type { anonymousConfig, identifiedConfigOf, initOptionsOf } from "./options.ts";
 
@@ -35,12 +37,39 @@ export interface MeasurementSdk {
 const isTheSdks = (key: string) => key.startsWith("ph_") || key.startsWith("__ph");
 
 const clearStorage = () => {
-  for (const storage of [localStorage, sessionStorage]) {
-    for (const key of Object.keys(storage).filter(isTheSdks)) {
-      storage.removeItem(key);
+  for (const maybeStorage of [browserLocalStorage(), browserSessionStorage()]) {
+    for (const storage of Option.toArray(maybeStorage)) {
+      try {
+        const keys = Array.from({ length: storage.length }, (_, index) =>
+          storage.key(index),
+        ).filter((key): key is string => key !== null && isTheSdks(key));
+
+        for (const key of keys) {
+          storage.removeItem(key);
+        }
+      } catch {
+        // Storage refused in private mode: nothing to clear.
+      }
     }
   }
 };
+
+/** Effect-native PostHog storage cleanup backed by `BrowserStorage`. */
+export const clearMeasurementStorageEffect: Effect.Effect<void, never, BrowserStorage> = Effect.gen(
+  function* clear() {
+    const { local, session } = yield* BrowserStorage;
+
+    for (const store of [local, session]) {
+      const keys = yield* store.keys.pipe(Effect.orElseSucceed(() => [] as readonly string[]));
+
+      yield* Effect.forEach(
+        keys.filter(isTheSdks),
+        (key) => store.remove(key).pipe(Effect.ignore),
+        { discard: true },
+      );
+    }
+  },
+);
 
 /**
  * Loads the SDK, pinned and bundled with the app (session replay and

@@ -1,9 +1,6 @@
-import { Effect, Option, Schema } from "effect";
+import { Schema } from "effect";
 import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { ChannelPlatformSchema } from "peal-contract/platform";
-import type { ChannelPlatform } from "peal-contract/platform";
-import { Network } from "peal-domain-ads/Network";
 import {
   uiAlert,
   uiBadge,
@@ -12,17 +9,14 @@ import {
   uiLinkButton,
   uiSkeleton,
 } from "peal-ui/effect/primitives";
+import { OfferedAdAccountSchema } from "#ads/sign-in.ts";
 import {
-  completeAdSignIn,
-  connectAdAccounts,
-  forgetAdSignIn,
-  OfferedAdAccountSchema,
-  pendingAdWorkspace,
-  signInErrorOf,
-} from "#ads/sign-in.ts";
-import { channelErrorOf } from "#channels/channel-refusal.ts";
-import { chooseAccounts, completeConnect, ConnectOptionSchema } from "#channels/connect-api.ts";
-import { forgetConnection, pendingWorkspace } from "#channels/pending-connection.ts";
+  CompleteAdsCallbackCommand,
+  CompletePlatformCallbackCommand,
+  SubmitAdsChoiceCommand,
+  SubmitPlatformChoiceCommand,
+} from "#browser/storage-commands.ts";
+import { ConnectOptionSchema } from "#channels/connect-api.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { plainFrame } from "#pages/shell.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
@@ -31,11 +25,6 @@ import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
 // Social Account OAuth Callback & Multi-Account Picker
 // (/connect/:platform/callback & /connect/wordpress-com/callback)
 // ---------------------------------------------------------------------------
-
-const decodeChannelPlatform = Schema.decodeUnknownOption(ChannelPlatformSchema);
-
-const normalizeRoutePlatform = (raw: string): Option.Option<ChannelPlatform> =>
-  decodeChannelPlatform(raw === "wordpress-com" ? "wordpressCom" : raw);
 
 const PlatformCallbackMsg = UiSchema.TaggedEnum({
   ChoiceLoaded: {
@@ -48,139 +37,6 @@ const PlatformCallbackMsg = UiSchema.TaggedEnum({
   SubmittedChoice: {},
   ToggledOption: { checked: Schema.Boolean, platformAccountId: Schema.String },
 });
-
-const completePlatformCallbackCmd = Command.make(
-  "ConnectCallback/CompletePlatform",
-  {
-    args: Schema.Struct({
-      code: Schema.NullOr(Schema.String),
-      error: Schema.NullOr(Schema.String),
-      iss: Schema.NullOr(Schema.String),
-      locale: Schema.Literals(["en", "fr"]),
-      platform: Schema.String,
-      state: Schema.NullOr(Schema.String),
-    }),
-  },
-  ({ code, error, iss, locale, platform, state }) => {
-    const tr = createTranslator(locale);
-    const parsedPlatform = normalizeRoutePlatform(platform);
-
-    if (Option.isNone(parsedPlatform)) {
-      return Effect.succeed(
-        PlatformCallbackMsg.Failed({
-          message: tr.t("ChannelsPage.errors.platformNotSupported"),
-          workspaceId: null,
-        }),
-      );
-    }
-
-    const wsId = pendingWorkspace(parsedPlatform.value);
-
-    if (wsId === null) {
-      return Effect.succeed(
-        PlatformCallbackMsg.Failed({
-          message: tr.t("ConnectCallbackPage.lost"),
-          workspaceId: null,
-        }),
-      );
-    }
-
-    if (state === null || state === "") {
-      return Effect.succeed(
-        PlatformCallbackMsg.Failed({
-          message: tr.t("ChannelsPage.errors.invalidState"),
-          workspaceId: wsId,
-        }),
-      );
-    }
-
-    return completeConnect({
-      ...(code === null ? {} : { code }),
-      ...(error === null ? {} : { error }),
-      ...(iss === null ? {} : { iss }),
-      platform: parsedPlatform.value,
-      state,
-      workspaceId: wsId,
-    }).pipe(
-      Effect.match({
-        onFailure: (refused) => {
-          const errorKey = channelErrorOf(refused.kind, refused.reason);
-
-          return PlatformCallbackMsg.Failed({
-            message: tr.has(`ChannelsPage.errors.${errorKey}`)
-              ? tr.t(`ChannelsPage.errors.${errorKey}`)
-              : tr.t("ChannelsPage.errors.unknown"),
-            workspaceId: wsId,
-          });
-        },
-        onSuccess: (ended) => {
-          if (ended._tag === "Connected") {
-            forgetConnection();
-
-            return PlatformCallbackMsg.Connected({ workspaceId: wsId });
-          }
-
-          return PlatformCallbackMsg.ChoiceLoaded({
-            options: ended.options,
-            selection: ended.selection,
-            workspaceId: wsId,
-          });
-        },
-      }),
-    );
-  },
-);
-
-const submitPlatformChoiceCmd = Command.make(
-  "ConnectCallback/SubmitPlatformChoice",
-  {
-    args: Schema.Struct({
-      locale: Schema.Literals(["en", "fr"]),
-      picked: Schema.Array(Schema.String),
-      platform: Schema.String,
-      selection: Schema.String,
-      workspaceId: Schema.String,
-    }),
-  },
-  ({ locale, picked, platform, selection, workspaceId }) => {
-    const tr = createTranslator(locale);
-    const parsedPlatform = normalizeRoutePlatform(platform);
-
-    if (Option.isNone(parsedPlatform)) {
-      return Effect.succeed(
-        PlatformCallbackMsg.Failed({
-          message: tr.t("ChannelsPage.errors.platformNotSupported"),
-          workspaceId,
-        }),
-      );
-    }
-
-    return chooseAccounts({
-      picked,
-      platform: parsedPlatform.value,
-      selection,
-      workspaceId,
-    }).pipe(
-      Effect.match({
-        onFailure: (refused) => {
-          const errorKey = channelErrorOf(refused.kind, refused.reason);
-
-          return PlatformCallbackMsg.Failed({
-            message: tr.has(`ChannelsPage.errors.${errorKey}`)
-              ? tr.t(`ChannelsPage.errors.${errorKey}`)
-              : tr.t("ChannelsPage.errors.unknown"),
-            workspaceId,
-          });
-        },
-        onSuccess: () => {
-          forgetConnection();
-
-          return PlatformCallbackMsg.Connected({ workspaceId });
-        },
-      }),
-    );
-  },
-);
 
 export const PlatformConnectCallbackPage = Html.component({
   message: PlatformCallbackMsg,
@@ -211,14 +67,37 @@ export const PlatformConnectCallbackPage = Html.component({
       selection: null,
       workspaceId: null,
     }).run(
-      completePlatformCallbackCmd.make({
+      CompletePlatformCallbackCommand.make({
         code: $.props.code,
         error: $.props.error,
         iss: $.props.iss,
         locale: $.props.locale,
         platform: $.props.platform,
         state: $.props.state,
-      }),
+      }).pipe(
+        Command.map((outcome) => {
+          switch (outcome._tag) {
+            case "Connected": {
+              return PlatformCallbackMsg.Connected({ workspaceId: outcome.workspaceId });
+            }
+
+            case "ChoiceLoaded": {
+              return PlatformCallbackMsg.ChoiceLoaded({
+                options: outcome.options,
+                selection: outcome.selection,
+                workspaceId: outcome.workspaceId,
+              });
+            }
+
+            case "Failed": {
+              return PlatformCallbackMsg.Failed({
+                message: outcome.message,
+                workspaceId: outcome.workspaceId,
+              });
+            }
+          }
+        }),
+      ),
     ),
   update: {
     ChoiceLoaded: ($, { options, selection, workspaceId }) =>
@@ -254,13 +133,22 @@ export const PlatformConnectCallbackPage = Html.component({
       }
 
       return $.evolve({ error: null, phase: "submitting" as const }).run(
-        submitPlatformChoiceCmd.make({
+        SubmitPlatformChoiceCommand.make({
           locale: $.props.locale,
           picked: $.model.picked,
           platform: $.props.platform,
           selection: $.model.selection,
           workspaceId: $.model.workspaceId,
-        }),
+        }).pipe(
+          Command.map((outcome) =>
+            outcome._tag === "Connected"
+              ? PlatformCallbackMsg.Connected({ workspaceId: outcome.workspaceId })
+              : PlatformCallbackMsg.Failed({
+                  message: outcome.message,
+                  workspaceId: outcome.workspaceId,
+                }),
+          ),
+        ),
       );
     },
     ToggledOption: ($, { checked, platformAccountId }) =>
@@ -390,8 +278,6 @@ export const PlatformConnectCallbackPage = Html.component({
 // (/connect/ads/:network/callback)
 // ---------------------------------------------------------------------------
 
-const decodeNetwork = Schema.decodeUnknownOption(Network);
-
 const AdsCallbackMsg = UiSchema.TaggedEnum({
   Connected: { workspaceId: Schema.String },
   Failed: { message: Schema.String, workspaceId: Schema.NullOr(Schema.String) },
@@ -403,125 +289,6 @@ const AdsCallbackMsg = UiSchema.TaggedEnum({
   SubmittedChoice: {},
   ToggledAccount: { checked: Schema.Boolean, networkAccountId: Schema.String },
 });
-
-const completeAdsCallbackCmd = Command.make(
-  "AdsCallback/Complete",
-  {
-    args: Schema.Struct({
-      code: Schema.NullOr(Schema.String),
-      error: Schema.NullOr(Schema.String),
-      locale: Schema.Literals(["en", "fr"]),
-      network: Schema.String,
-      state: Schema.NullOr(Schema.String),
-    }),
-  },
-  ({ code, error, locale, network, state }) => {
-    const tr = createTranslator(locale);
-    const parsedNetwork = decodeNetwork(network);
-
-    if (Option.isNone(parsedNetwork)) {
-      return Effect.succeed(
-        AdsCallbackMsg.Failed({
-          message: tr.t("Ads.callback.unreadable"),
-          workspaceId: null,
-        }),
-      );
-    }
-
-    const wsId = pendingAdWorkspace(parsedNetwork.value);
-
-    if (wsId === null) {
-      return Effect.succeed(
-        AdsCallbackMsg.Failed({
-          message: tr.t("Ads.callback.lost"),
-          workspaceId: null,
-        }),
-      );
-    }
-
-    if (state === null || state === "") {
-      return Effect.succeed(
-        AdsCallbackMsg.Failed({
-          message: tr.t("Ads.callback.unreadable"),
-          workspaceId: wsId,
-        }),
-      );
-    }
-
-    return completeAdSignIn(wsId, parsedNetwork.value, {
-      ...(code === null ? {} : { code }),
-      ...(error === null ? {} : { error }),
-      state,
-    }).pipe(
-      Effect.match({
-        onFailure: (refused) => {
-          const err = signInErrorOf(refused);
-          const msg =
-            err.key === "signInFailed"
-              ? tr.t("Ads.errors.signInFailed", { reason: err.reason })
-              : tr.has(`Ads.errors.${err.key}`)
-                ? tr.t(`Ads.errors.${err.key}`)
-                : tr.t("Ads.errors.unknown");
-
-          return AdsCallbackMsg.Failed({ message: msg, workspaceId: wsId });
-        },
-        onSuccess: (listing) =>
-          AdsCallbackMsg.ListingLoaded({
-            accounts: listing.accounts,
-            selection: listing.selection,
-            workspaceId: wsId,
-          }),
-      }),
-    );
-  },
-);
-
-const submitAdsChoiceCmd = Command.make(
-  "AdsCallback/SubmitChoice",
-  {
-    args: Schema.Struct({
-      locale: Schema.Literals(["en", "fr"]),
-      network: Schema.String,
-      picked: Schema.Array(Schema.String),
-      selection: Schema.String,
-      workspaceId: Schema.String,
-    }),
-  },
-  ({ locale, network, picked, selection, workspaceId }) => {
-    const tr = createTranslator(locale);
-    const parsedNetwork = decodeNetwork(network);
-
-    if (Option.isNone(parsedNetwork)) {
-      return Effect.succeed(
-        AdsCallbackMsg.Failed({
-          message: tr.t("Ads.callback.unreadable"),
-          workspaceId,
-        }),
-      );
-    }
-
-    return connectAdAccounts(workspaceId, parsedNetwork.value, { picked, selection }).pipe(
-      Effect.match({
-        onFailure: (refused) => {
-          const err = signInErrorOf(refused);
-          const msg =
-            err.key === "signInFailed"
-              ? tr.t("Ads.errors.signInFailed", { reason: err.reason })
-              : tr.has(`Ads.errors.${err.key}`)
-                ? tr.t(`Ads.errors.${err.key}`)
-                : tr.t("Ads.errors.unknown");
-
-          return AdsCallbackMsg.Failed({ message: msg, workspaceId });
-        },
-        onSuccess: () => {
-          forgetAdSignIn();
-
-          return AdsCallbackMsg.Connected({ workspaceId });
-        },
-      }),
-    );
-  },
-);
 
 export const AdsConnectCallbackPage = Html.component({
   message: AdsCallbackMsg,
@@ -551,13 +318,26 @@ export const AdsConnectCallbackPage = Html.component({
       selection: null,
       workspaceId: null,
     }).run(
-      completeAdsCallbackCmd.make({
+      CompleteAdsCallbackCommand.make({
         code: $.props.code,
         error: $.props.error,
         locale: $.props.locale,
         network: $.props.network,
         state: $.props.state,
-      }),
+      }).pipe(
+        Command.map((outcome) =>
+          outcome._tag === "ListingLoaded"
+            ? AdsCallbackMsg.ListingLoaded({
+                accounts: outcome.accounts,
+                selection: outcome.selection,
+                workspaceId: outcome.workspaceId,
+              })
+            : AdsCallbackMsg.Failed({
+                message: outcome.message,
+                workspaceId: outcome.workspaceId,
+              }),
+        ),
+      ),
     ),
   update: {
     Connected: ($, { workspaceId }) =>
@@ -593,13 +373,22 @@ export const AdsConnectCallbackPage = Html.component({
       }
 
       return $.evolve({ error: null, phase: "submitting" as const }).run(
-        submitAdsChoiceCmd.make({
+        SubmitAdsChoiceCommand.make({
           locale: $.props.locale,
           network: $.props.network,
           picked: $.model.picked,
           selection: $.model.selection,
           workspaceId: $.model.workspaceId,
-        }),
+        }).pipe(
+          Command.map((outcome) =>
+            outcome._tag === "Connected"
+              ? AdsCallbackMsg.Connected({ workspaceId: outcome.workspaceId })
+              : AdsCallbackMsg.Failed({
+                  message: outcome.message,
+                  workspaceId: outcome.workspaceId,
+                }),
+          ),
+        ),
       );
     },
     ToggledAccount: ($, { checked, networkAccountId }) =>

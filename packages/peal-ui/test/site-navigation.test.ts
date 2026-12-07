@@ -192,10 +192,11 @@ describe("the site's navigation", () => {
   });
 
   it("marks the page's own language in the footer", () => {
-    const footer = footerProps(messages("fr"), { ...pages, locale: "fr" }, nothing, []);
+    const footer = footerProps(messages("fr"), { ...pages, locale: "fr" }, nothing, [], 2026);
 
     expect(
       footer.languages?.links.filter((link) => link.current === true).map((link) => link.lang),
     ).toStrictEqual(["fr"]);
+    expect(footer.captions?.start).toContain("© 2026");
   });
 });

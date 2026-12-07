@@ -89,7 +89,7 @@ import { channelTitle } from "#channels/channel-name.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { mayCancel, mayUnschedule } from "#posts/bulk.ts";
 import { maxImportLength, readImportFile } from "#posts/import-file.ts";
-import { newImportKey } from "#posts/import-key.ts";
+import { NewImportKey } from "#posts/import-key.ts";
 import { cellWords, importRefusalWords, unreadableWords } from "#posts/import-refusal.ts";
 import type { ImportRefusalWords } from "#posts/import-refusal.ts";
 import { checkResultOf, importResultOf } from "#posts/import-result.ts";
@@ -305,21 +305,13 @@ const formatPostTime = (at: DateTime.Utc, locale: "en" | "fr"): string =>
     month: "short",
   }).format(DateTime.toDateUtc(at));
 
-const isoDayOf = (date: Date): string =>
-  `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
-
-const calendarDaysForMonth = (year: number, month: number): readonly Date[] => {
-  const first = new Date(Date.UTC(year, month, 1));
+const calendarDaysForMonth = (year: number, month: number): readonly DateTime.Utc[] => {
+  const first = DateTime.makeUnsafe({ day: 1, month: month + 1, year });
   // Monday-first grid (0 = Monday .. 6 = Sunday)
-  const leading = (first.getUTCDay() + 6) % 7;
-  const start = new Date(Date.UTC(year, month, 1 - leading));
+  const leading = (DateTime.getPartUtc(first, "weekDay") + 6) % 7;
+  const start = DateTime.subtract(first, { days: leading });
 
-  return Array.from({ length: 42 }, (_, idx) => {
-    const d = new Date(start.getTime());
-    d.setUTCDate(start.getUTCDate() + idx);
-
-    return d;
-  });
+  return Array.from({ length: 42 }, (_, idx) => DateTime.add(start, { days: idx }));
 };
 
 const decodeListedStatus = Schema.decodeUnknownOption(Listed);
@@ -720,11 +712,14 @@ export const PostsPage = Html.component({
       );
       const baseYear = $.model.calendarYear ?? fallback.year;
       const baseMonth = $.model.calendarMonth ?? fallback.month;
-      const next = new Date(Date.UTC(baseYear, baseMonth + delta, 1));
+      const next = DateTime.add(
+        DateTime.makeUnsafe({ day: 1, month: baseMonth + 1, year: baseYear }),
+        { months: delta },
+      );
 
       return $.evolve({
-        calendarMonth: next.getUTCMonth(),
-        calendarYear: next.getUTCFullYear(),
+        calendarMonth: DateTime.getPartUtc(next, "month") - 1,
+        calendarYear: DateTime.getPartUtc(next, "year"),
       });
     },
     ChangedLayout: ($, { layout }) => $.evolve({ layout }),
@@ -1093,7 +1088,11 @@ export const PostsPage = Html.component({
             const fallbackParts = calendarMonthPartsOf(todayKey);
             const activeCalendarYear = model.calendarYear ?? fallbackParts.year;
             const activeCalendarMonth = model.calendarMonth ?? fallbackParts.month;
-            const monthDate = new Date(Date.UTC(activeCalendarYear, activeCalendarMonth, 1));
+            const monthDate = DateTime.makeUnsafe({
+              day: 1,
+              month: activeCalendarMonth + 1,
+              year: activeCalendarYear,
+            });
             const monthTitle = new Intl.DateTimeFormat(
               h.props.locale === "fr" ? "fr-FR" : "en-US",
               {
@@ -1101,21 +1100,21 @@ export const PostsPage = Html.component({
                 timeZone: "UTC",
                 year: "numeric",
               },
-            ).format(monthDate);
+            ).format(DateTime.toDateUtc(monthDate));
 
             const days = calendarDaysForMonth(activeCalendarYear, activeCalendarMonth);
             const weekdayLabels = days.slice(0, 7).map((d) =>
               new Intl.DateTimeFormat(h.props.locale === "fr" ? "fr-FR" : "en-US", {
                 timeZone: "UTC",
                 weekday: "short",
-              }).format(d),
+              }).format(DateTime.toDateUtc(d)),
             );
 
             const postsByDay = new Map<string, (typeof items)[number][]>();
 
             for (const post of items) {
               const targetAt = post.scheduledAt ?? post.createdAt;
-              const dayKey = targetAt.pipe(DateTime.toDateUtc, isoDayOf);
+              const dayKey = DateTime.formatIsoDateUtc(targetAt);
               const existing = postsByDay.get(dayKey);
 
               if (existing !== undefined) {
@@ -1162,8 +1161,8 @@ export const PostsPage = Html.component({
                         .children(label),
                     ),
                     ...days.map((day) => {
-                      const key = isoDayOf(day);
-                      const inMonth = day.getUTCMonth() === activeCalendarMonth;
+                      const key = DateTime.formatIsoDateUtc(day);
+                      const inMonth = DateTime.getPartUtc(day, "month") - 1 === activeCalendarMonth;
                       const dayPosts = postsByDay.get(key) ?? [];
                       const isToday = key === todayKey;
 
@@ -1182,7 +1181,7 @@ export const PostsPage = Html.component({
                                   ? "inline-flex size-5 items-center justify-center rounded-full bg-brand font-mono text-xs font-semibold tabular-nums text-white"
                                   : "px-0.5 font-mono text-xs tabular-nums text-ink-tertiary",
                               )
-                              .children(String(day.getUTCDate())),
+                              .children(String(DateTime.getPartUtc(day, "day"))),
                             h.a
                               .attr(
                                 "href",
@@ -3602,17 +3601,8 @@ const readCsvFileCmd = Command.make(
         return PostImportMsg.FileRefused({ fileName: file.name, reason: read.reason });
       }
 
-      const importKey = newImportKey({
-        getRandomValues: (array) => {
-          const copy = new Uint8Array(array.length);
-
-          globalThis.crypto.getRandomValues(copy);
-          array.set(copy);
-
-          return array;
-        },
-        randomUUID: () => globalThis.crypto.randomUUID(),
-      });
+      const drawImportKey = yield* NewImportKey;
+      const importKey = yield* drawImportKey;
 
       return PostImportMsg.CsvRead({
         csv: read.csv,
