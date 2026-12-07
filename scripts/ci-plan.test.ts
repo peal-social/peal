@@ -408,6 +408,36 @@ describe("the CI plan", () => {
 
     expect(appStackChange.affected).toContain("peal-server");
     expect(appStackChange.test_server).toBe(true);
+
+    // Cross-package disk reads audited across packages/**/test/:
+    const crossReads: readonly (readonly [string, string])[] = [
+      ["packages/peal-stacks/uptime/src/Uptime.ts", "peal-server"],
+      [
+        "packages/peal-docker/compose/docker-compose.yml",
+        "peal-stacks-app-images",
+      ],
+      ["packages/peal-docker/web.Dockerfile", "peal-stacks-app"],
+      ["packages/peal-web/public/robots.txt", "peal-site"],
+      ["README.md", "peal-site"],
+      ["packages/peal-sdk/README.md", "peal-site"],
+      ["packages/peal-n8n/README.md", "peal-site"],
+      ["packages/peal-server/src/ProductAnalytics/ProductEvent.ts", "peal-ui"],
+      ["packages/peal-server/src/ProductAnalytics/ProductEvent.ts", "peal-web"],
+      ["packages/peal-site/src/content/legal/en/privacy.md", "peal-ui"],
+      ["DESIGN.md", "peal-ui"],
+      ["INTERACTIONS.md", "peal-ui"],
+      ["packages/peal-web/src/styles/app.css", "peal-ui"],
+      ["packages/peal-site/src/styles/global.css", "peal-ui"],
+      ["packages/peal-blog/src/styles/global.css", "peal-ui"],
+      ["packages/peal-docs/src/styles/custom.css", "peal-ui"],
+    ];
+
+    for (const [file, expectedProject] of crossReads) {
+      const selected = selectionFor({ affected: [], files: [file], roots });
+      expect(selected.affected, `${file} -> ${expectedProject}`).toContain(
+        expectedProject
+      );
+    }
   });
 });
 

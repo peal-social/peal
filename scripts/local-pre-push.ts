@@ -109,7 +109,17 @@ const runStep = async (step: Step): Promise<StepOutcome> => {
   };
 };
 
+const heavyTypecheckProjects = new Set([
+  "peal-server",
+  "peal-web",
+  "peal-stacks-app",
+]);
+
+const typecheckParallelism = (affected: readonly string[]): string =>
+  affected.some((project) => heavyTypecheckProjects.has(project)) ? "1" : "4";
+
 const buildSteps = (
+  base: string,
   files: readonly string[],
   affected: readonly string[],
   full: boolean,
@@ -122,12 +132,8 @@ const buildSteps = (
       label: "lint (changed files)",
     },
     {
-      cmd: [
-        "./node_modules/.bin/fallow",
-        "--fail-on-stale-baseline",
-        "--quiet",
-      ],
-      label: "fallow (dead code, rules, duplication, complexity)",
+      cmd: ["./node_modules/.bin/fallow", "audit", `--base=${base}`],
+      label: "fallow audit (changed code)",
     },
   ];
 
@@ -149,7 +155,7 @@ const buildSteps = (
         "-t",
         "typecheck",
         `--projects=${affected.join(",")}`,
-        "--parallel=4",
+        `--parallel=${typecheckParallelism(affected)}`,
       ],
       label: `typecheck (${affected.join(", ")})`,
     });
@@ -199,6 +205,7 @@ const main = async (): Promise<void> => {
   const selection = selectionFor({ affected, files, roots });
 
   const steps = buildSteps(
+    base,
     files,
     selection.affected,
     selection.full,
