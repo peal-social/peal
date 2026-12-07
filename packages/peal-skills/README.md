@@ -80,7 +80,16 @@ like the rest of the repository: each skill has its own `LICENSE`, so anyone
 may install, change and share them. The copy published to ClawHub is
 distributed under `MIT-0` per ClawHub's registry license terms (with its
 bundled frontmatter adjusted to `license: MIT-0` and without the Apache-2.0
-`LICENSE` file).
+`LICENSE` file). The plugin published to ClawHub keeps the Apache-2.0
+licence and ships the host manifests, the MCP configs and `skills/`, without
+build files or tests.
+
+ClawHub audits every release (ClawScan, SkillSpector). Its audit flags a
+capability the skill's `description` leaves out, an environment variable the
+frontmatter's `metadata.openclaw` does not declare, and a `curl -d` body. So
+the description names every action, `metadata.openclaw.envVars` lists what
+the examples use, and the curl examples send JSON with `--json`;
+`test/skill.test.ts` keeps it that way.
 
 ## Keeping them true
 

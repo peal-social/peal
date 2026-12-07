@@ -1,12 +1,29 @@
 ---
 name: peal
-description: Draft, schedule and publish social media posts through a Peal server, with its MCP tools, HTTP API (curl) or the peal command line, and read how they went. Use when a task writes, schedules, publishes, moves, cancels or checks posts in Peal, uploads or describes media, reads its social accounts, short links, usage or audit logs, answers comments, reads analytics, or sets up a script or an agent that does. Covers OAuth sign-in and API keys, finding workspace, social account and media ids, idempotent sending, reading outcomes, errors and rate limits.
+description: Run a Peal social media workspace through its MCP tools, HTTP API (curl) or the peal command line. Drafts, schedules, publishes, edits, unpublishes and cancels posts; uploads, describes and deletes media; reads, relabels, disables, enables and disconnects social accounts and creates connect links; manages queues, tags, signatures, approvals and webhooks; reads reviews, replies to and archives comments, sends inbox direct messages and pauses inbox automations; reads analytics, usage, audit logs and short links and changes the default link settings; and requests, checks and stops paid post boosts and reads ad accounts and their spend, within the owner's spending ceiling. Use when a task does any of these in Peal or sets up a script or an agent that does. Public, destructive and paid actions run only when the user asks for them. Covers OAuth sign-in and API keys, finding ids, idempotent sending, outcomes, errors and rate limits.
 license: Apache-2.0
-compatibility: Connects over Streamable HTTP MCP (OAuth 2.1, no local tools required). Optional headless HTTP API calls need curl with PEAL_URL and PEAL_API_KEY; optional CLI commands need a Peal checkout with Bun.
+compatibility: Connects over Streamable HTTP MCP (OAuth 2.1, no local tools required). Optional headless HTTP API calls need curl 7.82 or later with PEAL_URL and PEAL_API_KEY; optional CLI commands need a Peal checkout with Bun.
 metadata:
   homepage: https://peal.social
   source: https://github.com/peal-social/peal/tree/main/packages/peal-skills/skills/peal
-  version: "0.2.0"
+  version: "0.2.1"
+  openclaw:
+    homepage: https://docs.peal.social/developers/mcp
+    primaryEnv: PEAL_API_KEY
+    requires:
+      anyBins:
+        - curl
+        - peal
+    envVars:
+      - name: PEAL_URL
+        required: false
+        description: Address of the Peal server the HTTP API and the command line call, such as https://app.peal.social. Not needed over MCP.
+      - name: PEAL_API_KEY
+        required: false
+        description: Workspace API key (starts with peal_) for headless HTTP API and command line runs, limited to the permissions its maker chose. Not needed over MCP, which signs in with OAuth.
+      - name: IDEMPOTENCY
+        required: false
+        description: A fresh unique value per write, sent as the Idempotency-Key header or --command-id so a retried request is not applied twice.
 ---
 
 # Peal
@@ -24,6 +41,23 @@ Two rules come before everything else.
 2. Never work around a refusal. A missing `workspace:publish` scope or
    `post:schedule` permission means the person chose not to let this client
    publish. Stop, and tell them what is missing.
+
+## What it can do, and when
+
+Everything runs in the one workspace the sign-in or key belongs to, with at
+most what the person allowed. Reads are safe. The rest runs only when the
+user asks for it:
+
+| Area             | Actions                                                                                      | Runs only when                                                         |
+| ---------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Posts            | Draft, schedule, publish, move, cancel, retry; edit or unpublish a live post                 | The user asked for these social accounts and this time, or this change |
+| Media            | Import, upload, describe, delete                                                             | Deleting: the user named the file                                      |
+| Social accounts  | Read, relabel, disable, enable, disconnect; create or revoke connect links                   | The user asked; disconnecting deletes the account's token              |
+| Publishing setup | Queues, tags, signatures, social account sets, approvals, per-account defaults               | The user asked                                                         |
+| Inbox            | Read comments, messages, reviews; reply, archive, send a direct message, pause an automation | The user gave the words to send, or asked                              |
+| Reporting        | Analytics, usage, audit logs, short links; change the default link settings                  | Changing settings: the user asked                                      |
+| Webhooks         | Read endpoints and deliveries; update an endpoint, send a test, resend a delivery            | Changing or sending: the user asked                                    |
+| Paid boosts      | Read ad accounts, spend and insights; request, pause or stop a boost (command line only)     | The user gave the budget, dates and targeting in this conversation     |
 
 ## Three ways in
 
@@ -169,9 +203,8 @@ The safe default. A post without `schedule` is a draft:
 ```sh
 curl -X POST "$PEAL_URL/api/v1/posts" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
   -H "Idempotency-Key: $IDEMPOTENCY" \
-  -d '{"content":{"parts":[{"text":"Our spring catalogue is out."}]},"targets":[{"socialAccountId":"<social-account-id>"}]}'
+  --json '{"content":{"parts":[{"text":"Our spring catalogue is out."}]},"targets":[{"socialAccountId":"<social-account-id>"}]}'
 ```
 
 It answers the post, with its `id`. Change a draft with `PUT
@@ -179,11 +212,11 @@ It answers the post, with its `id`. Change a draft with `PUT
 with `DELETE`. A draft is not checked against the platforms: one that saves
 can still be refused when it gets a time.
 
-A post's `content.parts` is the post first, then each part that follows it
+A post's `parts` (inside `content`) are the post first, then each part that follows it
 on the platform (a thread, or a first comment), 25 at most; each part has
 `text`, `media` (file ids, in order), `delaySeconds` after the part before,
 and `overrides` (a text and files of its own on some social accounts).
-`content.poll` asks a poll where the platform takes one.
+A `poll` inside `content` asks a poll where the platform takes one.
 
 ## Schedule or publish
 
@@ -202,9 +235,8 @@ Give the post a `schedule` when creating it, or schedule a draft:
 ```sh
 curl -X POST "$PEAL_URL/api/v1/posts/<post-id>/schedule" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
   -H "Idempotency-Key: $IDEMPOTENCY" \
-  -d '{"schedule":{"type":"at","at":"2026-11-20T09:00:00Z"}}'
+  --json '{"schedule":{"type":"at","at":"2026-11-20T09:00:00Z"}}'
 ```
 
 `POST /api/v1/posts/<post-id>/send` sends a draft, or a post waiting for its
@@ -276,9 +308,8 @@ the user or by a tool that reads it, then say what was found:
 ```sh
 curl -X POST "$PEAL_URL/api/v1/posts/<post-id>/targets/<target-id>/confirm" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
   -H "Idempotency-Key: $IDEMPOTENCY" \
-  -d '{"found":true,"permalink":"https://social.example/@studio/1"}'
+  --json '{"found":true,"permalink":"https://social.example/@studio/1"}'
 ```
 
 Retry (`/retry`) only a target that `failed`, or one confirmed not found,
@@ -364,8 +395,8 @@ another, never in parallel.
 
 ## Other ways in
 
-- The API describes itself at `$PEAL_URL/api/v1/openapi.json`, which is
-  enough when this file is all you have.
+- The API describes itself in an OpenAPI document the server answers at
+  `/api/v1/openapi.json`, which is enough when this file is all you have.
 - MCP clients connect to `$PEAL_URL/api/mcp` (Streamable HTTP, protocol
   revisions `2025-11-25`, `2025-06-18` and `2025-03-26`) with OAuth 2.1 or
   an API key as the bearer token. Each tool is named
