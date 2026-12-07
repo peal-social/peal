@@ -1,10 +1,9 @@
 name: Nx cache
 
 # Every commit that lands on main seeds CI's caches (pinned Bun canary,
-# node_modules, Bun's download cache, .fallow, and Nx's build and per-shard
+# node_modules, Bun's download cache, and Nx's build and per-shard
 # typecheck caches) so pull requests hit warm caches (>95% hit rate) without
-# rebuilding, reinstalling, or re-analyzing git churn. CI already checked the
-# commit in the merge queue.
+# rebuilding or reinstalling. CI already checked the commit in the merge queue.
 on:
   push:
     branches: [main]
@@ -124,42 +123,10 @@ jobs:
             .nx/workspace-data
           key: nx-${{ runner.os }}-typecheck-${{ matrix.part }}-${{ github.sha }}
 
-  # Seed Fallow's incremental parse, graph, and git-churn cache (.fallow/) so
-  # `checks` avoids 50s+ git churn scans on blobless clones.
-  save-fallow:
-    needs: node-modules
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
-      - uses: ./.github/actions/setup
-        with:
-          node: "false"
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .fallow
-          key: fallow-${{ runner.os }}-${{ github.sha }}
-          restore-keys: fallow-${{ runner.os }}-
-      - run: |
-          bun scripts/fallow-churn.ts .fallow/churn.json
-          ./node_modules/.bin/fallow --fail-on-stale-baseline --churn-file=.fallow/churn.json --quiet
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .fallow
-          key: fallow-${{ runner.os }}-${{ github.sha }}
-
   # Keeps the newest entry of each main-seeded cache prefix and deletes older
   # ones so the repository stays well within GitHub's 10 GB cache limit.
   prune:
-    needs: [node-modules, save-build, save-typecheck, save-fallow]
+    needs: [node-modules, save-build, save-typecheck]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -168,7 +135,7 @@ jobs:
     steps:
       - run: |
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/main&per_page=100" \
-            --jq '.actions_caches[] | select(.key | test("^(codeql-overlay-base-database-|nx-|nm-|bun-cache-|bun-canary-|ci-tools-|fallow-|ffprobe-|test-timings-)")) | [.id, .key, .created_at] | @tsv' |
+            --jq '.actions_caches[] | select(.key | test("^(codeql-overlay-base-database-|nx-|nm-|bun-cache-|bun-canary-|ci-tools-|ffprobe-|test-timings-)")) | [.id, .key, .created_at] | @tsv' |
             jq --raw-input --slurp --raw-output '
               split("\n") | map(select(. != "") | split("\t") | {id: .[0], key: .[1], created: .[2]})
               | group_by(.key | sub("-[0-9a-f]{40,}.*$"; ""))

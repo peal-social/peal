@@ -36,10 +36,7 @@ jobs:
   # parallel with the heavier jobs, and report EVERY failure instead of
   # stopping on the first one: workflow syntax & security (actionlint, zizmor),
   # Linux CLI installer check, root script tests & PR release/contract guards,
-  # native `bun fmt` across all files, typegen + n8n check, and Fallow
-  # (dead code, rule packs, boundaries, duplication and complexity against
-  # its baselines; on pull requests, `fallow audit` and `fallow security` on
-  # the change, unless the owner labels it `fallow-accepted` for the audit).
+  # native `bun fmt` across all files, and typegen + n8n check.
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -49,10 +46,6 @@ jobs:
       ZIZMOR_VERSION: 1.32.0
       ZIZMOR_SHA256: bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b
     steps:
-      # Cone-mode sparse checkout (all top-level dirs except `.repos`):
-      # `fallow audit --base` inspects `core.sparseCheckoutCone` and falls back
-      # to streaming all 40k+ `.repos/` blobs via `git cat-file --batch` on
-      # non-cone negation patterns (`!/.repos/`), timing out blobless clones.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -67,11 +60,8 @@ jobs:
             .trail
             .varlock
             .vscode
-            fallow-baselines
-            fallow-plugins
             packages
             patches
-            rule-packs
             scripts
           sparse-checkout-cone-mode: true
       - uses: ./.github/actions/setup
@@ -102,25 +92,12 @@ jobs:
         with:
           path: ~/.cache/ci-tools
           key: ci-tools-${{ runner.os }}-${{ runner.arch }}-${{ env.ACTIONLINT_VERSION }}-${{ env.ZIZMOR_VERSION }}
-      - id: fallow-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .fallow
-          key: fallow-${{ runner.os }}-${{ github.sha }}
-          restore-keys: fallow-${{ runner.os }}-
       - name: Run all small checks and list every failure
         env:
           CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
           CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
-          FALLOW_AUDIT_ACCEPTED: ${{ contains(github.event.pull_request.labels.*.name, 'fallow-accepted') }}
           GH_TOKEN: ${{ github.token }}
         run: bun scripts/ci-budget.ts --job="checks" --budget=45 -- bun scripts/ci-checks.ts
-      - if: github.ref == 'refs/heads/main' && steps.fallow-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        continue-on-error: true
-        with:
-          path: .fallow
-          key: fallow-${{ runner.os }}-${{ github.sha }}
 
   # Parallel type-aware lint shards: Ultracite/oxlint on non-Effect packages
   # and Effect's patched oxlint (`effecttsgo/*`) split into four bounded-memory

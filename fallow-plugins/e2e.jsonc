@@ -1,9 +1,0 @@
-// The e2e runner (packages/peal-e2e) loads its config and every journey
-// under tests/.
-{
-  "name": "e2e-runner",
-  "enablers": ["e2e"],
-  "entryPointRole": "test",
-  "entryPoints": ["packages/peal-e2e/tests/**/*.e2e.ts"],
-  "configPatterns": ["packages/peal-e2e/e2e.config.ts"],
-}
