@@ -4150,7 +4150,6 @@
     "test-only-export:scripts/release.ts:pending",
     "test-only-export:scripts/release.ts:releasableNamed",
     "test-only-export:scripts/release.ts:releasables",
-    "test-only-export:scripts/release.ts:withSection",
     "test-only-export:scripts/subtrees.ts:parseRemoteTagCommit",
     "test-only-export:scripts/subtrees.ts:parseSubtreeSplit",
     "test-only-export:scripts/subtrees.ts:pinnedVersion",

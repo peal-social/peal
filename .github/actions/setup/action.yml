@@ -1,11 +1,17 @@
 name: Set up the workspace
 description: >-
-  Node, the pinned Bun canary (verified by SHA-256 and cached) and installed
-  dependencies (restoring node_modules and Bun's download cache seeded from
-  main), with Nx's cache from earlier runs when a cache name is given. Runs
-  after actions/checkout.
+  Node, Bun, the pinned Bun canary (verified by SHA-256 and cached) and
+  installed dependencies (restoring node_modules and Bun's download cache
+  seeded from main), with Nx's cache from earlier runs when a cache name is
+  given. Runs after actions/checkout.
 
 inputs:
+  bun:
+    description: >-
+      Whether to install stable Bun from .bun-version. Pass "false" when the
+      caller already ran oven-sh/setup-bun (for example, to run scripts/ci-plan.ts
+      before deciding whether to restore node_modules).
+    default: "true"
   bun-canary:
     description: >-
       Whether to install the pinned Bun canary binary at /usr/local/bin/bun-canary
@@ -26,11 +32,12 @@ runs:
   using: composite
   steps:
     - if: inputs.node == 'true'
-      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 26.14.0
         package-manager-cache: false
-    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+    - if: inputs.bun == 'true'
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       with:
         bun-version-file: .bun-version
     # Exact pinned Bun canary (required for `bun test`'s Vitest 5 compat:
