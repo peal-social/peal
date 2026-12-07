@@ -106,7 +106,10 @@ describe("the staff console's calls", () => {
           destinations: [destination],
         });
         const desk = yield* staffMember;
-        const read = yield* view(`/staff/short-links/Oversight/${code1}`, readingAs(desk));
+        const read = yield* until(
+          view(`/staff/short-links/Oversight/${code1}`, readingAs(desk)),
+          (r) => r.status !== 200 || r.body !== null,
+        );
         assert.strictEqual(read.status, 200);
         assert.strictEqual(read.body.destination, destination);
         assert.strictEqual(read.body.workspaceId, workspace);
