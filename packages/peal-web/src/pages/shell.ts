@@ -40,6 +40,8 @@ import {
 } from "peal-ui/effect/workspace/sidebar";
 import type { WorkspaceOption } from "peal-ui/effect/workspace/sidebar";
 import type { ThemePreference } from "peal-ui/lib/theme";
+import { newChat } from "#agent/panel-state.ts";
+import type { PanelState } from "#agent/panel-state.ts";
 import type { SessionUser } from "#app-context.ts";
 import type { Translator } from "#i18n/translator.ts";
 import { AgentPage } from "#pages/agent.ts";
@@ -184,7 +186,11 @@ export interface WorkspaceFrameOptions<Msg, R = never> {
   readonly switcherOpen: boolean;
   readonly accountMenuOpen: boolean;
   readonly mobileMenuOpen: boolean;
+  readonly agentPanel?: PanelState;
   readonly agentPanelOpen?: boolean;
+  readonly onAdoptAgentChat?: (chatId: string) => Msg;
+  readonly onCloseAgentTab?: (chatId: string) => Msg;
+  readonly onPressAgentTab?: (chatId: string) => Msg;
   readonly onToggleSidebar: Msg;
   readonly onOpenSwitcher: () => Msg;
   readonly onCloseSwitcher: () => Msg;
@@ -494,16 +500,56 @@ export const workspaceFrame = <Msg, R = never>(
       }),
   );
 
+  const activePanelChat =
+    options.agentPanel !== undefined
+      ? options.agentPanel.shown
+      : options.agentPanelOpen === true
+        ? newChat
+        : null;
+  const openTabs = options.agentPanel?.tabs ?? [];
+
   const bottomTray =
     options.onToggleAgentPanel !== undefined
-      ? uiButton(h, {
-          className:
-            "h-7 rounded-lg pl-2.5 pr-3 text-ui-xs font-medium text-ink-tertiary hover:text-foreground",
-          onPress: options.onToggleAgentPanel,
-          size: "xs",
-          title: `${options.tr.t("Agent.dock.toggle")} (⌘J)`,
-          variant: "ghost",
-        }).children(icon(h, Bot, "size-3.5"), options.tr.t("Agent.dock.agent"))
+      ? h.div.class("flex items-center gap-1").children(
+          uiButton(h, {
+            className:
+              "h-7 rounded-lg pl-2.5 pr-3 text-ui-xs font-medium text-ink-tertiary hover:text-foreground",
+            onPress: options.onToggleAgentPanel,
+            size: "xs",
+            title: `${options.tr.t("Agent.dock.toggle")} (⌘J)`,
+            variant: "ghost",
+          }).children(icon(h, Bot, "size-3.5"), options.tr.t("Agent.dock.agent")),
+          openTabs.length > 0 &&
+            h.div
+              .attrs({ "aria-label": options.tr.t("Agent.dock.tabs"), role: "group" })
+              .class("flex items-center gap-1")
+              .children(
+                ...openTabs.map((tabId, index) => {
+                  const tabLabel = `#${String(index + 1)}`;
+
+                  return h.div
+                    .key(tabId)
+                    .class("inline-flex items-center gap-0.5 rounded-md bg-surface-2 px-1")
+                    .children(
+                      options.onPressAgentTab !== undefined &&
+                        uiButton(h, {
+                          className: "h-6 px-1.5 text-ui-xs",
+                          onPress: options.onPressAgentTab(tabId),
+                          size: "xs",
+                          variant: activePanelChat === tabId ? "brand" : "ghost",
+                        }).children(tabLabel),
+                      options.onCloseAgentTab !== undefined &&
+                        uiButton(h, {
+                          ariaLabel: options.tr.t("Agent.dock.closeTab", { title: tabLabel }),
+                          className: "size-5 p-0",
+                          onPress: options.onCloseAgentTab(tabId),
+                          size: "icon-xs",
+                          variant: "ghost",
+                        }).children(icon(h, X, "size-2.5")),
+                    );
+                }),
+              ),
+        )
       : undefined;
 
   const impersonationBanner =
@@ -541,7 +587,7 @@ export const workspaceFrame = <Msg, R = never>(
       : undefined;
 
   const agentFloatingPanel =
-    options.agentPanelOpen === true
+    activePanelChat !== null
       ? h.section
           .attrs({
             "aria-label": options.tr.t("Agent.panel.label"),
@@ -559,7 +605,11 @@ export const workspaceFrame = <Msg, R = never>(
               h.div.class("flex items-center gap-1").children(
                 uiLinkButton(h, {
                   ariaLabel: options.tr.t("Agent.panel.fullPage"),
-                  href: linkHref(`/${options.workspaceId}/agent`),
+                  href: linkHref(
+                    activePanelChat === newChat
+                      ? `/${options.workspaceId}/agent`
+                      : `/${options.workspaceId}/agent/${activePanelChat}`,
+                  ),
                   size: "icon-xs",
                   variant: "ghost",
                 })
@@ -585,9 +635,17 @@ export const workspaceFrame = <Msg, R = never>(
             ),
             h.div.class("flex min-h-0 flex-1 flex-col overflow-hidden").children(
               AgentPage(h, {
-                key: `agent-drawer-${options.workspaceId}`,
+                key: `agent-drawer-${options.workspaceId}-${activePanelChat}`,
+                ...(options.onAdoptAgentChat !== undefined
+                  ? {
+                      onEmit: (event) =>
+                        event._tag === "StartedChat"
+                          ? options.onAdoptAgentChat?.(event.chatId)
+                          : undefined,
+                    }
+                  : {}),
                 props: {
-                  chatId: null,
+                  chatId: activePanelChat === newChat ? null : activePanelChat,
                   compact: true,
                   locale: options.locale,
                   userId: options.user.id,

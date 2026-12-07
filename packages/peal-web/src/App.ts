@@ -13,6 +13,15 @@ import { withToasts } from "peal-ui/effect/toast";
 import { listenToSupportUnread, openSupportChat } from "peal-ui/lib/support/events";
 import { getThemePreference, setThemePreference, subscribeTheme } from "peal-ui/lib/theme";
 import type { ThemePreference } from "peal-ui/lib/theme";
+import {
+  adoptChat,
+  closeChat,
+  closedPanel,
+  minimize,
+  PanelStateSchema,
+  pressTab,
+  toggleAgent,
+} from "#agent/panel-state.ts";
 import { AccessUI, NotificationsUI, workspaceDomainLayer } from "#api/domain-ui.ts";
 import { browserStaff, staffPost } from "#api/staff.ts";
 import {
@@ -32,6 +41,7 @@ import { tellOtherTabs } from "#auth/session-news.ts";
 import { takeSignIn } from "#auth/sign-in-arrival.ts";
 import { tabStorage } from "#auth/signed-out-notice.ts";
 import { isLeaving, resetTabPerson, showPerson, tabPerson } from "#auth/tab-person.ts";
+import { LoadAgentPanelCommand, SaveAgentPanelCommand } from "#browser/storage-commands.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { asksConsent } from "#measurement/asks.ts";
 import {
@@ -125,6 +135,7 @@ const ThemePrefSchema = Schema.Literals(["system", "light", "dark"]);
 const CommandSubpageSchema = Schema.Literals(["post-filters", "theme", "workspaces"]);
 
 const WorkspaceMsg = UiSchema.TaggedEnum({
+  AdoptedAgentChat: { chatId: Schema.String },
   ChangedCommandQuery: { query: Schema.String },
   ChangedTheme: { preference: ThemePrefSchema },
   ChosenMeasurement: { choice: Schema.Literals(["granted", "refused"]) },
@@ -132,12 +143,14 @@ const WorkspaceMsg = UiSchema.TaggedEnum({
   ClickedStopImpersonating: {},
   ClosedAccountMenu: {},
   ClosedAgentPanel: {},
+  ClosedAgentTab: { chatId: Schema.String },
   ClosedCommandMenu: {},
   ClosedMobileMenu: {},
   ClosedShortcuts: {},
   ClosedSwitcher: {},
   DismissedTwoStepBanner: {},
   HeardSupportUnread: { count: Schema.Number },
+  LoadedAgentPanel: { state: PanelStateSchema },
   MeasurementChoiceSaved: {
     choice: Schema.Literals(["granted", "refused"]),
     decidedAt: Schema.String,
@@ -150,6 +163,7 @@ const WorkspaceMsg = UiSchema.TaggedEnum({
   OpenedShortcuts: {},
   OpenedSwitcher: {},
   PoppedCommandSubpage: {},
+  PressedAgentTab: { chatId: Schema.String },
   RanAccountAction: { action: Schema.String },
   RanCommandItem: { value: Schema.String },
   StopImpersonatingFailed: {},
@@ -297,7 +311,7 @@ const WorkspaceArea = Html.component({
   message: WorkspaceMsg,
   model: Schema.Struct({
     accountMenuOpen: Schema.Boolean,
-    agentPanelOpen: Schema.Boolean,
+    agentPanel: PanelStateSchema,
     commandOpen: Schema.Boolean,
     commandQuery: Schema.String,
     commandSubpage: Schema.NullOr(CommandSubpageSchema),
@@ -356,7 +370,7 @@ const WorkspaceArea = Html.component({
   init: ($) =>
     $.set({
       accountMenuOpen: false,
-      agentPanelOpen: false,
+      agentPanel: closedPanel,
       commandOpen: false,
       commandQuery: "",
       commandSubpage: null,
@@ -372,6 +386,10 @@ const WorkspaceArea = Html.component({
       theme: "system" as const,
       twoStepRequired: false,
     }).run(
+      LoadAgentPanelCommand.make({
+        userId: $.props.user.id,
+        workspaceId: $.props.workspaceId,
+      }).pipe(Command.map((state) => WorkspaceMsg.LoadedAgentPanel({ state }))),
       ...($.props.user.activeWorkspaceId !== $.props.workspaceId &&
       $.props.user.impersonatedBy === null
         ? [
@@ -448,6 +466,17 @@ const WorkspaceArea = Html.component({
     ];
   },
   update: {
+    AdoptedAgentChat: ($, { chatId }) => {
+      const next = adoptChat($.model.agentPanel, chatId);
+
+      return $.evolve({ agentPanel: next }).run(
+        SaveAgentPanelCommand.make({
+          state: next,
+          userId: $.props.user.id,
+          workspaceId: $.props.workspaceId,
+        }).pipe(Command.asNoop),
+      );
+    },
     ChangedCommandQuery: ($, { query }) => $.evolve({ commandQuery: query }),
     ChangedTheme: ($, { preference }) =>
       $.evolve({ theme: preference }).run(ApplyWorkspaceThemeCmd.make({ preference })),
@@ -474,7 +503,31 @@ const WorkspaceArea = Html.component({
             StopImpersonatingCmd.make({ locale: $.props.locale }),
           ),
     ClosedAccountMenu: ($) => $.evolve({ accountMenuOpen: false }),
-    ClosedAgentPanel: ($) => $.evolve({ agentPanelOpen: false }),
+    ClosedAgentPanel: ($) => {
+      const next =
+        $.model.agentPanel.shown === null
+          ? $.model.agentPanel
+          : closeChat($.model.agentPanel, $.model.agentPanel.shown);
+
+      return $.evolve({ agentPanel: next }).run(
+        SaveAgentPanelCommand.make({
+          state: next,
+          userId: $.props.user.id,
+          workspaceId: $.props.workspaceId,
+        }).pipe(Command.asNoop),
+      );
+    },
+    ClosedAgentTab: ($, { chatId }) => {
+      const next = closeChat($.model.agentPanel, chatId);
+
+      return $.evolve({ agentPanel: next }).run(
+        SaveAgentPanelCommand.make({
+          state: next,
+          userId: $.props.user.id,
+          workspaceId: $.props.workspaceId,
+        }).pipe(Command.asNoop),
+      );
+    },
     ClosedCommandMenu: ($) =>
       $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null }),
     ClosedMobileMenu: ($) => $.evolve({ mobileMenuOpen: false }),
@@ -482,6 +535,7 @@ const WorkspaceArea = Html.component({
     ClosedSwitcher: ($) => $.evolve({ switcherOpen: false }),
     DismissedTwoStepBanner: ($) => $.evolve({ twoStepRequired: false }),
     HeardSupportUnread: ($, { count }) => $.evolve({ supportUnread: count }),
+    LoadedAgentPanel: ($, { state }) => $.evolve({ agentPanel: state }),
     MeasurementChoiceSaved: ($, { choice, decidedAt, ok }) => {
       if (!ok) {
         return $.evolve({ measurementError: true, measurementSaving: false });
@@ -522,6 +576,17 @@ const WorkspaceArea = Html.component({
       $.evolve({ commandOpen: false, commandSubpage: null, shortcutsOpen: true }),
     OpenedSwitcher: ($) => $.evolve({ switcherOpen: true }),
     PoppedCommandSubpage: ($) => $.evolve({ commandQuery: "", commandSubpage: null }),
+    PressedAgentTab: ($, { chatId }) => {
+      const next = pressTab($.model.agentPanel, chatId);
+
+      return $.evolve({ agentPanel: next }).run(
+        SaveAgentPanelCommand.make({
+          state: next,
+          userId: $.props.user.id,
+          workspaceId: $.props.workspaceId,
+        }).pipe(Command.asNoop),
+      );
+    },
     RanAccountAction: ($, { action }) => {
       if (action === "action:signout") {
         return $.evolve({ accountMenuOpen: false }).run(
@@ -534,7 +599,15 @@ const WorkspaceArea = Html.component({
       }
 
       if (action === "action:agent") {
-        return $.evolve({ accountMenuOpen: false, agentPanelOpen: (open) => !open });
+        const next = toggleAgent($.model.agentPanel);
+
+        return $.evolve({ accountMenuOpen: false, agentPanel: next }).run(
+          SaveAgentPanelCommand.make({
+            state: next,
+            userId: $.props.user.id,
+            workspaceId: $.props.workspaceId,
+          }).pipe(Command.asNoop),
+        );
       }
 
       if (action === "action:support") {
@@ -614,11 +687,29 @@ const WorkspaceArea = Html.component({
       );
     },
     SyncedTheme: ($, { preference }) => $.evolve({ theme: preference }),
-    ToggledAgentPanel: ($) => $.evolve({ agentPanelOpen: (open) => !open }),
+    ToggledAgentPanel: ($) => {
+      const next = toggleAgent($.model.agentPanel);
+
+      return $.evolve({ agentPanel: next }).run(
+        SaveAgentPanelCommand.make({
+          state: next,
+          userId: $.props.user.id,
+          workspaceId: $.props.workspaceId,
+        }).pipe(Command.asNoop),
+      );
+    },
     ToggledSidebar: ($) => $.evolve({ sidebarCollapsed: (collapsed) => !collapsed }),
     TriggeredKeymapBinding: ($, { id }) => {
       if (id === "close-agent-panel") {
-        return $.evolve({ agentPanelOpen: false });
+        const next = minimize($.model.agentPanel);
+
+        return $.evolve({ agentPanel: next }).run(
+          SaveAgentPanelCommand.make({
+            state: next,
+            userId: $.props.user.id,
+            workspaceId: $.props.workspaceId,
+          }).pipe(Command.asNoop),
+        );
       }
 
       if (id === "palette") {
@@ -639,7 +730,15 @@ const WorkspaceArea = Html.component({
       }
 
       if (id === "agent") {
-        return $.evolve({ agentPanelOpen: (open) => !open });
+        const next = toggleAgent($.model.agentPanel);
+
+        return $.evolve({ agentPanel: next }).run(
+          SaveAgentPanelCommand.make({
+            state: next,
+            userId: $.props.user.id,
+            workspaceId: $.props.workspaceId,
+          }).pipe(Command.asNoop),
+        );
       }
 
       if (id === "sidebar") {
@@ -729,7 +828,7 @@ const WorkspaceArea = Html.component({
       : null;
 
     const canCloseAgentWithEscape =
-      model.agentPanelOpen &&
+      model.agentPanel.shown !== null &&
       !model.commandOpen &&
       !model.shortcutsOpen &&
       !model.switcherOpen &&
@@ -838,7 +937,8 @@ const WorkspaceArea = Html.component({
               {
                 accountMenuOpen: model.accountMenuOpen,
                 ...(actions !== undefined ? { actions } : {}),
-                agentPanelOpen: model.agentPanelOpen,
+                agentPanel: model.agentPanel,
+                agentPanelOpen: model.agentPanel.shown !== null,
                 locale,
                 mobileMenuOpen: model.mobileMenuOpen,
                 notice:
@@ -882,9 +982,11 @@ const WorkspaceArea = Html.component({
                         }).children(tr.t("Measurement.card.allow")),
                       ),
                     ),
+                onAdoptAgentChat: (chatId) => WorkspaceMsg.AdoptedAgentChat({ chatId }),
                 onChangeTheme: (preference) => WorkspaceMsg.ChangedTheme({ preference }),
                 onCloseAccountMenu: () => WorkspaceMsg.ClosedAccountMenu(),
                 onCloseAgentPanel: WorkspaceMsg.ClosedAgentPanel(),
+                onCloseAgentTab: (chatId) => WorkspaceMsg.ClosedAgentTab({ chatId }),
                 onCloseMobileMenu: WorkspaceMsg.ClosedMobileMenu(),
                 onCloseSwitcher: () => WorkspaceMsg.ClosedSwitcher(),
                 onCreateWorkspace: WorkspaceMsg.NavigatedToPath({ path: "/create" }),
@@ -896,6 +998,7 @@ const WorkspaceArea = Html.component({
                 onOpenMobileMenu: WorkspaceMsg.OpenedMobileMenu(),
                 onOpenShortcuts: WorkspaceMsg.OpenedShortcuts(),
                 onOpenSwitcher: () => WorkspaceMsg.OpenedSwitcher(),
+                onPressAgentTab: (chatId) => WorkspaceMsg.PressedAgentTab({ chatId }),
                 onSelectAccountAction: (action) => WorkspaceMsg.RanAccountAction({ action }),
                 onSelectWorkspace: (nextId) => WorkspaceMsg.NavigatedToPath({ path: `/${nextId}` }),
                 onSignOut: WorkspaceMsg.ClickedSignOut(),

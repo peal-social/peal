@@ -13,6 +13,7 @@ import {
   signInErrorOf,
   startAdSignIn,
 } from "#ads/sign-in.ts";
+import { PanelStateSchema, panelStateOf, panelStorageKey } from "#agent/panel-state.ts";
 import { BrowserStorage } from "#browser/storage.ts";
 import { channelErrorOf } from "#channels/channel-refusal.ts";
 import {
@@ -523,7 +524,57 @@ export class SubmitAdsChoiceCommand extends Command.Service<SubmitAdsChoiceComma
   );
 }
 
+/** Loads the floating Agent panel's open tabs for a `(userId, workspaceId)` pair. */
+export class LoadAgentPanelCommand extends Command.Service<LoadAgentPanelCommand>()(
+  "peal/Agent/LoadPanelState",
+  {
+    args: Schema.Struct({
+      userId: Schema.String,
+      workspaceId: Schema.String,
+    }),
+    success: PanelStateSchema,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* layer() {
+      const storage = yield* BrowserStorage;
+
+      return ({ userId, workspaceId }) =>
+        storage.local.get(panelStorageKey({ userId, workspaceId })).pipe(
+          Effect.map((stored) => panelStateOf(stored ?? null)),
+          Effect.orElseSucceed(() => panelStateOf(null)),
+        );
+    }),
+  );
+}
+
+/** Saves the floating Agent panel's open tabs per `(userId, workspaceId)`. */
+export class SaveAgentPanelCommand extends Command.Service<SaveAgentPanelCommand>()(
+  "peal/Agent/SavePanelState",
+  {
+    args: Schema.Struct({
+      state: PanelStateSchema,
+      userId: Schema.String,
+      workspaceId: Schema.String,
+    }),
+    success: Schema.Void,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* layer() {
+      const storage = yield* BrowserStorage;
+
+      return ({ state, userId, workspaceId }) =>
+        storage.local
+          .set(panelStorageKey({ userId, workspaceId }), JSON.stringify(state))
+          .pipe(Effect.ignore);
+    }),
+  );
+}
+
 export const BrowserStorageCommandsLayer = Layer.mergeAll(
+  LoadAgentPanelCommand.layer,
+  SaveAgentPanelCommand.layer,
   LoadStudioDraftCommand.layer,
   SaveStudioDraftCommand.layer,
   StartAdSignInCommand.layer,
