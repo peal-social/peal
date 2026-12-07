@@ -219,8 +219,13 @@ for (const [name, auth, available] of auths) {
               }).pipe(Effect.flip);
             assert.strictEqual((yield* asked(workspace))._tag, "WorkspaceNotFound");
             assert.strictEqual((yield* asked(ws()))._tag, "WorkspaceNotFound");
-            // Without the header a browser names no workspace at all: none is found.
-            assert.strictEqual((yield* choose(browser(owner))).status, 404);
+            // Without the header an unbound browser session gets an actionable 400.
+            const missingHeader = yield* choose(browser(owner));
+            assert.strictEqual(missingHeader.status, 400);
+            assert.deepInclude(missingHeader.body, {
+              _tag: "WorkspaceHeaderRequired",
+              code: "workspace_header_required",
+            });
           }).pipe(Effect.provide(served(auth()))),
       );
 
