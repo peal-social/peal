@@ -7,7 +7,7 @@
 # nothing from its build context (the App stack's src/Tunnel.ts).
 FROM busybox:1.38.0-musl@sha256:80e38f9a1b39188b8bdb28879178edb322a4402b081a9aedda1924609decd6f6 AS busybox
 
-FROM cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
+FROM cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
 COPY --from=busybox /bin/busybox /bin/sh
 COPY --from=busybox /bin/busybox /bin/wget
 # The token comes from TUNNEL_TOKEN; the routes from the tunnel's

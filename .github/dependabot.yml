@@ -19,7 +19,10 @@
 #   `sharp` group's pull request must move to the version it brings
 #   (test/Runtime.test.ts fails until it does); the development stack's images
 #   (packages/peal-stacks/dev/src/Settings.ts), which the App stack's
-#   developer stage runs too;
+#   developer stage runs too; the SSH connector's cloudflared image
+#   (packages/peal-stacks/environment/src/SshConnector.ts), which the
+#   cloudflared pull request must move to the Dockerfile's FROM
+#   (test/SshConnector.test.ts fails until it does);
 # - majors of Postgres and Node: a Postgres major needs its data upgraded
 #   (pg_upgrade, by a runbook), and Node stays on its LTS line.
 version: 2
