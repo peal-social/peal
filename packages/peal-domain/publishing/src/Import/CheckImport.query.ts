@@ -88,62 +88,83 @@ export const CheckImportLive = CheckImport.toLayer(
         read.map(({ item }) => item),
         now,
       );
-      const rows = yield* Effect.forEach(planned.success, (row) =>
-        Effect.gen(function* () {
-          if (row._tag === "Unreadable") {
+      const fingerprintAccountIds = [
+        ...new Set(
+          read.flatMap(({ command }) =>
+            command.allowDuplicate ? [] : command.targets.map((target) => target.socialAccountId),
+          ),
+        ),
+      ];
+      const fingerprintEntries = yield* Effect.forEach(
+        fingerprintAccountIds,
+        (socialAccountId) =>
+          Effect.map(
+            fingerprints.get(Fingerprints.ref(socialAccountId)),
+            (state) => [socialAccountId, state] as const,
+          ),
+        { concurrency: 8 },
+      );
+      const fingerprintsByAccount = new Map(fingerprintEntries);
+      const readIndexByRow = new Map(read.map((item, idx) => [item, idx] as const));
+      const rows = yield* Effect.forEach(
+        planned.success,
+        (row) =>
+          Effect.gen(function* () {
+            if (row._tag === "Unreadable") {
+              return {
+                _tag: "Unreadable" as const,
+                row: row.row,
+                problems: [...row.problems],
+                cellCount: row.cellCount,
+              } satisfies CheckedRow;
+            }
+            const { command } = row;
+            const post = yield* posts.get(Post.ref(command.postId));
+            const own =
+              post._tag === "Created" && post.workspaceId === input.workspaceId ? post : undefined;
+            const admitted = yield* admissionOf(
+              approvals,
+              input.workspaceId,
+              subjectOf(command.content, command.targets),
+              own?.approvedSubject ?? null,
+            );
+            const kept = command.allowDuplicate
+              ? []
+              : command.targets.flatMap((target) => {
+                  const state = fingerprintsByAccount.get(target.socialAccountId);
+                  return state === undefined
+                    ? []
+                    : [{ socialAccountId: target.socialAccountId, state }];
+                });
+            const index = readIndexByRow.get(row) ?? -1;
+            const repeat = repeated.find((each) => each.index === index);
+            const earlier = repeat === undefined ? undefined : read[repeat.earlier];
             return {
-              _tag: "Unreadable" as const,
+              _tag: "Read" as const,
               row: row.row,
-              problems: [...row.problems],
-              cellCount: row.cellCount,
-            } satisfies CheckedRow;
-          }
-          const { command } = row;
-          const post = yield* posts.get(Post.ref(command.postId));
-          const own =
-            post._tag === "Created" && post.workspaceId === input.workspaceId ? post : undefined;
-          const admitted = yield* admissionOf(
-            approvals,
-            input.workspaceId,
-            subjectOf(command.content, command.targets),
-            own?.approvedSubject ?? null,
-          );
-          const kept = command.allowDuplicate
-            ? []
-            : yield* Effect.forEach(command.targets, (target) =>
-                Effect.map(fingerprints.get(Fingerprints.ref(target.socialAccountId)), (state) => ({
-                  socialAccountId: target.socialAccountId,
-                  state,
-                })),
-              );
-          const index = read.indexOf(row);
-          const repeat = repeated.find((each) => each.index === index);
-          const earlier = repeat === undefined ? undefined : read[repeat.earlier];
-          return {
-            _tag: "Read" as const,
-            row: row.row,
-            postId: command.postId,
-            verdict: verdictOf({
               postId: command.postId,
-              workspaceId: input.workspaceId,
-              content: command.content,
-              targets: command.targets,
-              when: command.when,
-              queueId: command.queueId,
-              allowDuplicate: command.allowDuplicate,
-              post,
-              queue: undefined,
-              fingerprints: kept,
-              facts,
-              awaitsApproval: admitted.admission === "held",
-              now,
-            }),
-            repeats:
-              repeat === undefined || earlier === undefined
-                ? null
-                : { earlier: earlier.row, socialAccountIds: [...repeat.socialAccountIds] },
-          } satisfies CheckedRow;
-        }),
+              verdict: verdictOf({
+                postId: command.postId,
+                workspaceId: input.workspaceId,
+                content: command.content,
+                targets: command.targets,
+                when: command.when,
+                queueId: command.queueId,
+                allowDuplicate: command.allowDuplicate,
+                post,
+                queue: undefined,
+                fingerprints: kept,
+                facts,
+                awaitsApproval: admitted.admission === "held",
+                now,
+              }),
+              repeats:
+                repeat === undefined || earlier === undefined
+                  ? null
+                  : { earlier: earlier.row, socialAccountIds: [...repeat.socialAccountIds] },
+            } satisfies CheckedRow;
+          }),
+        { concurrency: 8 },
       );
       return { importId: importIdOf(input.workspaceId, input.importKey), rows };
     });

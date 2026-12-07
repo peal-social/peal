@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
@@ -41,8 +42,26 @@ export const deliveries = webhooksSchema.table(
     // A workspace's deliveries, newest first, paged by (created_at, delivery_id).
     index("deliveries_workspace_newest").on(
       table.workspaceId,
-      table.createdAt.desc(),
-      table.deliveryId.desc(),
+      table.createdAt.desc().nullsFirst(),
+      table.deliveryId.desc().nullsFirst(),
+    ),
+    index("deliveries_workspace_endpoint_newest").on(
+      table.workspaceId,
+      table.endpointId,
+      table.createdAt.desc().nullsFirst(),
+      table.deliveryId.desc().nullsFirst(),
+    ),
+    index("deliveries_workspace_status_newest").on(
+      table.workspaceId,
+      table.status,
+      table.createdAt.desc().nullsFirst(),
+      table.deliveryId.desc().nullsFirst(),
+    ),
+    index("deliveries_workspace_resource_newest").on(
+      table.workspaceId,
+      table.resourceId,
+      table.createdAt.desc().nullsFirst(),
+      table.deliveryId.desc().nullsFirst(),
     ),
   ],
 );
@@ -65,7 +84,12 @@ export const signingSecrets = webhooksSchema.table(
     version: integer("version"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
   },
-  (table) => [index("signing_secrets_endpoint").on(table.endpointId)],
+  (table) => [
+    index("signing_secrets_endpoint").on(table.endpointId),
+    index("signing_secrets_unsettled")
+      .on(table.createdAt)
+      .where(sql`${table.version} is null`),
+  ],
 );
 
 /**
@@ -89,6 +113,9 @@ export const headerValues = webhooksSchema.table(
   (table) => [
     primaryKey({ columns: [table.setId, table.position] }),
     index("header_values_endpoint").on(table.endpointId),
+    index("header_values_unsettled")
+      .on(table.createdAt)
+      .where(sql`${table.version} is null`),
   ],
 );
 

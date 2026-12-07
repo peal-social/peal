@@ -26,8 +26,15 @@ export const assets = mediaSchema.table(
     // A workspace's files, newest first, paged by (created_at, asset_id).
     index("assets_workspace_newest").on(
       table.workspaceId,
-      table.createdAt.desc(),
-      table.assetId.desc(),
+      table.createdAt.desc().nullsFirst(),
+      table.assetId.desc().nullsFirst(),
+    ),
+    // A workspace's files filtered by status, newest first.
+    index("assets_workspace_status_newest").on(
+      table.workspaceId,
+      table.status,
+      table.createdAt.desc().nullsFirst(),
+      table.assetId.desc().nullsFirst(),
     ),
   ],
 );

@@ -65,26 +65,35 @@ export const MemberDirectoryRoutes = HttpRouter.add(
           : Effect.gen(function* () {
               const instance = yield* auth.auth;
               const context = yield* Effect.promise(() => instance.$context);
-              const items = yield* Effect.forEach(
-                Object.entries(roster.members).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-                ([userId, role]) =>
-                  Effect.promise(() => context.internalAdapter.findUserById(userId)).pipe(
-                    Effect.map((row): Listed => {
-                      const person = row === null ? Option.none() : personOf(row);
-                      return Option.match(person, {
-                        onNone: () => ({ userId, role, name: null, email: null, twoFactor: false }),
-                        onSome: (found) => ({
-                          userId,
-                          role,
-                          name: found.name,
-                          email: found.email,
-                          twoFactor: found.twoFactor,
-                        }),
-                      });
-                    }),
-                  ),
-                { concurrency: 8 },
+              const members = Object.entries(roster.members).toSorted(([a], [b]) =>
+                a < b ? -1 : a > b ? 1 : 0,
               );
+              const userIds = members.map(([userId]) => userId);
+              const userRows =
+                userIds.length === 0
+                  ? []
+                  : yield* Effect.promise(() =>
+                      context.adapter.findMany<Record<string, unknown>>({
+                        model: "user",
+                        where: [{ field: "id", operator: "in", value: userIds }],
+                        limit: userIds.length,
+                      }),
+                    );
+              const byId = new Map(userRows.map((row) => [String(row["id"]), row]));
+              const items: ReadonlyArray<Listed> = members.map(([userId, role]) => {
+                const row = byId.get(userId);
+                const person = row === undefined ? Option.none() : personOf(row);
+                return Option.match(person, {
+                  onNone: () => ({ userId, role, name: null, email: null, twoFactor: false }),
+                  onSome: (found) => ({
+                    userId,
+                    role,
+                    name: found.name,
+                    email: found.email,
+                    twoFactor: found.twoFactor,
+                  }),
+                });
+              });
               return answer(200, { items });
             }).pipe(Effect.provide(RuntimeContext.phantom), Effect.scoped),
       ),

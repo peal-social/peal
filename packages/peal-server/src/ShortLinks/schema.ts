@@ -34,11 +34,21 @@ export const links = shortLinksSchema.table(
     // A workspace's links, newest first, paged by (created_at, code).
     index("links_workspace_newest").on(
       table.workspaceId,
-      table.createdAt.desc(),
-      table.code.desc(),
+      table.createdAt.desc().nullsFirst(),
+      table.code.desc().nullsFirst(),
     ),
-    index("links_post_id").on(table.postId),
-    index("links_social_account_id").on(table.socialAccountId),
+    index("links_workspace_post_newest").on(
+      table.workspaceId,
+      table.postId,
+      table.createdAt.desc().nullsFirst(),
+      table.code.desc().nullsFirst(),
+    ),
+    index("links_workspace_social_account_newest").on(
+      table.workspaceId,
+      table.socialAccountId,
+      table.createdAt.desc().nullsFirst(),
+      table.code.desc().nullsFirst(),
+    ),
   ],
 );
 

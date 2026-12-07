@@ -60,12 +60,17 @@ export const posts = analyticsSchema.table(
     index("posts_workspace_refreshed").on(table.workspaceId, table.refreshedAt, table.targetId),
     // A post's targets looked up by publishing post id.
     index("posts_workspace_post").on(table.workspaceId, table.postId),
-    // A social account's posts: a return, a removal, best times.
-    index("posts_social_account_published").on(table.socialAccountId, table.publishedAt),
+    // A social account's posts: a return, a removal, best times, keyset paging.
+    index("posts_social_account_published").on(
+      table.socialAccountId,
+      table.publishedAt,
+      table.targetId,
+    ),
     // A post found by its id on its platform: follow-up rules' likes.
     index("posts_platform_post").on(table.socialAccountId, table.platformPostId),
-    // The purge, by platform and age.
+    // The purge, by platform and age, and by age across default-retention platforms.
     index("posts_platform_published").on(table.platform, table.publishedAt),
+    index("posts_published_at").on(table.publishedAt),
   ],
 );
 
@@ -104,6 +109,7 @@ export const socialAccounts = analyticsSchema.table(
       table.refreshedAt,
       table.socialAccountId,
     ),
+    index("social_accounts_platform").on(table.platform),
   ],
 );
 
@@ -124,7 +130,10 @@ export const days = analyticsSchema.table(
     views: integer("views"),
     reach: integer("reach"),
   },
-  (table) => [primaryKey({ columns: [table.socialAccountId, table.day] })],
+  (table) => [
+    primaryKey({ columns: [table.socialAccountId, table.day] }),
+    index("days_day").on(table.day),
+  ],
 );
 
 /** The workspaces erased: nothing of them is written again. */
@@ -150,5 +159,8 @@ export const reads = analyticsSchema.table(
     held: boolean("held").notNull(),
     metered: boolean("metered").notNull(),
   },
-  (table) => [index("reads_workspace_day").on(table.workspaceId, table.day)],
+  (table) => [
+    index("reads_workspace_day").on(table.workspaceId, table.day),
+    index("reads_day").on(table.day),
+  ],
 );

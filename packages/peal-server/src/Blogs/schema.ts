@@ -26,8 +26,20 @@ export const articles = blogsSchema.table(
     // A workspace's articles, newest first, paged by (created_at, article_id).
     index("articles_workspace_newest").on(
       table.workspaceId,
-      table.createdAt.desc(),
-      table.articleId.desc(),
+      table.createdAt.desc().nullsFirst(),
+      table.articleId.desc().nullsFirst(),
+    ),
+    index("articles_workspace_status_newest").on(
+      table.workspaceId,
+      table.status,
+      table.createdAt.desc().nullsFirst(),
+      table.articleId.desc().nullsFirst(),
+    ),
+    index("articles_workspace_social_account_newest").on(
+      table.workspaceId,
+      table.socialAccountId,
+      table.createdAt.desc().nullsFirst(),
+      table.articleId.desc().nullsFirst(),
     ),
   ],
 );

@@ -190,11 +190,14 @@ export const RecyclingGroupLive = HttpApiBuilder.group(
               : filter === "all"
                 ? [...new Set([...activeIds, ...endedIds])]
                 : activeIds;
-          const cards = yield* Effect.forEach(ids, (id) =>
-            readRule(id, request.headers, publishing).pipe(
-              Effect.map((rule) => [rule]),
-              Effect.catchTag("RecyclingRuleNotFound", () => Effect.succeed([])),
-            ),
+          const cards = yield* Effect.forEach(
+            ids,
+            (id) =>
+              readRule(id, request.headers, publishing).pipe(
+                Effect.map((rule) => [rule]),
+                Effect.catchTag("RecyclingRuleNotFound", () => Effect.succeed([])),
+              ),
+            { concurrency: 8 },
           );
           const items = cards
             .flat()

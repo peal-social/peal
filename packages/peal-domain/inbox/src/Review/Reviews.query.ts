@@ -96,31 +96,34 @@ export const ReviewsLive = Reviews.toLayer(
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);
       if (page.after !== undefined && Option.isNone(after)) return yield* InvalidCursor.make();
       const listed = yield* store.page(actor.workspaceId, input, { after, take: page.take });
-      const entries: Array<ReviewRow> = [];
-      for (const fact of listed.entries) {
-        const s = yield* reviews.get(fact.reviewId);
-        const own =
-          s._tag === "Known" && s.workspaceId === actor.workspaceId
-            ? s
-            : ({ _tag: "Absent" } as const);
-        entries.push({
-          reviewId: fact.reviewId,
-          socialAccountId: fact.socialAccountId,
-          platform: fact.platform ?? "googleBusiness",
-          platformReviewId: fact.platformReviewId,
-          reviewer: fact.reviewer,
-          stars: fact.stars,
-          recommendationType: fact.recommendationType ?? null,
-          text: fact.text,
-          photos: fact.photos,
-          updatedAt: fact.updatedAt,
-          locationReply: fact.locationReply,
-          replies: own._tag === "Known" ? own.replies : [],
-          archived: own._tag === "Known" && own.archived === true,
-          withdrawal: own._tag === "Known" ? (own.withdrawal ?? null) : null,
-          waiting: waitingOf(own, fact.locationReply),
-        });
-      }
+      const entries = yield* Effect.forEach(
+        listed.entries,
+        (fact) =>
+          Effect.map(reviews.get(fact.reviewId), (s): ReviewRow => {
+            const own =
+              s._tag === "Known" && s.workspaceId === actor.workspaceId
+                ? s
+                : ({ _tag: "Absent" } as const);
+            return {
+              reviewId: fact.reviewId,
+              socialAccountId: fact.socialAccountId,
+              platform: fact.platform ?? "googleBusiness",
+              platformReviewId: fact.platformReviewId,
+              reviewer: fact.reviewer,
+              stars: fact.stars,
+              recommendationType: fact.recommendationType ?? null,
+              text: fact.text,
+              photos: fact.photos,
+              updatedAt: fact.updatedAt,
+              locationReply: fact.locationReply,
+              replies: own._tag === "Known" ? own.replies : [],
+              archived: own._tag === "Known" && own.archived === true,
+              withdrawal: own._tag === "Known" ? (own.withdrawal ?? null) : null,
+              waiting: waitingOf(own, fact.locationReply),
+            };
+          }),
+        { concurrency: 8 },
+      );
       return { entries, cursor: listed.cursor };
     });
   }),

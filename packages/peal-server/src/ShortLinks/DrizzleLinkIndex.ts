@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -64,7 +64,8 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
           Effect.gen(function* () {
             const from = calendarDayOf(range.from);
             const to = calendarDayOf(range.to);
-            const counted = sql<number>`COALESCE(SUM(${clicks.clicks}) FILTER (WHERE ${clicks.day} BETWEEN ${from} AND ${to}), 0)::int`;
+            // Page links first so Postgres stops after `take + 1` rows on `links_workspace_*`
+            // instead of joining and grouping clicks across the entire workspace before LIMIT.
             const rows = yield* run(
               db
                 .select({
@@ -77,10 +78,8 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                   destination: links.destination,
                   createdAt: links.createdAt,
                   disabled: links.disabled,
-                  clicks: counted,
                 })
                 .from(links)
-                .leftJoin(clicks, eq(clicks.code, links.code))
                 .where(
                   and(
                     eq(links.workspaceId, workspaceId),
@@ -100,11 +99,28 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                     }),
                   ),
                 )
-                .groupBy(links.code)
                 .orderBy(desc(links.createdAt), desc(links.code))
                 .limit(page.take + 1),
             );
-            const entries: Array<ListedLink> = rows.slice(0, page.take).map((row) => ({
+            const pageRows = rows.slice(0, page.take);
+            const codes = pageRows.map((row) => row.code);
+            const clickTotals = new Map<string, number>();
+            if (codes.length > 0) {
+              const totals = yield* run(
+                db
+                  .select({
+                    code: clicks.code,
+                    clicks: sql<number>`COALESCE(SUM(${clicks.clicks}), 0)::int`,
+                  })
+                  .from(clicks)
+                  .where(
+                    and(inArray(clicks.code, codes), gte(clicks.day, from), lte(clicks.day, to)),
+                  )
+                  .groupBy(clicks.code),
+              );
+              for (const row of totals) clickTotals.set(row.code, Number(row.clicks));
+            }
+            const entries: Array<ListedLink> = pageRows.map((row) => ({
               code: ShortCode.make(row.code),
               workspaceId: WorkspaceId.make(row.workspaceId),
               socialAccountId: SocialAccountId.make(row.socialAccountId),
@@ -114,7 +130,7 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               destination: row.destination,
               createdAt: DateTime.makeUnsafe(row.createdAt),
               disabled: row.disabled,
-              clicks: Number(row.clicks),
+              clicks: clickTotals.get(row.code) ?? 0,
             }));
             const last = entries.at(-1);
             return {

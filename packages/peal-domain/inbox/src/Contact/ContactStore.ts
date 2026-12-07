@@ -131,6 +131,10 @@ export class ContactStore extends Context.Service<
       workspaceId: WorkspaceId,
       contactId: ContactId,
     ) => Effect.Effect<Option.Option<ContactFact>>;
+    readonly getMany: (
+      workspaceId: WorkspaceId,
+      contactIds: ReadonlyArray<ContactId>,
+    ) => Effect.Effect<ReadonlyArray<ContactFact>>;
     readonly update: (
       workspaceId: WorkspaceId,
       contactId: ContactId,
@@ -253,6 +257,18 @@ export const memoryContactStore = (
         return found !== undefined && found.workspaceId === workspaceId
           ? Option.some(found)
           : Option.none();
+      }),
+    getMany: (workspaceId, contactIds) =>
+      Effect.sync(() => {
+        const out: Array<ContactFact> = [];
+        const seen = new Set<string>();
+        for (const id of contactIds) {
+          if (seen.has(id)) continue;
+          seen.add(id);
+          const found = state.contacts.get(id);
+          if (found !== undefined && found.workspaceId === workspaceId) out.push(found);
+        }
+        return out;
       }),
     update: (workspaceId, contactId, patch, at) =>
       Effect.sync(() => {

@@ -29,10 +29,24 @@ export const logs = auditLogsSchema.table(
   },
   (table) => [
     // A workspace's audit logs, newest first, paged by (occurred_at, id).
-    index("logs_workspace_newest").on(table.workspaceId, table.occurredAt.desc(), table.id.desc()),
-    // The `action` and `actor` filters.
-    index("logs_workspace_action").on(table.workspaceId, table.action),
-    index("logs_workspace_actor").on(table.workspaceId, table.actorId),
+    index("logs_workspace_newest").on(
+      table.workspaceId,
+      table.occurredAt.desc().nullsFirst(),
+      table.id.desc().nullsFirst(),
+    ),
+    // The `action` and `actor` filters, ordered newest first.
+    index("logs_workspace_action").on(
+      table.workspaceId,
+      table.action,
+      table.occurredAt.desc().nullsFirst(),
+      table.id.desc().nullsFirst(),
+    ),
+    index("logs_workspace_actor").on(
+      table.workspaceId,
+      table.actorId,
+      table.occurredAt.desc().nullsFirst(),
+      table.id.desc().nullsFirst(),
+    ),
     // Removing a day's book.
     index("logs_day").on(table.day),
   ],
@@ -65,8 +79,15 @@ export const staffEntries = auditLogsSchema.table(
     requestId: text("request_id"),
   },
   (table) => [
-    index("staff_entries_newest").on(table.occurredAt.desc(), table.id.desc()),
-    index("staff_entries_staff").on(table.staffId),
+    index("staff_entries_newest").on(
+      table.occurredAt.desc().nullsFirst(),
+      table.id.desc().nullsFirst(),
+    ),
+    index("staff_entries_staff").on(
+      table.staffId,
+      table.occurredAt.desc().nullsFirst(),
+      table.id.desc().nullsFirst(),
+    ),
     index("staff_entries_targets").using("gin", table.targetIds),
     index("staff_entries_day").on(table.day),
   ],

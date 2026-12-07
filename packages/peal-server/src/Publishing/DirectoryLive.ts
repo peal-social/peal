@@ -53,52 +53,63 @@ export const PostFactsLive = Layer.effect(
     return PostFacts.of({
       lookUp: ({ workspaceId, socialAccountIds, assetIds }) =>
         Effect.gen(function* () {
-          const known = yield* Effect.forEach(socialAccountIds, (socialAccountId) =>
-            socialAccounts.Access.get(socialAccountId, { atLeast: [] }).pipe(
-              Effect.orDie,
-              Effect.flatMap((access) => {
-                if (
-                  access === null ||
-                  access._tag !== "Connected" ||
-                  access.workspaceId !== workspaceId
-                )
-                  return Effect.succeed([]);
-                const { platform, login } = access;
-                if (!isSocial(platform)) return Effect.succeed([]);
-                // The name it shows under, which a review page names it by.
-                return socialAccounts.Shown.get(socialAccountId, { atLeast: [] }).pipe(
-                  Effect.orDie,
-                  Effect.map((shown) => [
-                    {
-                      socialAccountId,
-                      platform,
-                      login,
-                      name: shown === null ? null : shownName(shown),
-                    },
-                  ]),
-                );
-              }),
-            ),
-          );
-          const files = yield* Effect.forEach(assetIds, (assetId) =>
-            media.Delivery({ workspaceId, assetId, minutes: 1 }, { atLeast: [] }).pipe(
-              Effect.map((file) => [
-                {
-                  assetId,
-                  type: file.contentType,
-                  byteSize: file.byteSize,
-                  durationMs: file.metadata.durationMs,
-                  width: file.metadata.width,
-                  height: file.metadata.height,
-                },
-              ]),
-              Effect.catchTag(["AssetNotFound", "NotPublishable"], () => Effect.succeed([])),
-              Effect.orDie,
-            ),
-          );
-          // The workspace's default for its new posts' links, as the short links model keeps it.
-          const setting = yield* shortLinks.Setting.get(workspaceId, { atLeast: [] }).pipe(
-            Effect.orDie,
+          const uniqueAccounts = [...new Set(socialAccountIds)];
+          const uniqueAssets = [...new Set(assetIds)];
+          const [known, files, setting] = yield* Effect.all(
+            [
+              Effect.forEach(
+                uniqueAccounts,
+                (socialAccountId) =>
+                  socialAccounts.Access.get(socialAccountId, { atLeast: [] }).pipe(
+                    Effect.orDie,
+                    Effect.flatMap((access) => {
+                      if (
+                        access === null ||
+                        access._tag !== "Connected" ||
+                        access.workspaceId !== workspaceId
+                      )
+                        return Effect.succeed([]);
+                      const { platform, login } = access;
+                      if (!isSocial(platform)) return Effect.succeed([]);
+                      // The name it shows under, which a review page names it by.
+                      return socialAccounts.Shown.get(socialAccountId, { atLeast: [] }).pipe(
+                        Effect.orDie,
+                        Effect.map((shown) => [
+                          {
+                            socialAccountId,
+                            platform,
+                            login,
+                            name: shown === null ? null : shownName(shown),
+                          },
+                        ]),
+                      );
+                    }),
+                  ),
+                { concurrency: 8 },
+              ),
+              Effect.forEach(
+                uniqueAssets,
+                (assetId) =>
+                  media.Delivery({ workspaceId, assetId, minutes: 1 }, { atLeast: [] }).pipe(
+                    Effect.map((file) => [
+                      {
+                        assetId,
+                        type: file.contentType,
+                        byteSize: file.byteSize,
+                        durationMs: file.metadata.durationMs,
+                        width: file.metadata.width,
+                        height: file.metadata.height,
+                      },
+                    ]),
+                    Effect.catchTag(["AssetNotFound", "NotPublishable"], () => Effect.succeed([])),
+                    Effect.orDie,
+                  ),
+                { concurrency: 8 },
+              ),
+              // The workspace's default for its new posts' links, as the short links model keeps it.
+              shortLinks.Setting.get(workspaceId, { atLeast: [] }).pipe(Effect.orDie),
+            ],
+            { concurrency: 3 },
           );
           return {
             socialAccounts: known.flat(),

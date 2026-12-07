@@ -34,6 +34,7 @@ export const accounts = adsSchema.table(
   (table) => [
     index("accounts_workspace").on(table.workspaceId, table.adAccountId),
     index("accounts_network_account").on(table.networkAccountId),
+    index("accounts_connection").on(table.connectionId),
   ],
 );
 
@@ -55,8 +56,20 @@ export const boosts = adsSchema.table(
   (table) => [
     index("boosts_workspace_newest").on(
       table.workspaceId,
-      table.requestedAt.desc(),
-      table.boostId.desc(),
+      table.requestedAt.desc().nullsFirst(),
+      table.boostId.desc().nullsFirst(),
+    ),
+    index("boosts_workspace_post_newest").on(
+      table.workspaceId,
+      table.postId,
+      table.requestedAt.desc().nullsFirst(),
+      table.boostId.desc().nullsFirst(),
+    ),
+    index("boosts_workspace_account_newest").on(
+      table.workspaceId,
+      table.adAccountId,
+      table.requestedAt.desc().nullsFirst(),
+      table.boostId.desc().nullsFirst(),
     ),
   ],
 );
@@ -125,7 +138,12 @@ export const listings = adsSchema.table(
     network: text("network").notNull(),
     takenAt: timestamp("taken_at", { withTimezone: true, mode: "date" }).notNull(),
   },
-  (table) => [index("listings_taken").on(table.takenAt)],
+  (table) => [
+    index("listings_taken").on(table.takenAt),
+    index("listings_connection_taken").on(table.connectionId, table.takenAt),
+    index("listings_workspace_taken").on(table.workspaceId, table.takenAt),
+    index("listings_network_taken").on(table.network, table.takenAt),
+  ],
 );
 
 /** Ads alerts dismissed by a workspace member. */
@@ -160,7 +178,9 @@ export const stagedChanges = adsSchema.table(
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull(),
     confirmedAt: timestamp("confirmed_at", { withTimezone: true, mode: "date" }),
   },
-  (table) => [index("staged_changes_workspace").on(table.workspaceId, table.createdAt.desc())],
+  (table) => [
+    index("staged_changes_workspace").on(table.workspaceId, table.createdAt.desc().nullsFirst()),
+  ],
 );
 
 /** Workspace-local CRM status and notes for ad leads (never stores lead PII). */

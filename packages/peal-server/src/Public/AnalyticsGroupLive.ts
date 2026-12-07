@@ -391,24 +391,28 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
           const matched = summary.socialAccounts.filter(
             (line) => query.platform === undefined || line.platform === query.platform,
           );
-          const histories: Array<SocialAccountHistory> = [];
-          for (const line of matched) {
-            const history = yield* analytics
-              .SocialAccountSnapshots(
-                {
-                  socialAccountId: line.socialAccountId,
-                  from: range.from,
-                  to: range.to,
-                },
-                { headers: apiHeaders },
-              )
-              .pipe(
-                Effect.map((found): SocialAccountHistory | null => found),
-                Effect.catchTag("SocialAccountNotFound", () => Effect.succeed(null)),
-                answer({ InvalidRange: invalidRange }),
-              );
-            if (history !== null) histories.push(history);
-          }
+          const fetched = yield* Effect.forEach(
+            matched,
+            (line) =>
+              analytics
+                .SocialAccountSnapshots(
+                  {
+                    socialAccountId: line.socialAccountId,
+                    from: range.from,
+                    to: range.to,
+                  },
+                  { headers: apiHeaders },
+                )
+                .pipe(
+                  Effect.map((found): SocialAccountHistory | null => found),
+                  Effect.catchTag("SocialAccountNotFound", () => Effect.succeed(null)),
+                  answer({ InvalidRange: invalidRange }),
+                ),
+            { concurrency: 8 },
+          );
+          const histories = fetched.filter(
+            (history): history is SocialAccountHistory => history !== null,
+          );
           return buildFollowerStats(range, granularity, histories);
         }),
       )

@@ -200,10 +200,16 @@ export const MentionsGroupLive = HttpApiBuilder.group(PublicApi, "mentions", (ha
             const holdings = yield* socialAccountsInternal.Holdings.get(workspaceId, {
               atLeast: [],
             }).pipe(Effect.orDie);
-            for (const accountId of holdings?.accounts ?? []) {
-              const access = yield* socialAccountsInternal.Access.get(accountId, {
-                atLeast: [],
-              }).pipe(Effect.orDie);
+            const accesses = yield* Effect.forEach(
+              holdings?.accounts ?? [],
+              (accountId) =>
+                Effect.map(
+                  socialAccountsInternal.Access.get(accountId, { atLeast: [] }).pipe(Effect.orDie),
+                  (access) => ({ accountId, access }),
+                ),
+              { concurrency: 8 },
+            );
+            for (const { accountId, access } of accesses) {
               if (
                 access === null ||
                 access._tag !== "Connected" ||

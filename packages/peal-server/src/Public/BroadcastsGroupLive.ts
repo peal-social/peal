@@ -325,9 +325,12 @@ export const BroadcastsGroupLive = HttpApiBuilder.group(PublicApi, "broadcasts",
           }
 
           const resolved = new Map<string, ContactFact>();
-          for (const rawId of explicitIds) {
-            const c = yield* contacts.get(workspaceId, ContactId.make(rawId));
-            if (Option.isSome(c)) resolved.set(c.value.contactId, c.value);
+          if (explicitIds.length > 0) {
+            const loaded = yield* contacts.getMany(
+              workspaceId,
+              explicitIds.map((rawId) => ContactId.make(rawId)),
+            );
+            for (const c of loaded) resolved.set(c.contactId, c);
           }
           if (tagFilter.length > 0) {
             let cursor: Option.Option<

@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   index,
@@ -36,14 +37,19 @@ export const threads = inboxSchema.table(
     nextReadAt: at("next_read_at"),
   },
   (table) => [
-    index("threads_due").on(table.nextReadAt),
+    index("threads_due")
+      .on(table.nextReadAt)
+      .where(sql`${table.nextReadAt} is not null`),
     index("threads_workspace_newest").on(
       table.workspaceId,
-      table.publishedAt.desc(),
-      table.threadId.desc(),
+      table.publishedAt.desc().nullsFirst(),
+      table.threadId.desc().nullsFirst(),
     ),
     index("threads_account_platform_post").on(table.socialAccountId, table.platformPostId),
     index("threads_workspace_ad").on(table.workspaceId, table.adId),
+    index("threads_workspace_post")
+      .on(table.workspaceId, table.postId)
+      .where(sql`${table.postId} is not null`),
   ],
 );
 
@@ -74,10 +80,13 @@ export const comments = inboxSchema.table(
   (table) => [
     index("comments_thread_newest").on(
       table.threadId,
-      table.writtenAt.desc(),
-      table.commentId.desc(),
+      table.writtenAt.desc().nullsFirst(),
+      table.commentId.desc().nullsFirst(),
     ),
-    index("comments_workspace").on(table.workspaceId),
+    index("comments_thread_own_parent")
+      .on(table.threadId, table.parentId)
+      .where(sql`${table.fromSocialAccount} = true`),
+    index("comments_workspace_written").on(table.workspaceId, table.writtenAt),
     index("comments_social_account").on(table.socialAccountId),
   ],
 );
@@ -109,6 +118,11 @@ export const reviews = inboxSchema.table(
     replied: boolean("replied").notNull().default(false),
   },
   (table) => [
+    index("reviews_workspace_newest").on(
+      table.workspaceId,
+      table.updatedAt.desc().nullsFirst(),
+      table.reviewId.desc().nullsFirst(),
+    ),
     index("reviews_social_account").on(table.socialAccountId),
     index("reviews_updated").on(table.updatedAt),
   ],
@@ -124,7 +138,10 @@ export const reviewDoubts = inboxSchema.table(
     text: text("text").notNull(),
     since: at("since").notNull(),
   },
-  (table) => [index("review_doubts_social_account").on(table.socialAccountId)],
+  (table) => [
+    index("review_doubts_social_account").on(table.socialAccountId),
+    index("review_doubts_review").on(table.reviewId),
+  ],
 );
 
 /** The business locations whose reviews are read, and when next. */
@@ -165,8 +182,8 @@ export const mentions = inboxSchema.table(
   (table) => [
     index("mentions_workspace_newest").on(
       table.workspaceId,
-      table.mentionedAt.desc(),
-      table.mentionId.desc(),
+      table.mentionedAt.desc().nullsFirst(),
+      table.mentionId.desc().nullsFirst(),
     ),
     index("mentions_social_account").on(table.socialAccountId),
   ],
@@ -195,10 +212,20 @@ export const conversations = inboxSchema.table(
   (table) => [
     index("conversations_workspace_latest").on(
       table.workspaceId,
-      table.lastMessageAt.desc(),
-      table.conversationId.desc(),
+      table.lastMessageAt.desc().nullsFirst(),
+      table.conversationId.desc().nullsFirst(),
     ),
+    index("conversations_workspace_unread")
+      .on(
+        table.workspaceId,
+        table.lastMessageAt.desc().nullsFirst(),
+        table.conversationId.desc().nullsFirst(),
+      )
+      .where(
+        sql`${table.status} = 'active' and ${table.lastFromOthersAt} is not null and (${table.readAt} is null or ${table.readAt} < ${table.lastFromOthersAt})`,
+      ),
     index("conversations_social_account").on(table.socialAccountId),
+    index("conversations_last_message_at").on(table.lastMessageAt),
   ],
 );
 
@@ -229,8 +256,8 @@ export const messages = inboxSchema.table(
     primaryKey({ columns: [table.conversationId, table.platformMessageId] }),
     index("messages_latest").on(
       table.conversationId,
-      table.sentAt.desc(),
-      table.platformMessageId.desc(),
+      table.sentAt.desc().nullsFirst(),
+      table.platformMessageId.desc().nullsFirst(),
     ),
     index("messages_sent").on(table.sentAt),
   ],
@@ -269,8 +296,17 @@ export const matches = inboxSchema.table(
   },
   (table) => [
     primaryKey({ columns: [table.automationId, table.commentId] }),
-    index("matches_latest").on(table.automationId, table.at.desc()),
-    index("matches_status").on(table.automationId, table.status, table.at.desc()),
+    index("matches_latest").on(
+      table.automationId,
+      table.at.desc().nullsFirst(),
+      table.commentId.desc().nullsFirst(),
+    ),
+    index("matches_status").on(
+      table.automationId,
+      table.status,
+      table.at.desc().nullsFirst(),
+      table.commentId.desc().nullsFirst(),
+    ),
     index("matches_dm_reply").on(table.dmReplyId),
     index("matches_public_reply").on(table.publicReplyId),
   ],
@@ -288,7 +324,11 @@ export const automationMisses = inboxSchema.table(
   },
   (table) => [
     primaryKey({ columns: [table.automationId, table.commentId] }),
-    index("automation_misses_latest").on(table.automationId, table.at.desc()),
+    index("automation_misses_latest").on(
+      table.automationId,
+      table.at.desc().nullsFirst(),
+      table.commentId.desc().nullsFirst(),
+    ),
   ],
 );
 
@@ -324,11 +364,12 @@ export const contacts = inboxSchema.table(
     updatedAt: at("updated_at").notNull(),
   },
   (table) => [
-    index("contacts_workspace_updated").on(
+    index("contacts_workspace_activity").on(
       table.workspaceId,
-      table.lastInteractionAt.desc(),
-      table.contactId.desc(),
+      sql`coalesce(${table.lastInteractionAt}, ${table.createdAt}) desc`,
+      table.contactId.desc().nullsFirst(),
     ),
+    index("contacts_tags_gin").using("gin", table.tags),
   ],
 );
 
@@ -413,10 +454,15 @@ export const broadcasts = inboxSchema.table(
   (table) => [
     index("broadcasts_workspace_newest").on(
       table.workspaceId,
-      table.createdAt.desc(),
-      table.broadcastId.desc(),
+      table.createdAt.desc().nullsFirst(),
+      table.broadcastId.desc().nullsFirst(),
     ),
-    index("broadcasts_scheduled").on(table.status, table.scheduledAt),
+    index("broadcasts_scheduled")
+      .on(table.scheduledAt)
+      .where(sql`${table.status} = 'scheduled'`),
+    index("broadcasts_sending_stale")
+      .on(table.updatedAt)
+      .where(sql`${table.status} = 'sending'`),
     index("broadcasts_social_account").on(table.socialAccountId),
   ],
 );
@@ -438,7 +484,20 @@ export const broadcastRecipients = inboxSchema.table(
   },
   (table) => [
     primaryKey({ columns: [table.broadcastId, table.contactId] }),
-    index("broadcast_recipients_status").on(table.broadcastId, table.status),
-    index("broadcast_recipients_workspace").on(table.workspaceId),
+    index("broadcast_recipients_broadcast_newest").on(
+      table.workspaceId,
+      table.broadcastId,
+      table.createdAt.desc().nullsFirst(),
+      table.contactId.desc().nullsFirst(),
+    ),
+    index("broadcast_recipients_broadcast_status_newest").on(
+      table.broadcastId,
+      table.status,
+      table.createdAt.desc().nullsFirst(),
+      table.contactId.desc().nullsFirst(),
+    ),
+    index("broadcast_recipients_sending_stale")
+      .on(table.updatedAt)
+      .where(sql`${table.status} = 'sending'`),
   ],
 );

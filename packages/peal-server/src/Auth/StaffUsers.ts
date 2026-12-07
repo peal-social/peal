@@ -72,30 +72,36 @@ const users = staffOnly(
     const auth = yield* Auth;
     const instance = yield* inAuth(auth.auth);
     const { adapter } = yield* Effect.promise(() => instance.$context);
-    const by = (field: "email" | "name") =>
+    const rows =
       query === ""
-        ? []
-        : [
-            {
-              field,
-              operator: "contains" as const,
-              value: field === "email" ? query.toLowerCase() : query,
-            },
-          ];
-    const [byEmail, byName] = yield* Effect.promise(() =>
-      Promise.all(
-        (["email", "name"] as const).map((field) =>
-          adapter.findMany<Record<string, unknown>>({
-            model: "user",
-            where: by(field),
-            sortBy: { field: "createdAt", direction: "desc" },
-            limit: offset + usersPageSize + 1,
-          }),
-        ),
-      ),
-    );
+        ? yield* Effect.promise(() =>
+            adapter.findMany<Record<string, unknown>>({
+              model: "user",
+              where: [],
+              sortBy: { field: "createdAt", direction: "desc" },
+              limit: offset + usersPageSize + 1,
+            }),
+          )
+        : yield* Effect.promise(() =>
+            Promise.all(
+              (["email", "name"] as const).map((field) =>
+                adapter.findMany<Record<string, unknown>>({
+                  model: "user",
+                  where: [
+                    {
+                      field,
+                      operator: "contains" as const,
+                      value: field === "email" ? query.toLowerCase() : query,
+                    },
+                  ],
+                  sortBy: { field: "createdAt", direction: "desc" },
+                  limit: offset + usersPageSize + 1,
+                }),
+              ),
+            ),
+          ).pipe(Effect.map(([byEmail, byName]) => [...(byEmail ?? []), ...(byName ?? [])]));
     const seen = new Set<string>();
-    const found = [...(byEmail ?? []), ...(query === "" ? [] : (byName ?? []))]
+    const found = (rows ?? [])
       .filter((row) => (seen.has(String(row["id"])) ? false : (seen.add(String(row["id"])), true)))
       .toSorted((a, b) =>
         String(isoOf(b["createdAt"])).localeCompare(String(isoOf(a["createdAt"]))),
@@ -128,8 +134,12 @@ const user = staffOnly(
       }),
     ).pipe(Effect.orElseSucceed(() => null));
     if (row === null) return answer(404, { _tag: "UserNotFound" });
-    const accounts = yield* Effect.promise(() => context.internalAdapter.findAccounts(userId));
-    const sessions = yield* Effect.promise(() => context.internalAdapter.listSessions(userId));
+    const [accounts, sessions] = yield* Effect.promise(() =>
+      Promise.all([
+        context.internalAdapter.findAccounts(userId),
+        context.internalAdapter.listSessions(userId),
+      ]),
+    );
     const now = DateTime.toEpochMillis(yield* DateTime.now);
     const access = yield* AccessInternalApi.Client;
     const { workspaces } = yield* access

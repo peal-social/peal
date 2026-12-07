@@ -35,8 +35,8 @@ export const rules = automationsSchema.table(
   (table) => [
     index("automations_rules_workspace_created").on(
       table.workspaceId,
-      table.createdAt.desc(),
-      table.automationId.desc(),
+      table.createdAt.desc().nullsFirst(),
+      table.automationId.desc().nullsFirst(),
     ),
     index("automations_rules_workspace_event").on(
       table.workspaceId,
@@ -69,8 +69,8 @@ export const runs = automationsSchema.table(
     index("automations_runs_automation_newest").on(
       table.workspaceId,
       table.automationId,
-      table.startedAt.desc(),
-      table.runId.desc(),
+      table.startedAt.desc().nullsFirst(),
+      table.runId.desc().nullsFirst(),
     ),
   ],
 );
@@ -90,8 +90,8 @@ export const checks = automationsSchema.table(
     index("automations_checks_automation_newest").on(
       table.workspaceId,
       table.automationId,
-      table.checkedAt.desc(),
-      table.checkId.desc(),
+      table.checkedAt.desc().nullsFirst(),
+      table.checkId.desc().nullsFirst(),
     ),
   ],
 );
@@ -112,8 +112,14 @@ export const actions = automationsSchema.table(
   (table) => [
     index("automations_actions_workspace_newest").on(
       table.workspaceId,
-      table.executedAt.desc(),
-      table.actionId.desc(),
+      table.executedAt.desc().nullsFirst(),
+      table.actionId.desc().nullsFirst(),
+    ),
+    index("automations_actions_automation_newest").on(
+      table.workspaceId,
+      table.automationId,
+      table.executedAt.desc().nullsFirst(),
+      table.actionId.desc().nullsFirst(),
     ),
     index("automations_actions_automation_day").on(
       table.workspaceId,
@@ -189,8 +195,8 @@ export const sequences = automationsSchema.table(
   (table) => [
     index("automations_sequences_workspace_newest").on(
       table.workspaceId,
-      table.createdAt.desc(),
-      table.sequenceId.desc(),
+      table.createdAt.desc().nullsFirst(),
+      table.sequenceId.desc().nullsFirst(),
     ),
   ],
 );
@@ -218,8 +224,8 @@ export const enrollments = automationsSchema.table(
     index("automations_enrollments_sequence_newest").on(
       table.workspaceId,
       table.sequenceId,
-      table.enrolledAt.desc(),
-      table.enrollmentId.desc(),
+      table.enrolledAt.desc().nullsFirst(),
+      table.enrollmentId.desc().nullsFirst(),
     ),
     index("automations_enrollments_due").on(table.status, table.nextDueAt),
     index("automations_enrollments_contact_active").on(
@@ -247,8 +253,8 @@ export const workflows = automationsSchema.table(
   (table) => [
     index("automations_workflows_workspace_newest").on(
       table.workspaceId,
-      table.createdAt.desc(),
-      table.workflowId.desc(),
+      table.createdAt.desc().nullsFirst(),
+      table.workflowId.desc().nullsFirst(),
     ),
     index("automations_workflows_active_trigger").on(
       table.workspaceId,
@@ -283,8 +289,8 @@ export const workflowExecutions = automationsSchema.table(
     index("automations_wf_exec_workflow_newest").on(
       table.workspaceId,
       table.workflowId,
-      table.startedAt.desc(),
-      table.executionId.desc(),
+      table.startedAt.desc().nullsFirst(),
+      table.executionId.desc().nullsFirst(),
     ),
     index("automations_wf_exec_due").on(table.status, table.resumeAt),
     index("automations_wf_exec_waiting_reply").on(
@@ -311,7 +317,10 @@ export const workflowExecutionEvents = automationsSchema.table(
     detail: text("detail"),
     at: timestamp("at", { withTimezone: true, mode: "date" }).notNull(),
   },
-  (table) => [index("automations_wf_exec_events_seq").on(table.executionId, table.seq)],
+  (table) => [
+    index("automations_wf_exec_events_seq").on(table.executionId, table.seq),
+    index("automations_wf_exec_events_workspace").on(table.workspaceId),
+  ],
 );
 
 export const workflowReferrals = automationsSchema.table(
@@ -347,8 +356,8 @@ export const adRules = automationsSchema.table(
   (table) => [
     index("automations_ad_rules_workspace_created").on(
       table.workspaceId,
-      table.createdAt.desc(),
-      table.ruleId.desc(),
+      table.createdAt.desc().nullsFirst(),
+      table.ruleId.desc().nullsFirst(),
     ),
     index("automations_ad_rules_active").on(table.status),
   ],
@@ -376,8 +385,20 @@ export const adRuleActivity = automationsSchema.table(
   (table) => [
     index("automations_ad_rule_activity_workspace_newest").on(
       table.workspaceId,
-      table.executedAt.desc(),
-      table.activityId.desc(),
+      table.executedAt.desc().nullsFirst(),
+      table.activityId.desc().nullsFirst(),
+    ),
+    index("automations_ad_rule_activity_rule_newest").on(
+      table.workspaceId,
+      table.ruleId,
+      table.executedAt.desc().nullsFirst(),
+      table.activityId.desc().nullsFirst(),
+    ),
+    index("automations_ad_rule_activity_account_newest").on(
+      table.workspaceId,
+      table.adAccountId,
+      table.executedAt.desc().nullsFirst(),
+      table.activityId.desc().nullsFirst(),
     ),
     index("automations_ad_rule_activity_daily_raises").on(
       table.workspaceId,
@@ -410,11 +431,16 @@ export const approvals = automationsSchema.table(
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
   },
   (table) => [
+    index("automations_approvals_workspace_newest").on(
+      table.workspaceId,
+      table.createdAt.desc().nullsFirst(),
+      table.approvalId.desc().nullsFirst(),
+    ),
     index("automations_approvals_automation_newest").on(
       table.workspaceId,
       table.automationId,
-      table.createdAt.desc(),
-      table.approvalId.desc(),
+      table.createdAt.desc().nullsFirst(),
+      table.approvalId.desc().nullsFirst(),
     ),
     index("automations_approvals_pending_expiry").on(table.status, table.expiresAt),
   ],
@@ -437,8 +463,8 @@ export const templates = automationsSchema.table(
   (table) => [
     index("automations_templates_workspace_newest").on(
       table.workspaceId,
-      table.createdAt.desc(),
-      table.templateId.desc(),
+      table.createdAt.desc().nullsFirst(),
+      table.templateId.desc().nullsFirst(),
     ),
   ],
 );

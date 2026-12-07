@@ -398,33 +398,39 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
       const holdings = yield* socialAccountsInternal.Holdings.get(workspaceId, {
         atLeast: [],
       });
-      const accountIds = holdings?.accounts ?? [];
-      const failures: Array<{
-        readonly socialAccountId: string;
-        readonly platform: typeof PlatformSchema.Type;
-        readonly reason: "reconnectNeeded" | "disabled";
-      }> = [];
-      for (const accountId of accountIds) {
-        if (filter.socialAccountId !== undefined && accountId !== filter.socialAccountId) continue;
-        const access = yield* socialAccountsInternal.Access.get(accountId, { atLeast: [] });
-        if (access === null || access._tag !== "Connected") continue;
-        if (filter.platform !== undefined && access.platform !== filter.platform) continue;
-        if (!isContractPlatform(access.platform)) continue;
-        if (access.reconnectNeeded) {
-          failures.push({
-            socialAccountId: accountId,
-            platform: access.platform,
-            reason: "reconnectNeeded",
-          });
-        } else if (access.disabled) {
-          failures.push({
-            socialAccountId: accountId,
-            platform: access.platform,
-            reason: "disabled",
-          });
-        }
-      }
-      return failures;
+      const accountIds = (holdings?.accounts ?? []).filter(
+        (accountId) => filter.socialAccountId === undefined || accountId === filter.socialAccountId,
+      );
+      const loaded = yield* Effect.forEach(
+        accountIds,
+        (accountId) =>
+          Effect.map(socialAccountsInternal.Access.get(accountId, { atLeast: [] }), (access) => {
+            if (access === null || access._tag !== "Connected") return [];
+            if (filter.platform !== undefined && access.platform !== filter.platform) return [];
+            if (!isContractPlatform(access.platform)) return [];
+            if (access.reconnectNeeded) {
+              return [
+                {
+                  socialAccountId: accountId,
+                  platform: access.platform,
+                  reason: "reconnectNeeded" as const,
+                },
+              ];
+            }
+            if (access.disabled) {
+              return [
+                {
+                  socialAccountId: accountId,
+                  platform: access.platform,
+                  reason: "disabled" as const,
+                },
+              ];
+            }
+            return [];
+          }),
+        { concurrency: 8 },
+      );
+      return loaded.flat();
     }, Effect.orDie);
 
     const handlingOf = (commentId: CommentId, apiHeaders: Headers.Headers) =>

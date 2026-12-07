@@ -1,0 +1,4662 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "80b8ac4d-d943-42ad-8ddb-8b43966611a8",
+  "prevIds": [
+    "d9a65484-f7da-4c94-a704-a663c1439861"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "short_links",
+        "links",
+        "links_post_id"
+      ],
+      "writes": [
+        "s|idx|short_links.links_post_id",
+        "n|idx|short_links.links_post_id",
+        "e|idx|short_links.links_post_id",
+        "n|rel|short_links.links_post_id"
+      ],
+      "reads": [
+        "e|tbl|short_links.links",
+        "n|sch|short_links",
+        "e|col|short_links.links.post_id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "short_links",
+        "links",
+        "links_social_account_id"
+      ],
+      "writes": [
+        "s|idx|short_links.links_social_account_id",
+        "n|idx|short_links.links_social_account_id",
+        "e|idx|short_links.links_social_account_id",
+        "n|rel|short_links.links_social_account_id"
+      ],
+      "reads": [
+        "e|tbl|short_links.links",
+        "n|sch|short_links",
+        "e|col|short_links.links.social_account_id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "broadcast_recipients",
+        "broadcast_recipients_status"
+      ],
+      "writes": [
+        "s|idx|inbox.broadcast_recipients_status",
+        "n|idx|inbox.broadcast_recipients_status",
+        "e|idx|inbox.broadcast_recipients_status",
+        "n|rel|inbox.broadcast_recipients_status"
+      ],
+      "reads": [
+        "e|tbl|inbox.broadcast_recipients",
+        "n|sch|inbox",
+        "e|col|inbox.broadcast_recipients.broadcast_id",
+        "e|col|inbox.broadcast_recipients.status"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "broadcast_recipients",
+        "broadcast_recipients_workspace"
+      ],
+      "writes": [
+        "s|idx|inbox.broadcast_recipients_workspace",
+        "n|idx|inbox.broadcast_recipients_workspace",
+        "e|idx|inbox.broadcast_recipients_workspace",
+        "n|rel|inbox.broadcast_recipients_workspace"
+      ],
+      "reads": [
+        "e|tbl|inbox.broadcast_recipients",
+        "n|sch|inbox",
+        "e|col|inbox.broadcast_recipients.workspace_id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "comments",
+        "comments_workspace"
+      ],
+      "writes": [
+        "s|idx|inbox.comments_workspace",
+        "n|idx|inbox.comments_workspace",
+        "e|idx|inbox.comments_workspace",
+        "n|rel|inbox.comments_workspace"
+      ],
+      "reads": [
+        "e|tbl|inbox.comments",
+        "n|sch|inbox",
+        "e|col|inbox.comments.workspace_id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "contacts",
+        "contacts_workspace_updated"
+      ],
+      "writes": [
+        "s|idx|inbox.contacts_workspace_updated",
+        "n|idx|inbox.contacts_workspace_updated",
+        "e|idx|inbox.contacts_workspace_updated",
+        "n|rel|inbox.contacts_workspace_updated"
+      ],
+      "reads": [
+        "e|tbl|inbox.contacts",
+        "n|sch|inbox",
+        "e|col|inbox.contacts.workspace_id",
+        "e|col|inbox.contacts.last_interaction_at",
+        "e|col|inbox.contacts.contact_id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "short_links",
+        "links",
+        "links_workspace_newest"
+      ],
+      "writes": [
+        "s|idx|short_links.links_workspace_newest",
+        "n|idx|short_links.links_workspace_newest",
+        "e|idx|short_links.links_workspace_newest",
+        "n|rel|short_links.links_workspace_newest"
+      ],
+      "reads": [
+        "n|tbl|short_links.links",
+        "n|sch|short_links",
+        "n|col|short_links.links.workspace_id",
+        "n|col|short_links.links.created_at",
+        "n|col|short_links.links.code"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "d0f9f50e8dca3a9f"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "audit_logs",
+        "logs",
+        "logs_workspace_newest"
+      ],
+      "writes": [
+        "s|idx|audit_logs.logs_workspace_newest",
+        "n|idx|audit_logs.logs_workspace_newest",
+        "e|idx|audit_logs.logs_workspace_newest",
+        "n|rel|audit_logs.logs_workspace_newest"
+      ],
+      "reads": [
+        "n|tbl|audit_logs.logs",
+        "n|sch|audit_logs",
+        "n|col|audit_logs.logs.workspace_id",
+        "n|col|audit_logs.logs.occurred_at",
+        "n|col|audit_logs.logs.id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "c36268a7820b1559"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "audit_logs",
+        "logs",
+        "logs_workspace_action"
+      ],
+      "writes": [
+        "s|idx|audit_logs.logs_workspace_action",
+        "n|idx|audit_logs.logs_workspace_action",
+        "e|idx|audit_logs.logs_workspace_action",
+        "n|rel|audit_logs.logs_workspace_action"
+      ],
+      "reads": [
+        "n|tbl|audit_logs.logs",
+        "n|sch|audit_logs",
+        "n|col|audit_logs.logs.workspace_id",
+        "n|col|audit_logs.logs.action",
+        "n|col|audit_logs.logs.occurred_at",
+        "n|col|audit_logs.logs.id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "53d8c356d1097bcc"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "audit_logs",
+        "logs",
+        "logs_workspace_actor"
+      ],
+      "writes": [
+        "s|idx|audit_logs.logs_workspace_actor",
+        "n|idx|audit_logs.logs_workspace_actor",
+        "e|idx|audit_logs.logs_workspace_actor",
+        "n|rel|audit_logs.logs_workspace_actor"
+      ],
+      "reads": [
+        "n|tbl|audit_logs.logs",
+        "n|sch|audit_logs",
+        "n|col|audit_logs.logs.workspace_id",
+        "n|col|audit_logs.logs.actor_id",
+        "n|col|audit_logs.logs.occurred_at",
+        "n|col|audit_logs.logs.id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "0c316a8546d10600"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "audit_logs",
+        "staff_entries",
+        "staff_entries_newest"
+      ],
+      "writes": [
+        "s|idx|audit_logs.staff_entries_newest",
+        "n|idx|audit_logs.staff_entries_newest",
+        "e|idx|audit_logs.staff_entries_newest",
+        "n|rel|audit_logs.staff_entries_newest"
+      ],
+      "reads": [
+        "n|tbl|audit_logs.staff_entries",
+        "n|sch|audit_logs",
+        "n|col|audit_logs.staff_entries.occurred_at",
+        "n|col|audit_logs.staff_entries.id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "594e98fab31145e3"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "audit_logs",
+        "staff_entries",
+        "staff_entries_staff"
+      ],
+      "writes": [
+        "s|idx|audit_logs.staff_entries_staff",
+        "n|idx|audit_logs.staff_entries_staff",
+        "e|idx|audit_logs.staff_entries_staff",
+        "n|rel|audit_logs.staff_entries_staff"
+      ],
+      "reads": [
+        "n|tbl|audit_logs.staff_entries",
+        "n|sch|audit_logs",
+        "n|col|audit_logs.staff_entries.staff_id",
+        "n|col|audit_logs.staff_entries.occurred_at",
+        "n|col|audit_logs.staff_entries.id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "fc73b22599bf79cc"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "media",
+        "assets",
+        "assets_workspace_newest"
+      ],
+      "writes": [
+        "s|idx|media.assets_workspace_newest",
+        "n|idx|media.assets_workspace_newest",
+        "e|idx|media.assets_workspace_newest",
+        "n|rel|media.assets_workspace_newest"
+      ],
+      "reads": [
+        "n|tbl|media.assets",
+        "n|sch|media",
+        "n|col|media.assets.workspace_id",
+        "n|col|media.assets.created_at",
+        "n|col|media.assets.asset_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "6529179c1c141222"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "publishing",
+        "posts",
+        "posts_workspace_newest"
+      ],
+      "writes": [
+        "s|idx|publishing.posts_workspace_newest",
+        "n|idx|publishing.posts_workspace_newest",
+        "e|idx|publishing.posts_workspace_newest",
+        "n|rel|publishing.posts_workspace_newest"
+      ],
+      "reads": [
+        "n|tbl|publishing.posts",
+        "n|sch|publishing",
+        "n|col|publishing.posts.workspace_id",
+        "n|col|publishing.posts.created_at",
+        "n|col|publishing.posts.post_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "ba42ed96b7f32587"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "legal",
+        "connections",
+        "connections_user"
+      ],
+      "writes": [
+        "s|idx|legal.connections_user",
+        "n|idx|legal.connections_user",
+        "e|idx|legal.connections_user",
+        "n|rel|legal.connections_user"
+      ],
+      "reads": [
+        "n|tbl|legal.connections",
+        "n|sch|legal",
+        "n|col|legal.connections.user_id",
+        "n|col|legal.connections.at",
+        "n|col|legal.connections.id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "147d1d1195838422"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "legal",
+        "requests",
+        "requests_newest"
+      ],
+      "writes": [
+        "s|idx|legal.requests_newest",
+        "n|idx|legal.requests_newest",
+        "e|idx|legal.requests_newest",
+        "n|rel|legal.requests_newest"
+      ],
+      "reads": [
+        "n|tbl|legal.requests",
+        "n|sch|legal",
+        "n|col|legal.requests.answered_at",
+        "n|col|legal.requests.request_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "4a4f552c603c9364"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "notifications",
+        "readers",
+        "readers_user_newest"
+      ],
+      "writes": [
+        "s|idx|notifications.readers_user_newest",
+        "n|idx|notifications.readers_user_newest",
+        "e|idx|notifications.readers_user_newest",
+        "n|rel|notifications.readers_user_newest"
+      ],
+      "reads": [
+        "n|tbl|notifications.readers",
+        "n|sch|notifications",
+        "n|col|notifications.readers.user_id",
+        "n|col|notifications.readers.issued_at",
+        "n|col|notifications.readers.notice_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "f0fd3634cc11a0e5"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "webhooks",
+        "deliveries",
+        "deliveries_workspace_newest"
+      ],
+      "writes": [
+        "s|idx|webhooks.deliveries_workspace_newest",
+        "n|idx|webhooks.deliveries_workspace_newest",
+        "e|idx|webhooks.deliveries_workspace_newest",
+        "n|rel|webhooks.deliveries_workspace_newest"
+      ],
+      "reads": [
+        "n|tbl|webhooks.deliveries",
+        "n|sch|webhooks",
+        "n|col|webhooks.deliveries.workspace_id",
+        "n|col|webhooks.deliveries.created_at",
+        "n|col|webhooks.deliveries.delivery_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "35e7d861e296ee99"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "ads",
+        "boosts",
+        "boosts_workspace_newest"
+      ],
+      "writes": [
+        "s|idx|ads.boosts_workspace_newest",
+        "n|idx|ads.boosts_workspace_newest",
+        "e|idx|ads.boosts_workspace_newest",
+        "n|rel|ads.boosts_workspace_newest"
+      ],
+      "reads": [
+        "n|tbl|ads.boosts",
+        "n|sch|ads",
+        "n|col|ads.boosts.workspace_id",
+        "n|col|ads.boosts.requested_at",
+        "n|col|ads.boosts.boost_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "f49c2a2a09472162"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "blogs",
+        "articles",
+        "articles_workspace_newest"
+      ],
+      "writes": [
+        "s|idx|blogs.articles_workspace_newest",
+        "n|idx|blogs.articles_workspace_newest",
+        "e|idx|blogs.articles_workspace_newest",
+        "n|rel|blogs.articles_workspace_newest"
+      ],
+      "reads": [
+        "n|tbl|blogs.articles",
+        "n|sch|blogs",
+        "n|col|blogs.articles.workspace_id",
+        "n|col|blogs.articles.created_at",
+        "n|col|blogs.articles.article_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "27a569edcc507730"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "analytics",
+        "posts",
+        "posts_social_account_published"
+      ],
+      "writes": [
+        "s|idx|analytics.posts_social_account_published",
+        "n|idx|analytics.posts_social_account_published",
+        "e|idx|analytics.posts_social_account_published",
+        "n|rel|analytics.posts_social_account_published"
+      ],
+      "reads": [
+        "n|tbl|analytics.posts",
+        "n|sch|analytics",
+        "n|col|analytics.posts.social_account_id",
+        "n|col|analytics.posts.published_at",
+        "n|col|analytics.posts.target_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "3eb9170dea083f4b"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "comments",
+        "comments_thread_newest"
+      ],
+      "writes": [
+        "s|idx|inbox.comments_thread_newest",
+        "n|idx|inbox.comments_thread_newest",
+        "e|idx|inbox.comments_thread_newest",
+        "n|rel|inbox.comments_thread_newest"
+      ],
+      "reads": [
+        "n|tbl|inbox.comments",
+        "n|sch|inbox",
+        "n|col|inbox.comments.thread_id",
+        "n|col|inbox.comments.written_at",
+        "n|col|inbox.comments.comment_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "b7ed37dbf6a40748"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "conversations",
+        "conversations_workspace_latest"
+      ],
+      "writes": [
+        "s|idx|inbox.conversations_workspace_latest",
+        "n|idx|inbox.conversations_workspace_latest",
+        "e|idx|inbox.conversations_workspace_latest",
+        "n|rel|inbox.conversations_workspace_latest"
+      ],
+      "reads": [
+        "n|tbl|inbox.conversations",
+        "n|sch|inbox",
+        "n|col|inbox.conversations.workspace_id",
+        "n|col|inbox.conversations.last_message_at",
+        "n|col|inbox.conversations.conversation_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "8a7d4584e57dad60"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "matches",
+        "matches_latest"
+      ],
+      "writes": [
+        "s|idx|inbox.matches_latest",
+        "n|idx|inbox.matches_latest",
+        "e|idx|inbox.matches_latest",
+        "n|rel|inbox.matches_latest"
+      ],
+      "reads": [
+        "n|tbl|inbox.matches",
+        "n|sch|inbox",
+        "n|col|inbox.matches.automation_id",
+        "n|col|inbox.matches.at",
+        "n|col|inbox.matches.comment_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "66f561b3747e5469"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "messages",
+        "messages_latest"
+      ],
+      "writes": [
+        "s|idx|inbox.messages_latest",
+        "n|idx|inbox.messages_latest",
+        "e|idx|inbox.messages_latest",
+        "n|rel|inbox.messages_latest"
+      ],
+      "reads": [
+        "n|tbl|inbox.messages",
+        "n|sch|inbox",
+        "n|col|inbox.messages.conversation_id",
+        "n|col|inbox.messages.sent_at",
+        "n|col|inbox.messages.platform_message_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "002d17b4701c73df"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "threads",
+        "threads_due"
+      ],
+      "writes": [
+        "s|idx|inbox.threads_due",
+        "n|idx|inbox.threads_due",
+        "e|idx|inbox.threads_due",
+        "n|rel|inbox.threads_due"
+      ],
+      "reads": [
+        "n|tbl|inbox.threads",
+        "n|sch|inbox",
+        "n|col|inbox.threads.next_read_at"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "0ad21c055211272c"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "threads",
+        "threads_workspace_newest"
+      ],
+      "writes": [
+        "s|idx|inbox.threads_workspace_newest",
+        "n|idx|inbox.threads_workspace_newest",
+        "e|idx|inbox.threads_workspace_newest",
+        "n|rel|inbox.threads_workspace_newest"
+      ],
+      "reads": [
+        "n|tbl|inbox.threads",
+        "n|sch|inbox",
+        "n|col|inbox.threads.workspace_id",
+        "n|col|inbox.threads.published_at",
+        "n|col|inbox.threads.thread_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "40f27bc294b6ab20"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "auth",
+        "storage",
+        "storage_expires_at"
+      ],
+      "writes": [
+        "s|idx|auth.storage_expires_at",
+        "n|idx|auth.storage_expires_at",
+        "e|idx|auth.storage_expires_at",
+        "n|rel|auth.storage_expires_at"
+      ],
+      "reads": [
+        "n|tbl|auth.storage",
+        "n|sch|auth",
+        "n|col|auth.storage.expires_at"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "13bdc9125acea7d8"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "automation_misses",
+        "automation_misses_latest"
+      ],
+      "writes": [
+        "s|idx|inbox.automation_misses_latest",
+        "n|idx|inbox.automation_misses_latest",
+        "e|idx|inbox.automation_misses_latest",
+        "n|rel|inbox.automation_misses_latest"
+      ],
+      "reads": [
+        "n|tbl|inbox.automation_misses",
+        "n|sch|inbox",
+        "n|col|inbox.automation_misses.automation_id",
+        "n|col|inbox.automation_misses.at",
+        "n|col|inbox.automation_misses.comment_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "abea38bca706591d"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "matches",
+        "matches_status"
+      ],
+      "writes": [
+        "s|idx|inbox.matches_status",
+        "n|idx|inbox.matches_status",
+        "e|idx|inbox.matches_status",
+        "n|rel|inbox.matches_status"
+      ],
+      "reads": [
+        "n|tbl|inbox.matches",
+        "n|sch|inbox",
+        "n|col|inbox.matches.automation_id",
+        "n|col|inbox.matches.status",
+        "n|col|inbox.matches.at",
+        "n|col|inbox.matches.comment_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "81ac16adcabcfa83"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "ads",
+        "staged_changes",
+        "staged_changes_workspace"
+      ],
+      "writes": [
+        "s|idx|ads.staged_changes_workspace",
+        "n|idx|ads.staged_changes_workspace",
+        "e|idx|ads.staged_changes_workspace",
+        "n|rel|ads.staged_changes_workspace"
+      ],
+      "reads": [
+        "n|tbl|ads.staged_changes",
+        "n|sch|ads",
+        "n|col|ads.staged_changes.workspace_id",
+        "n|col|ads.staged_changes.created_at"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "a71cb83ba72625a5"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "mentions",
+        "mentions_workspace_newest"
+      ],
+      "writes": [
+        "s|idx|inbox.mentions_workspace_newest",
+        "n|idx|inbox.mentions_workspace_newest",
+        "e|idx|inbox.mentions_workspace_newest",
+        "n|rel|inbox.mentions_workspace_newest"
+      ],
+      "reads": [
+        "n|tbl|inbox.mentions",
+        "n|sch|inbox",
+        "n|col|inbox.mentions.workspace_id",
+        "n|col|inbox.mentions.mentioned_at",
+        "n|col|inbox.mentions.mention_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "eb56c198bd70537f"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "broadcasts",
+        "broadcasts_workspace_newest"
+      ],
+      "writes": [
+        "s|idx|inbox.broadcasts_workspace_newest",
+        "n|idx|inbox.broadcasts_workspace_newest",
+        "e|idx|inbox.broadcasts_workspace_newest",
+        "n|rel|inbox.broadcasts_workspace_newest"
+      ],
+      "reads": [
+        "n|tbl|inbox.broadcasts",
+        "n|sch|inbox",
+        "n|col|inbox.broadcasts.workspace_id",
+        "n|col|inbox.broadcasts.created_at",
+        "n|col|inbox.broadcasts.broadcast_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "f7f69667085e697d"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "broadcasts",
+        "broadcasts_scheduled"
+      ],
+      "writes": [
+        "s|idx|inbox.broadcasts_scheduled",
+        "n|idx|inbox.broadcasts_scheduled",
+        "e|idx|inbox.broadcasts_scheduled",
+        "n|rel|inbox.broadcasts_scheduled"
+      ],
+      "reads": [
+        "n|tbl|inbox.broadcasts",
+        "n|sch|inbox",
+        "n|col|inbox.broadcasts.scheduled_at"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "921fe2b37134b8ef"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "actions",
+        "automations_actions_workspace_newest"
+      ],
+      "writes": [
+        "s|idx|automations.automations_actions_workspace_newest",
+        "n|idx|automations.automations_actions_workspace_newest",
+        "e|idx|automations.automations_actions_workspace_newest",
+        "n|rel|automations.automations_actions_workspace_newest"
+      ],
+      "reads": [
+        "n|tbl|automations.actions",
+        "n|sch|automations",
+        "n|col|automations.actions.workspace_id",
+        "n|col|automations.actions.executed_at",
+        "n|col|automations.actions.action_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "ffea9501b524001a"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "checks",
+        "automations_checks_automation_newest"
+      ],
+      "writes": [
+        "s|idx|automations.automations_checks_automation_newest",
+        "n|idx|automations.automations_checks_automation_newest",
+        "e|idx|automations.automations_checks_automation_newest",
+        "n|rel|automations.automations_checks_automation_newest"
+      ],
+      "reads": [
+        "n|tbl|automations.checks",
+        "n|sch|automations",
+        "n|col|automations.checks.workspace_id",
+        "n|col|automations.checks.automation_id",
+        "n|col|automations.checks.checked_at",
+        "n|col|automations.checks.check_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "dc8c164b29bb285d"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "rules",
+        "automations_rules_workspace_created"
+      ],
+      "writes": [
+        "s|idx|automations.automations_rules_workspace_created",
+        "n|idx|automations.automations_rules_workspace_created",
+        "e|idx|automations.automations_rules_workspace_created",
+        "n|rel|automations.automations_rules_workspace_created"
+      ],
+      "reads": [
+        "n|tbl|automations.rules",
+        "n|sch|automations",
+        "n|col|automations.rules.workspace_id",
+        "n|col|automations.rules.created_at",
+        "n|col|automations.rules.automation_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "421ab897a9fc2aa8"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "runs",
+        "automations_runs_automation_newest"
+      ],
+      "writes": [
+        "s|idx|automations.automations_runs_automation_newest",
+        "n|idx|automations.automations_runs_automation_newest",
+        "e|idx|automations.automations_runs_automation_newest",
+        "n|rel|automations.automations_runs_automation_newest"
+      ],
+      "reads": [
+        "n|tbl|automations.runs",
+        "n|sch|automations",
+        "n|col|automations.runs.workspace_id",
+        "n|col|automations.runs.automation_id",
+        "n|col|automations.runs.started_at",
+        "n|col|automations.runs.run_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "4f46e4b483235872"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "enrollments",
+        "automations_enrollments_sequence_newest"
+      ],
+      "writes": [
+        "s|idx|automations.automations_enrollments_sequence_newest",
+        "n|idx|automations.automations_enrollments_sequence_newest",
+        "e|idx|automations.automations_enrollments_sequence_newest",
+        "n|rel|automations.automations_enrollments_sequence_newest"
+      ],
+      "reads": [
+        "n|tbl|automations.enrollments",
+        "n|sch|automations",
+        "n|col|automations.enrollments.workspace_id",
+        "n|col|automations.enrollments.sequence_id",
+        "n|col|automations.enrollments.enrolled_at",
+        "n|col|automations.enrollments.enrollment_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "7bedd628e36c6ee5"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "sequences",
+        "automations_sequences_workspace_newest"
+      ],
+      "writes": [
+        "s|idx|automations.automations_sequences_workspace_newest",
+        "n|idx|automations.automations_sequences_workspace_newest",
+        "e|idx|automations.automations_sequences_workspace_newest",
+        "n|rel|automations.automations_sequences_workspace_newest"
+      ],
+      "reads": [
+        "n|tbl|automations.sequences",
+        "n|sch|automations",
+        "n|col|automations.sequences.workspace_id",
+        "n|col|automations.sequences.created_at",
+        "n|col|automations.sequences.sequence_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "0a0d40256d545830"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "workflow_executions",
+        "automations_wf_exec_workflow_newest"
+      ],
+      "writes": [
+        "s|idx|automations.automations_wf_exec_workflow_newest",
+        "n|idx|automations.automations_wf_exec_workflow_newest",
+        "e|idx|automations.automations_wf_exec_workflow_newest",
+        "n|rel|automations.automations_wf_exec_workflow_newest"
+      ],
+      "reads": [
+        "n|tbl|automations.workflow_executions",
+        "n|sch|automations",
+        "n|col|automations.workflow_executions.workspace_id",
+        "n|col|automations.workflow_executions.workflow_id",
+        "n|col|automations.workflow_executions.started_at",
+        "n|col|automations.workflow_executions.execution_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "c0ecb1f21b678bfb"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "workflows",
+        "automations_workflows_workspace_newest"
+      ],
+      "writes": [
+        "s|idx|automations.automations_workflows_workspace_newest",
+        "n|idx|automations.automations_workflows_workspace_newest",
+        "e|idx|automations.automations_workflows_workspace_newest",
+        "n|rel|automations.automations_workflows_workspace_newest"
+      ],
+      "reads": [
+        "n|tbl|automations.workflows",
+        "n|sch|automations",
+        "n|col|automations.workflows.workspace_id",
+        "n|col|automations.workflows.created_at",
+        "n|col|automations.workflows.workflow_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "60102daebaef6fbd"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "ad_rule_activity",
+        "automations_ad_rule_activity_workspace_newest"
+      ],
+      "writes": [
+        "s|idx|automations.automations_ad_rule_activity_workspace_newest",
+        "n|idx|automations.automations_ad_rule_activity_workspace_newest",
+        "e|idx|automations.automations_ad_rule_activity_workspace_newest",
+        "n|rel|automations.automations_ad_rule_activity_workspace_newest"
+      ],
+      "reads": [
+        "n|tbl|automations.ad_rule_activity",
+        "n|sch|automations",
+        "n|col|automations.ad_rule_activity.workspace_id",
+        "n|col|automations.ad_rule_activity.executed_at",
+        "n|col|automations.ad_rule_activity.activity_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "8f4c482c12b32c30"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "ad_rules",
+        "automations_ad_rules_workspace_created"
+      ],
+      "writes": [
+        "s|idx|automations.automations_ad_rules_workspace_created",
+        "n|idx|automations.automations_ad_rules_workspace_created",
+        "e|idx|automations.automations_ad_rules_workspace_created",
+        "n|rel|automations.automations_ad_rules_workspace_created"
+      ],
+      "reads": [
+        "n|tbl|automations.ad_rules",
+        "n|sch|automations",
+        "n|col|automations.ad_rules.workspace_id",
+        "n|col|automations.ad_rules.created_at",
+        "n|col|automations.ad_rules.rule_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "63578592e6555bb9"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "approvals",
+        "automations_approvals_automation_newest"
+      ],
+      "writes": [
+        "s|idx|automations.automations_approvals_automation_newest",
+        "n|idx|automations.automations_approvals_automation_newest",
+        "e|idx|automations.automations_approvals_automation_newest",
+        "n|rel|automations.automations_approvals_automation_newest"
+      ],
+      "reads": [
+        "n|tbl|automations.approvals",
+        "n|sch|automations",
+        "n|col|automations.approvals.workspace_id",
+        "n|col|automations.approvals.automation_id",
+        "n|col|automations.approvals.created_at",
+        "n|col|automations.approvals.approval_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "05b1f6313f06f206"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "templates",
+        "automations_templates_workspace_newest"
+      ],
+      "writes": [
+        "s|idx|automations.automations_templates_workspace_newest",
+        "n|idx|automations.automations_templates_workspace_newest",
+        "e|idx|automations.automations_templates_workspace_newest",
+        "n|rel|automations.automations_templates_workspace_newest"
+      ],
+      "reads": [
+        "n|tbl|automations.templates",
+        "n|sch|automations",
+        "n|col|automations.templates.workspace_id",
+        "n|col|automations.templates.created_at",
+        "n|col|automations.templates.template_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "b840d2f050fac6fc"
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "short_links",
+        "links",
+        "links_workspace_post_newest"
+      ],
+      "writes": [
+        "s|idx|short_links.links_workspace_post_newest",
+        "n|idx|short_links.links_workspace_post_newest",
+        "e|idx|short_links.links_workspace_post_newest",
+        "n|rel|short_links.links_workspace_post_newest"
+      ],
+      "reads": [
+        "n|tbl|short_links.links",
+        "n|sch|short_links",
+        "n|col|short_links.links.workspace_id",
+        "n|col|short_links.links.post_id",
+        "n|col|short_links.links.created_at",
+        "n|col|short_links.links.code"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "short_links",
+        "links",
+        "links_workspace_social_account_newest"
+      ],
+      "writes": [
+        "s|idx|short_links.links_workspace_social_account_newest",
+        "n|idx|short_links.links_workspace_social_account_newest",
+        "e|idx|short_links.links_workspace_social_account_newest",
+        "n|rel|short_links.links_workspace_social_account_newest"
+      ],
+      "reads": [
+        "n|tbl|short_links.links",
+        "n|sch|short_links",
+        "n|col|short_links.links.workspace_id",
+        "n|col|short_links.links.social_account_id",
+        "n|col|short_links.links.created_at",
+        "n|col|short_links.links.code"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "social_accounts",
+        "tokens",
+        "tokens_platform_account_gen"
+      ],
+      "writes": [
+        "s|idx|social_accounts.tokens_platform_account_gen",
+        "n|idx|social_accounts.tokens_platform_account_gen",
+        "e|idx|social_accounts.tokens_platform_account_gen",
+        "n|rel|social_accounts.tokens_platform_account_gen"
+      ],
+      "reads": [
+        "n|tbl|social_accounts.tokens",
+        "n|sch|social_accounts",
+        "n|col|social_accounts.tokens.platform",
+        "n|col|social_accounts.tokens.account_id",
+        "n|col|social_accounts.tokens.generation"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "media",
+        "assets",
+        "assets_workspace_status_newest"
+      ],
+      "writes": [
+        "s|idx|media.assets_workspace_status_newest",
+        "n|idx|media.assets_workspace_status_newest",
+        "e|idx|media.assets_workspace_status_newest",
+        "n|rel|media.assets_workspace_status_newest"
+      ],
+      "reads": [
+        "n|tbl|media.assets",
+        "n|sch|media",
+        "n|col|media.assets.workspace_id",
+        "n|col|media.assets.status",
+        "n|col|media.assets.created_at",
+        "n|col|media.assets.asset_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "publishing",
+        "posts",
+        "posts_workspace_status_newest"
+      ],
+      "writes": [
+        "s|idx|publishing.posts_workspace_status_newest",
+        "n|idx|publishing.posts_workspace_status_newest",
+        "e|idx|publishing.posts_workspace_status_newest",
+        "n|rel|publishing.posts_workspace_status_newest"
+      ],
+      "reads": [
+        "n|tbl|publishing.posts",
+        "n|sch|publishing",
+        "n|col|publishing.posts.workspace_id",
+        "n|col|publishing.posts.status",
+        "n|col|publishing.posts.created_at",
+        "n|col|publishing.posts.post_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "publishing",
+        "posts",
+        "posts_workspace_queue_newest"
+      ],
+      "writes": [
+        "s|idx|publishing.posts_workspace_queue_newest",
+        "n|idx|publishing.posts_workspace_queue_newest",
+        "e|idx|publishing.posts_workspace_queue_newest",
+        "n|rel|publishing.posts_workspace_queue_newest"
+      ],
+      "reads": [
+        "n|tbl|publishing.posts",
+        "n|sch|publishing",
+        "n|col|publishing.posts.workspace_id",
+        "n|col|publishing.posts.queue_id",
+        "n|col|publishing.posts.created_at",
+        "n|col|publishing.posts.post_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "notifications",
+        "readers",
+        "readers_user_unread"
+      ],
+      "writes": [
+        "s|idx|notifications.readers_user_unread",
+        "n|idx|notifications.readers_user_unread",
+        "e|idx|notifications.readers_user_unread",
+        "n|rel|notifications.readers_user_unread"
+      ],
+      "reads": [
+        "n|tbl|notifications.readers",
+        "n|sch|notifications",
+        "n|col|notifications.readers.user_id",
+        "n|col|notifications.readers.issued_at",
+        "n|col|notifications.readers.notice_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "webhooks",
+        "deliveries",
+        "deliveries_workspace_endpoint_newest"
+      ],
+      "writes": [
+        "s|idx|webhooks.deliveries_workspace_endpoint_newest",
+        "n|idx|webhooks.deliveries_workspace_endpoint_newest",
+        "e|idx|webhooks.deliveries_workspace_endpoint_newest",
+        "n|rel|webhooks.deliveries_workspace_endpoint_newest"
+      ],
+      "reads": [
+        "n|tbl|webhooks.deliveries",
+        "n|sch|webhooks",
+        "n|col|webhooks.deliveries.workspace_id",
+        "n|col|webhooks.deliveries.endpoint_id",
+        "n|col|webhooks.deliveries.created_at",
+        "n|col|webhooks.deliveries.delivery_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "webhooks",
+        "deliveries",
+        "deliveries_workspace_status_newest"
+      ],
+      "writes": [
+        "s|idx|webhooks.deliveries_workspace_status_newest",
+        "n|idx|webhooks.deliveries_workspace_status_newest",
+        "e|idx|webhooks.deliveries_workspace_status_newest",
+        "n|rel|webhooks.deliveries_workspace_status_newest"
+      ],
+      "reads": [
+        "n|tbl|webhooks.deliveries",
+        "n|sch|webhooks",
+        "n|col|webhooks.deliveries.workspace_id",
+        "n|col|webhooks.deliveries.status",
+        "n|col|webhooks.deliveries.created_at",
+        "n|col|webhooks.deliveries.delivery_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "webhooks",
+        "deliveries",
+        "deliveries_workspace_resource_newest"
+      ],
+      "writes": [
+        "s|idx|webhooks.deliveries_workspace_resource_newest",
+        "n|idx|webhooks.deliveries_workspace_resource_newest",
+        "e|idx|webhooks.deliveries_workspace_resource_newest",
+        "n|rel|webhooks.deliveries_workspace_resource_newest"
+      ],
+      "reads": [
+        "n|tbl|webhooks.deliveries",
+        "n|sch|webhooks",
+        "n|col|webhooks.deliveries.workspace_id",
+        "n|col|webhooks.deliveries.resource_id",
+        "n|col|webhooks.deliveries.created_at",
+        "n|col|webhooks.deliveries.delivery_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "webhooks",
+        "header_values",
+        "header_values_unsettled"
+      ],
+      "writes": [
+        "s|idx|webhooks.header_values_unsettled",
+        "n|idx|webhooks.header_values_unsettled",
+        "e|idx|webhooks.header_values_unsettled",
+        "n|rel|webhooks.header_values_unsettled"
+      ],
+      "reads": [
+        "n|tbl|webhooks.header_values",
+        "n|sch|webhooks",
+        "n|col|webhooks.header_values.created_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "webhooks",
+        "signing_secrets",
+        "signing_secrets_unsettled"
+      ],
+      "writes": [
+        "s|idx|webhooks.signing_secrets_unsettled",
+        "n|idx|webhooks.signing_secrets_unsettled",
+        "e|idx|webhooks.signing_secrets_unsettled",
+        "n|rel|webhooks.signing_secrets_unsettled"
+      ],
+      "reads": [
+        "n|tbl|webhooks.signing_secrets",
+        "n|sch|webhooks",
+        "n|col|webhooks.signing_secrets.created_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "ads",
+        "accounts",
+        "accounts_connection"
+      ],
+      "writes": [
+        "s|idx|ads.accounts_connection",
+        "n|idx|ads.accounts_connection",
+        "e|idx|ads.accounts_connection",
+        "n|rel|ads.accounts_connection"
+      ],
+      "reads": [
+        "n|tbl|ads.accounts",
+        "n|sch|ads",
+        "n|col|ads.accounts.connection_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "ads",
+        "boosts",
+        "boosts_workspace_post_newest"
+      ],
+      "writes": [
+        "s|idx|ads.boosts_workspace_post_newest",
+        "n|idx|ads.boosts_workspace_post_newest",
+        "e|idx|ads.boosts_workspace_post_newest",
+        "n|rel|ads.boosts_workspace_post_newest"
+      ],
+      "reads": [
+        "n|tbl|ads.boosts",
+        "n|sch|ads",
+        "n|col|ads.boosts.workspace_id",
+        "n|col|ads.boosts.post_id",
+        "n|col|ads.boosts.requested_at",
+        "n|col|ads.boosts.boost_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "ads",
+        "boosts",
+        "boosts_workspace_account_newest"
+      ],
+      "writes": [
+        "s|idx|ads.boosts_workspace_account_newest",
+        "n|idx|ads.boosts_workspace_account_newest",
+        "e|idx|ads.boosts_workspace_account_newest",
+        "n|rel|ads.boosts_workspace_account_newest"
+      ],
+      "reads": [
+        "n|tbl|ads.boosts",
+        "n|sch|ads",
+        "n|col|ads.boosts.workspace_id",
+        "n|col|ads.boosts.ad_account_id",
+        "n|col|ads.boosts.requested_at",
+        "n|col|ads.boosts.boost_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "ads",
+        "listings",
+        "listings_connection_taken"
+      ],
+      "writes": [
+        "s|idx|ads.listings_connection_taken",
+        "n|idx|ads.listings_connection_taken",
+        "e|idx|ads.listings_connection_taken",
+        "n|rel|ads.listings_connection_taken"
+      ],
+      "reads": [
+        "n|tbl|ads.listings",
+        "n|sch|ads",
+        "n|col|ads.listings.connection_id",
+        "n|col|ads.listings.taken_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "ads",
+        "listings",
+        "listings_workspace_taken"
+      ],
+      "writes": [
+        "s|idx|ads.listings_workspace_taken",
+        "n|idx|ads.listings_workspace_taken",
+        "e|idx|ads.listings_workspace_taken",
+        "n|rel|ads.listings_workspace_taken"
+      ],
+      "reads": [
+        "n|tbl|ads.listings",
+        "n|sch|ads",
+        "n|col|ads.listings.workspace_id",
+        "n|col|ads.listings.taken_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "ads",
+        "listings",
+        "listings_network_taken"
+      ],
+      "writes": [
+        "s|idx|ads.listings_network_taken",
+        "n|idx|ads.listings_network_taken",
+        "e|idx|ads.listings_network_taken",
+        "n|rel|ads.listings_network_taken"
+      ],
+      "reads": [
+        "n|tbl|ads.listings",
+        "n|sch|ads",
+        "n|col|ads.listings.network",
+        "n|col|ads.listings.taken_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "actions",
+        "automations_actions_automation_newest"
+      ],
+      "writes": [
+        "s|idx|automations.automations_actions_automation_newest",
+        "n|idx|automations.automations_actions_automation_newest",
+        "e|idx|automations.automations_actions_automation_newest",
+        "n|rel|automations.automations_actions_automation_newest"
+      ],
+      "reads": [
+        "n|tbl|automations.actions",
+        "n|sch|automations",
+        "n|col|automations.actions.workspace_id",
+        "n|col|automations.actions.automation_id",
+        "n|col|automations.actions.executed_at",
+        "n|col|automations.actions.action_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "ad_rule_activity",
+        "automations_ad_rule_activity_rule_newest"
+      ],
+      "writes": [
+        "s|idx|automations.automations_ad_rule_activity_rule_newest",
+        "n|idx|automations.automations_ad_rule_activity_rule_newest",
+        "e|idx|automations.automations_ad_rule_activity_rule_newest",
+        "n|rel|automations.automations_ad_rule_activity_rule_newest"
+      ],
+      "reads": [
+        "n|tbl|automations.ad_rule_activity",
+        "n|sch|automations",
+        "n|col|automations.ad_rule_activity.workspace_id",
+        "n|col|automations.ad_rule_activity.rule_id",
+        "n|col|automations.ad_rule_activity.executed_at",
+        "n|col|automations.ad_rule_activity.activity_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "ad_rule_activity",
+        "automations_ad_rule_activity_account_newest"
+      ],
+      "writes": [
+        "s|idx|automations.automations_ad_rule_activity_account_newest",
+        "n|idx|automations.automations_ad_rule_activity_account_newest",
+        "e|idx|automations.automations_ad_rule_activity_account_newest",
+        "n|rel|automations.automations_ad_rule_activity_account_newest"
+      ],
+      "reads": [
+        "n|tbl|automations.ad_rule_activity",
+        "n|sch|automations",
+        "n|col|automations.ad_rule_activity.workspace_id",
+        "n|col|automations.ad_rule_activity.ad_account_id",
+        "n|col|automations.ad_rule_activity.executed_at",
+        "n|col|automations.ad_rule_activity.activity_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "approvals",
+        "automations_approvals_workspace_newest"
+      ],
+      "writes": [
+        "s|idx|automations.automations_approvals_workspace_newest",
+        "n|idx|automations.automations_approvals_workspace_newest",
+        "e|idx|automations.automations_approvals_workspace_newest",
+        "n|rel|automations.automations_approvals_workspace_newest"
+      ],
+      "reads": [
+        "n|tbl|automations.approvals",
+        "n|sch|automations",
+        "n|col|automations.approvals.workspace_id",
+        "n|col|automations.approvals.created_at",
+        "n|col|automations.approvals.approval_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "automations",
+        "workflow_execution_events",
+        "automations_wf_exec_events_workspace"
+      ],
+      "writes": [
+        "s|idx|automations.automations_wf_exec_events_workspace",
+        "n|idx|automations.automations_wf_exec_events_workspace",
+        "e|idx|automations.automations_wf_exec_events_workspace",
+        "n|rel|automations.automations_wf_exec_events_workspace"
+      ],
+      "reads": [
+        "n|tbl|automations.workflow_execution_events",
+        "n|sch|automations",
+        "n|col|automations.workflow_execution_events.workspace_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "blogs",
+        "articles",
+        "articles_workspace_status_newest"
+      ],
+      "writes": [
+        "s|idx|blogs.articles_workspace_status_newest",
+        "n|idx|blogs.articles_workspace_status_newest",
+        "e|idx|blogs.articles_workspace_status_newest",
+        "n|rel|blogs.articles_workspace_status_newest"
+      ],
+      "reads": [
+        "n|tbl|blogs.articles",
+        "n|sch|blogs",
+        "n|col|blogs.articles.workspace_id",
+        "n|col|blogs.articles.status",
+        "n|col|blogs.articles.created_at",
+        "n|col|blogs.articles.article_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "blogs",
+        "articles",
+        "articles_workspace_social_account_newest"
+      ],
+      "writes": [
+        "s|idx|blogs.articles_workspace_social_account_newest",
+        "n|idx|blogs.articles_workspace_social_account_newest",
+        "e|idx|blogs.articles_workspace_social_account_newest",
+        "n|rel|blogs.articles_workspace_social_account_newest"
+      ],
+      "reads": [
+        "n|tbl|blogs.articles",
+        "n|sch|blogs",
+        "n|col|blogs.articles.workspace_id",
+        "n|col|blogs.articles.social_account_id",
+        "n|col|blogs.articles.created_at",
+        "n|col|blogs.articles.article_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "analytics",
+        "days",
+        "days_day"
+      ],
+      "writes": [
+        "s|idx|analytics.days_day",
+        "n|idx|analytics.days_day",
+        "e|idx|analytics.days_day",
+        "n|rel|analytics.days_day"
+      ],
+      "reads": [
+        "n|tbl|analytics.days",
+        "n|sch|analytics",
+        "n|col|analytics.days.day"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "analytics",
+        "posts",
+        "posts_published_at"
+      ],
+      "writes": [
+        "s|idx|analytics.posts_published_at",
+        "n|idx|analytics.posts_published_at",
+        "e|idx|analytics.posts_published_at",
+        "n|rel|analytics.posts_published_at"
+      ],
+      "reads": [
+        "n|tbl|analytics.posts",
+        "n|sch|analytics",
+        "n|col|analytics.posts.published_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "analytics",
+        "reads",
+        "reads_day"
+      ],
+      "writes": [
+        "s|idx|analytics.reads_day",
+        "n|idx|analytics.reads_day",
+        "e|idx|analytics.reads_day",
+        "n|rel|analytics.reads_day"
+      ],
+      "reads": [
+        "n|tbl|analytics.reads",
+        "n|sch|analytics",
+        "n|col|analytics.reads.day"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "analytics",
+        "social_accounts",
+        "social_accounts_platform"
+      ],
+      "writes": [
+        "s|idx|analytics.social_accounts_platform",
+        "n|idx|analytics.social_accounts_platform",
+        "e|idx|analytics.social_accounts_platform",
+        "n|rel|analytics.social_accounts_platform"
+      ],
+      "reads": [
+        "n|tbl|analytics.social_accounts",
+        "n|sch|analytics",
+        "n|col|analytics.social_accounts.platform"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "broadcast_recipients",
+        "broadcast_recipients_broadcast_newest"
+      ],
+      "writes": [
+        "s|idx|inbox.broadcast_recipients_broadcast_newest",
+        "n|idx|inbox.broadcast_recipients_broadcast_newest",
+        "e|idx|inbox.broadcast_recipients_broadcast_newest",
+        "n|rel|inbox.broadcast_recipients_broadcast_newest"
+      ],
+      "reads": [
+        "n|tbl|inbox.broadcast_recipients",
+        "n|sch|inbox",
+        "n|col|inbox.broadcast_recipients.workspace_id",
+        "n|col|inbox.broadcast_recipients.broadcast_id",
+        "n|col|inbox.broadcast_recipients.created_at",
+        "n|col|inbox.broadcast_recipients.contact_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "broadcast_recipients",
+        "broadcast_recipients_broadcast_status_newest"
+      ],
+      "writes": [
+        "s|idx|inbox.broadcast_recipients_broadcast_status_newest",
+        "n|idx|inbox.broadcast_recipients_broadcast_status_newest",
+        "e|idx|inbox.broadcast_recipients_broadcast_status_newest",
+        "n|rel|inbox.broadcast_recipients_broadcast_status_newest"
+      ],
+      "reads": [
+        "n|tbl|inbox.broadcast_recipients",
+        "n|sch|inbox",
+        "n|col|inbox.broadcast_recipients.broadcast_id",
+        "n|col|inbox.broadcast_recipients.status",
+        "n|col|inbox.broadcast_recipients.created_at",
+        "n|col|inbox.broadcast_recipients.contact_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "broadcast_recipients",
+        "broadcast_recipients_sending_stale"
+      ],
+      "writes": [
+        "s|idx|inbox.broadcast_recipients_sending_stale",
+        "n|idx|inbox.broadcast_recipients_sending_stale",
+        "e|idx|inbox.broadcast_recipients_sending_stale",
+        "n|rel|inbox.broadcast_recipients_sending_stale"
+      ],
+      "reads": [
+        "n|tbl|inbox.broadcast_recipients",
+        "n|sch|inbox",
+        "n|col|inbox.broadcast_recipients.updated_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "broadcasts",
+        "broadcasts_sending_stale"
+      ],
+      "writes": [
+        "s|idx|inbox.broadcasts_sending_stale",
+        "n|idx|inbox.broadcasts_sending_stale",
+        "e|idx|inbox.broadcasts_sending_stale",
+        "n|rel|inbox.broadcasts_sending_stale"
+      ],
+      "reads": [
+        "n|tbl|inbox.broadcasts",
+        "n|sch|inbox",
+        "n|col|inbox.broadcasts.updated_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "comments",
+        "comments_thread_own_parent"
+      ],
+      "writes": [
+        "s|idx|inbox.comments_thread_own_parent",
+        "n|idx|inbox.comments_thread_own_parent",
+        "e|idx|inbox.comments_thread_own_parent",
+        "n|rel|inbox.comments_thread_own_parent"
+      ],
+      "reads": [
+        "n|tbl|inbox.comments",
+        "n|sch|inbox",
+        "n|col|inbox.comments.thread_id",
+        "n|col|inbox.comments.parent_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "comments",
+        "comments_workspace_written"
+      ],
+      "writes": [
+        "s|idx|inbox.comments_workspace_written",
+        "n|idx|inbox.comments_workspace_written",
+        "e|idx|inbox.comments_workspace_written",
+        "n|rel|inbox.comments_workspace_written"
+      ],
+      "reads": [
+        "n|tbl|inbox.comments",
+        "n|sch|inbox",
+        "n|col|inbox.comments.workspace_id",
+        "n|col|inbox.comments.written_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "contacts",
+        "contacts_workspace_activity"
+      ],
+      "writes": [
+        "s|idx|inbox.contacts_workspace_activity",
+        "n|idx|inbox.contacts_workspace_activity",
+        "e|idx|inbox.contacts_workspace_activity",
+        "n|rel|inbox.contacts_workspace_activity"
+      ],
+      "reads": [
+        "n|tbl|inbox.contacts",
+        "n|sch|inbox",
+        "n|col|inbox.contacts.workspace_id",
+        "n|col|inbox.contacts.contact_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "contacts",
+        "contacts_tags_gin"
+      ],
+      "writes": [
+        "s|idx|inbox.contacts_tags_gin",
+        "n|idx|inbox.contacts_tags_gin",
+        "e|idx|inbox.contacts_tags_gin",
+        "n|rel|inbox.contacts_tags_gin"
+      ],
+      "reads": [
+        "n|tbl|inbox.contacts",
+        "n|sch|inbox",
+        "n|col|inbox.contacts.tags"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "conversations",
+        "conversations_workspace_unread"
+      ],
+      "writes": [
+        "s|idx|inbox.conversations_workspace_unread",
+        "n|idx|inbox.conversations_workspace_unread",
+        "e|idx|inbox.conversations_workspace_unread",
+        "n|rel|inbox.conversations_workspace_unread"
+      ],
+      "reads": [
+        "n|tbl|inbox.conversations",
+        "n|sch|inbox",
+        "n|col|inbox.conversations.workspace_id",
+        "n|col|inbox.conversations.last_message_at",
+        "n|col|inbox.conversations.conversation_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "conversations",
+        "conversations_last_message_at"
+      ],
+      "writes": [
+        "s|idx|inbox.conversations_last_message_at",
+        "n|idx|inbox.conversations_last_message_at",
+        "e|idx|inbox.conversations_last_message_at",
+        "n|rel|inbox.conversations_last_message_at"
+      ],
+      "reads": [
+        "n|tbl|inbox.conversations",
+        "n|sch|inbox",
+        "n|col|inbox.conversations.last_message_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "review_doubts",
+        "review_doubts_review"
+      ],
+      "writes": [
+        "s|idx|inbox.review_doubts_review",
+        "n|idx|inbox.review_doubts_review",
+        "e|idx|inbox.review_doubts_review",
+        "n|rel|inbox.review_doubts_review"
+      ],
+      "reads": [
+        "n|tbl|inbox.review_doubts",
+        "n|sch|inbox",
+        "n|col|inbox.review_doubts.review_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "reviews",
+        "reviews_workspace_newest"
+      ],
+      "writes": [
+        "s|idx|inbox.reviews_workspace_newest",
+        "n|idx|inbox.reviews_workspace_newest",
+        "e|idx|inbox.reviews_workspace_newest",
+        "n|rel|inbox.reviews_workspace_newest"
+      ],
+      "reads": [
+        "n|tbl|inbox.reviews",
+        "n|sch|inbox",
+        "n|col|inbox.reviews.workspace_id",
+        "n|col|inbox.reviews.updated_at",
+        "n|col|inbox.reviews.review_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "inbox",
+        "threads",
+        "threads_workspace_post"
+      ],
+      "writes": [
+        "s|idx|inbox.threads_workspace_post",
+        "n|idx|inbox.threads_workspace_post",
+        "e|idx|inbox.threads_workspace_post",
+        "n|rel|inbox.threads_workspace_post"
+      ],
+      "reads": [
+        "n|tbl|inbox.threads",
+        "n|sch|inbox",
+        "n|col|inbox.threads.workspace_id",
+        "n|col|inbox.threads.post_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "short_links",
+        "table": "links",
+        "name": "links_workspace_post_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "post_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "code",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "short_links",
+        "table": "links",
+        "name": "links_workspace_social_account_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "social_account_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "code",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "social_accounts",
+        "table": "tokens",
+        "name": "tokens_platform_account_gen",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "platform",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "account_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "generation",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "media",
+        "table": "assets",
+        "name": "assets_workspace_status_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "asset_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "publishing",
+        "table": "posts",
+        "name": "posts_workspace_status_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "post_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "publishing",
+        "table": "posts",
+        "name": "posts_workspace_queue_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "queue_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "post_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"queue_id\" is not null",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "notifications",
+        "table": "readers",
+        "name": "readers_user_unread",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "issued_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "notice_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"read\" = false",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "webhooks",
+        "table": "deliveries",
+        "name": "deliveries_workspace_endpoint_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "endpoint_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "delivery_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "webhooks",
+        "table": "deliveries",
+        "name": "deliveries_workspace_status_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "delivery_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "webhooks",
+        "table": "deliveries",
+        "name": "deliveries_workspace_resource_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "resource_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "delivery_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "webhooks",
+        "table": "header_values",
+        "name": "header_values_unsettled",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"version\" is null",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "webhooks",
+        "table": "signing_secrets",
+        "name": "signing_secrets_unsettled",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"version\" is null",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "accounts",
+        "name": "accounts_connection",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "connection_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "boosts",
+        "name": "boosts_workspace_post_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "post_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "requested_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "boost_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "boosts",
+        "name": "boosts_workspace_account_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "ad_account_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "requested_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "boost_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "listings",
+        "name": "listings_connection_taken",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "connection_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "taken_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "listings",
+        "name": "listings_workspace_taken",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "taken_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ads",
+        "table": "listings",
+        "name": "listings_network_taken",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "network",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "taken_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "actions",
+        "name": "automations_actions_automation_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "automation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "executed_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "action_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rule_activity",
+        "name": "automations_ad_rule_activity_rule_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "rule_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "executed_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "activity_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "ad_rule_activity",
+        "name": "automations_ad_rule_activity_account_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "ad_account_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "executed_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "activity_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "approvals",
+        "name": "automations_approvals_workspace_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "approval_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "automations",
+        "table": "workflow_execution_events",
+        "name": "automations_wf_exec_events_workspace",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "blogs",
+        "table": "articles",
+        "name": "articles_workspace_status_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "article_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "blogs",
+        "table": "articles",
+        "name": "articles_workspace_social_account_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "social_account_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "article_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "days",
+        "name": "days_day",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "day",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "posts",
+        "name": "posts_published_at",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "published_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "reads",
+        "name": "reads_day",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "day",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "social_accounts",
+        "name": "social_accounts_platform",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "platform",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "broadcast_recipients",
+        "name": "broadcast_recipients_broadcast_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "broadcast_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "contact_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "broadcast_recipients",
+        "name": "broadcast_recipients_broadcast_status_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "broadcast_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "contact_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "broadcast_recipients",
+        "name": "broadcast_recipients_sending_stale",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "updated_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"status\" = 'sending'",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "broadcasts",
+        "name": "broadcasts_sending_stale",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "updated_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"status\" = 'sending'",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "comments",
+        "name": "comments_thread_own_parent",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "thread_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "parent_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"from_social_account\" = true",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "comments",
+        "name": "comments_workspace_written",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "written_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contacts",
+        "name": "contacts_workspace_activity",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "coalesce(\"last_interaction_at\", \"created_at\") desc",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "contact_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "contacts",
+        "name": "contacts_tags_gin",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "tags",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "gin",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "conversations",
+        "name": "conversations_workspace_unread",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "last_message_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "conversation_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"status\" = 'active' and \"last_from_others_at\" is not null and (\"read_at\" is null or \"read_at\" < \"last_from_others_at\")",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "conversations",
+        "name": "conversations_last_message_at",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "last_message_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "review_doubts",
+        "name": "review_doubts_review",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "review_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "reviews",
+        "name": "reviews_workspace_newest",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "updated_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "review_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "inbox",
+        "table": "threads",
+        "name": "threads_workspace_post",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "post_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"post_id\" is not null",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"short_links\",\"links_post_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"short_links\",\"links_social_account_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"inbox\",\"comments_workspace\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"inbox\",\"contacts_workspace_updated\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"inbox\",\"broadcast_recipients_status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"inbox\",\"broadcast_recipients_workspace\"]"
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"short_links\",\"links_workspace_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "code",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"audit_logs\",\"logs_workspace_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "occurred_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"audit_logs\",\"logs_workspace_action\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "action",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "occurred_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"audit_logs\",\"logs_workspace_actor\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "actor_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "occurred_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"audit_logs\",\"staff_entries_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "occurred_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"audit_logs\",\"staff_entries_staff\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "staff_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "occurred_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"media\",\"assets_workspace_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "asset_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"publishing\",\"posts_workspace_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "post_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"legal\",\"connections_user\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"legal\",\"requests_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "answered_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "request_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"notifications\",\"readers_user_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "issued_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "notice_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"webhooks\",\"deliveries_workspace_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "delivery_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"ads\",\"boosts_workspace_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "requested_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "boost_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"blogs\",\"articles_workspace_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "article_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"analytics\",\"posts_social_account_published\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "social_account_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "published_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "target_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"inbox\",\"comments_thread_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "thread_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "written_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "comment_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"inbox\",\"conversations_workspace_latest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "last_message_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "conversation_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"inbox\",\"matches_latest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "automation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "comment_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"inbox\",\"messages_latest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "conversation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "sent_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "platform_message_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"inbox\",\"threads_due\"]",
+      "set": {
+        "where": "\"next_read_at\" is not null"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"inbox\",\"threads_workspace_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "published_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "thread_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"auth\",\"storage_expires_at\"]",
+      "set": {
+        "where": "\"expires_at\" is not null"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"inbox\",\"automation_misses_latest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "automation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "comment_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"inbox\",\"matches_status\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "automation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "comment_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"ads\",\"staged_changes_workspace\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"inbox\",\"mentions_workspace_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "mentioned_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "mention_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"inbox\",\"broadcasts_workspace_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "broadcast_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"inbox\",\"broadcasts_scheduled\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "scheduled_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "where": "\"status\" = 'scheduled'"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"automations\",\"automations_actions_workspace_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "executed_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "action_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"automations\",\"automations_checks_automation_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "automation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "checked_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "check_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"automations\",\"automations_rules_workspace_created\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "automation_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"automations\",\"automations_runs_automation_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "automation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "started_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "run_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"automations\",\"automations_enrollments_sequence_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "sequence_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "enrolled_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "enrollment_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"automations\",\"automations_sequences_workspace_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "sequence_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"automations\",\"automations_wf_exec_workflow_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "workflow_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "started_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "execution_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"automations\",\"automations_workflows_workspace_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "workflow_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"automations\",\"automations_ad_rule_activity_workspace_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "executed_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "activity_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"automations\",\"automations_ad_rules_workspace_created\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "rule_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"automations\",\"automations_approvals_automation_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "automation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "approval_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"automations\",\"automations_templates_workspace_newest\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "template_id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ]
+      }
+    }
+  ]
+}

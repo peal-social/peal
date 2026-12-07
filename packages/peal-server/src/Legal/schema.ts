@@ -30,7 +30,11 @@ export const connections = legalSchema.table(
   },
   (table) => [
     // A person's own, newest first; an authority's request by person.
-    index("connections_user").on(table.userId, table.at.desc(), table.id.desc()),
+    index("connections_user").on(
+      table.userId,
+      table.at.desc().nullsFirst(),
+      table.id.desc().nullsFirst(),
+    ),
     // An authority's request by workspace.
     index("connections_workspace").on(table.workspaceId, table.at),
     // A day's term removes everything before it.
@@ -72,7 +76,12 @@ export const requests = legalSchema.table(
     accounts: integer("accounts"),
     connections: integer("connections"),
   },
-  (table) => [index("requests_newest").on(table.answeredAt.desc(), table.requestId.desc())],
+  (table) => [
+    index("requests_newest").on(
+      table.answeredAt.desc().nullsFirst(),
+      table.requestId.desc().nullsFirst(),
+    ),
+  ],
 );
 
 /**

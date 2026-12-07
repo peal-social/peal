@@ -86,31 +86,37 @@ export const AutomationsLive = Automations.toLayer(
       if (actor._tag !== "Member") return yield* MissingPermission.make({ permission: readInbox });
       const workspace = yield* workspaces.get(actor.workspaceId);
       const day = DateTime.formatIsoDateUtc(yield* DateTime.now);
-      const rows: Array<AutomationRow> = [];
-      for (const automationId of workspace.automations) {
-        const s = yield* automations.get(automationId);
-        if (s._tag !== "Live" || s.workspaceId !== actor.workspaceId) continue;
-        rows.push({
-          automationId,
-          scope: s.scope,
-          keywords: s.keywords,
-          reply: s.reply,
-          dm: dmOf(s),
-          commentReply: commentReplyOf(s),
-          publicReplyPolicy: publicReplyPolicyOf(s),
-          matchMode: matchModeOf(s),
-          repeatPolicy: repeatPolicyOf(s),
-          audience: audienceOf(s),
-          actions: actionsOf(s),
-          alsoMatchInDms: alsoMatchInDmsOf(s),
-          triggers: triggersOf(s),
-          paused: s.paused,
-          answersFrom: s.answersFrom,
-          repliesToday: repliesOn(s, day),
-          startedBy: s.startedBy,
-        });
-      }
-      return rows;
+      const loaded = yield* Effect.forEach(
+        workspace.automations,
+        (automationId) =>
+          Effect.map(automations.get(automationId), (s): ReadonlyArray<AutomationRow> =>
+            s._tag !== "Live" || s.workspaceId !== actor.workspaceId
+              ? []
+              : [
+                  {
+                    automationId,
+                    scope: s.scope,
+                    keywords: s.keywords,
+                    reply: s.reply,
+                    dm: dmOf(s),
+                    commentReply: commentReplyOf(s),
+                    publicReplyPolicy: publicReplyPolicyOf(s),
+                    matchMode: matchModeOf(s),
+                    repeatPolicy: repeatPolicyOf(s),
+                    audience: audienceOf(s),
+                    actions: actionsOf(s),
+                    alsoMatchInDms: alsoMatchInDmsOf(s),
+                    triggers: triggersOf(s),
+                    paused: s.paused,
+                    answersFrom: s.answersFrom,
+                    repliesToday: repliesOn(s, day),
+                    startedBy: s.startedBy,
+                  },
+                ],
+          ),
+        { concurrency: 8 },
+      );
+      return loaded.flat();
     });
   }),
 );

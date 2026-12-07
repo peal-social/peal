@@ -14,7 +14,7 @@ import { BoostLedger } from "../Boost/BoostLedger.projection.ts";
 import { StatusName } from "../Boost/BoostState.ts";
 import { Currency } from "../Money.ts";
 import { readAds } from "../Permissions.ts";
-import { Insights } from "./Insights.ts";
+import { type InsightDay, Insights } from "./Insights.ts";
 import { InsightTotals, noTotals, totalsOf } from "./Totals.ts";
 
 /** One boost of a post with what its campaign added up to, as last read from its network. */
@@ -75,29 +75,62 @@ export const PostInsightsLive = PostInsights.toLayer(
         if (page.cursor === null) break;
         after = parseCursor(page.cursor);
       }
-      return yield* Effect.forEach(rows, (row) =>
-        Effect.gen(function* () {
-          const s = yield* boosts.get(row.boostId);
-          const campaignId = s._tag === "Asked" ? s.objects.campaignId : null;
-          const totals =
-            campaignId === null
-              ? noTotals
-              : totalsOf(
-                  yield* insights.days(row.adAccountId, always, {
-                    _tag: "Objects",
-                    objectIds: [campaignId],
-                  }),
-                );
-          return {
-            boostId: row.boostId,
-            adAccountId: row.adAccountId,
-            status: row.status,
-            currency: row.currency,
-            campaignId,
-            ...totals,
-          };
-        }),
+      const resolved = yield* Effect.forEach(
+        rows,
+        (row) =>
+          Effect.map(boosts.get(row.boostId), (s) => ({
+            row,
+            campaignId: s._tag === "Asked" ? s.objects.campaignId : null,
+          })),
+        { concurrency: 8 },
       );
+      const campaignsByAccount = new Map<AdAccountId, Set<string>>();
+      for (const { row, campaignId } of resolved) {
+        if (campaignId === null) continue;
+        let ids = campaignsByAccount.get(row.adAccountId);
+        if (ids === undefined) {
+          ids = new Set();
+          campaignsByAccount.set(row.adAccountId, ids);
+        }
+        ids.add(campaignId);
+      }
+      const daysByAccountAndCampaign = new Map<string, Array<InsightDay>>();
+      yield* Effect.forEach(
+        [...campaignsByAccount.entries()],
+        ([adAccountId, objectIds]) =>
+          Effect.map(
+            insights.days(adAccountId, always, {
+              _tag: "Objects",
+              objectIds: [...objectIds],
+            }),
+            (days) => {
+              for (const day of days) {
+                const key = `${adAccountId}\u0000${day.objectId}`;
+                let list = daysByAccountAndCampaign.get(key);
+                if (list === undefined) {
+                  list = [];
+                  daysByAccountAndCampaign.set(key, list);
+                }
+                list.push(day);
+              }
+            },
+          ),
+        { concurrency: 4, discard: true },
+      );
+      return resolved.map(({ row, campaignId }) => {
+        const totals =
+          campaignId === null
+            ? noTotals
+            : totalsOf(daysByAccountAndCampaign.get(`${row.adAccountId}\u0000${campaignId}`) ?? []);
+        return {
+          boostId: row.boostId,
+          adAccountId: row.adAccountId,
+          status: row.status,
+          currency: row.currency,
+          campaignId,
+          ...totals,
+        };
+      });
     });
   }),
 );
