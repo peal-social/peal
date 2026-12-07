@@ -472,9 +472,19 @@ const WorkspaceArea = Html.component({
     const tr = createTranslator(locale);
     const pathname = route._tag === "Home" ? `/${wsId}` : AppRoute.print(route);
 
-    const role = Option.flatMap(AsyncResult.value(h.queries.members), (snapshot) =>
+    const membersRole = Option.flatMap(AsyncResult.value(h.queries.members), (snapshot) =>
       Option.flatMap(snapshot.state, (s) => Option.fromUndefinedOr(s.members[user.id])),
     );
+    const workspacesRole = Option.flatMap(AsyncResult.value(h.queries.workspaces), (list) =>
+      Option.fromUndefinedOr(list.workspaces.find((w) => w.workspaceId === wsId)?.role),
+    );
+    const role = Option.orElse(membersRole, () => workspacesRole);
+    const permissionsPending =
+      Option.isNone(role) &&
+      (AsyncResult.isInitial(h.queries.members) ||
+        AsyncResult.isInitial(h.queries.workspaces) ||
+        h.queries.members.waiting ||
+        h.queries.workspaces.waiting);
 
     const permissions = Option.match(role, {
       onNone: () => [],
@@ -659,6 +669,7 @@ const WorkspaceArea = Html.component({
                 ],
                 pathname,
                 permissions,
+                permissionsPending,
                 sidebarCollapsed: model.sidebarCollapsed,
                 stoppingImpersonation: model.stoppingImpersonation,
                 switcherOpen: model.switcherOpen,

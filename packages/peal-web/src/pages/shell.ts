@@ -30,7 +30,7 @@ import type { IconNode } from "lucide";
 import { icon } from "peal-ui/effect/icon";
 import type { MenuEntry } from "peal-ui/effect/overlays";
 import { pealMark } from "peal-ui/effect/peal-mark";
-import { uiButton, uiLinkButton, uiThemeToggle } from "peal-ui/effect/primitives";
+import { uiButton, uiLinkButton, uiSkeleton, uiThemeToggle } from "peal-ui/effect/primitives";
 import { uiWorkspaceShell } from "peal-ui/effect/workspace/shell";
 import {
   uiAccountMenu,
@@ -177,6 +177,7 @@ export interface WorkspaceFrameOptions<Msg, R = never> {
   readonly workspaces: readonly WorkspaceOption[];
   readonly pathname: string;
   readonly permissions: readonly string[];
+  readonly permissionsPending?: boolean;
   readonly unreadNotifications: number;
   readonly sidebarCollapsed: boolean;
   readonly switcherOpen: boolean;
@@ -303,14 +304,40 @@ export const workspaceFrame = <Msg, R = never>(
           workspaces: options.workspaces,
         }),
         h.div.class("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5").children(
-          nav.section !== "settings"
-            ? nav.groups.map((group, gi) =>
-                group.group === null
-                  ? h.div
-                      .key(`g-${gi}`)
-                      .class("flex flex-col gap-0.5")
-                      .children(
-                        ...group.links.map((item) => {
+          options.permissionsPending === true
+            ? h.div
+                .class("flex flex-col gap-1 px-1 py-0.5")
+                .children(
+                  uiSkeleton(h, "h-7 w-full rounded-lg"),
+                  uiSkeleton(h, "h-7 w-full rounded-lg"),
+                  uiSkeleton(h, "h-7 w-full rounded-lg"),
+                  uiSkeleton(h, "h-7 w-full rounded-lg"),
+                )
+            : nav.section !== "settings"
+              ? nav.groups.map((group, gi) =>
+                  group.group === null
+                    ? h.div
+                        .key(`g-${gi}`)
+                        .class("flex flex-col gap-0.5")
+                        .children(
+                          ...group.links.map((item) => {
+                            const itemIcon = pageIconMap[item.page];
+                            const goLetter = goKeys[item.page];
+
+                            return uiSidebarItem(h, {
+                              active: item.current,
+                              collapsed: isCollapsed,
+                              href: linkHref(item.href),
+                              ...(itemIcon !== undefined ? { icon: itemIcon } : {}),
+                              label: pageLabelOf(options.tr, item.page),
+                              ...(goLetter !== undefined
+                                ? { shortcut: ["G", goLetter.toUpperCase()] }
+                                : {}),
+                            });
+                          }),
+                        )
+                    : uiSidebarSection(h, {
+                        children: group.links.map((item) => {
                           const itemIcon = pageIconMap[item.page];
                           const goLetter = goKeys[item.page];
 
@@ -325,44 +352,40 @@ export const workspaceFrame = <Msg, R = never>(
                               : {}),
                           });
                         }),
-                      )
-                  : uiSidebarSection(h, {
-                      children: group.links.map((item) => {
-                        const itemIcon = pageIconMap[item.page];
-                        const goLetter = goKeys[item.page];
-
-                        return uiSidebarItem(h, {
-                          active: item.current,
-                          collapsed: isCollapsed,
-                          href: linkHref(item.href),
-                          ...(itemIcon !== undefined ? { icon: itemIcon } : {}),
-                          label: pageLabelOf(options.tr, item.page),
-                          ...(goLetter !== undefined
-                            ? { shortcut: ["G", goLetter.toUpperCase()] }
-                            : {}),
-                        });
+                        collapsed: isCollapsed,
+                        title: options.tr.t(`WorkspaceShell.groups.${group.group}`),
                       }),
-                      collapsed: isCollapsed,
-                      title: options.tr.t(`WorkspaceShell.groups.${group.group}`),
+                )
+              : h.div.class("flex flex-col gap-2").children(
+                  uiSidebarItem(h, {
+                    className: "rounded-full text-ink-tertiary hover:text-foreground",
+                    collapsed: isCollapsed,
+                    href: linkHref(`/${options.workspaceId}`),
+                    icon: ArrowLeft,
+                    label: options.tr.t("WorkspaceShell.back", {
+                      section: options.tr.t(`WorkspaceShell.sections.${nav.section}`),
                     }),
-              )
-            : h.div.class("flex flex-col gap-2").children(
-                uiSidebarItem(h, {
-                  className: "rounded-full text-ink-tertiary hover:text-foreground",
-                  collapsed: isCollapsed,
-                  href: linkHref(`/${options.workspaceId}`),
-                  icon: ArrowLeft,
-                  label: options.tr.t("WorkspaceShell.back", {
-                    section: options.tr.t(`WorkspaceShell.sections.${nav.section}`),
                   }),
-                }),
-                ...nav.sectionGroups.map((group, gi) =>
-                  group.group === null
-                    ? h.div
-                        .key(`sg-${gi}`)
-                        .class("flex flex-col gap-0.5")
-                        .children(
-                          ...group.links.map((item) =>
+                  ...nav.sectionGroups.map((group, gi) =>
+                    group.group === null
+                      ? h.div
+                          .key(`sg-${gi}`)
+                          .class("flex flex-col gap-0.5")
+                          .children(
+                            ...group.links.map((item) =>
+                              uiSidebarItem(h, {
+                                active: item.current,
+                                ...(item.page === "notifications" && options.unreadNotifications > 0
+                                  ? { badge: options.unreadNotifications }
+                                  : {}),
+                                collapsed: isCollapsed,
+                                href: linkHref(item.href),
+                                label: pageLabelOf(options.tr, item.page),
+                              }),
+                            ),
+                          )
+                      : uiSidebarSection(h, {
+                          children: group.links.map((item) =>
                             uiSidebarItem(h, {
                               active: item.current,
                               ...(item.page === "notifications" && options.unreadNotifications > 0
@@ -373,24 +396,11 @@ export const workspaceFrame = <Msg, R = never>(
                               label: pageLabelOf(options.tr, item.page),
                             }),
                           ),
-                        )
-                    : uiSidebarSection(h, {
-                        children: group.links.map((item) =>
-                          uiSidebarItem(h, {
-                            active: item.current,
-                            ...(item.page === "notifications" && options.unreadNotifications > 0
-                              ? { badge: options.unreadNotifications }
-                              : {}),
-                            collapsed: isCollapsed,
-                            href: linkHref(item.href),
-                            label: pageLabelOf(options.tr, item.page),
-                          }),
-                        ),
-                        collapsed: isCollapsed,
-                        title: options.tr.t(`WorkspaceShell.sectionGroups.${group.group}`),
-                      }),
+                          collapsed: isCollapsed,
+                          title: options.tr.t(`WorkspaceShell.sectionGroups.${group.group}`),
+                        }),
+                  ),
                 ),
-              ),
         ),
         // Rail footer: quiet Settings, Mode switch, Admin (staff), sleek Account row + Sign out
         h.div
