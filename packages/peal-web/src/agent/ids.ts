@@ -1,3 +1,6 @@
+import { Context, DateTime, Effect } from "effect";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+
 // The ids the web app makes for the agent model: a conversation's, before
 // its first message, and each message's, a UUIDv7 so messages order by id
 // (the model's `MessageId`). A message sent again keeps its id, so the
@@ -5,6 +8,18 @@
 
 const hex = (bytes: Uint8Array): string =>
   [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+
+/**
+ * Source of ten random bytes for agent UUIDv7 generation. Override via
+ * `Layer.succeed(AgentRandomBytes, ...)` alongside `TestClock` in tests so
+ * generated ids are fully deterministic.
+ */
+export const AgentRandomBytes = Context.Reference<Effect.Effect<Uint8Array>>(
+  "@peal/web/AgentRandomBytes",
+  {
+    defaultValue: () => Effect.sync(() => SecureRandom.randomBytesUnsafe(10)),
+  },
+);
 
 /**
  * A UUIDv7 for an instant (milliseconds since the epoch) and ten random
@@ -30,16 +45,22 @@ export const uuidV7Of = (millis: number, random: Uint8Array): string => {
   return `${text.slice(0, 8)}-${text.slice(8, 12)}-${text.slice(12, 16)}-${text.slice(16, 20)}-${text.slice(20)}`;
 };
 
-const randomBytes = (): Uint8Array => globalThis.crypto.getRandomValues(new Uint8Array(10));
+const nextUuidV7: Effect.Effect<string> = Effect.gen(function* generateUuidV7() {
+  const millis = DateTime.toEpochMillis(yield* DateTime.now);
+  const drawRandom = yield* AgentRandomBytes;
+  const random = yield* drawRandom;
 
-/** A new message's id. */
-export const newMessageId = (): string => uuidV7Of(Date.now(), randomBytes());
+  return uuidV7Of(millis, random);
+});
 
-/** A new conversation's id. */
-export const newConversationId = (): string => uuidV7Of(Date.now(), randomBytes());
+/** A new message's id, using Effect's `Clock` so tests can drive it with `TestClock`. */
+export const newMessageId = (): Effect.Effect<string> => nextUuidV7;
 
-/** A new skill's id: its author's, chosen once. */
-export const newSkillId = (): string => uuidV7Of(Date.now(), randomBytes());
+/** A new conversation's id, using Effect's `Clock` so tests can drive it with `TestClock`. */
+export const newConversationId = (): Effect.Effect<string> => nextUuidV7;
+
+/** A new skill's id: its author's, chosen once, using Effect's `Clock`. */
+export const newSkillId = (): Effect.Effect<string> => nextUuidV7;
 
 /** The desk of a person in a workspace, as the model keys their lists. */
 export const deskOf = (workspaceId: string, userId: string): string => `${workspaceId}/${userId}`;

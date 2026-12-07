@@ -6,7 +6,7 @@ import { Pencil, Plus, Power, RefreshCw, Trash2 } from "lucide";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Label, maxLabelLength } from "peal-domain-social-accounts/Account/Profile";
-import { Login, Platform as ChannelPlatformSchema } from "peal-domain-social-accounts/Platform";
+import { Platform as ChannelPlatformSchema } from "peal-domain-social-accounts/Platform";
 import type { Platform as ChannelPlatform } from "peal-domain-social-accounts/Platform";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { icon } from "peal-ui/effect/icon";
@@ -28,16 +28,11 @@ import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { loadAnew } from "#app-context.ts";
+import { StartChannelConnectCommand } from "#browser/storage-commands.ts";
 import { viewOfChannel } from "#channels/channel-filter.ts";
 import { channelTitle } from "#channels/channel-name.ts";
 import { channelErrorOf } from "#channels/channel-refusal.ts";
-import {
-  ConnectableSchema,
-  connectWithSecret,
-  fetchConnectables,
-  startConnect,
-} from "#channels/connect-api.ts";
-import { rememberConnection } from "#channels/pending-connection.ts";
+import { ConnectableSchema, connectWithSecret, fetchConnectables } from "#channels/connect-api.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
 
@@ -623,7 +618,6 @@ const knownPlatforms: readonly {
 ];
 
 const decodePlatform = Schema.decodeUnknownOption(ChannelPlatformSchema);
-const decodeLogin = Schema.decodeUnknownOption(Login);
 
 const NewChannelSecretMsg = UiSchema.TaggedEnum({
   ChangedIdentifier: { value: Schema.String },
@@ -641,7 +635,17 @@ const NewChannelMsg = UiSchema.TaggedEnum({
   ConnectablesFailed: { message: Schema.String },
   ConnectablesLoaded: { connectables: Schema.Array(ConnectableSchema) },
   ConnectFailed: { message: Schema.String },
+  RedirectReady: { url: Schema.String },
 });
+
+const navigateChannelExternalCmd = Command.make(
+  "NewChannel/NavigateExternal",
+  { args: Schema.Struct({ url: Schema.String }) },
+  ({ url }) =>
+    Effect.sync(() => {
+      loadAnew(url);
+    }),
+);
 
 const loadConnectablesCmd = Command.make(
   "NewChannel/LoadConnectables",
@@ -656,64 +660,6 @@ const loadConnectablesCmd = Command.make(
             message: tr.t("PlatformConnect.loadFailed"),
           }),
         onSuccess: (connectables) => NewChannelMsg.ConnectablesLoaded({ connectables }),
-      }),
-    );
-  },
-);
-
-const startOAuthConnectCmd = Command.make(
-  "NewChannel/StartOAuthConnect",
-  {
-    args: Schema.Struct({
-      locale: Schema.Literals(["en", "fr"]),
-      login: Schema.NullOr(Schema.String),
-      platform: Schema.String,
-      reconnectAccountId: Schema.NullOr(Schema.String),
-      server: Schema.String,
-      workspaceId: Schema.String,
-    }),
-  },
-  ({ locale, login, platform, reconnectAccountId, server, workspaceId }) => {
-    const tr = createTranslator(locale);
-    const parsedPlatform = decodePlatform(platform === "wordpress-com" ? "wordpressCom" : platform);
-
-    if (Option.isNone(parsedPlatform)) {
-      return Effect.succeed(
-        NewChannelMsg.ConnectFailed({
-          message: tr.t("ChannelsPage.errors.platformNotSupported"),
-        }),
-      );
-    }
-
-    const parsedLogin = login === null ? Option.none() : decodeLogin(login);
-    const trimmedServer = server.trim();
-
-    rememberConnection({ platform: parsedPlatform.value, workspaceId });
-
-    return startConnect({
-      ...(Option.isSome(parsedLogin) ? { login: parsedLogin.value } : {}),
-      platform: parsedPlatform.value,
-      ...(trimmedServer === "" ? {} : { server: trimmedServer }),
-      ...(reconnectAccountId === null || reconnectAccountId === ""
-        ? {}
-        : { socialAccountId: reconnectAccountId }),
-      workspaceId,
-    }).pipe(
-      Effect.match({
-        onFailure: (refused) => {
-          const key = channelErrorOf(refused.kind, refused.reason);
-
-          return NewChannelMsg.ConnectFailed({
-            message: tr.has(`ChannelsPage.errors.${key}`)
-              ? tr.t(`ChannelsPage.errors.${key}`)
-              : tr.t("ChannelsPage.errors.unknown"),
-          });
-        },
-        onSuccess: (url) => {
-          loadAnew(url);
-
-          return NewChannelMsg.ConnectFailed({ message: "" });
-        },
       }),
     );
   },
@@ -981,14 +927,20 @@ export const NewChannelPage = Html.component({
       }
 
       return $.evolve({ connecting: true, error: null }).run(
-        startOAuthConnectCmd.make({
+        StartChannelConnectCommand.make({
           locale: $.props.locale,
           login,
           platform: $.props.platform,
           reconnectAccountId: $.props.reconnectAccountId,
           server: $.model.server,
           workspaceId: $.props.workspaceId,
-        }),
+        }).pipe(
+          Command.map((outcome) =>
+            outcome._tag === "Redirect"
+              ? NewChannelMsg.RedirectReady({ url: outcome.url })
+              : NewChannelMsg.ConnectFailed({ message: outcome.message }),
+          ),
+        ),
       );
     },
     ConnectablesFailed: ($, { message }) => $.evolve({ connectablesLoaded: true, error: message }),
@@ -999,6 +951,8 @@ export const NewChannelPage = Html.component({
         connecting: message === "",
         error: message === "" ? null : message,
       }),
+    RedirectReady: ($, { url }) =>
+      $.run(navigateChannelExternalCmd.make({ url }).pipe(Command.asNoop)),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);

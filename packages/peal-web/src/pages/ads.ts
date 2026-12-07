@@ -29,10 +29,10 @@ import {
 } from "peal-ui/effect/primitives";
 import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
 import { digitsOfCurrency, formatMoney } from "#ads/money.ts";
-import { rememberAdSignIn, signInErrorOf, startAdSignIn } from "#ads/sign-in.ts";
 import { AdsUI } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { CurrentCalendarDayQuery, loadAnew } from "#app-context.ts";
+import { StartAdSignInCommand } from "#browser/storage-commands.ts";
 import { createTranslator } from "#i18n/translator.ts";
 
 const lastDaysFromCalendarDay = (
@@ -43,20 +43,16 @@ const lastDaysFromCalendarDay = (
   const y = Number(parts[0]);
   const m = Number(parts[1]);
   const d = Number(parts[2]);
-  const untilDate = new Date(
-    Date.UTC(
-      Number.isFinite(y) ? y : 2026,
-      Number.isFinite(m) ? m - 1 : 0,
-      Number.isFinite(d) ? d : 1,
-    ),
-  );
-  const sinceDate = new Date(untilDate.getTime() - (days - 1) * 86_400_000);
-  const fmt = (date: Date) =>
-    `${String(date.getUTCFullYear()).padStart(4, "0")}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+  const untilDate = DateTime.makeUnsafe({
+    day: Number.isFinite(d) ? d : 1,
+    month: Number.isFinite(m) ? m : 1,
+    year: Number.isFinite(y) ? y : 2026,
+  });
+  const sinceDate = DateTime.subtract(untilDate, { days: days - 1 });
 
   return {
-    since: fmt(sinceDate),
-    until: fmt(untilDate),
+    since: DateTime.formatIsoDateUtc(sinceDate),
+    until: DateTime.formatIsoDateUtc(untilDate),
   };
 };
 
@@ -421,8 +417,6 @@ const AdAccountInsightsPanel = Html.component({
 // Main Ads Page (/ads)
 // ---------------------------------------------------------------------------
 
-const decodeNetwork = Schema.decodeUnknownOption(Network);
-
 const AdsCommandError = Schema.Union([AdsUI.DisconnectAdAccount.error, AdsUI.StopBoost.error]);
 
 const AdsRetryAction = Schema.Union([
@@ -446,48 +440,16 @@ const AdsMsg = UiSchema.TaggedEnum({
   Failed: { message: Schema.String },
   OpenedDisconnectConfirm: { adAccountId: Schema.String, name: Schema.String },
   OpenedStopBoostConfirm: { boostId: Schema.String },
+  RedirectReady: { url: Schema.String },
 });
 
-const startAdSignInCmd = Command.make(
-  "Ads/StartSignIn",
-  {
-    args: Schema.Struct({
-      locale: Schema.Literals(["en", "fr"]),
-      network: Network,
-      workspaceId: Schema.String,
+const navigateAdsExternalCmd = Command.make(
+  "Ads/NavigateExternal",
+  { args: Schema.Struct({ url: Schema.String }) },
+  ({ url }) =>
+    Effect.sync(() => {
+      loadAnew(url);
     }),
-  },
-  ({ locale, network, workspaceId }) => {
-    const tr = createTranslator(locale);
-    const parsed = decodeNetwork(network);
-
-    if (Option.isNone(parsed)) {
-      return Effect.succeed(AdsMsg.Failed({ message: tr.t("Ads.errors.unknown") }));
-    }
-
-    rememberAdSignIn({ network: parsed.value, workspaceId });
-
-    return startAdSignIn(workspaceId, parsed.value).pipe(
-      Effect.match({
-        onFailure: (refused) => {
-          const err = signInErrorOf(refused);
-          const msg =
-            err.key === "signInFailed"
-              ? tr.t("Ads.errors.signInFailed", { reason: err.reason })
-              : tr.has(`Ads.errors.${err.key}`)
-                ? tr.t(`Ads.errors.${err.key}`)
-                : tr.t("Ads.errors.unknown");
-
-          return AdsMsg.Failed({ message: msg });
-        },
-        onSuccess: (url) => {
-          loadAnew(url);
-
-          return AdsMsg.Done();
-        },
-      }),
-    );
-  },
 );
 
 export const AdsPage = Html.component({
@@ -550,11 +512,17 @@ export const AdsPage = Html.component({
         error: null,
         googleDisclosureOpen: false,
       }).run(
-        startAdSignInCmd.make({
+        StartAdSignInCommand.make({
           locale: $.props.locale,
           network,
           workspaceId: $.props.workspaceId,
-        }),
+        }).pipe(
+          Command.map((outcome) =>
+            outcome._tag === "Redirect"
+              ? AdsMsg.RedirectReady({ url: outcome.url })
+              : AdsMsg.Failed({ message: outcome.message }),
+          ),
+        ),
       );
     },
     ClickedDisconnectAccount: ($, { adAccountId }) => {
@@ -637,6 +605,10 @@ export const AdsPage = Html.component({
     OpenedDisconnectConfirm: ($, { adAccountId, name }) =>
       $.evolve({ confirmDisconnect: { adAccountId, name } }),
     OpenedStopBoostConfirm: ($, { boostId }) => $.evolve({ confirmStopBoostId: boostId }),
+    RedirectReady: ($, { url }) =>
+      $.evolve({ connectingNetwork: null }).run(
+        navigateAdsExternalCmd.make({ url }).pipe(Command.asNoop),
+      ),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);

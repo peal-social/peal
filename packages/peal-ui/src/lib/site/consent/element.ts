@@ -62,6 +62,8 @@ const phone = "(max-width: 639.98px)";
 // The card starts leaving this long before the art's exit ends.
 const leaveMs = 200;
 
+let nextTitleId = 0;
+
 /** The notice, which start.ts defines once a page needs it. */
 export class PealConsent extends HTMLElement {
   #art: CookieArt | undefined;
@@ -120,7 +122,8 @@ export class PealConsent extends HTMLElement {
     const locale = localeOf(this.dataset["locale"]);
     const t = consentMessages[locale];
     this.#messages = t;
-    const id = `peal-consent-title-${Math.random().toString(36).slice(2)}`;
+    nextTitleId += 1;
+    const id = `peal-consent-title-${String(nextTitleId)}`;
 
     const region = element("section", "peal-consent");
     region.setAttribute("role", "region");
@@ -287,7 +290,7 @@ export class PealConsent extends HTMLElement {
       const date = new Intl.DateTimeFormat(localeOf(this.dataset["locale"]), {
         dateStyle: "long",
         timeZone: "UTC",
-      }).format(new Date(given.day * 86_400_000));
+      }).format(given.day * 86_400_000);
 
       parts.status.textContent = (given.answer === "allowed" ? t.allowed : t.refused).replace(
         "{date}",

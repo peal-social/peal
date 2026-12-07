@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "peal",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Social media publishing, inbox, and analytics for teams and AI agents. With Peal's MCP server and skill, your agent lists connected accounts, writes drafts, checks platform rules, schedules and publishes posts, answers comments, and reads analytics in the Peal workspace you sign in to.",
   "author": {
     "name": "Peal",

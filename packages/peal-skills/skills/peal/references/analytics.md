@@ -70,9 +70,8 @@ asks:
 ```sh
 curl -X PUT "$PEAL_URL/api/v1/links/settings" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
   -H "Idempotency-Key: $IDEMPOTENCY" \
-  -d '{"byDefault":true}'
+  --json '{"byDefault":true}'
 ```
 
 ## Audit logs

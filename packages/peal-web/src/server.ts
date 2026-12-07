@@ -2,7 +2,7 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import path from "node:path";
-import { Effect, Option, Schema } from "effect";
+import { DateTime, Effect, Option, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { isRefusedPath } from "#api/path-spelling.ts";
 import { serverUrl } from "#api/server-url.ts";
@@ -236,7 +236,7 @@ const handleRequest = async (
     }
   }
 
-  const startMs = Date.now();
+  const startMs = DateTime.now.pipe(Effect.map(DateTime.toEpochMillis), Effect.runSync);
   const webRequest = toWebRequest(req, origin);
   const span = createWebSpanContext(webRequest.headers.get("traceparent"));
 
@@ -261,7 +261,7 @@ const handleRequest = async (
 
     await sendWebResponse(res, finalResponse);
     recordWebRequest({
-      endMs: Date.now(),
+      endMs: DateTime.now.pipe(Effect.map(DateTime.toEpochMillis), Effect.runSync),
       method: req.method ?? "GET",
       pathname,
       span,
@@ -323,7 +323,7 @@ const handleRequest = async (
     await respond(rendered, true);
   } catch (error: unknown) {
     recordWebRequest({
-      endMs: Date.now(),
+      endMs: DateTime.now.pipe(Effect.map(DateTime.toEpochMillis), Effect.runSync),
       error,
       method: req.method ?? "GET",
       pathname,

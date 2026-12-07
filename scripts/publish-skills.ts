@@ -11,8 +11,10 @@
 //     Registry, checks idempotency, exchanges GitHub Actions OIDC (or uses
 //     `MCP_REGISTRY_TOKEN`), and publishes;
 //   bun scripts/publish-skills.ts clawhub [--dry-run]
-//     bundles `packages/peal-skills/skills/peal/`, checks idempotency via
-//     `@distilled.cloud/clawhub`, and publishes with `CLAWHUB_TOKEN`;
+//     bundles `packages/peal-skills/skills/peal/` as the ClawHub skill and
+//     `packages/peal-skills/` as the ClawHub bundle plugin, checks
+//     idempotency via `@distilled.cloud/clawhub`, and publishes both with
+//     `CLAWHUB_TOKEN`;
 //   bun scripts/publish-skills.ts all [--dry-run]
 //     runs both MCP Registry and ClawHub publishers.
 import { readdir, readFile } from "node:fs/promises";
@@ -365,6 +367,114 @@ export const loadSkillBundle = (
     },
   });
 
+/**
+ * What the ClawHub bundle plugin ships, relative to `packages/peal-skills`:
+ * the host manifests, the MCP server configs, the skills and what describes
+ * them. Build files (`project.json`, `tsconfig.json`, `oxlint.config.ts`),
+ * tests and the MCP Registry's `server.json` stay out.
+ */
+export const PLUGIN_BUNDLE_ENTRIES = [
+  ".claude-plugin",
+  ".codex-plugin",
+  ".cursor-plugin",
+  ".mcp.json",
+  "CHANGELOG.md",
+  "LICENSE",
+  "NOTICE",
+  "README.md",
+  "assets",
+  "mcp.json",
+  "plugin.json",
+  "skills",
+] as const;
+
+export interface PluginBundle {
+  readonly changelog: string;
+  readonly displayName: string;
+  readonly files: readonly SkillBundleFile[];
+  readonly name: string;
+  readonly version: string;
+}
+
+export const loadPluginBundle = (
+  root: string = repoRoot
+): Effect.Effect<PluginBundle, PublishSkillsError> =>
+  Effect.tryPromise({
+    catch: (cause) =>
+      new PublishSkillsError({
+        cause,
+        message: `Failed to bundle the packages/peal-skills plugin: ${String(cause)}`,
+        stage: "load-plugin-bundle",
+      }),
+    try: async () => {
+      const skillsPkgDir = path.join(root, "packages", "peal-skills");
+
+      const manifest = decodePluginManifest(
+        await readFile(path.join(skillsPkgDir, "plugin.json"), "utf-8")
+      );
+
+      const changelog = sectionOf(
+        await readFile(path.join(skillsPkgDir, "CHANGELOG.md"), "utf-8"),
+        manifest.version
+      );
+
+      if (changelog === undefined) {
+        throw new Error(
+          `packages/peal-skills/CHANGELOG.md has no entry for ${manifest.version}`
+        );
+      }
+
+      const entries = await readdir(skillsPkgDir, { withFileTypes: true });
+      const allowed = new Set<string>(PLUGIN_BUNDLE_ENTRIES);
+
+      const nested = await Promise.all(
+        entries
+          .filter((entry) => allowed.has(entry.name))
+          .map(async (entry): Promise<readonly SkillBundleFile[]> => {
+            const fullPath = path.join(skillsPkgDir, entry.name);
+
+            if (entry.isDirectory()) {
+              return await collectFiles(skillsPkgDir, fullPath);
+            }
+
+            const buffer = await readFile(fullPath);
+            const copy = new Uint8Array(new ArrayBuffer(buffer.byteLength));
+            copy.set(buffer);
+
+            return [
+              {
+                bytes: copy,
+                contentType: contentTypeFor(entry.name),
+                relPath: entry.name,
+              },
+            ];
+          })
+      );
+
+      const files = nested
+        .flat()
+        .toSorted((left, right) => left.relPath.localeCompare(right.relPath));
+
+      for (const required of [
+        ".codex-plugin/plugin.json",
+        "skills/peal/SKILL.md",
+      ]) {
+        if (!files.some((file) => file.relPath === required)) {
+          throw new Error(`packages/peal-skills/${required} is missing`);
+        }
+      }
+
+      return {
+        changelog,
+        displayName:
+          manifest.extensions?.["com.openai"]?.interface?.displayName ?? "Peal",
+        files,
+        name: manifest.name,
+        version: manifest.version,
+      };
+    },
+  });
+
 export const assertManifestVersionsMatch = (
   root: string = repoRoot
 ): Effect.Effect<string, PublishSkillsError> =>
@@ -681,6 +791,130 @@ export type ClawhubPublishResult =
       readonly versionId?: string | undefined;
     };
 
+/** `POST /api/v1/skills`'s `payload` field. */
+interface ClawhubSkillPayload {
+  readonly acceptLicenseTerms: true;
+  readonly changelog: string;
+  readonly displayName: string;
+  readonly ownerHandle: string;
+  readonly slug: string;
+  readonly tags: readonly string[];
+  readonly version: string;
+}
+
+/** The commit a ClawHub package release was built from. */
+interface ClawhubPublishSource {
+  readonly commit: string;
+  readonly importedAt: number;
+  readonly kind: "github";
+  readonly path: string;
+  readonly ref: string;
+  readonly repo: string;
+  readonly url: string;
+}
+
+/** `POST /api/v1/packages`'s `payload` field, for a bundle plugin. */
+interface ClawhubBundlePluginPayload {
+  readonly bundle: {
+    readonly format: "codex";
+    readonly hostTargets: readonly string[];
+  };
+  readonly changelog: string;
+  readonly displayName: string;
+  readonly family: "bundle-plugin";
+  readonly name: string;
+  readonly ownerHandle: string;
+  source?: ClawhubPublishSource;
+  readonly tags: readonly string[];
+  readonly version: string;
+}
+
+/**
+ * Sends one ClawHub multipart publish (`payload` JSON and repeated `files`)
+ * with the token `Clawhub.Credentials` resolves, and answers the response's
+ * text. The distilled SDK has no multipart publish operation for skills or
+ * packages yet.
+ */
+const postClawhubForm = (input: {
+  readonly credentialsLayer: Layer.Layer<Clawhub.Credentials, unknown>;
+  readonly files: readonly SkillBundleFile[];
+  readonly payload: ClawhubBundlePluginPayload | ClawhubSkillPayload;
+  readonly route: "/api/v1/packages" | "/api/v1/skills";
+  readonly stage: string;
+}): Effect.Effect<string, PublishSkillsError, HttpClient.HttpClient> =>
+  Effect.gen(function* sendClawhubForm() {
+    const creds = yield* Effect.flatten(Clawhub.Credentials).pipe(
+      Effect.provide(input.credentialsLayer),
+      Effect.mapError(
+        (cause) =>
+          new PublishSkillsError({
+            cause,
+            message: `Failed to resolve ClawHub credentials: ${String(cause)}`,
+            stage: "clawhub-credentials",
+          })
+      )
+    );
+
+    const { token } = creds;
+
+    if (token === undefined) {
+      return yield* new PublishSkillsError({
+        message: "ClawHub credentials resolved without a token.",
+        stage: "clawhub-credentials",
+      });
+    }
+
+    const form = new FormData();
+    form.set("payload", JSON.stringify(input.payload));
+
+    for (const file of input.files) {
+      form.append(
+        "files",
+        new File([file.bytes], file.relPath, { type: file.contentType }),
+        file.relPath
+      );
+    }
+
+    const response = yield* HttpClientRequest.post(
+      `${creds.apiBaseUrl}${input.route}`
+    ).pipe(
+      HttpClientRequest.setHeader(
+        "Authorization",
+        `Bearer ${Redacted.value(token)}`
+      ),
+      HttpClientRequest.setBody(HttpBody.formData(form)),
+      HttpClient.execute,
+      Effect.mapError(
+        (cause) =>
+          new PublishSkillsError({
+            cause,
+            message: `ClawHub multipart publish request failed: ${String(cause)}`,
+            stage: input.stage,
+          })
+      )
+    );
+
+    const responseText = yield* response.text.pipe(
+      Effect.mapError(
+        (cause) =>
+          new PublishSkillsError({
+            cause,
+            message: "Failed to read ClawHub publish response",
+            stage: input.stage,
+          })
+      )
+    );
+
+    if (response.status < 200 || response.status >= 300) {
+      return yield* new PublishSkillsError({
+        message: `ClawHub publish returned HTTP ${response.status}: ${responseText}`,
+        stage: input.stage,
+      });
+    }
+
+    return responseText;
+  });
+
 export const publishToClawhub = (
   options: ClawhubPublishOptions
 ): Effect.Effect<
@@ -772,25 +1006,12 @@ export const publishToClawhub = (
 
     // ClawHub's OpenAPI models both `multipart/form-data` and `application/json`
     // for `POST /api/v1/skills`, and the distilled SDK currently generates only
-    // the JSON branch (which requires server-issued upload tickets). We reuse
-    // `Clawhub.Credentials` with Effect's `HttpClient` to send the official
-    // multipart payload directly.
-    const creds = yield* Effect.flatten(Clawhub.Credentials).pipe(
-      Effect.provide(credentialsLayer),
-      Effect.mapError(
-        (cause) =>
-          new PublishSkillsError({
-            cause,
-            message: `Failed to resolve ClawHub credentials: ${String(cause)}`,
-            stage: "clawhub-credentials",
-          })
-      )
-    );
-
-    const form = new FormData();
-    form.set(
-      "payload",
-      JSON.stringify({
+    // the JSON branch (which requires server-issued upload tickets). The
+    // official multipart payload goes out through `postClawhubForm`.
+    const responseText = yield* postClawhubForm({
+      credentialsLayer,
+      files: bundle.files,
+      payload: {
         acceptLicenseTerms: true,
         changelog: bundle.changelog,
         displayName: bundle.displayName,
@@ -798,62 +1019,10 @@ export const publishToClawhub = (
         slug: bundle.slug,
         tags: ["latest"],
         version: bundle.version,
-      })
-    );
-
-    for (const file of bundle.files) {
-      form.append(
-        "files",
-        new File([file.bytes], file.relPath, { type: file.contentType }),
-        file.relPath
-      );
-    }
-
-    const { token } = creds;
-
-    if (token === undefined) {
-      return yield* new PublishSkillsError({
-        message: "ClawHub credentials resolved without a token.",
-        stage: "clawhub-credentials",
-      });
-    }
-
-    const response = yield* HttpClientRequest.post(
-      `${creds.apiBaseUrl}/api/v1/skills`
-    ).pipe(
-      HttpClientRequest.setHeader(
-        "Authorization",
-        `Bearer ${Redacted.value(token)}`
-      ),
-      HttpClientRequest.setBody(HttpBody.formData(form)),
-      HttpClient.execute,
-      Effect.mapError(
-        (cause) =>
-          new PublishSkillsError({
-            cause,
-            message: `ClawHub multipart publish request failed: ${String(cause)}`,
-            stage: "clawhub-publish",
-          })
-      )
-    );
-
-    const responseText = yield* response.text.pipe(
-      Effect.mapError(
-        (cause) =>
-          new PublishSkillsError({
-            cause,
-            message: "Failed to read ClawHub publish response",
-            stage: "clawhub-publish",
-          })
-      )
-    );
-
-    if (response.status < 200 || response.status >= 300) {
-      return yield* new PublishSkillsError({
-        message: `ClawHub publish returned HTTP ${response.status}: ${responseText}`,
-        stage: "clawhub-publish",
-      });
-    }
+      },
+      route: "/api/v1/skills",
+      stage: "clawhub-publish",
+    });
 
     const published = yield* Effect.try({
       catch: (cause) =>
@@ -875,6 +1044,201 @@ export const publishToClawhub = (
     };
   });
 
+export type ClawhubPluginPublishResult =
+  | {
+      readonly name: string;
+      readonly ownerHandle: string;
+      readonly status: "already-published";
+      readonly version: string;
+    }
+  | {
+      readonly fileCount: number;
+      readonly files: readonly string[];
+      readonly name: string;
+      readonly status: "dry-run";
+      readonly version: string;
+    }
+  | {
+      readonly name: string;
+      readonly ownerHandle: string;
+      readonly publicationStatus?: string | undefined;
+      readonly releaseId?: string | undefined;
+      readonly status: "published";
+      readonly version: string;
+    };
+
+const ClawhubPackagePublishResponseSchema = Schema.Struct({
+  ok: Schema.optional(Schema.Boolean),
+  packageId: Schema.optional(Schema.String),
+  publicationStatus: Schema.optional(Schema.String),
+  releaseId: Schema.optional(Schema.String),
+});
+
+const decodeClawhubPackagePublishResponse = Schema.decodeUnknownSync(
+  Schema.fromJsonString(ClawhubPackagePublishResponseSchema)
+);
+
+const nonEmpty = (value: string | undefined): string | undefined =>
+  value === undefined || value === "" ? undefined : value;
+
+/** Links a release to its commit when it runs in GitHub Actions. */
+const githubSourceOf = (
+  env: Readonly<Record<string, string | undefined>>,
+  now: number
+): ClawhubPublishSource | undefined => {
+  const repo = env["GITHUB_REPOSITORY"]?.trim();
+  const commit = env["GITHUB_SHA"]?.trim();
+
+  if (
+    repo === undefined ||
+    repo === "" ||
+    commit === undefined ||
+    commit === ""
+  ) {
+    return undefined;
+  }
+
+  const server = (
+    nonEmpty(env["GITHUB_SERVER_URL"]?.trim()) ?? "https://github.com"
+  ).replace(/\/+$/u, "");
+
+  return {
+    commit,
+    importedAt: now,
+    kind: "github",
+    path: "packages/peal-skills",
+    ref: nonEmpty(env["GITHUB_REF_NAME"]?.trim()) ?? commit,
+    repo,
+    url: `${server}/${repo}`,
+  };
+};
+
+/**
+ * Publishes `packages/peal-skills` to ClawHub as a bundle plugin
+ * (`POST /api/v1/packages`, `family: "bundle-plugin"`), the listing
+ * OpenClaw installs from `clawhub.ai/<owner>/plugins/peal`.
+ */
+export const publishPluginToClawhub = (
+  options: ClawhubPublishOptions
+): Effect.Effect<
+  ClawhubPluginPublishResult,
+  PublishSkillsError,
+  HttpClient.HttpClient
+> =>
+  Effect.gen(function* runClawhubPluginPublish() {
+    const env = options.env ?? process.env;
+
+    const apiBaseUrl = (
+      options.apiBaseUrl ??
+      env["CLAWHUB_API_BASE_URL"] ??
+      Clawhub.DEFAULT_API_BASE_URL
+    ).replace(/\/+$/u, "");
+
+    const bundle = yield* loadPluginBundle(options.root);
+    const tokenRaw = env["CLAWHUB_TOKEN"]?.trim();
+
+    const explicitOwner = env["CLAWHUB_OWNER_HANDLE"]
+      ?.trim()
+      .replace(/^@+/u, "");
+
+    const ownerHandle =
+      explicitOwner !== undefined && explicitOwner !== ""
+        ? explicitOwner
+        : DEFAULT_CLAWHUB_OWNER_HANDLE;
+
+    const credentialsLayer =
+      tokenRaw !== undefined && tokenRaw !== ""
+        ? Clawhub.credentials({ apiBaseUrl, token: Redacted.make(tokenRaw) })
+        : Clawhub.anonymous({ apiBaseUrl });
+
+    const existing = yield* Clawhub.getPackageVersion({
+      name: bundle.name,
+      version: bundle.version,
+    }).pipe(
+      Effect.provide(credentialsLayer),
+      Effect.map(() => true),
+      Effect.catchTag("NotFound", () => Effect.succeed(false)),
+      Effect.mapError(
+        (cause) =>
+          new PublishSkillsError({
+            cause,
+            message: `Failed to check existing ClawHub plugin version: ${String(cause)}`,
+            stage: "clawhub-plugin-check",
+          })
+      )
+    );
+
+    if (existing) {
+      return {
+        name: bundle.name,
+        ownerHandle,
+        status: "already-published" as const,
+        version: bundle.version,
+      };
+    }
+
+    if (options.dryRun) {
+      return {
+        fileCount: bundle.files.length,
+        files: bundle.files.map((file) => file.relPath),
+        name: bundle.name,
+        status: "dry-run" as const,
+        version: bundle.version,
+      };
+    }
+
+    if (tokenRaw === undefined || tokenRaw === "") {
+      return yield* new PublishSkillsError({
+        message: "CLAWHUB_TOKEN is required to publish to ClawHub.",
+        stage: "clawhub-auth",
+      });
+    }
+
+    const source = githubSourceOf(env, Date.now());
+
+    const payload: ClawhubBundlePluginPayload = {
+      bundle: { format: "codex", hostTargets: [] },
+      changelog: bundle.changelog,
+      displayName: bundle.displayName,
+      family: "bundle-plugin",
+      name: bundle.name,
+      ownerHandle,
+      tags: ["latest"],
+      version: bundle.version,
+    };
+
+    if (source !== undefined) {
+      payload.source = source;
+    }
+
+    const responseText = yield* postClawhubForm({
+      credentialsLayer,
+      files: bundle.files,
+      payload,
+      route: "/api/v1/packages",
+      stage: "clawhub-plugin-publish",
+    });
+
+    const published = yield* Effect.try({
+      catch: (cause) =>
+        new PublishSkillsError({
+          cause,
+          message: `Failed to decode ClawHub plugin publish response: ${responseText}`,
+          stage: "clawhub-plugin-publish",
+        }),
+      try: () => decodeClawhubPackagePublishResponse(responseText),
+    });
+
+    return {
+      name: bundle.name,
+      ownerHandle,
+      publicationStatus: published.publicationStatus,
+      releaseId: published.releaseId,
+      status: "published" as const,
+      version: bundle.version,
+    };
+  });
+
 const runCli = (
   args: PublishArguments
 ): Effect.Effect<void, PublishSkillsError, HttpClient.HttpClient> =>
@@ -889,8 +1253,9 @@ const runCli = (
     }
 
     if (args.target === "clawhub") {
-      const result = yield* publishToClawhub({ dryRun: args.dryRun });
-      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      const skill = yield* publishToClawhub({ dryRun: args.dryRun });
+      const plugin = yield* publishPluginToClawhub({ dryRun: args.dryRun });
+      process.stdout.write(`${JSON.stringify({ plugin, skill }, null, 2)}\n`);
 
       return;
     }
@@ -898,8 +1263,12 @@ const runCli = (
     const mcpRegistry = yield* publishToMcpRegistry({ dryRun: args.dryRun });
     const clawhub = yield* publishToClawhub({ dryRun: args.dryRun });
 
+    const clawhubPlugin = yield* publishPluginToClawhub({
+      dryRun: args.dryRun,
+    });
+
     process.stdout.write(
-      `${JSON.stringify({ clawhub, mcpRegistry, version }, null, 2)}\n`
+      `${JSON.stringify({ clawhub, clawhubPlugin, mcpRegistry, version }, null, 2)}\n`
     );
   });
 

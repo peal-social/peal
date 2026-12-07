@@ -52,7 +52,16 @@ import { AllocateIdCommand } from "#api/entity-ids.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { CurrentSessionQuery, loadAnew, ShowToastCommand } from "#app-context.ts";
 import type { SessionUser } from "#app-context.ts";
-import { authClient } from "#auth/client.ts";
+import {
+  AuthDisableTwoFactorCommand,
+  AuthEnableTwoFactorCommand,
+  AuthListSessionsCommand,
+  AuthRevokeOtherSessionsCommand,
+  AuthRevokeSessionCommand,
+  AuthUpdateLocaleCommand,
+  AuthVerifyTotpCommand,
+} from "#auth/commands.ts";
+import { AuthSessionItemSchema } from "#auth/service.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { localizePath } from "#routes.ts";
 
@@ -2684,10 +2693,11 @@ export const NotificationSettingsPage = Html.component({
 
 const PreferencesMsg = UiSchema.TaggedEnum({
   ChangedLanguage: { language: LocaleSchema },
+  LanguageSaved: { language: LocaleSchema },
 });
 
-const saveLanguageCmd = Command.make(
-  "Preferences/SaveLanguage",
+const reloadLanguageCmd = Command.make(
+  "Preferences/ReloadLanguage",
   {
     args: Schema.Struct({
       language: LocaleSchema,
@@ -2695,10 +2705,9 @@ const saveLanguageCmd = Command.make(
     }),
   },
   ({ language, pathname }) =>
-    Effect.promise(async () => {
-      await authClient.updateUser({ locale: language }).catch(() => {});
+    Effect.sync(() => {
       loadAnew(localizePath(pathname, language));
-    }).pipe(Effect.as(PreferencesMsg.ChangedLanguage({ language }))),
+    }),
 );
 
 export const AccountPreferencesPage = Html.component({
@@ -2718,8 +2727,12 @@ export const AccountPreferencesPage = Html.component({
       language === $.model.language
         ? $.model
         : $.evolve({ language }).run(
-            saveLanguageCmd.make({ language, pathname: $.props.pathname }),
+            AuthUpdateLocaleCommand.make({ locale: language }).pipe(
+              Command.map(() => PreferencesMsg.LanguageSaved({ language })),
+            ),
           ),
+    LanguageSaved: ($, { language }) =>
+      $.run(reloadLanguageCmd.make({ language, pathname: $.props.pathname }).pipe(Command.asNoop)),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -2785,11 +2798,7 @@ export const renderAccountProfilePage = <Msg>(
   );
 };
 
-const AccountSecuritySession = Schema.Struct({
-  id: Schema.String,
-  token: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
-  userAgent: Schema.NullOr(Schema.String),
-});
+const AccountSecuritySession = AuthSessionItemSchema;
 
 const TwoFactorPhaseSchema = Schema.Literals([
   "idle",
@@ -2845,144 +2854,6 @@ const AccountSessionsMsg = UiSchema.TaggedEnum({
 
 const refreshSessionCmd = Command.make("AccountSecurity/RefreshSession", {}, () =>
   CurrentSessionQuery.invalidate({}),
-);
-
-const loadSessionsCmd = Command.make("AccountSecurity/Load", {}, () =>
-  Effect.tryPromise({
-    catch: () => "Failed",
-    try: async () => {
-      const res = await authClient.listSessions();
-
-      if (res.error) {
-        const code = String(res.error.code ?? "").toUpperCase();
-        const fresh = !(
-          res.error.status === 403 ||
-          code.includes("FRESH") ||
-          String(res.error.message ?? "")
-            .toLowerCase()
-            .includes("fresh")
-        );
-
-        return AccountSessionsMsg.Loaded({ fresh, sessions: [] });
-      }
-
-      const list = Array.isArray(res.data)
-        ? res.data.map((s) => ({
-            id: String(s.id ?? ""),
-            token: typeof s.token === "string" ? Redacted.make(s.token) : null,
-            userAgent: typeof s.userAgent === "string" ? s.userAgent : null,
-          }))
-        : [];
-
-      return AccountSessionsMsg.Loaded({ fresh: true, sessions: list });
-    },
-  }).pipe(Effect.orElseSucceed(() => AccountSessionsMsg.Loaded({ fresh: true, sessions: [] }))),
-);
-
-const revokeOtherSessionsCmd = Command.make("AccountSecurity/RevokeOthers", {}, () =>
-  Effect.tryPromise({
-    catch: (cause) => (cause instanceof Error ? cause.message : "Failed"),
-    try: async () => {
-      const res = await authClient.revokeOtherSessions();
-
-      return res.error
-        ? AccountSessionsMsg.RevokeFailed({
-            message: res.error.message ?? "Failed",
-          })
-        : AccountSessionsMsg.RevokedOthers();
-    },
-  }).pipe(Effect.catch((message) => Effect.succeed(AccountSessionsMsg.RevokeFailed({ message })))),
-);
-
-const revokeOneSessionCmd = Command.make(
-  "AccountSecurity/RevokeOne",
-  { args: Schema.Struct({ id: Schema.String, token: Schema.Redacted(Schema.String) }) },
-  ({ id, token }) =>
-    Effect.tryPromise({
-      catch: (cause) => (cause instanceof Error ? cause.message : "Failed"),
-      try: async () => {
-        const res = await authClient.revokeSession({ token: Redacted.value(token) });
-
-        return res.error
-          ? AccountSessionsMsg.RevokeFailed({
-              message: res.error.message ?? "Failed",
-            })
-          : AccountSessionsMsg.RevokedOne({ id });
-      },
-    }).pipe(
-      Effect.catch((message) => Effect.succeed(AccountSessionsMsg.RevokeFailed({ message }))),
-    ),
-);
-
-const enableTwoFactorCmd = Command.make(
-  "AccountSecurity/EnableTwoFactor",
-  { args: Schema.Struct({ password: Schema.Redacted(Schema.String) }) },
-  ({ password }) =>
-    Effect.tryPromise({
-      catch: (cause) => (cause instanceof Error ? cause.message : "Failed"),
-      try: async () => {
-        const res = await authClient.twoFactor.enable({
-          password: Redacted.value(password),
-        });
-
-        if (res.error || !res.data || !("totpURI" in res.data)) {
-          return AccountTwoFactorMsg.TwoFactorFailed({
-            message: res.error?.message ?? "Failed",
-          });
-        }
-
-        return AccountTwoFactorMsg.TwoFactorEnrolled({
-          backupCodes: res.data.backupCodes.map((code) => Redacted.make(code)),
-          totpUri: Redacted.make(res.data.totpURI),
-        });
-      },
-    }).pipe(
-      Effect.catch((message) => Effect.succeed(AccountTwoFactorMsg.TwoFactorFailed({ message }))),
-    ),
-);
-
-const verifyTotpCmd = Command.make(
-  "AccountSecurity/VerifyTotp",
-  { args: Schema.Struct({ code: Schema.Redacted(Schema.String) }) },
-  ({ code }) =>
-    Effect.tryPromise({
-      catch: (cause) => (cause instanceof Error ? cause.message : "Failed"),
-      try: async () => {
-        const res = await authClient.twoFactor.verifyTotp({
-          code: Redacted.value(code).trim(),
-        });
-
-        return res.error
-          ? AccountTwoFactorMsg.TwoFactorFailed({
-              message: res.error.message ?? "Failed",
-            })
-          : AccountTwoFactorMsg.TwoFactorVerified();
-      },
-    }).pipe(
-      Effect.catch((message) => Effect.succeed(AccountTwoFactorMsg.TwoFactorFailed({ message }))),
-    ),
-);
-
-const disableTwoFactorCmd = Command.make(
-  "AccountSecurity/DisableTwoFactor",
-  { args: Schema.Struct({ password: Schema.Redacted(Schema.String) }) },
-  ({ password }) =>
-    Effect.tryPromise({
-      catch: (cause) => (cause instanceof Error ? cause.message : "Failed"),
-      try: async () => {
-        const res = await authClient.twoFactor.disable({
-          password: Redacted.value(password),
-        });
-
-        return res.error
-          ? AccountTwoFactorMsg.TwoFactorFailed({
-              message: res.error.message ?? "Failed",
-            })
-          : AccountTwoFactorMsg.TwoFactorDisabled();
-      },
-    }).pipe(
-      Effect.catch((message) => Effect.succeed(AccountTwoFactorMsg.TwoFactorFailed({ message }))),
-    ),
 );
 
 const signInAgainCmd = Command.make(
@@ -3088,19 +2959,38 @@ const AccountTwoFactorCard = Html.component({
       $.model.twoFactorBusy || Redacted.value($.model.password).trim() === ""
         ? $.model
         : $.evolve({ twoFactorBusy: true, twoFactorError: null }).run(
-            disableTwoFactorCmd.make({ password: $.model.password }),
+            AuthDisableTwoFactorCommand.make({ password: $.model.password }).pipe(
+              Command.match({
+                onFailure: (error) =>
+                  AccountTwoFactorMsg.TwoFactorFailed({ message: error.message }),
+                onSuccess: () => AccountTwoFactorMsg.TwoFactorDisabled(),
+              }),
+            ),
           ),
     SubmittedEnableTwoFactor: ($) =>
       $.model.twoFactorBusy || Redacted.value($.model.password).trim() === ""
         ? $.model
         : $.evolve({ twoFactorBusy: true, twoFactorError: null }).run(
-            enableTwoFactorCmd.make({ password: $.model.password }),
+            AuthEnableTwoFactorCommand.make({ password: $.model.password }).pipe(
+              Command.match({
+                onFailure: (error) =>
+                  AccountTwoFactorMsg.TwoFactorFailed({ message: error.message }),
+                onSuccess: ({ backupCodes, totpUri }) =>
+                  AccountTwoFactorMsg.TwoFactorEnrolled({ backupCodes, totpUri }),
+              }),
+            ),
           ),
     SubmittedVerifyTotp: ($) =>
       $.model.twoFactorBusy || Redacted.value($.model.totpCode).trim() === ""
         ? $.model
         : $.evolve({ twoFactorBusy: true, twoFactorError: null }).run(
-            verifyTotpCmd.make({ code: $.model.totpCode }),
+            AuthVerifyTotpCommand.make({ code: $.model.totpCode }).pipe(
+              Command.match({
+                onFailure: (error) =>
+                  AccountTwoFactorMsg.TwoFactorFailed({ message: error.message }),
+                onSuccess: () => AccountTwoFactorMsg.TwoFactorVerified(),
+              }),
+            ),
           ),
     TwoFactorDisabled: ($) => {
       const tr = createTranslator($.props.locale);
@@ -3395,16 +3285,34 @@ const AccountSessionsCard = Html.component({
       loaded: false,
       revoking: false,
       sessions: [],
-    }).run(loadSessionsCmd.make()),
+    }).run(
+      AuthListSessionsCommand.make({}).pipe(
+        Command.map(({ fresh, sessions }) => AccountSessionsMsg.Loaded({ fresh, sessions })),
+      ),
+    ),
   update: {
     ClickedRevokeOne: ($, { id, token }) =>
       $.model.revoking
         ? $.model
-        : $.evolve({ error: null, revoking: true }).run(revokeOneSessionCmd.make({ id, token })),
+        : $.evolve({ error: null, revoking: true }).run(
+            AuthRevokeSessionCommand.make({ token }).pipe(
+              Command.match({
+                onFailure: (error) => AccountSessionsMsg.RevokeFailed({ message: error.message }),
+                onSuccess: () => AccountSessionsMsg.RevokedOne({ id }),
+              }),
+            ),
+          ),
     ClickedRevokeOthers: ($) =>
       $.model.revoking
         ? $.model
-        : $.evolve({ error: null, revoking: true }).run(revokeOtherSessionsCmd.make()),
+        : $.evolve({ error: null, revoking: true }).run(
+            AuthRevokeOtherSessionsCommand.make({}).pipe(
+              Command.match({
+                onFailure: (error) => AccountSessionsMsg.RevokeFailed({ message: error.message }),
+                onSuccess: () => AccountSessionsMsg.RevokedOthers(),
+              }),
+            ),
+          ),
     ClickedSignInAgain: ($) =>
       $.run(signInAgainCmd.make({ next: $.props.pathname }).pipe(Command.asNoop)),
     Loaded: ($, { fresh, sessions }) => $.evolve({ fresh, loaded: true, sessions }),
@@ -3426,7 +3334,9 @@ const AccountSessionsCard = Html.component({
       const tr = createTranslator($.props.locale);
 
       return $.evolve({ revoking: false }).run(
-        loadSessionsCmd.make(),
+        AuthListSessionsCommand.make({}).pipe(
+          Command.map(({ fresh, sessions }) => AccountSessionsMsg.Loaded({ fresh, sessions })),
+        ),
         ShowToastCommand.make({
           id: "sessions-revoked",
           title: tr.t("AccountSettings.sessions.othersRevoked"),
@@ -3533,33 +3443,35 @@ export const AccountSecurityPage = Html.component({
 
     return uiSettingsPage(
       h,
-      uiSettingsGroup(
-        h,
-        {
-          description: tr.t("TwoStep.about"),
-          title: tr.t("TwoStep.title"),
-        },
-        AccountTwoFactorCard(h, {
-          key: "account-two-factor-card",
-          props: {
-            initialEnabled: twoFactorOn,
-            locale: h.props.locale,
+      h.div.class("contents").children(
+        uiSettingsGroup(
+          h,
+          {
+            description: tr.t("TwoStep.about"),
+            title: tr.t("TwoStep.title"),
           },
-        }),
-      ),
-      uiSettingsGroup(
-        h,
-        {
-          description: tr.t("AccountSettings.sessions.description"),
-          title: tr.t("AccountSettings.sessions.title"),
-        },
-        AccountSessionsCard(h, {
-          key: "account-sessions-card",
-          props: {
-            locale: h.props.locale,
-            pathname: h.props.pathname,
+          AccountTwoFactorCard(h, {
+            key: "account-two-factor-card",
+            props: {
+              initialEnabled: twoFactorOn,
+              locale: h.props.locale,
+            },
+          }),
+        ),
+        uiSettingsGroup(
+          h,
+          {
+            description: tr.t("AccountSettings.sessions.description"),
+            title: tr.t("AccountSettings.sessions.title"),
           },
-        }),
+          AccountSessionsCard(h, {
+            key: "account-sessions-card",
+            props: {
+              locale: h.props.locale,
+              pathname: h.props.pathname,
+            },
+          }),
+        ),
       ),
     );
   },

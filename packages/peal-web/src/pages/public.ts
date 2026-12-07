@@ -24,10 +24,13 @@ import { AllocateIdCommand } from "#api/entity-ids.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { loadAnew } from "#app-context.ts";
 import type { SessionUser } from "#app-context.ts";
-import { setActiveWorkspaceEffect } from "#auth/active-workspace.ts";
-import { makeAnswerConsent } from "#auth/answer-consent.ts";
-import { authClient } from "#auth/client.ts";
-import { consentAnswer, mayLeaveAdsOut, withoutPublishing } from "#auth/consent-scopes.ts";
+import {
+  AuthApproveDeviceCommand,
+  AuthOAuthConsentCommand,
+  AuthOAuthContinueCommand,
+} from "#auth/commands.ts";
+import { mayLeaveAdsOut, withoutPublishing } from "#auth/consent-scopes.ts";
+import { ReadRouterHashCommand } from "#browser/router-commands.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { plainFrame, setupFrame } from "#pages/shell.ts";
 import { linkOfToken, tokenOfFragment } from "#review/link-token.ts";
@@ -1066,28 +1069,6 @@ const DeviceMsg = UiSchema.TaggedEnum({
   Succeeded: {},
 });
 
-const approveDeviceCmd = Command.make(
-  "Device/Approve",
-  { args: Schema.Struct({ userCode: Schema.Redacted(Schema.String) }) },
-  ({ userCode }) =>
-    Effect.gen(function* approve() {
-      const client = yield* HttpClient.HttpClient;
-      const req = HttpClientRequest.post("/api/auth/device/approve").pipe(
-        HttpClientRequest.bodyJsonUnsafe({ userCode: Redacted.value(userCode).trim() }),
-      );
-      const res = yield* client.execute(req);
-
-      return res.status >= 200 && res.status < 300;
-    }).pipe(
-      Effect.provide(FetchHttpClient.layer),
-      Effect.match({
-        onFailure: () => DeviceMsg.Failed({ message: "DEVICE_FAILED" }),
-        onSuccess: (ok) =>
-          ok ? DeviceMsg.Succeeded() : DeviceMsg.Failed({ message: "DEVICE_FAILED" }),
-      }),
-    ),
-);
-
 export const DevicePage = Html.component({
   message: DeviceMsg,
   model: Schema.Struct({
@@ -1115,7 +1096,12 @@ export const DevicePage = Html.component({
       $.model.submitting
         ? $.model
         : $.evolve({ error: null, submitting: true }).run(
-            approveDeviceCmd.make({ userCode: $.model.code }),
+            AuthApproveDeviceCommand.make({ userCode: $.model.code }).pipe(
+              Command.match({
+                onFailure: (error) => DeviceMsg.Failed({ message: error.code }),
+                onSuccess: () => DeviceMsg.Succeeded(),
+              }),
+            ),
           ),
     Succeeded: ($) => $.evolve({ approved: true, submitting: false }),
   },
@@ -1164,50 +1150,19 @@ const OAuthWorkspaceMsg = UiSchema.TaggedEnum({
   ClickedChoose: { workspaceId: Schema.String },
   ClickedRetryLoad: {},
   Failed: { message: Schema.String },
-  Redirecting: {},
+  Redirecting: { url: Schema.NullOr(Schema.String) },
 });
 
 const retryOAuthWorkspacesCmd = Command.make("OAuthWorkspace/Retry", {}, () =>
   AccessUI.Workspaces.invalidate({ input: {} }),
 );
 
-const selectOAuthWorkspaceCmd = Command.make(
-  "OAuthWorkspace/Select",
-  { args: Schema.Struct({ workspaceId: Schema.String }) },
-  ({ workspaceId }) =>
-    Effect.gen(function* pickWorkspace() {
-      const answer = yield* setActiveWorkspaceEffect(workspaceId).pipe(
-        Effect.provide(FetchHttpClient.layer),
-      );
-
-      if (answer.error !== null) {
-        return OAuthWorkspaceMsg.Failed({
-          message: `Could not select workspace (${String(answer.error.status)}).`,
-        });
-      }
-
-      const continued = yield* Effect.tryPromise({
-        catch: () => "failed" as const,
-        try: () => authClient.oauth2.continue({ selected: true }),
-      }).pipe(Effect.orElseSucceed(() => ({ data: null, error: true })));
-
-      if (continued.error !== null && continued.error !== undefined) {
-        return OAuthWorkspaceMsg.Failed({ message: "Could not continue authorization." });
-      }
-
-      const redirect =
-        typeof continued.data === "object" &&
-        continued.data !== null &&
-        "redirect_uri" in continued.data &&
-        typeof continued.data.redirect_uri === "string"
-          ? continued.data.redirect_uri
-          : null;
-
-      if (redirect !== null) {
-        loadAnew(redirect);
-      }
-
-      return OAuthWorkspaceMsg.Redirecting();
+const redirectOAuthCmd = Command.make(
+  "OAuthWorkspace/Redirect",
+  { args: Schema.Struct({ url: Schema.String }) },
+  ({ url }) =>
+    Effect.sync(() => {
+      loadAnew(url);
     }),
 );
 
@@ -1235,11 +1190,20 @@ export const OAuthWorkspacePage = Html.component({
       $.model.submittingId !== null
         ? $.model
         : $.evolve({ error: null, submittingId: workspaceId }).run(
-            selectOAuthWorkspaceCmd.make({ workspaceId }),
+            AuthOAuthContinueCommand.make({ workspaceId }).pipe(
+              Command.match({
+                onFailure: () =>
+                  OAuthWorkspaceMsg.Failed({ message: "Could not continue authorization." }),
+                onSuccess: ({ redirectUri }) => OAuthWorkspaceMsg.Redirecting({ url: redirectUri }),
+              }),
+            ),
           ),
     ClickedRetryLoad: ($) => $.run(retryOAuthWorkspacesCmd.make().pipe(Command.asNoop)),
     Failed: ($, { message }) => $.evolve({ error: message, submittingId: null }),
-    Redirecting: ($) => $.evolve({ error: null }),
+    Redirecting: ($, { url }) =>
+      url === null
+        ? $.evolve({ error: null })
+        : $.evolve({ error: null }).run(redirectOAuthCmd.make({ url }).pipe(Command.asNoop)),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -1301,71 +1265,20 @@ export const OAuthWorkspacePage = Html.component({
   },
 });
 
+const parseConsentScopes = (rawScope: string): readonly string[] =>
+  rawScope
+    .split(/\s+/u)
+    .map((s) => s.trim())
+    .filter((s) => s !== "");
+
 const OAuthConsentMsg = UiSchema.TaggedEnum({
   ClickedAllow: {},
   ClickedDeny: {},
   Failed: { message: Schema.String },
-  LoadedQuery: { clientId: Schema.String, scopes: Schema.Array(Schema.String) },
-  Succeeded: {},
+  Succeeded: { redirectUrl: Schema.optionalKey(Schema.String) },
   ToggledAds: {},
   ToggledPublishing: {},
 });
-
-const readConsentSearchCmd = Command.make("OAuthConsent/ReadSearch", {}, () =>
-  Effect.sync(() => {
-    const search =
-      typeof globalThis.window === "undefined" ? "" : globalThis.window.location.search;
-    const params = new URLSearchParams(search);
-    const rawScope = params.get("scope") ?? "";
-    const scopes = rawScope
-      .split(/\s+/u)
-      .map((s) => s.trim())
-      .filter((s) => s !== "");
-
-    return OAuthConsentMsg.LoadedQuery({
-      clientId: params.get("client_id") ?? "",
-      scopes,
-    });
-  }),
-);
-
-const answerConsentCmd = Command.make(
-  "OAuthConsent/Answer",
-  {
-    args: Schema.Struct({
-      accept: Schema.Boolean,
-      activeWorkspaceId: Schema.NullOr(Schema.String),
-      allowAds: Schema.Boolean,
-      allowPublishing: Schema.Boolean,
-      scopes: Schema.Array(Schema.String),
-    }),
-  },
-  ({ accept, activeWorkspaceId, allowAds, allowPublishing, scopes }) =>
-    Effect.promise(async () => {
-      const runner = makeAnswerConsent({
-        consent: async (payload) => {
-          const res = await authClient.oauth2.consent(payload);
-
-          return { data: res.data, error: res.error };
-        },
-        setActive: (workspaceId) =>
-          Effect.runPromise(
-            setActiveWorkspaceEffect(workspaceId).pipe(Effect.provide(FetchHttpClient.layer)),
-          ),
-      });
-
-      const ok = await runner(
-        accept
-          ? consentAnswer(scopes, { ads: allowAds, publishing: allowPublishing })
-          : { accept: false },
-        activeWorkspaceId ?? undefined,
-      );
-
-      return ok
-        ? OAuthConsentMsg.Succeeded()
-        : OAuthConsentMsg.Failed({ message: "Could not complete authorization." });
-    }),
-);
 
 export const OAuthConsentPage = Html.component({
   message: OAuthConsentMsg,
@@ -1381,7 +1294,9 @@ export const OAuthConsentPage = Html.component({
   name: "OAuthConsentPage",
   props: Schema.Struct({
     activeWorkspaceId: Schema.NullOr(Schema.String),
+    clientId: Schema.optionalKey(Schema.String),
     locale: Schema.Literals(["en", "fr"]),
+    rawScope: Schema.optionalKey(Schema.String),
     signedIn: Schema.Boolean,
   }),
   queries: {
@@ -1391,44 +1306,62 @@ export const OAuthConsentPage = Html.component({
     },
   },
 }).make({
-  init: ($) =>
-    $.set({
-      allowAds: true,
-      allowPublishing: true,
-      clientId: "",
-      completed: false,
-      error: null,
-      scopes: [],
-      submitting: false,
-    }).run(readConsentSearchCmd.make()),
+  init: ($) => ({
+    allowAds: true,
+    allowPublishing: true,
+    clientId: $.props.clientId ?? "",
+    completed: false,
+    error: null,
+    scopes: parseConsentScopes($.props.rawScope ?? ""),
+    submitting: false,
+  }),
   update: {
     ClickedAllow: ($) =>
       $.model.submitting
         ? $.model
         : $.evolve({ error: null, submitting: true }).run(
-            answerConsentCmd.make({
+            AuthOAuthConsentCommand.make({
               accept: true,
               activeWorkspaceId: $.props.activeWorkspaceId,
               allowAds: $.model.allowAds,
               allowPublishing: $.model.allowPublishing,
               scopes: $.model.scopes,
-            }),
+            }).pipe(
+              Command.match({
+                onFailure: () =>
+                  OAuthConsentMsg.Failed({ message: "Could not complete authorization." }),
+                onSuccess: ({ redirectUrl }) =>
+                  OAuthConsentMsg.Succeeded(redirectUrl === undefined ? {} : { redirectUrl }),
+              }),
+            ),
           ),
     ClickedDeny: ($) =>
       $.model.submitting
         ? $.model
         : $.evolve({ error: null, submitting: true }).run(
-            answerConsentCmd.make({
+            AuthOAuthConsentCommand.make({
               accept: false,
               activeWorkspaceId: $.props.activeWorkspaceId,
               allowAds: false,
               allowPublishing: false,
               scopes: $.model.scopes,
-            }),
+            }).pipe(
+              Command.match({
+                onFailure: () =>
+                  OAuthConsentMsg.Failed({ message: "Could not complete authorization." }),
+                onSuccess: ({ redirectUrl }) =>
+                  OAuthConsentMsg.Succeeded(redirectUrl === undefined ? {} : { redirectUrl }),
+              }),
+            ),
           ),
     Failed: ($, { message }) => $.evolve({ error: message, submitting: false }),
-    LoadedQuery: ($, { clientId, scopes }) => $.evolve({ clientId, scopes }),
-    Succeeded: ($) => $.evolve({ completed: true, error: null, submitting: false }),
+    Succeeded: ($, { redirectUrl }) => {
+      const next = $.evolve({ completed: true, error: null, submitting: false });
+
+      return redirectUrl === undefined
+        ? next
+        : next.run(redirectOAuthCmd.make({ url: redirectUrl }).pipe(Command.asNoop));
+    },
     ToggledAds: ($) => $.evolve({ allowAds: !$.model.allowAds }),
     ToggledPublishing: ($) => $.evolve({ allowPublishing: !$.model.allowPublishing }),
   },
@@ -1559,20 +1492,14 @@ const ConnectLinkMsg = UiSchema.TaggedEnum({
     workspaceName: Schema.String,
   },
   Redirecting: { url: Schema.String },
+  ResolvedHash: { hash: Schema.Redacted(Schema.String) },
   Submitted: {},
 });
 
-const resolveLinkToken = (token: Redacted.Redacted<string> | null): string | null => {
-  if (token !== null) {
-    return Redacted.value(token);
-  }
+const extractHashToken = (hash: string): Redacted.Redacted<string> | null => {
+  const trimmed = hash.replace(/^#/u, "").trim();
 
-  const hashToken =
-    typeof globalThis.window === "undefined"
-      ? ""
-      : globalThis.window.location.hash.replace(/^#/u, "").trim();
-
-  return hashToken === "" ? null : hashToken;
+  return trimmed === "" ? null : Redacted.make(trimmed);
 };
 
 const readConnectLinkCmd = Command.make(
@@ -1580,7 +1507,7 @@ const readConnectLinkCmd = Command.make(
   { args: Schema.Struct({ token: Schema.String.pipe(Schema.Redacted, Schema.NullOr) }) },
   ({ token }) =>
     Effect.gen(function* readHosted() {
-      const effective = resolveLinkToken(token);
+      const effective = token === null ? null : Redacted.value(token);
 
       if (effective === null) {
         return ConnectLinkMsg.Failed({ errorKey: "notFound" });
@@ -1653,7 +1580,7 @@ const startConnectOAuthCmd = Command.make(
   },
   ({ platform, server, token }) =>
     Effect.gen(function* startOAuth() {
-      const effective = resolveLinkToken(token);
+      const effective = token === null ? null : Redacted.value(token);
 
       if (effective === null) {
         return ConnectLinkMsg.Failed({ errorKey: "notFound" });
@@ -1717,7 +1644,7 @@ const submitConnectSecretCmd = Command.make(
   },
   ({ handle, platform, secret, token }) =>
     Effect.gen(function* submitSecret() {
-      const effective = resolveLinkToken(token);
+      const effective = token === null ? null : Redacted.value(token);
 
       if (effective === null) {
         return ConnectLinkMsg.Failed({ errorKey: "notFound" });
@@ -1788,6 +1715,7 @@ export const ConnectLinkPage = Html.component({
     connectedHandles: Schema.String.pipe(Schema.Array, Schema.NullOr),
     errorKey: Schema.NullOr(Schema.String),
     handle: Schema.String,
+    hashToken: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
     input: Schema.Literals(["instance", "none", "secret"]),
     loading: Schema.Boolean,
     platform: Schema.String,
@@ -1803,20 +1731,30 @@ export const ConnectLinkPage = Html.component({
     token: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
   }),
 }).make({
-  init: ($) =>
-    $.set({
+  init: ($) => {
+    const initial = {
       connectedHandles: null,
       errorKey: null,
       handle: "",
-      input: "none",
+      hashToken: null,
+      input: "none" as const,
       loading: true,
       platform: "bluesky",
       secret: Redacted.make(""),
       server: "",
-      status: "open",
+      status: "open" as const,
       submitting: false,
       workspaceName: "",
-    }).run(readConnectLinkCmd.make({ token: $.props.token })),
+    };
+
+    return $.props.token !== null
+      ? $.set(initial).run(readConnectLinkCmd.make({ token: $.props.token }))
+      : $.set(initial).run(
+          ReadRouterHashCommand.make({}).pipe(
+            Command.map((hash) => ConnectLinkMsg.ResolvedHash({ hash: Redacted.make(hash) })),
+          ),
+        );
+  },
   subscriptions: ({ props }) =>
     props.token === null
       ? [
@@ -1842,7 +1780,11 @@ export const ConnectLinkPage = Html.component({
         server: "",
         status: "open",
         submitting: false,
-      }).run(readConnectLinkCmd.make({ token: $.props.token })),
+      }).run(
+        ReadRouterHashCommand.make({}).pipe(
+          Command.map((hash) => ConnectLinkMsg.ResolvedHash({ hash: Redacted.make(hash) })),
+        ),
+      ),
     Loaded: ($, { input, platform, status, workspaceName }) =>
       $.evolve({
         errorKey:
@@ -1860,10 +1802,19 @@ export const ConnectLinkPage = Html.component({
         workspaceName,
       }),
     Redirecting: ($, { url }) => $.run(redirectConnectLinkCmd.make({ url }).pipe(Command.asNoop)),
+    ResolvedHash: ($, { hash }) => {
+      const hashToken = hash.pipe(Redacted.value, extractHashToken);
+
+      return $.evolve({ hashToken }).run(
+        readConnectLinkCmd.make({ token: $.props.token ?? hashToken }),
+      );
+    },
     Submitted: ($) => {
       if ($.model.submitting) {
         return $.model;
       }
+
+      const effectiveToken = $.props.token ?? $.model.hashToken;
 
       if ($.model.input === "secret") {
         if ($.model.handle.trim() === "" || Redacted.value($.model.secret).trim() === "") {
@@ -1875,7 +1826,7 @@ export const ConnectLinkPage = Html.component({
             handle: $.model.handle,
             platform: $.model.platform,
             secret: $.model.secret,
-            token: $.props.token,
+            token: effectiveToken,
           }),
         );
       }
@@ -1888,7 +1839,7 @@ export const ConnectLinkPage = Html.component({
         startConnectOAuthCmd.make({
           platform: $.model.platform,
           server: $.model.server,
-          token: $.props.token,
+          token: effectiveToken,
         }),
       );
     },
@@ -2449,19 +2400,6 @@ const ReviewShellMsg = UiSchema.TaggedEnum({
   },
 });
 
-const readReviewFragmentCmd = Command.make("Review/ReadFragment", {}, () =>
-  Effect.sync(() => {
-    const hash = typeof globalThis.window === "undefined" ? "" : globalThis.window.location.hash;
-    const token = tokenOfFragment(hash).trim();
-
-    return token === ""
-      ? ReviewShellMsg.ResolvedFragment({ linkId: null })
-      : ReviewShellMsg.ResolvedFragment({
-          linkId: linkOfToken(token),
-        });
-  }),
-);
-
 export const ReviewPage = Html.component({
   message: ReviewShellMsg,
   model: Schema.Struct({
@@ -2477,7 +2415,17 @@ export const ReviewPage = Html.component({
   init: ($) =>
     $.props.initialLinkId !== null
       ? $.set({ linkId: $.props.initialLinkId, ready: true })
-      : $.set({ linkId: null, ready: false }).run(readReviewFragmentCmd.make()),
+      : $.set({ linkId: null, ready: false }).run(
+          ReadRouterHashCommand.make({}).pipe(
+            Command.map((hash) => {
+              const token = tokenOfFragment(hash).trim();
+
+              return ReviewShellMsg.ResolvedFragment({
+                linkId: token === "" ? null : linkOfToken(token),
+              });
+            }),
+          ),
+        ),
   update: {
     ResolvedFragment: ($, { linkId }) => $.evolve({ linkId, ready: true }),
   },

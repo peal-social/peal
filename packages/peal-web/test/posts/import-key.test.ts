@@ -1,28 +1,29 @@
 import { describe, expect, it } from "@effect/vitest";
-import { newImportKey } from "#posts/import-key.ts";
+import { Effect, Layer } from "effect";
+import { NewImportKey } from "#posts/import-key.ts";
 
 const uuid = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/u;
 
-describe(newImportKey, () => {
-  it("takes the browser's random UUID where it has one", () => {
-    expect(
-      newImportKey({
-        getRandomValues: (array) => array,
-        randomUUID: () => "00000000-0000-4000-8000-000000000001",
-      }),
-    ).toBe("00000000-0000-4000-8000-000000000001");
-  });
+describe("NewImportKey", () => {
+  it.effect("generates a version 4 UUID via Effect SecureRandom by default", () =>
+    Effect.gen(function* () {
+      const draw = yield* NewImportKey;
+      const key = yield* draw;
 
-  it("makes a version 4 UUID from random bytes outside a secure context", () => {
-    const key = newImportKey({
-      getRandomValues: (array) => {
-        array.fill(0xff);
+      expect(key).toMatch(uuid);
+    }),
+  );
 
-        return array;
-      },
-    });
+  it.effect("supports deterministic overrides via Layer.succeed", () =>
+    Effect.gen(function* () {
+      const draw = yield* NewImportKey;
+      const key = yield* draw;
 
-    expect(key).toMatch(uuid);
-    expect(key).toBe("ffffffff-ffff-4fff-bfff-ffffffffffff");
-  });
+      expect(key).toBe("00000000-0000-4000-8000-000000000001");
+    }).pipe(
+      Effect.provide(
+        Layer.succeed(NewImportKey, Effect.succeed("00000000-0000-4000-8000-000000000001")),
+      ),
+    ),
+  );
 });

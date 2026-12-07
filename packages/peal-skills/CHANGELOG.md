@@ -2,6 +2,13 @@
 
 What changed in each release of Peal's agent skill, plugin manifests, and MCP Registry listing.
 
+## 0.2.1
+
+- The skill's description and the guide now name everything it can do: managing social accounts and connect links, deleting media, direct messages, link settings, and paid boosts with their spend. Each of these runs only when the user asks.
+- `SKILL.md` declares `PEAL_URL`, `PEAL_API_KEY` and `IDEMPOTENCY` for OpenClaw, all optional, since MCP signs in with OAuth.
+- The curl examples send JSON bodies with `--json`, which needs curl 7.82 or later.
+- ClawHub gets the plugin with each release, not just the skill.
+
 ## 0.2.0
 
 - Harden remote MCP OAuth 2.1, per-provider tool curation, and plugin manifests (Agent Plugins, Claude, Cursor, Codex) for directory validation.

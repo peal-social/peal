@@ -1,113 +1,212 @@
 import { describe, expect, it } from "@effect/vitest";
-import { makeAnswerConsent } from "#auth/answer-consent.ts";
-import type { ConsentReply } from "#auth/answer-consent.ts";
-import { makeChooseWorkspace } from "#auth/choose-workspace.ts";
-import type { SetActiveAnswer } from "#auth/choose-workspace.ts";
+import { Effect, Layer } from "effect";
+import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { answerOAuthConsentEffect } from "#auth/commands.ts";
+import { AuthError, AuthService } from "#auth/service.ts";
 
 const picked = "00000000-0000-7000-8000-0000000000a1";
-
 const other = "00000000-0000-7000-8000-0000000000b2";
 
-const redirect: ConsentReply = {
-  data: { redirect: true, url: "http://127.0.0.1:4000/callback" },
-  error: null,
-};
-
-// A stand-in for the server: one session, shared by every tab of the
-// browser, whose active workspace setActive moves, and the workspace each
-// consent bound its tokens to, read from the session as the server does.
-const server = ({
-  refuse = false,
-  reply = redirect,
-}: { readonly refuse?: boolean; readonly reply?: ConsentReply } = {}) => {
+const makeHarness = ({
+  consentResult = Effect.succeed({
+    redirectUrl: "http://127.0.0.1:4000/callback",
+    redirected: true,
+  }),
+  networkError = false,
+  refuseActive = false,
+}: {
+  readonly consentResult?: Effect.Effect<
+    { readonly redirectUrl?: string; readonly redirected: boolean },
+    AuthError
+  >;
+  readonly networkError?: boolean;
+  readonly refuseActive?: boolean;
+} = {}) => {
   const session = { active: picked };
   const bound: (string | null)[] = [];
   const calls: string[] = [];
+  const decoder = new TextDecoder();
 
-  const setActive = async (organizationId: string) => {
-    calls.push(`setActive ${organizationId}`);
+  const mockHttp = Layer.succeed(
+    HttpClient.HttpClient,
+    HttpClient.make((request, url) => {
+      const body =
+        request.body._tag === "Uint8Array"
+          ? (JSON.parse(decoder.decode(request.body.body)) as { readonly workspaceId?: string })
+          : {};
+      const workspaceId = body.workspaceId ?? "";
 
-    if (refuse) {
-      return await Promise.resolve<SetActiveAnswer>({
-        error: { code: "ORGANIZATION_NOT_FOUND", status: 400 },
-      });
-    }
+      calls.push(`setActive ${workspaceId}`);
 
-    session.active = organizationId;
+      if (networkError) {
+        return Effect.fail(
+          new HttpClientError.HttpClientError({
+            reason: new HttpClientError.TransportError({
+              description: "Failed to fetch",
+              request,
+            }),
+          }),
+        );
+      }
 
-    return await Promise.resolve<SetActiveAnswer>({ error: null });
-  };
+      if (refuseActive || url.pathname !== "/api/oauth/workspace") {
+        return Effect.succeed(
+          HttpClientResponse.fromWeb(
+            request,
+            new Response(JSON.stringify({ code: "ORGANIZATION_NOT_FOUND" }), {
+              headers: { "content-type": "application/json" },
+              status: 400,
+            }),
+          ),
+        );
+      }
 
-  const answer = makeAnswerConsent({
-    consent: async (sent) => {
+      session.active = workspaceId;
+
+      return Effect.succeed(
+        HttpClientResponse.fromWeb(
+          request,
+          new Response(JSON.stringify({ workspaceId }), {
+            headers: { "content-type": "application/json" },
+            status: 200,
+          }),
+        ),
+      );
+    }).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://app.test"))),
+  );
+
+  const mockAuth = AuthService.testLayer({
+    oauth2Consent: (sent) => {
       calls.push(`consent ${String(sent.accept)}`);
       bound.push(sent.accept ? session.active : null);
 
-      return await Promise.resolve(reply);
+      return consentResult;
     },
-    setActive,
   });
 
-  return { answer, bound, calls, session, setActive };
+  const layer = Layer.merge(mockAuth, mockHttp);
+
+  return { bound, calls, layer, session };
 };
 
-describe(makeAnswerConsent, () => {
-  it("binds the tokens to the workspace shown, after another tab opened another", async () => {
-    const { answer, bound, session, setActive } = server();
+describe("answerOAuthConsentEffect", () => {
+  it.effect("re-pins the displayed workspace before consent after another tab moved it", () =>
+    Effect.gen(function* () {
+      const harness = makeHarness();
 
-    // The consent page shows `picked`; another tab then opens `other`.
-    await makeChooseWorkspace({ report: () => {}, setActive })(other);
+      harness.session.active = other;
 
-    expect(session.active).toBe(other);
+      const result = yield* answerOAuthConsentEffect({
+        accept: true,
+        activeWorkspaceId: picked,
+        allowAds: true,
+        allowPublishing: true,
+        scopes: ["openid", "workspace:read"],
+      }).pipe(Effect.provide(harness.layer));
 
-    await expect(answer({ accept: true }, picked)).resolves.toBeTruthy();
-    expect(bound).toStrictEqual([picked]);
-  });
+      expect(result.redirected).toBeTruthy();
+      expect(harness.bound).toStrictEqual([picked]);
+      expect(harness.calls).toStrictEqual([`setActive ${picked}`, "consent true"]);
+    }),
+  );
 
-  it("sets the workspace shown before it posts the consent", async () => {
-    const { answer, calls } = server();
+  it.effect("refuses consent when the displayed workspace cannot be set", () =>
+    Effect.gen(function* () {
+      const harness = makeHarness({ refuseActive: true });
 
-    await answer({ accept: true, scope: "openid workspace:read" }, picked);
+      const failed = yield* answerOAuthConsentEffect({
+        accept: true,
+        activeWorkspaceId: picked,
+        allowAds: true,
+        allowPublishing: true,
+        scopes: ["workspace:read"],
+      }).pipe(Effect.provide(harness.layer), Effect.flip);
 
-    expect(calls).toStrictEqual([`setActive ${picked}`, "consent true"]);
-  });
+      expect(failed.code).toBe("ORGANIZATION_NOT_FOUND");
+      expect(harness.bound).toStrictEqual([]);
+    }),
+  );
 
-  it("does not allow when the workspace shown cannot be set", async () => {
-    const { answer, bound } = server({ refuse: true });
+  it.effect("refuses consent when setting the workspace fails over the network", () =>
+    Effect.gen(function* () {
+      const harness = makeHarness({ networkError: true });
 
-    await expect(answer({ accept: true }, picked)).resolves.toBeFalsy();
-    expect(bound).toStrictEqual([]);
-  });
+      const failed = yield* answerOAuthConsentEffect({
+        accept: true,
+        activeWorkspaceId: picked,
+        allowAds: true,
+        allowPublishing: true,
+        scopes: ["workspace:read"],
+      }).pipe(Effect.provide(harness.layer), Effect.flip);
 
-  it("does not allow when setting the workspace could not be sent", async () => {
-    const answer = makeAnswerConsent({
-      consent: async () => await Promise.resolve(redirect),
-      setActive: async () => await Promise.reject(new TypeError("Failed to fetch")),
-    });
+      expect(failed.code).toBe("network");
+      expect(harness.bound).toStrictEqual([]);
+    }),
+  );
 
-    await expect(answer({ accept: true }, picked)).resolves.toBeFalsy();
-  });
+  it.effect("denies without touching the active workspace", () =>
+    Effect.gen(function* () {
+      const harness = makeHarness();
 
-  it("denies without touching the active workspace", async () => {
-    const { answer, calls } = server();
+      const result = yield* answerOAuthConsentEffect({
+        accept: false,
+        activeWorkspaceId: picked,
+        allowAds: false,
+        allowPublishing: false,
+        scopes: ["workspace:read"],
+      }).pipe(Effect.provide(harness.layer));
 
-    await expect(answer({ accept: false }, picked)).resolves.toBeTruthy();
-    expect(calls).toStrictEqual(["consent false"]);
-  });
+      expect(result.redirected).toBeTruthy();
+      expect(harness.calls).toStrictEqual(["consent false"]);
+    }),
+  );
 
-  it("allows as the session stands while no workspace is shown", async () => {
-    const { answer, calls } = server();
+  it.effect("allows as the session stands while no workspace is shown", () =>
+    Effect.gen(function* () {
+      const harness = makeHarness();
 
-    await answer({ accept: true }, undefined);
+      const result = yield* answerOAuthConsentEffect({
+        accept: true,
+        activeWorkspaceId: null,
+        allowAds: true,
+        allowPublishing: true,
+        scopes: ["workspace:read"],
+      }).pipe(Effect.provide(harness.layer));
 
-    expect(calls).toStrictEqual(["consent true"]);
-  });
+      expect(result.redirected).toBeTruthy();
+      expect(harness.calls).toStrictEqual(["consent true"]);
+    }),
+  );
 
-  it("fails when Better Auth refuses the consent or answers no redirect", async () => {
-    const refused = server({ reply: { data: null, error: { status: 400 } } });
-    const odd = server({ reply: { data: { url: "x" }, error: null } });
+  it.effect("fails when Better Auth refuses the consent or answers no redirect", () =>
+    Effect.gen(function* () {
+      const refused = makeHarness({
+        consentResult: Effect.fail(
+          AuthError.make({ code: "OAUTH_CONSENT_FAILED", message: "refused", status: 400 }),
+        ),
+      });
+      const odd = makeHarness({
+        consentResult: Effect.succeed({ redirected: false }),
+      });
 
-    await expect(refused.answer({ accept: true }, picked)).resolves.toBeFalsy();
-    await expect(odd.answer({ accept: true }, picked)).resolves.toBeFalsy();
-  });
+      const refusedErr = yield* answerOAuthConsentEffect({
+        accept: true,
+        activeWorkspaceId: picked,
+        allowAds: true,
+        allowPublishing: true,
+        scopes: ["workspace:read"],
+      }).pipe(Effect.provide(refused.layer), Effect.flip);
+
+      const oddErr = yield* answerOAuthConsentEffect({
+        accept: true,
+        activeWorkspaceId: picked,
+        allowAds: true,
+        allowPublishing: true,
+        scopes: ["workspace:read"],
+      }).pipe(Effect.provide(odd.layer), Effect.flip);
+
+      expect(refusedErr.code).toBe("OAUTH_CONSENT_FAILED");
+      expect(oddErr.code).toBe("OAUTH_CONSENT_FAILED");
+    }),
+  );
 });

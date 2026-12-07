@@ -1,6 +1,7 @@
-import { Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { PlatformSchema } from "peal-contract/platform";
 import type { Platform } from "peal-contract/platform";
+import { browserSessionStorage, BrowserStorage } from "#browser/storage.ts";
 
 // The platform sends the browser back to one callback page, the same for
 // members connecting in the app and for people who came through a connect
@@ -19,29 +20,29 @@ export type PendingLink = typeof PendingSchema.Type;
 
 const decodePending = Schema.decodeUnknownOption(Schema.fromJsonString(PendingSchema));
 
-const storage = (): Option.Option<Storage> => {
-  try {
-    // A closing tab (one refused `close()`) may answer none.
-    return Option.fromNullOr(globalThis.sessionStorage);
-  } catch {
-    // Storage the browser refuses (some private modes) remembers nothing.
-    return Option.none();
-  }
-};
-
 /** Remembers the link whose sign-in is about to leave for the platform. */
 export const rememberLink = (pending: PendingLink): void => {
-  for (const tab of Option.toArray(storage())) {
+  for (const tab of Option.toArray(browserSessionStorage())) {
     tab.setItem(storageKey, JSON.stringify(pending));
   }
 };
+
+/** Effect-native version of `rememberLink` backed by `BrowserStorage`. */
+export const rememberLinkEffect = (
+  pending: PendingLink,
+): Effect.Effect<void, never, BrowserStorage> =>
+  Effect.gen(function* remember() {
+    const { session } = yield* BrowserStorage;
+
+    yield* session.set(storageKey, JSON.stringify(pending)).pipe(Effect.ignore);
+  });
 
 /**
  * The token of the link this tab started a sign-in from for the platform,
  * or null when the tab started none.
  */
 export const pendingLink = (platform: Platform): string | null =>
-  storage().pipe(
+  browserSessionStorage().pipe(
     Option.flatMap((tab) => Option.fromNullOr(tab.getItem(storageKey))),
     Option.flatMap(decodePending),
     Option.filter((pending) => pending.platform === platform),
@@ -49,9 +50,34 @@ export const pendingLink = (platform: Platform): string | null =>
     Option.getOrNull,
   );
 
+/** Effect-native version of `pendingLink` backed by `BrowserStorage`. */
+export const pendingLinkEffect = (
+  platform: Platform,
+): Effect.Effect<string | null, never, BrowserStorage> =>
+  Effect.gen(function* readLink() {
+    const { session } = yield* BrowserStorage;
+    const raw = yield* session.get(storageKey).pipe(Effect.orElseSucceed(() => undefined));
+
+    return Option.fromUndefinedOr(raw).pipe(
+      Option.flatMap(decodePending),
+      Option.filter((pending) => pending.platform === platform),
+      Option.map(({ token }) => token),
+      Option.getOrNull,
+    );
+  });
+
 /** Forgets the link once its sign-in ended, or another connection starts. */
 export const forgetLink = (): void => {
-  for (const tab of Option.toArray(storage())) {
+  for (const tab of Option.toArray(browserSessionStorage())) {
     tab.removeItem(storageKey);
   }
 };
+
+/** Effect-native version of `forgetLink` backed by `BrowserStorage`. */
+export const forgetLinkEffect: Effect.Effect<void, never, BrowserStorage> = Effect.gen(
+  function* forget() {
+    const { session } = yield* BrowserStorage;
+
+    yield* session.remove(storageKey).pipe(Effect.ignore);
+  },
+);

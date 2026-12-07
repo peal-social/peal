@@ -11,9 +11,8 @@ answers the file, `uploaded` while it is checked, then `ready`:
 ```sh
 curl -X POST "$PEAL_URL/api/v1/media/import" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
   -H "Idempotency-Key: $IDEMPOTENCY" \
-  -d '{"url":"https://example.com/cover.png","altText":"The spring catalogue cover"}'
+  --json '{"url":"https://example.com/cover.png","altText":"The spring catalogue cover"}'
 ```
 
 Only public HTTPS addresses work; `import_failed` says why one did not
@@ -28,9 +27,8 @@ Only public HTTPS addresses work; `import_failed` says why one did not
 ```sh
 curl -X POST "$PEAL_URL/api/v1/media" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
   -H "Idempotency-Key: $IDEMPOTENCY" \
-  -d '{"contentType":"image/png","byteSize":48213,"fileName":"cover.png","altText":"The spring catalogue cover"}'
+  --json '{"contentType":"image/png","byteSize":48213,"fileName":"cover.png","altText":"The spring catalogue cover"}'
 ```
 
 2. Send the bytes to each signed request as it is: its `method` (`PUT`), its
@@ -69,9 +67,8 @@ own, for that post only, in a part's `altTexts`.
 ```sh
 curl -X PATCH "$PEAL_URL/api/v1/media/<media-id>" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
   -H "Idempotency-Key: $IDEMPOTENCY" \
-  -d '{"altText":"The spring catalogue cover, a fern on a blue background"}'
+  --json '{"altText":"The spring catalogue cover, a fern on a blue background"}'
 ```
 
 Deleting removes the file and its bytes, and is refused (`media_in_use`)

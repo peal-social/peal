@@ -96,7 +96,7 @@ export const monthIn = (now: DateTime.Utc, timeZone: string): Month => {
     month: "2-digit",
     timeZone,
     year: "numeric",
-  }).formatToParts(new Date(DateTime.toEpochMillis(now)));
+  }).formatToParts(DateTime.toDateUtc(now));
 
   const part = (type: string) => parts.find((each) => each.type === type)?.value ?? "";
 

@@ -1,4 +1,4 @@
-import { DateTime, Option, Schema } from "effect";
+import { DateTime, Effect, Option, Schema } from "effect";
 import { addDays, dateKey, wallClockOf, zoneOf } from "#posts/zoned-time.ts";
 import type { CalendarDate } from "#posts/zoned-time.ts";
 import type { AnalyticsSummary, CalendarDay, MetricsSnapshot, PostMetrics } from "./shapes.ts";
@@ -36,16 +36,23 @@ const decodeZone = Schema.decodeUnknownOption(
 export const summaryTimeZone = (browserZone: string): string =>
   decodeZone(browserZone).pipe(Option.getOrElse(() => "UTC"));
 
-/** The day it is in the zone now, or in UTC for a zone that is not one. */
-export const todayIn = (timeZone: string): CalendarDate =>
-  Option.match(wallClockOf(DateTime.nowUnsafe(), timeZone), {
+const calendarDateIn = (now: DateTime.Utc, timeZone: string): CalendarDate =>
+  Option.match(wallClockOf(now, timeZone), {
     onNone: () => {
-      const { day, month, year } = DateTime.toParts(DateTime.nowUnsafe());
+      const { day, month, year } = DateTime.toPartsUtc(now);
 
       return { day, month, year };
     },
     onSome: ({ date }) => date,
   });
+
+/** The day it is in the zone now, resolved through Effect's `Clock` / `DateTime.now`. */
+export const todayInEffect = (timeZone: string): Effect.Effect<CalendarDate> =>
+  DateTime.now.pipe(Effect.map((now) => calendarDateIn(now, timeZone)));
+
+/** The day it is in the zone now, or in UTC for a zone that is not one. */
+export const todayIn = (timeZone: string): CalendarDate =>
+  calendarDateIn(DateTime.nowUnsafe(), timeZone);
 
 /** The `days` days ending on `today`, as the server takes them. */
 export const rangeEnding = (today: CalendarDate, range: Range, timeZone: string): SummaryRange => ({
@@ -54,12 +61,15 @@ export const rangeEnding = (today: CalendarDate, range: Range, timeZone: string)
   to: dateKey(today),
 });
 
-/** A calendar day, at midnight UTC: format it with `timeZone: "UTC"`. */
-export const dayDate = (day: CalendarDay): Date => {
+/** A calendar day as midnight UTC (`DateTime.Utc`). */
+export const dayUtc = (day: CalendarDay): DateTime.Utc => {
   const [year = 1970, month = 1, date = 1] = day.split("-").map(Number);
 
-  return new Date(Date.UTC(year, month - 1, date));
+  return DateTime.makeUnsafe({ day: date, month, year });
 };
+
+/** A calendar day, at midnight UTC: format it with `timeZone: "UTC"`. */
+export const dayDate = (day: CalendarDay): Date => DateTime.toDateUtc(dayUtc(day));
 
 /** The counts a chart draws, in the order it stacks them. */
 export const engagementKeys = ["likes", "reposts", "replies", "quotes"] as const;
@@ -103,7 +113,9 @@ export const readingRows = (snapshots: readonly MetricsSnapshot[]): readonly Rea
 
 /** How many days a range covers, both ends included. */
 export const daysBetween = (from: CalendarDay, to: CalendarDay): number =>
-  Math.round((dayDate(to).getTime() - dayDate(from).getTime()) / 86_400_000) + 1;
+  Math.round(
+    (DateTime.toEpochMillis(dayUtc(to)) - DateTime.toEpochMillis(dayUtc(from))) / 86_400_000,
+  ) + 1;
 
 /** A number against the period before: the difference, and its share. */
 export interface Trend {

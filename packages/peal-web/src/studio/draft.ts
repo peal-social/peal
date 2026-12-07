@@ -1,6 +1,7 @@
-import { Option, Schema } from "effect";
-import { browserStorage, dropWorkspaceKey, personKeyOf } from "#auth/person-storage.ts";
-import type { KeptFor, PersonStorage } from "#auth/person-storage.ts";
+import { Effect, Option, Schema } from "effect";
+import { dropWorkspaceKeyEffect, personKeyOf } from "#auth/person-storage.ts";
+import type { KeptFor } from "#auth/person-storage.ts";
+import { BrowserStorage } from "#browser/storage.ts";
 import type { StudioEdit } from "#studio/edit-document.ts";
 
 // The editor keeps the person's work in this browser, per person and
@@ -44,47 +45,33 @@ export const storedDraftOf = (edit: StudioEdit): string => JSON.stringify({ edit
  * The person's draft of the workspace in this browser, or none. A draft
  * an older page kept under the workspace alone is dropped, never read.
  */
-export const readDraft = (
+export const readDraftEffect = (
   owner: KeptFor,
-  storage: Option.Option<PersonStorage> = browserStorage(),
-): Option.Option<StudioEdit> =>
-  storage.pipe(
-    Option.flatMap((kept) => {
-      dropWorkspaceKey(kept, "studio-draft", owner.workspaceId);
+): Effect.Effect<Option.Option<StudioEdit>, never, BrowserStorage> =>
+  Effect.gen(function* read() {
+    yield* dropWorkspaceKeyEffect("studio-draft", owner.workspaceId);
 
-      try {
-        return draftOf(kept.getItem(draftKeyOf(owner)));
-      } catch {
-        return Option.none();
-      }
-    }),
-  );
+    const { local } = yield* BrowserStorage;
+    const raw = yield* local.get(draftKeyOf(owner)).pipe(Effect.orElseSucceed(() => undefined));
+
+    return draftOf(raw ?? null);
+  });
 
 /** Keeps the person's draft in this browser, when the browser lets it. */
-export const writeDraft = (
+export const writeDraftEffect = (
   owner: KeptFor,
   edit: StudioEdit,
-  storage: Option.Option<PersonStorage> = browserStorage(),
-): void => {
-  for (const kept of Option.toArray(storage)) {
-    try {
-      kept.setItem(draftKeyOf(owner), storedDraftOf(edit));
-    } catch {
-      // A private window or a full storage keeps nothing: the editor works on.
-    }
-  }
-};
+): Effect.Effect<void, never, BrowserStorage> =>
+  Effect.gen(function* write() {
+    const { local } = yield* BrowserStorage;
+
+    yield* local.set(draftKeyOf(owner), storedDraftOf(edit)).pipe(Effect.ignore);
+  });
 
 /** Forgets the person's draft of the workspace in this browser. */
-export const clearDraft = (
-  owner: KeptFor,
-  storage: Option.Option<PersonStorage> = browserStorage(),
-): void => {
-  for (const kept of Option.toArray(storage)) {
-    try {
-      kept.removeItem(draftKeyOf(owner));
-    } catch {
-      // Nothing kept, nothing to forget.
-    }
-  }
-};
+export const clearDraftEffect = (owner: KeptFor): Effect.Effect<void, never, BrowserStorage> =>
+  Effect.gen(function* clear() {
+    const { local } = yield* BrowserStorage;
+
+    yield* local.remove(draftKeyOf(owner)).pipe(Effect.ignore);
+  });

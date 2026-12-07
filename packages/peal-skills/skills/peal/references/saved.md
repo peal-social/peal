@@ -10,8 +10,8 @@ the user asks: the others' posts use them too.
 ## Queues
 
 A queue is a timetable: times of the week (`day`, `time` on the queue's
-time zone's clock) for some social accounts. A post scheduled with
-`{"type":"nextSlot","queueId":"<queue-id>"}` takes its next free time; one
+time zone's clock) for some social accounts. A post whose schedule
+has `type` `nextSlot` and the queue's `queueId` takes its next free time; one
 time holds one post (`held`).
 
 ```sh
@@ -21,9 +21,8 @@ curl "$PEAL_URL/api/v1/queues/<queue-id>" \
   -H "Authorization: Bearer $PEAL_API_KEY"
 curl -X POST "$PEAL_URL/api/v1/queues" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
   -H "Idempotency-Key: $IDEMPOTENCY" \
-  -d '{"name":"Weekday mornings","week":[{"day":"monday","time":"09:00"},{"day":"thursday","time":"09:00"}],"timeZone":"Europe/Paris","socialAccountIds":["<social-account-id>"]}'
+  --json '{"name":"Weekday mornings","week":[{"day":"monday","time":"09:00"},{"day":"thursday","time":"09:00"}],"timeZone":"Europe/Paris","socialAccountIds":["<social-account-id>"]}'
 ```
 
 `PUT /api/v1/queues/<queue-id>` replaces a queue with the same body, and
@@ -41,9 +40,8 @@ curl "$PEAL_URL/api/v1/tags" \
   -H "Authorization: Bearer $PEAL_API_KEY"
 curl -X POST "$PEAL_URL/api/v1/tags" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
   -H "Idempotency-Key: $IDEMPOTENCY" \
-  -d '{"name":"Spring launch","colour":"green"}'
+  --json '{"name":"Spring launch","colour":"green"}'
 ```
 
 A post takes 10 tags at most, with `PUT /api/v1/posts/<post-id>/tags`
@@ -60,9 +58,8 @@ curl "$PEAL_URL/api/v1/signatures" \
   -H "Authorization: Bearer $PEAL_API_KEY"
 curl -X POST "$PEAL_URL/api/v1/signatures" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
   -H "Idempotency-Key: $IDEMPOTENCY" \
-  -d '{"name":"Shop link","text":"Shop the catalogue at example.com","scope":{"type":"workspace"}}'
+  --json '{"name":"Shop link","text":"Shop the catalogue at example.com","scope":{"type":"workspace"}}'
 ```
 
 Over HTTP, add a signature's text to the last part yourself. The command

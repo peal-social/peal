@@ -51,9 +51,8 @@ curl "$PEAL_URL/api/v1/social-accounts/<social-account-id>" \
   -H "Authorization: Bearer $PEAL_API_KEY"
 curl -X PATCH "$PEAL_URL/api/v1/social-accounts/<social-account-id>" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
   -H "Idempotency-Key: $IDEMPOTENCY" \
-  -d '{"label":"Studio, main account"}'
+  --json '{"label":"Studio, main account"}'
 curl -X POST "$PEAL_URL/api/v1/social-accounts/<social-account-id>/disable" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
   -H "Idempotency-Key: $IDEMPOTENCY"
@@ -95,9 +94,8 @@ curl "$PEAL_URL/api/v1/connect-links" \
   -H "Authorization: Bearer $PEAL_API_KEY"
 curl -X POST "$PEAL_URL/api/v1/connect-links" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
   -H "Idempotency-Key: $IDEMPOTENCY" \
-  -d '{"platforms":["mastodon"]}'
+  --json '{"platforms":["mastodon"]}'
 curl "$PEAL_URL/api/v1/connect-links/<connect-link-id>" \
   -H "Authorization: Bearer $PEAL_API_KEY"
 curl -X DELETE "$PEAL_URL/api/v1/connect-links/<connect-link-id>" \
@@ -114,9 +112,8 @@ curl "$PEAL_URL/api/v1/media?status=ready" \
   -H "Authorization: Bearer $PEAL_API_KEY"
 curl -X POST "$PEAL_URL/api/v1/media/import" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
   -H "Idempotency-Key: $IDEMPOTENCY" \
-  -d '{"url":"https://example.com/cover.png","altText":"The spring catalogue cover"}'
+  --json '{"url":"https://example.com/cover.png","altText":"The spring catalogue cover"}'
 curl "$PEAL_URL/api/v1/media/<media-id>" \
   -H "Authorization: Bearer $PEAL_API_KEY"
 ```
@@ -128,9 +125,8 @@ Create a draft, or a post with its time (`schedule`, SKILL.md):
 ```sh
 curl -X POST "$PEAL_URL/api/v1/posts" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
   -H "Idempotency-Key: $IDEMPOTENCY" \
-  -d '{
+  --json '{
     "content": {"parts": [{"text": "Our spring catalogue is out.", "media": ["<media-id>"]}]},
     "targets": [{"socialAccountId": "<social-account-id>"}],
     "schedule": {"type": "at", "at": "2026-11-20T09:00:00Z"}
@@ -146,9 +142,8 @@ curl "$PEAL_URL/api/v1/posts?status=finished&limit=50" \
   -H "Authorization: Bearer $PEAL_API_KEY"
 curl -X PUT "$PEAL_URL/api/v1/posts/<post-id>" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
   -H "Idempotency-Key: $IDEMPOTENCY" \
-  -d '{"content":{"parts":[{"text":"Our spring catalogue is out today."}]},"targets":[{"socialAccountId":"<social-account-id>"}]}'
+  --json '{"content":{"parts":[{"text":"Our spring catalogue is out today."}]},"targets":[{"socialAccountId":"<social-account-id>"}]}'
 curl -X DELETE "$PEAL_URL/api/v1/posts/<post-id>" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
   -H "Idempotency-Key: $IDEMPOTENCY"
@@ -162,9 +157,8 @@ Give a time, send now, take back to draft, cancel:
 ```sh
 curl -X POST "$PEAL_URL/api/v1/posts/<post-id>/schedule" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
   -H "Idempotency-Key: $IDEMPOTENCY" \
-  -d '{"schedule":{"type":"nextSlot","queueId":"<queue-id>"}}'
+  --json '{"schedule":{"type":"nextSlot","queueId":"<queue-id>"}}'
 curl -X POST "$PEAL_URL/api/v1/posts/<post-id>/send" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
   -H "Idempotency-Key: $IDEMPOTENCY"
@@ -188,9 +182,8 @@ curl -X POST "$PEAL_URL/api/v1/posts/<post-id>/targets/<target-id>/retry" \
   -H "Idempotency-Key: $IDEMPOTENCY"
 curl -X POST "$PEAL_URL/api/v1/posts/<post-id>/targets/<target-id>/confirm" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
   -H "Idempotency-Key: $IDEMPOTENCY" \
-  -d '{"found":false}'
+  --json '{"found":false}'
 ```
 
 Live posts (editing, deleting from a platform): [live-posts.md](live-posts.md).
@@ -202,9 +195,8 @@ curl "$PEAL_URL/api/v1/posts/<post-id>/tags" \
   -H "Authorization: Bearer $PEAL_API_KEY"
 curl -X PUT "$PEAL_URL/api/v1/posts/<post-id>/tags" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
   -H "Idempotency-Key: $IDEMPOTENCY" \
-  -d '{"tagIds":["<tag-id>"]}'
+  --json '{"tagIds":["<tag-id>"]}'
 ```
 
 ## Approvals

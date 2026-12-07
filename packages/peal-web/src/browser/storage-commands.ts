@@ -1,0 +1,535 @@
+import { Effect, Layer, Option, Schema } from "effect";
+import { Command } from "effect/ui";
+import { ChannelPlatformSchema } from "peal-contract/platform";
+import { Network } from "peal-domain-ads/Network";
+import { Login } from "peal-domain-social-accounts/Platform";
+import {
+  AdListingSchema,
+  completeAdSignIn,
+  connectAdAccounts,
+  forgetAdSignInEffect,
+  pendingAdWorkspaceEffect,
+  rememberAdSignInEffect,
+  signInErrorOf,
+  startAdSignIn,
+} from "#ads/sign-in.ts";
+import { BrowserStorage } from "#browser/storage.ts";
+import { channelErrorOf } from "#channels/channel-refusal.ts";
+import {
+  chooseAccounts,
+  completeConnect,
+  ConnectOptionSchema,
+  startConnect,
+} from "#channels/connect-api.ts";
+import {
+  forgetConnectionEffect,
+  pendingWorkspaceEffect,
+  rememberConnectionEffect,
+} from "#channels/pending-connection.ts";
+import { createTranslator } from "#i18n/translator.ts";
+import { clearDraftEffect, draftKeyOf, readDraftEffect } from "#studio/draft.ts";
+
+const LocaleSchema = Schema.Literals(["en", "fr"]);
+const decodeNetwork = Schema.decodeUnknownOption(Network);
+const decodePlatform = Schema.decodeUnknownOption(ChannelPlatformSchema);
+const decodeLogin = Schema.decodeUnknownOption(Login);
+
+const normalizeRoutePlatform = (raw: string) =>
+  decodePlatform(raw === "wordpress-com" ? "wordpressCom" : raw);
+
+/** Loads whether the current person has a saved Studio draft in `BrowserStorage`. */
+export class LoadStudioDraftCommand extends Command.Service<LoadStudioDraftCommand>()(
+  "peal/Studio/LoadDraft",
+  {
+    args: Schema.Struct({
+      userId: Schema.String,
+      workspaceId: Schema.String,
+    }),
+    success: Schema.Boolean,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* layer() {
+      const storage = yield* BrowserStorage;
+
+      return ({ userId, workspaceId }) =>
+        readDraftEffect({ userId, workspaceId }).pipe(
+          Effect.map(Option.isSome),
+          Effect.provideService(BrowserStorage, storage),
+        );
+    }),
+  );
+}
+
+/** Saves or clears the current person's Studio draft in `BrowserStorage`. */
+export class SaveStudioDraftCommand extends Command.Service<SaveStudioDraftCommand>()(
+  "peal/Studio/SaveDraft",
+  {
+    args: Schema.Struct({
+      payload: Schema.NullOr(Schema.String),
+      userId: Schema.String,
+      workspaceId: Schema.String,
+    }),
+    success: Schema.Void,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* layer() {
+      const storage = yield* BrowserStorage;
+
+      return ({ payload, userId, workspaceId }) =>
+        (payload === null
+          ? clearDraftEffect({ userId, workspaceId })
+          : storage.local.set(draftKeyOf({ userId, workspaceId }), payload).pipe(Effect.ignore)
+        ).pipe(Effect.provideService(BrowserStorage, storage));
+    }),
+  );
+}
+
+export const StartConnectOutcomeSchema = Schema.Union([
+  Schema.TaggedStruct("Redirect", { url: Schema.String }),
+  Schema.TaggedStruct("Failed", { message: Schema.String }),
+]);
+
+/** Remembers the pending ad sign-in in `BrowserStorage` and starts the OAuth flow. */
+export class StartAdSignInCommand extends Command.Service<StartAdSignInCommand>()(
+  "peal/Ads/StartSignIn",
+  {
+    args: Schema.Struct({
+      locale: LocaleSchema,
+      network: Network,
+      workspaceId: Schema.String,
+    }),
+    success: StartConnectOutcomeSchema,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* layer() {
+      const storage = yield* BrowserStorage;
+
+      return ({ locale, network, workspaceId }) =>
+        Effect.gen(function* run() {
+          const tr = createTranslator(locale);
+          const parsed = decodeNetwork(network);
+
+          if (Option.isNone(parsed)) {
+            return { _tag: "Failed" as const, message: tr.t("Ads.errors.unknown") };
+          }
+
+          yield* rememberAdSignInEffect({ network: parsed.value, workspaceId });
+
+          return yield* startAdSignIn(workspaceId, parsed.value).pipe(
+            Effect.match({
+              onFailure: (refused) => {
+                const err = signInErrorOf(refused);
+                const msg =
+                  err.key === "signInFailed"
+                    ? tr.t("Ads.errors.signInFailed", { reason: err.reason })
+                    : tr.has(`Ads.errors.${err.key}`)
+                      ? tr.t(`Ads.errors.${err.key}`)
+                      : tr.t("Ads.errors.unknown");
+
+                return { _tag: "Failed" as const, message: msg };
+              },
+              onSuccess: (url) => ({ _tag: "Redirect" as const, url }),
+            }),
+          );
+        }).pipe(Effect.provideService(BrowserStorage, storage));
+    }),
+  );
+}
+
+/** Remembers the pending social channel connection in `BrowserStorage` and starts OAuth. */
+export class StartChannelConnectCommand extends Command.Service<StartChannelConnectCommand>()(
+  "peal/Channels/StartConnect",
+  {
+    args: Schema.Struct({
+      locale: LocaleSchema,
+      login: Schema.NullOr(Schema.String),
+      platform: Schema.String,
+      reconnectAccountId: Schema.NullOr(Schema.String),
+      server: Schema.String,
+      workspaceId: Schema.String,
+    }),
+    success: StartConnectOutcomeSchema,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* layer() {
+      const storage = yield* BrowserStorage;
+
+      return ({ locale, login, platform, reconnectAccountId, server, workspaceId }) =>
+        Effect.gen(function* run() {
+          const tr = createTranslator(locale);
+          const parsedPlatform = normalizeRoutePlatform(platform);
+
+          if (Option.isNone(parsedPlatform)) {
+            return {
+              _tag: "Failed" as const,
+              message: tr.t("ChannelsPage.errors.platformNotSupported"),
+            };
+          }
+
+          const parsedLogin = login === null ? Option.none() : decodeLogin(login);
+          const trimmedServer = server.trim();
+
+          yield* rememberConnectionEffect({ platform: parsedPlatform.value, workspaceId });
+
+          return yield* startConnect({
+            ...(Option.isSome(parsedLogin) ? { login: parsedLogin.value } : {}),
+            platform: parsedPlatform.value,
+            ...(trimmedServer === "" ? {} : { server: trimmedServer }),
+            ...(reconnectAccountId === null || reconnectAccountId === ""
+              ? {}
+              : { socialAccountId: reconnectAccountId }),
+            workspaceId,
+          }).pipe(
+            Effect.match({
+              onFailure: (refused) => {
+                const key = channelErrorOf(refused.kind, refused.reason);
+
+                return {
+                  _tag: "Failed" as const,
+                  message: tr.has(`ChannelsPage.errors.${key}`)
+                    ? tr.t(`ChannelsPage.errors.${key}`)
+                    : tr.t("ChannelsPage.errors.unknown"),
+                };
+              },
+              onSuccess: (url) => ({ _tag: "Redirect" as const, url }),
+            }),
+          );
+        }).pipe(Effect.provideService(BrowserStorage, storage));
+    }),
+  );
+}
+
+export const PlatformCallbackOutcomeSchema = Schema.Union([
+  Schema.TaggedStruct("Connected", { workspaceId: Schema.String }),
+  Schema.TaggedStruct("ChoiceLoaded", {
+    options: Schema.Array(ConnectOptionSchema),
+    selection: Schema.String,
+    workspaceId: Schema.String,
+  }),
+  Schema.TaggedStruct("Failed", {
+    message: Schema.String,
+    workspaceId: Schema.NullOr(Schema.String),
+  }),
+]);
+
+/** Completes a social platform OAuth callback using `BrowserStorage` to find the pending workspace. */
+export class CompletePlatformCallbackCommand extends Command.Service<CompletePlatformCallbackCommand>()(
+  "peal/ConnectCallback/CompletePlatform",
+  {
+    args: Schema.Struct({
+      code: Schema.NullOr(Schema.String),
+      error: Schema.NullOr(Schema.String),
+      iss: Schema.NullOr(Schema.String),
+      locale: LocaleSchema,
+      platform: Schema.String,
+      state: Schema.NullOr(Schema.String),
+    }),
+    success: PlatformCallbackOutcomeSchema,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* layer() {
+      const storage = yield* BrowserStorage;
+
+      return ({ code, error, iss, locale, platform, state }) =>
+        Effect.gen(function* run() {
+          const tr = createTranslator(locale);
+          const parsedPlatform = normalizeRoutePlatform(platform);
+
+          if (Option.isNone(parsedPlatform)) {
+            return {
+              _tag: "Failed" as const,
+              message: tr.t("ChannelsPage.errors.platformNotSupported"),
+              workspaceId: null,
+            };
+          }
+
+          const wsId = yield* pendingWorkspaceEffect(parsedPlatform.value);
+
+          if (wsId === null) {
+            return {
+              _tag: "Failed" as const,
+              message: tr.t("ConnectCallbackPage.lost"),
+              workspaceId: null,
+            };
+          }
+
+          if (state === null || state === "") {
+            return {
+              _tag: "Failed" as const,
+              message: tr.t("ChannelsPage.errors.invalidState"),
+              workspaceId: wsId,
+            };
+          }
+
+          const outcome = yield* completeConnect({
+            ...(code === null ? {} : { code }),
+            ...(error === null ? {} : { error }),
+            ...(iss === null ? {} : { iss }),
+            platform: parsedPlatform.value,
+            state,
+            workspaceId: wsId,
+          }).pipe(Effect.result);
+
+          if (outcome._tag === "Failure") {
+            const errorKey = channelErrorOf(outcome.failure.kind, outcome.failure.reason);
+
+            return {
+              _tag: "Failed" as const,
+              message: tr.has(`ChannelsPage.errors.${errorKey}`)
+                ? tr.t(`ChannelsPage.errors.${errorKey}`)
+                : tr.t("ChannelsPage.errors.unknown"),
+              workspaceId: wsId,
+            };
+          }
+
+          const ended = outcome.success;
+
+          if (ended._tag === "Connected") {
+            yield* forgetConnectionEffect;
+
+            return { _tag: "Connected" as const, workspaceId: wsId };
+          }
+
+          return {
+            _tag: "ChoiceLoaded" as const,
+            options: ended.options,
+            selection: ended.selection,
+            workspaceId: wsId,
+          };
+        }).pipe(Effect.provideService(BrowserStorage, storage));
+    }),
+  );
+}
+
+/** Submits the member's picked social accounts and clears the pending connection in `BrowserStorage`. */
+export class SubmitPlatformChoiceCommand extends Command.Service<SubmitPlatformChoiceCommand>()(
+  "peal/ConnectCallback/SubmitPlatformChoice",
+  {
+    args: Schema.Struct({
+      locale: LocaleSchema,
+      picked: Schema.Array(Schema.String),
+      platform: Schema.String,
+      selection: Schema.String,
+      workspaceId: Schema.String,
+    }),
+    success: Schema.Union([
+      Schema.TaggedStruct("Connected", { workspaceId: Schema.String }),
+      Schema.TaggedStruct("Failed", {
+        message: Schema.String,
+        workspaceId: Schema.String,
+      }),
+    ]),
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* layer() {
+      const storage = yield* BrowserStorage;
+
+      return ({ locale, picked, platform, selection, workspaceId }) =>
+        Effect.gen(function* run() {
+          const tr = createTranslator(locale);
+          const parsedPlatform = normalizeRoutePlatform(platform);
+
+          if (Option.isNone(parsedPlatform)) {
+            return {
+              _tag: "Failed" as const,
+              message: tr.t("ChannelsPage.errors.platformNotSupported"),
+              workspaceId,
+            };
+          }
+
+          const outcome = yield* chooseAccounts({
+            picked,
+            platform: parsedPlatform.value,
+            selection,
+            workspaceId,
+          }).pipe(Effect.result);
+
+          if (outcome._tag === "Failure") {
+            const errorKey = channelErrorOf(outcome.failure.kind, outcome.failure.reason);
+
+            return {
+              _tag: "Failed" as const,
+              message: tr.has(`ChannelsPage.errors.${errorKey}`)
+                ? tr.t(`ChannelsPage.errors.${errorKey}`)
+                : tr.t("ChannelsPage.errors.unknown"),
+              workspaceId,
+            };
+          }
+
+          yield* forgetConnectionEffect;
+
+          return { _tag: "Connected" as const, workspaceId };
+        }).pipe(Effect.provideService(BrowserStorage, storage));
+    }),
+  );
+}
+
+export const AdsCallbackOutcomeSchema = Schema.Union([
+  Schema.TaggedStruct("ListingLoaded", {
+    accounts: AdListingSchema.fields.accounts,
+    selection: Schema.String,
+    workspaceId: Schema.String,
+  }),
+  Schema.TaggedStruct("Failed", {
+    message: Schema.String,
+    workspaceId: Schema.NullOr(Schema.String),
+  }),
+]);
+
+/** Completes an ad network OAuth callback using `BrowserStorage` to find the pending workspace. */
+export class CompleteAdsCallbackCommand extends Command.Service<CompleteAdsCallbackCommand>()(
+  "peal/AdsCallback/Complete",
+  {
+    args: Schema.Struct({
+      code: Schema.NullOr(Schema.String),
+      error: Schema.NullOr(Schema.String),
+      locale: LocaleSchema,
+      network: Schema.String,
+      state: Schema.NullOr(Schema.String),
+    }),
+    success: AdsCallbackOutcomeSchema,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* layer() {
+      const storage = yield* BrowserStorage;
+
+      return ({ code, error, locale, network, state }) =>
+        Effect.gen(function* run() {
+          const tr = createTranslator(locale);
+          const parsedNetwork = decodeNetwork(network);
+
+          if (Option.isNone(parsedNetwork)) {
+            return {
+              _tag: "Failed" as const,
+              message: tr.t("Ads.callback.unreadable"),
+              workspaceId: null,
+            };
+          }
+
+          const wsId = yield* pendingAdWorkspaceEffect(parsedNetwork.value);
+
+          if (wsId === null) {
+            return {
+              _tag: "Failed" as const,
+              message: tr.t("Ads.callback.lost"),
+              workspaceId: null,
+            };
+          }
+
+          if (state === null || state === "") {
+            return {
+              _tag: "Failed" as const,
+              message: tr.t("Ads.callback.unreadable"),
+              workspaceId: wsId,
+            };
+          }
+
+          return yield* completeAdSignIn(wsId, parsedNetwork.value, {
+            ...(code === null ? {} : { code }),
+            ...(error === null ? {} : { error }),
+            state,
+          }).pipe(
+            Effect.match({
+              onFailure: (refused) => {
+                const err = signInErrorOf(refused);
+                const msg =
+                  err.key === "signInFailed"
+                    ? tr.t("Ads.errors.signInFailed", { reason: err.reason })
+                    : tr.has(`Ads.errors.${err.key}`)
+                      ? tr.t(`Ads.errors.${err.key}`)
+                      : tr.t("Ads.errors.unknown");
+
+                return { _tag: "Failed" as const, message: msg, workspaceId: wsId };
+              },
+              onSuccess: (listing) => ({
+                _tag: "ListingLoaded" as const,
+                accounts: listing.accounts,
+                selection: listing.selection,
+                workspaceId: wsId,
+              }),
+            }),
+          );
+        }).pipe(Effect.provideService(BrowserStorage, storage));
+    }),
+  );
+}
+
+/** Submits picked ad accounts and clears the pending ad sign-in from `BrowserStorage`. */
+export class SubmitAdsChoiceCommand extends Command.Service<SubmitAdsChoiceCommand>()(
+  "peal/AdsCallback/SubmitChoice",
+  {
+    args: Schema.Struct({
+      locale: LocaleSchema,
+      network: Schema.String,
+      picked: Schema.Array(Schema.String),
+      selection: Schema.String,
+      workspaceId: Schema.String,
+    }),
+    success: Schema.Union([
+      Schema.TaggedStruct("Connected", { workspaceId: Schema.String }),
+      Schema.TaggedStruct("Failed", {
+        message: Schema.String,
+        workspaceId: Schema.String,
+      }),
+    ]),
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* layer() {
+      const storage = yield* BrowserStorage;
+
+      return ({ locale, network, picked, selection, workspaceId }) =>
+        Effect.gen(function* run() {
+          const tr = createTranslator(locale);
+          const parsedNetwork = decodeNetwork(network);
+
+          if (Option.isNone(parsedNetwork)) {
+            return {
+              _tag: "Failed" as const,
+              message: tr.t("Ads.callback.unreadable"),
+              workspaceId,
+            };
+          }
+
+          const outcome = yield* connectAdAccounts(workspaceId, parsedNetwork.value, {
+            picked,
+            selection,
+          }).pipe(Effect.result);
+
+          if (outcome._tag === "Failure") {
+            const err = signInErrorOf(outcome.failure);
+            const msg =
+              err.key === "signInFailed"
+                ? tr.t("Ads.errors.signInFailed", { reason: err.reason })
+                : tr.has(`Ads.errors.${err.key}`)
+                  ? tr.t(`Ads.errors.${err.key}`)
+                  : tr.t("Ads.errors.unknown");
+
+            return { _tag: "Failed" as const, message: msg, workspaceId };
+          }
+
+          yield* forgetAdSignInEffect;
+
+          return { _tag: "Connected" as const, workspaceId };
+        }).pipe(Effect.provideService(BrowserStorage, storage));
+    }),
+  );
+}
+
+export const BrowserStorageCommandsLayer = Layer.mergeAll(
+  LoadStudioDraftCommand.layer,
+  SaveStudioDraftCommand.layer,
+  StartAdSignInCommand.layer,
+  StartChannelConnectCommand.layer,
+  CompletePlatformCallbackCommand.layer,
+  SubmitPlatformChoiceCommand.layer,
+  CompleteAdsCallbackCommand.layer,
+  SubmitAdsChoiceCommand.layer,
+);

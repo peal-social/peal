@@ -971,7 +971,7 @@ const WorkspaceArea = Html.component({
         return wrap(
           BillingPage(h, {
             key: `billing-${wsId}`,
-            props: { locale, workspaceId: wsId },
+            props: { locale, origin, workspaceId: wsId },
           }),
         );
       }
@@ -1419,6 +1419,7 @@ export const App = Html.component({
               email: route.search.email ?? null,
               locale,
               next: route.search.next ?? null,
+              routeTag: route._tag,
               token: route.search.token === undefined ? null : Redacted.make(route.search.token),
             },
           });
@@ -1507,7 +1508,9 @@ export const App = Html.component({
             key: "oauth-consent",
             props: {
               activeWorkspaceId: user?.activeWorkspaceId ?? null,
+              clientId: route.search.client_id ?? "",
               locale,
+              rawScope: route.search.scope ?? "",
               signedIn: user !== null,
             },
           });

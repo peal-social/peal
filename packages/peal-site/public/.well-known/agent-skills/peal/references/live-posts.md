@@ -35,9 +35,8 @@ scheduling checks it (`content_rejected`).
 ```sh
 curl -X POST "$PEAL_URL/api/v1/posts/<post-id>/targets/<target-id>/edit" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
   -H "Idempotency-Key: $IDEMPOTENCY" \
-  -d '{"part":0,"text":"Our spring catalogue is out today."}'
+  --json '{"part":0,"text":"Our spring catalogue is out today."}'
 ```
 
 The edit also runs in the background: read the post until the target has a

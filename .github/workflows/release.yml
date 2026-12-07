@@ -635,9 +635,10 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: bun scripts/publish-skills.ts mcp-registry
 
-  # Publishes `packages/peal-skills/skills/peal/` to ClawHub (OpenClaw +
-  # Hermes Skills Hub) using `@distilled.cloud/clawhub` with `CLAWHUB_TOKEN`
-  # from the `release` environment. Fails if the secret is missing so
+  # Publishes `packages/peal-skills/skills/peal/` to ClawHub as a skill
+  # (OpenClaw + Hermes Skills Hub) and `packages/peal-skills/` as a bundle
+  # plugin, using `@distilled.cloud/clawhub` with `CLAWHUB_TOKEN` from the
+  # `release` environment; the commit is recorded on the plugin release. Fails if the secret is missing so
   # `skills-release` never tags a version that skipped ClawHub. Idempotent.
   skills-publish-clawhub:
     needs: [plan, skills-build]

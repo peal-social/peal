@@ -76,11 +76,12 @@ export const writeCookie = (
   name: string,
   value: string,
   attributes: CookieAttributes = {},
+  nowMs: number = Date.now(),
 ): void => {
   const parts = [`${encodeName(name)}=${encodeValue(value)}`];
 
   if (attributes.expires !== undefined) {
-    parts.push(`expires=${new Date(Date.now() + attributes.expires * msPerDay).toUTCString()}`);
+    parts.push(`expires=${new Date(nowMs + attributes.expires * msPerDay).toUTCString()}`);
   }
 
   if (attributes.path !== undefined) {
@@ -103,8 +104,12 @@ export const writeCookie = (
 };
 
 /** Expire a cookie immediately on the given path/domain attributes. */
-export const removeCookie = (name: string, attributes: CookieAttributes = {}): void => {
-  writeCookie(name, "", { ...attributes, expires: -1 });
+export const removeCookie = (
+  name: string,
+  attributes: CookieAttributes = {},
+  nowMs?: number,
+): void => {
+  writeCookie(name, "", { ...attributes, expires: -1 }, nowMs);
 };
 
 /** A cookie to write: its name, value and attributes. */

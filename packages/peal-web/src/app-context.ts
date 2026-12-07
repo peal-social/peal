@@ -3,14 +3,18 @@ import { FetchHttpClient, HttpClient, HttpClientRequest, HttpServerRequest } fro
 import { Command, Query } from "effect/ui";
 import { Toaster } from "effect/ui/kit";
 import { CalendarDay, calendarDayOf } from "peal-domain-shared/CalendarDay";
+import { DownloadExportCommand } from "#analytics/export-download.ts";
 import { serverUrl } from "#api/server-url.ts";
 import { SessionLoadError } from "#api/session-load-error.ts";
 import { StaffHttpQueriesLayer } from "#api/staff-queries.ts";
-import { authClient } from "#auth/client.ts";
-import { browserStorage, forgetPersonKeys } from "#auth/person-storage.ts";
-import { tellOtherTabs } from "#auth/session-news.ts";
-import { keepSignedOutNotice, SignedOutNoticeSchema, tabStorage } from "#auth/signed-out-notice.ts";
+import { AuthCommandsLayer } from "#auth/commands.ts";
+import { forgetPersonKeysEffect } from "#auth/person-storage.ts";
+import { AuthService } from "#auth/service.ts";
+import { tellOtherTabsEffect } from "#auth/session-news.ts";
+import { keepSignedOutNoticeEffect, SignedOutNoticeSchema } from "#auth/signed-out-notice.ts";
 import { markLeaving, tabPerson } from "#auth/tab-person.ts";
+import { BrowserStorageCommandsLayer } from "#browser/storage-commands.ts";
+import { BrowserStorage } from "#browser/storage.ts";
 import type { Locale } from "#routes.ts";
 
 export { SessionLoadError } from "#api/session-load-error.ts";
@@ -236,33 +240,33 @@ export class SignOutCommand extends Command.Service<SignOutCommand>()("peal/Sign
   success: Schema.Void,
 }) {
   static readonly layer = this.toLayer(
-    Effect.succeed(({ notice, redirectTo }) =>
-      Effect.promise(async () => {
-        const person = tabPerson();
+    Effect.gen(function* layer() {
+      const auth = yield* AuthService;
+      const storage = yield* BrowserStorage;
 
-        markLeaving();
+      return ({ notice, redirectTo }) =>
+        Effect.gen(function* signOut() {
+          const person = tabPerson();
 
-        await authClient.signOut().catch(() => {});
+          markLeaving();
 
-        if (Option.isSome(person)) {
-          forgetPersonKeys(browserStorage(), person.value);
-        }
+          yield* auth.signOut.pipe(Effect.ignore);
 
-        tellOtherTabs({ kind: "signedOut" });
-
-        if (notice !== undefined) {
-          const storage = tabStorage();
-
-          if (Option.isSome(storage)) {
-            keepSignedOutNotice(storage.value, notice);
+          if (Option.isSome(person)) {
+            yield* forgetPersonKeysEffect(person.value);
           }
-        }
 
-        if (globalThis.window !== undefined) {
-          globalThis.window.location.assign(redirectTo);
-        }
-      }),
-    ),
+          yield* tellOtherTabsEffect({ kind: "signedOut" });
+
+          if (notice !== undefined) {
+            yield* keepSignedOutNoticeEffect(notice);
+          }
+
+          if (globalThis.window !== undefined) {
+            globalThis.window.location.assign(redirectTo);
+          }
+        }).pipe(Effect.provideService(BrowserStorage, storage));
+    }),
   );
 }
 
@@ -309,8 +313,11 @@ export class CurrentCalendarDayQuery extends Query.Service<CurrentCalendarDayQue
 }
 
 export const AppRuntimeServicesLayer = Layer.mergeAll(
+  AuthCommandsLayer,
+  BrowserStorageCommandsLayer,
   CurrentCalendarDayQuery.layer,
   CurrentSessionQuery.layer,
+  DownloadExportCommand.layer,
   SignOutCommand.layer,
   StaffHttpQueriesLayer,
 );

@@ -183,7 +183,7 @@ describe("the peal skill", () => {
 
           const method =
             /-X\s+(?<method>[A-Z]+)/u.exec(line)?.groups?.["method"] ??
-            (/\s-d\s/u.test(line) ? "POST" : "GET");
+            (/\s(?:-d|--json)\s/u.test(line) ? "POST" : "GET");
 
           return url === undefined ? [] : [{ file, line, method, url }];
         })
@@ -254,6 +254,65 @@ describe("the peal skill", () => {
     expect(
       named.flatMap(({ file, tool }) =>
         tools.has(tool) || tool.includes("*") ? [] : [`${file}: ${tool}`]
+      )
+    ).toEqual([]);
+  });
+
+  // ClawHub's audit (ClawScan, SkillSpector) flags any capability the
+  // description leaves out, any environment variable the frontmatter does
+  // not declare, and `curl -d` bodies as possible exfiltration.
+  it("declares what it does and needs the way ClawHub's audit reads it", () => {
+    const skillText =
+      texts.find(({ file }) => file.endsWith("SKILL.md"))?.text ?? "";
+
+    const frontmatter =
+      /^---\n(?<block>[\s\S]*?)\n---\n/u.exec(skillText)?.groups?.["block"] ??
+      "";
+
+    const description =
+      /^description:[ \t]*(?<value>.+)$/mu.exec(frontmatter)?.groups?.[
+        "value"
+      ] ?? "";
+
+    expect(description.length).toBeLessThanOrEqual(1024);
+
+    for (const capability of [
+      "deletes media",
+      "disconnects social accounts",
+      "connect links",
+      "direct messages",
+      "default link settings",
+      "paid post boosts",
+      "spend",
+    ]) {
+      expect(description).toContain(capability);
+    }
+
+    expect(frontmatter).toMatch(/^ {2}openclaw:$/mu);
+
+    const used = new Set(
+      texts.flatMap(({ text }) =>
+        [...text.matchAll(/\$\{?(?<name>[A-Z][A-Z_]{2,})\b/gu)].map(
+          (match) => match.groups?.["name"] ?? ""
+        )
+      )
+    );
+
+    expect(
+      [...used].filter(
+        (name) => !new RegExp(`^ +- name: ${name}$`, "mu").test(frontmatter)
+      )
+    ).toEqual([]);
+
+    expect(
+      shellBlocks.flatMap(({ body, file }) =>
+        lines(body)
+          .filter(
+            (line) =>
+              /\bcurl\b/u.test(line) &&
+              /\s(?:-d|--data(?:-raw|-binary)?)\s/u.test(line)
+          )
+          .map((line) => `${file}: ${line}`)
       )
     ).toEqual([]);
   });
