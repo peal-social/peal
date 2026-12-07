@@ -1,16 +1,18 @@
-import * as DomainAi from "@alchemy.run/domain/Ai";
+import * as Domain from "@alchemy.run/domain";
+import type * as DomainAi from "@alchemy.run/domain/Ai";
 import * as McpProtocol from "effect/ai/McpProtocol";
 import * as McpServer from "effect/ai/McpServer";
 import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
 import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
-import { MemberApi as AssistantApi } from "peal-domain-assistant/MemberApi.api";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
 import { MemberApi as AutomationsApi } from "peal-domain-automations/MemberApi.api";
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
@@ -22,13 +24,38 @@ import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
 import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
 import { MemberApi as WebhooksApi } from "peal-domain-webhooks/MemberApi.api";
+import {
+  type McpProvider,
+  ProviderVisibility,
+  isToolAllowedForProvider,
+} from "./ProviderPolicy.ts";
+import { CurrentMcpCaller, McpCallerResolver, curateApiToolkit, toolMeta } from "./ToolCatalog.ts";
+
+export {
+  CurrentMcpCaller,
+  McpCallerResolver,
+  type McpCaller,
+  type ToolMeta,
+  toolMeta,
+} from "./ToolCatalog.ts";
+export {
+  type McpProvider,
+  type ProviderPolicy,
+  ProviderVisibility,
+  detectProvider,
+  isToolAllowedForProvider,
+  mcpProviders,
+  providerHeader,
+  providerPolicies,
+  providerQueryParam,
+} from "./ProviderPolicy.ts";
+
+/** Published semantic version of Peal's MCP server (synced with `packages/peal-mcp/package.json`). */
+export const serverVersion = "0.2.0";
 
 /**
- * What an agent gets of the short links: the workspace's default, which it
- * may change, one link's clicks by day, and the report across links. Left
- * out: the views' `list` and `snapshot`, which answer the model's own
- * emitted events and cursors, not anything an agent acts on; the staff and
- * internal Apis, which no agent of a workspace reaches.
+ * What an agent gets of short links: the workspace's default, one link's clicks by day,
+ * and the report across links.
  */
 export const shortLinksTools = [
   "ChooseDefault",
@@ -37,29 +64,27 @@ export const shortLinksTools = [
   "Clicks.get",
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof ShortLinksApi>>;
 
-/** What an agent gets of the audit logs: the list. */
+/** What an agent gets of audit logs: the list (extended profile). */
 export const auditLogsTools = ["List"] as const satisfies ReadonlyArray<
   DomainAi.Exposable<typeof AuditLogsApi>
 >;
 
-/** What an agent gets of billing: where the customer stands and a month's usage. Spend caps are a person's to set. */
+/** What an agent gets of billing: read-only standing and monthly usage (extended profile). */
 export const billingTools = ["Standing.get", "Usage.get"] as const satisfies ReadonlyArray<
   DomainAi.Exposable<typeof BillingApi>
 >;
 
 /**
- * What an agent gets of the accounts: the list and each account's details,
- * to know where a post can go. Disconnecting, turning off and connect links
- * are a person's.
+ * What an agent gets of social accounts: the workspace roster and each account's details.
+ * Disconnecting, disabling, and connect links stay human-only.
  */
 export const socialAccountsTools = ["Roster.get", "Details.get"] as const satisfies ReadonlyArray<
   DomainAi.Exposable<typeof SocialAccountsApi>
 >;
 
 /**
- * What an agent gets of the media: the list, a file's details, the
- * workspace's storage, and describing a file. Uploading sends bytes, which
- * an agent's tool call does not carry; deleting is a person's.
+ * What an agent gets of media: listing, asset details, storage usage, and setting alt text.
+ * Binary uploads and permanent deletions stay out of MCP.
  */
 export const mediaTools = [
   "List",
@@ -69,16 +94,10 @@ export const mediaTools = [
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof MediaApi>>;
 
 /**
- * What an agent gets of publishing: writing, checking, copying, scheduling,
- * changing a scheduled post, taking back and cancelling posts, retrying a
- * target that failed, the list, a post's details, attempts and changes,
- * what a workspace saved, and what an account's platform tells the
- * composer; saving queues, tags, signatures and social account sets, and tagging
- * posts. Deleting, approving and rejecting, choosing which posts wait for
- * an approval, confirming what became of an unconfirmed target, changing
- * or deleting a live post on its platform, removing what a workspace
- * saved, and review links (a link's id is the digest of its token, which
- * acts as the link) are a person's.
+ * What an agent gets of publishing: drafting, validating, copying, scheduling, revising,
+ * unscheduling, cancelling, retrying failed targets, reading posts/shelf/lookups/abilities,
+ * and managing queues, tags, signatures, and social account sets. Deleting, approving,
+ * confirming unconfirmed targets, mutating live posts, and review links stay human-only.
  */
 export const publishingTools = [
   "CreatePost",
@@ -112,31 +131,24 @@ export const publishingTools = [
   "PostTagList.get",
   "SignatureCard.get",
   "SetCard.get",
-  // What each account's platform lets a post do, a post's approvals as they went, and its review threads: reads.
   "Abilities",
   "ApprovalHistory.get",
   "ReviewThreads.get",
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof PublishingApi>>;
 
 /**
- * What an agent gets of the inbox: the threads, comments, reviews and
- * conversations, replying to a comment or a review, archiving and
- * reopening, hiding or deleting a comment, what each account can do and
- * the automations' list, private replies and messages (on the accounts whose messages
- * are on, and only for an application the workspace allowed). Changing
- * automations, confirming an answer that was lost, withdrawing a review's
- * reply and turning messages on are a person's.
+ * What an agent gets of the inbox: threads, comments, reviews, conversations, replies,
+ * archiving, reactions, pinning, and capabilities. `ReplyToReview` (in-person only) and
+ * `ModerateComment` (bundles permanent comment deletion) are excluded from MCP.
  */
 export const inboxTools = [
   "ReplyToComment",
   "CommentOnPost",
   "ArchiveComment",
   "OpenComment",
-  "ReplyToReview",
   "ReplyPrivately",
   "SendMessage",
   "MarkConversationRead",
-  "ModerateComment",
   "ReactToComment",
   "ReactToPost",
   "PinComment",
@@ -155,7 +167,7 @@ export const inboxTools = [
   "Abilities",
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof InboxApi>>;
 
-/** What an agent gets of analytics: every report. */
+/** What an agent gets of analytics: every report (core subset on directory profiles, all on full). */
 export const analyticsTools = [
   "PostSnapshots",
   "PostTimeline",
@@ -173,10 +185,8 @@ export const analyticsTools = [
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof AnalyticsApi>>;
 
 /**
- * What an agent gets of ads: the ad accounts, their spending, the boosts
- * and their campaigns and numbers, and pausing or stopping a boost. Spending
- * (a boost, resuming a boost, allowing an account to spend) and disconnecting
- * are a person's.
+ * What an agent gets of ads (extended profile only): reading ad accounts/spending/boosts/insights
+ * and pausing or stopping a running boost. Spending money and configuring caps stay human-only.
  */
 export const adsTools = [
   "PauseBoost",
@@ -193,26 +203,17 @@ export const adsTools = [
   "Networks",
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof AdsApi>>;
 
-/** What an agent gets of automations: reading rules, runs, checks, actions, controls, and pausing/activating rules. */
+/**
+ * What an agent gets of automations (extended profile only): inspecting rules, sequences,
+ * workflows, ad rules, approvals, runs, checks, actions, workspace controls, and pausing active
+ * rules as a safety kill-switch. Creating or activating automations, sequences, workflows, or
+ * ad rules (which can trigger ad spend, budget changes, outbound webhooks, or bulk messaging)
+ * stays out of MCP.
+ */
 export const automationsTools = [
-  "CreateAutomation",
-  "UpdateAutomation",
-  "ActivateAutomation",
   "PauseAutomation",
-  "CreateSequence",
-  "UpdateSequence",
-  "ActivateSequence",
   "PauseSequence",
-  "EnrollContact",
-  "UnenrollContact",
-  "CreateWorkflow",
-  "UpdateWorkflow",
-  "ActivateWorkflow",
   "PauseWorkflow",
-  "RestoreWorkflowVersion",
-  "CreateAdRule",
-  "UpdateAdRule",
-  "ActivateAdRule",
   "PauseAdRule",
   "AutomationDetails.get",
   "SequenceDetails.get",
@@ -232,7 +233,7 @@ export const automationsTools = [
   "ListActions",
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof AutomationsApi>>;
 
-/** What an agent gets of blogs: writing, scheduling and updating articles, and the reads. Deleting and taking one off its site are a person's. */
+/** What an agent gets of blogs (extended profile): drafting, scheduling, updating, and reading articles. */
 export const blogsTools = [
   "CreateArticle",
   "EditArticle",
@@ -244,7 +245,7 @@ export const blogsTools = [
   "List",
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof BlogsApi>>;
 
-/** What an agent gets of webhooks: the endpoints, the delivery log, a test event and resending. Secrets, changes and deletions are a person's. */
+/** What an agent gets of webhooks (extended profile): inspecting endpoints/deliveries and testing/resending. */
 export const webhooksTools = [
   "SendTest",
   "ResendDelivery",
@@ -253,14 +254,8 @@ export const webhooksTools = [
   "List",
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof WebhooksApi>>;
 
-/** What an agent gets of the assistant: the providers and a generation's progress. Starting one spends; choosing a model is configuration. */
-export const assistantTools = ["Providers.get", "Progress.get"] as const satisfies ReadonlyArray<
-  DomainAi.Exposable<typeof AssistantApi>
->;
-
 /**
- * The headers each tool call carries to the model: the MCP request's, so an
- * agent signs in as any other client does, with the `mcp` surface set
+ * The headers each tool call carries to the model: the MCP request's, with the `mcp` surface set
  * whatever the client sent, so the audit log says where the call came from.
  */
 const headers = Effect.map(Effect.serviceOption(HttpServerRequest), (request) =>
@@ -272,68 +267,159 @@ const headers = Effect.map(Effect.serviceOption(HttpServerRequest), (request) =>
 );
 
 /**
- * Each domain's tools, registered on the `McpServer` in scope. They are two
- * Layers, not one: the host gives each its own model (see `hostPeal` in
- * peal-server).
+ * Returns the Peal workspace bound to the current MCP sign-in or API key, allowing agents to
+ * discover `workspaceId` and granted permissions on an empty workspace without guessing.
  */
-export const ShortLinksTools = DomainAi.toMcp(ShortLinksApi, { expose: shortLinksTools, headers });
-export const AuditLogsTools = DomainAi.toMcp(AuditLogsApi, { expose: auditLogsTools, headers });
-export const BillingTools = DomainAi.toMcp(BillingApi, { expose: billingTools, headers });
-export const SocialAccountsTools = DomainAi.toMcp(SocialAccountsApi, {
-  expose: socialAccountsTools,
-  headers,
-});
-export const MediaTools = DomainAi.toMcp(MediaApi, { expose: mediaTools, headers });
-export const PublishingTools = DomainAi.toMcp(PublishingApi, { expose: publishingTools, headers });
-export const InboxTools = DomainAi.toMcp(InboxApi, { expose: inboxTools, headers });
-export const AnalyticsTools = DomainAi.toMcp(AnalyticsApi, { expose: analyticsTools, headers });
-export const AdsTools = DomainAi.toMcp(AdsApi, { expose: adsTools, headers });
-export const AutomationsTools = DomainAi.toMcp(AutomationsApi, {
-  expose: automationsTools,
-  headers,
-});
-export const BlogsTools = DomainAi.toMcp(BlogsApi, { expose: blogsTools, headers });
-export const WebhooksTools = DomainAi.toMcp(WebhooksApi, { expose: webhooksTools, headers });
-export const AssistantTools = DomainAi.toMcp(AssistantApi, { expose: assistantTools, headers });
+const CurrentWorkspaceTool = Tool.dynamic("workspace_Current_get", {
+  description:
+    "Returns the Peal workspace bound to the current MCP OAuth sign-in or API key (workspaceId, credential type, and granted permissions).",
+  parameters: {
+    type: "object",
+    properties: {},
+    additionalProperties: false,
+  },
+  success: Schema.Struct({
+    workspaceId: Schema.String,
+    credential: Schema.String,
+    permissions: Schema.Array(Schema.String),
+  }),
+  failure: Schema.TaggedStruct("Unauthorized", {
+    message: Schema.String,
+  }),
+  failureMode: "return",
+})
+  .annotate(Tool.Title, toolMeta["workspace_Current_get"]?.title ?? "Get Current Workspace")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false);
 
-/** What `tools/list` shows of every tool: name, description, hints and schemas. */
-export const listing = () =>
+const WorkspaceToolkit = Toolkit.make(CurrentWorkspaceTool);
+
+export const WorkspaceTools: Layer.Layer<never, never, McpServer.McpServer> = McpServer.toolkit(
+  WorkspaceToolkit,
+).pipe(
+  Layer.provide(
+    WorkspaceToolkit.toLayer(
+      Effect.gen(function* () {
+        const resolver = yield* Effect.serviceOption(McpCallerResolver);
+        return {
+          workspace_Current_get: () =>
+            Effect.gen(function* () {
+              const current = yield* CurrentMcpCaller;
+              const caller = Option.isSome(current)
+                ? current
+                : Option.isNone(resolver)
+                  ? Option.none()
+                  : yield* resolver.value.resolve(yield* headers);
+              if (Option.isNone(caller)) {
+                return yield* Effect.fail({
+                  _tag: "Unauthorized" as const,
+                  message: "No authenticated workspace bound to this MCP session.",
+                });
+              }
+              return {
+                workspaceId: caller.value.workspaceId,
+                credential: caller.value.credential,
+                permissions: [...caller.value.permissions],
+              };
+            }),
+        };
+      }),
+    ),
+  ),
+) as Layer.Layer<never, never, McpServer.McpServer>;
+
+const StrongConsistency = Layer.succeed(Domain.DefaultConsistency, "strong");
+
+const toCuratedMcp = <A extends DomainAi.Toolable>(
+  api: A,
+  expose: ReadonlyArray<DomainAi.Exposable<A>>,
+): Layer.Layer<never, never, McpServer.McpServer | DomainAi.Services<A>> => {
+  const { toolkit, layer } = curateApiToolkit(api, { expose, headers }, headers);
+  return McpServer.toolkit(toolkit).pipe(
+    Layer.provide(layer),
+    Layer.provide(StrongConsistency),
+  ) as Layer.Layer<never, never, McpServer.McpServer | DomainAi.Services<A>>;
+};
+
+export const ShortLinksTools = toCuratedMcp(ShortLinksApi, shortLinksTools);
+export const AuditLogsTools = toCuratedMcp(AuditLogsApi, auditLogsTools);
+export const BillingTools = toCuratedMcp(BillingApi, billingTools);
+export const SocialAccountsTools = toCuratedMcp(SocialAccountsApi, socialAccountsTools);
+export const MediaTools = toCuratedMcp(MediaApi, mediaTools);
+export const PublishingTools = toCuratedMcp(PublishingApi, publishingTools);
+export const InboxTools = toCuratedMcp(InboxApi, inboxTools);
+export const AnalyticsTools = toCuratedMcp(AnalyticsApi, analyticsTools);
+export const AdsTools = toCuratedMcp(AdsApi, adsTools);
+export const AutomationsTools = toCuratedMcp(AutomationsApi, automationsTools);
+export const BlogsTools = toCuratedMcp(BlogsApi, blogsTools);
+export const WebhooksTools = toCuratedMcp(WebhooksApi, webhooksTools);
+
+/** What `tools/list` shows of every tool (optionally filtered for a specific provider profile). */
+export const listing = (provider?: McpProvider) =>
   [
-    DomainAi.toToolkit(ShortLinksApi, { expose: shortLinksTools }).toolkit,
-    DomainAi.toToolkit(AuditLogsApi, { expose: auditLogsTools }).toolkit,
-    DomainAi.toToolkit(BillingApi, { expose: billingTools }).toolkit,
-    DomainAi.toToolkit(SocialAccountsApi, { expose: socialAccountsTools }).toolkit,
-    DomainAi.toToolkit(MediaApi, { expose: mediaTools }).toolkit,
-    DomainAi.toToolkit(PublishingApi, { expose: publishingTools }).toolkit,
-    DomainAi.toToolkit(InboxApi, { expose: inboxTools }).toolkit,
-    DomainAi.toToolkit(AnalyticsApi, { expose: analyticsTools }).toolkit,
-    DomainAi.toToolkit(AdsApi, { expose: adsTools }).toolkit,
-    DomainAi.toToolkit(AutomationsApi, { expose: automationsTools }).toolkit,
-    DomainAi.toToolkit(BlogsApi, { expose: blogsTools }).toolkit,
-    DomainAi.toToolkit(WebhooksApi, { expose: webhooksTools }).toolkit,
-    DomainAi.toToolkit(AssistantApi, { expose: assistantTools }).toolkit,
-  ].flatMap((toolkit) =>
-    Object.values(toolkit.tools).map((tool) => ({
-      name: tool.name,
-      description: Tool.getDescription(tool),
-      annotations: {
-        readOnlyHint: Context.get(tool.annotations, Tool.Readonly),
-        destructiveHint: Context.get(tool.annotations, Tool.Destructive),
-        idempotentHint: Context.get(tool.annotations, Tool.Idempotent),
-        openWorldHint: Context.get(tool.annotations, Tool.OpenWorld),
-      },
-      inputSchema: Tool.getJsonSchema(tool),
-      outputSchema: Tool.getJsonSchemaFromSchema(tool.successSchema),
-    })),
-  );
+    WorkspaceToolkit,
+    curateApiToolkit(ShortLinksApi, { expose: shortLinksTools }, headers).toolkit,
+    curateApiToolkit(AuditLogsApi, { expose: auditLogsTools }, headers).toolkit,
+    curateApiToolkit(BillingApi, { expose: billingTools }, headers).toolkit,
+    curateApiToolkit(SocialAccountsApi, { expose: socialAccountsTools }, headers).toolkit,
+    curateApiToolkit(MediaApi, { expose: mediaTools }, headers).toolkit,
+    curateApiToolkit(PublishingApi, { expose: publishingTools }, headers).toolkit,
+    curateApiToolkit(InboxApi, { expose: inboxTools }, headers).toolkit,
+    curateApiToolkit(AnalyticsApi, { expose: analyticsTools }, headers).toolkit,
+    curateApiToolkit(AdsApi, { expose: adsTools }, headers).toolkit,
+    curateApiToolkit(AutomationsApi, { expose: automationsTools }, headers).toolkit,
+    curateApiToolkit(BlogsApi, { expose: blogsTools }, headers).toolkit,
+    curateApiToolkit(WebhooksApi, { expose: webhooksTools }, headers).toolkit,
+  ]
+    .flatMap((toolkit) => Object.values(toolkit.tools))
+    .filter((tool) => provider === undefined || isToolAllowedForProvider(provider, tool.name))
+    .map((tool) => {
+      const title = Context.getOrUndefined(tool.annotations, Tool.Title);
+      const inputSchema = Tool.isDynamic(tool)
+        ? (tool.jsonSchema ?? Tool.getJsonSchema(tool))
+        : Tool.getJsonSchema(tool);
+      return {
+        name: tool.name,
+        ...(title === undefined ? {} : { title }),
+        description: Tool.getDescription(tool),
+        annotations: {
+          ...(title === undefined ? {} : { title }),
+          readOnlyHint: Context.get(tool.annotations, Tool.Readonly),
+          destructiveHint: Context.get(tool.annotations, Tool.Destructive),
+          idempotentHint: Context.get(tool.annotations, Tool.Idempotent),
+          openWorldHint: Context.get(tool.annotations, Tool.OpenWorld),
+        },
+        inputSchema,
+        outputSchema: Tool.getJsonSchemaFromSchema(tool.successSchema),
+      };
+    });
 
-/** One MCP server named `peal`, Streamable HTTP at `path` on the server's router. */
-export const transport = (path: `/${string}` = "/mcp") =>
+export interface TransportOptions {
+  /** Browser origins explicitly permitted to call the Streamable HTTP endpoint (from `MCP_ALLOWED_ORIGINS`). */
+  readonly allowedOrigins?: ReadonlyArray<string> | undefined;
+}
+
+const serverDescription =
+  "Social media publishing, inbox, and analytics for teams and AI agents in the signed-in Peal workspace.";
+
+/**
+ * One MCP server named `peal`, Streamable HTTP at `path`, supporting MCP protocol revisions
+ * `2025-11-25`, `2025-06-18`, and `2025-03-26` with session termination enabled.
+ */
+export const transport = (path: `/${string}` = "/mcp", options: TransportOptions = {}) =>
   McpServer.layerHttp({
     name: "peal",
-    version: "0.0.0",
+    version: serverVersion,
+    description: serverDescription,
+    websiteUrl: "https://docs.peal.social/developers/mcp",
     path,
-    protocols: [McpProtocol.v2025_11_25],
+    allowSessionTermination: true,
+    ...(options.allowedOrigins === undefined || options.allowedOrigins.length === 0
+      ? {}
+      : { allowedOrigins: options.allowedOrigins }),
+    protocols: [McpProtocol.v2025_11_25, McpProtocol.v2025_06_18, McpProtocol.v2025_03_26],
   });
 
 type Host = Layer.Layer<any, any, never>;
@@ -343,11 +429,12 @@ const whenHosted = <A, E, R>(host: Host | undefined, tools: Layer.Layer<A, E, R>
   host === undefined ? Layer.empty : tools.pipe(Layer.provide(host));
 
 /**
- * Every domain's tools on one MCP server, each over the Layer that hosts
- * its model. All but the first two are optional: a server that hosts only
- * those still serves theirs. A person's own notifications and legal
- * connections, and the agent's sessions, are never tools: an agent is an
- * application, and those are a person's in their own session.
+ * Every safe domain's tools on one MCP server, guarded by `ProviderVisibility` so each client
+ * platform sees only the tools permitted under its policies and tool-count limits.
+ *
+ * AI media generation (`assistant`), person-only review replies, comment deletion, ad spend
+ * initiation, automation creation/activation, staff/internal Apis, notifications, legal
+ * connections, and agent sessions are never exposed over MCP.
  */
 export const layerHttp = <S, ES, RS, A, EA, RA>(
   hosts: {
@@ -363,11 +450,13 @@ export const layerHttp = <S, ES, RS, A, EA, RA>(
     readonly automations?: Host;
     readonly blogs?: Host;
     readonly webhooks?: Host;
-    readonly assistant?: Host;
   },
   path: `/${string}` = "/mcp",
+  options: TransportOptions = {},
 ) =>
   Layer.mergeAll(
+    ProviderVisibility,
+    WorkspaceTools,
     ShortLinksTools.pipe(Layer.provide(hosts.shortLinks)),
     AuditLogsTools.pipe(Layer.provide(hosts.auditLogs)),
     whenHosted(hosts.billing, BillingTools),
@@ -380,5 +469,4 @@ export const layerHttp = <S, ES, RS, A, EA, RA>(
     whenHosted(hosts.automations, AutomationsTools),
     whenHosted(hosts.blogs, BlogsTools),
     whenHosted(hosts.webhooks, WebhooksTools),
-    whenHosted(hosts.assistant, AssistantTools),
-  ).pipe(Layer.provide(transport(path)));
+  ).pipe(Layer.provide(transport(path, options)));

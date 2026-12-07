@@ -2,23 +2,28 @@
 
 This package is Peal's plugin for AI assistants and coding agents. It holds
 Peal Cloud's MCP server (`https://app.peal.social/api/mcp`, which signs in
-with OAuth) and the agent skills, in one folder that each client reads in
+with OAuth 2.1) and the agent skill, in one folder that each client reads in
 its own format.
 
-- [`skills/peal/`](skills/peal/SKILL.md) teaches an agent to use Peal safely, through the
-  HTTP API, the `peal` command line and the MCP tools: using a workspace
-  API key or signing in, drafting, scheduling and publishing posts, reading how they went, and
-  handling errors and rate limits. Its skills follow the
-  [Agent Skills](https://agentskills.io) format.
+- [`skills/peal/`](skills/peal/SKILL.md) teaches an agent to use Peal safely,
+  through the MCP tools, the HTTP API, or the optional developer CLI: signing
+  in with OAuth or an API key, listing connected channels, drafting,
+  validating, scheduling and publishing posts, reading analytics, and
+  handling errors and rate limits. It follows the
+  [Agent Skills](https://agentskills.io) specification.
 
 ## Install
 
-| Client                     | How                                                                                                                                                                                                                                                                                                                  |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Claude Code                | `/plugin install peal --marketplace peal-social/peal`                                                                                                                                                                                                                                                                |
-| Hermes Agent               | `hermes mcp add peal --url https://app.peal.social/api/mcp --auth oauth`, then `hermes plugins install peal-social/peal/packages/peal-skills` and `hermes plugins enable peal`; add `trust: untrusted` to `mcp_servers.peal` in `~/.hermes/config.yaml` ([the docs](https://docs.peal.social/developers/mcp#plugin)) |
-| The skill alone, any agent | `npx skills add peal-social/peal`, or copy `skills/peal/` to where your agent reads skills                                                                                                                                                                                                                           |
-| Any other MCP client       | Add the remote server `https://app.peal.social/api/mcp` ([Connect an MCP client](https://docs.peal.social/developers/mcp))                                                                                                                                                                                           |
+| Client                      | How                                                                                                                                                                                     |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code                 | `/plugin marketplace add peal-social/peal` then `/plugin install peal@peal`                                                                                                             |
+| Claude (claude.ai / Cowork) | Add Peal from the Claude Directory or connect the remote MCP endpoint `https://app.peal.social/api/mcp`                                                                                 |
+| ChatGPT / Codex             | Install Peal from the directory / Codex plugin marketplace (`.codex-plugin/plugin.json` or `plugin.json`)                                                                               |
+| Cursor                      | Install from the Peal marketplace (`.cursor-plugin/marketplace.json`) or add remote server `https://app.peal.social/api/mcp`                                                            |
+| Hermes Agent                | `hermes mcp add peal --url "https://app.peal.social/api/mcp?provider=hermes" --auth oauth` (set `trust: untrusted` in `~/.hermes/config.yaml` per `extensions.com.nousresearch.hermes`) |
+| OpenClaw                    | Add remote server `https://app.peal.social/api/mcp?provider=openclaw` (or install `.claude-plugin/` as a bundle)                                                                        |
+| The skill alone, any agent  | `npx skills add peal-social/peal`, or copy `skills/peal/` to where your agent reads skills                                                                                              |
+| Any other MCP client        | Add the remote server `https://app.peal.social/api/mcp` ([Connect an MCP client](https://docs.peal.social/developers/mcp))                                                              |
 
 Peal's site also serves the skill for discovery, at
 `https://peal.social/.well-known/agent-skills/index.json`, alongside the
@@ -28,17 +33,37 @@ Peal's site also serves the skill for discovery, at
 
 ## What each client reads
 
-| Files                                     | Format                                           | Read by                                                                                |
-| ----------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| `plugin.json`, `mcp.json`                 | [Agent Plugins](https://agent-plugins.org) 1.0.0 | ChatGPT and Codex (settings under `extensions.com.openai`), Hermes Agent, Cursor       |
-| `.claude-plugin/plugin.json`, `.mcp.json` | Claude's plugins                                 | Claude Code, claude.ai, Claude's desktop app and Cowork; OpenClaw takes it as a bundle |
-| `.cursor-plugin/plugin.json`              | Cursor's plugins                                 | Cursor                                                                                 |
-| `skills/`                                 | Agent Skills                                     | every client above, and the `skills` command line                                      |
-| `assets/logo.svg`                         |                                                  | the listings' logo                                                                     |
+| Files                                     | Format                                           | Read by                                                                                                  |
+| ----------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `plugin.json`, `mcp.json`                 | [Agent Plugins](https://agent-plugins.org) 1.0.0 | ChatGPT and Codex (`extensions.com.openai`), Hermes Agent (`extensions.com.nousresearch.hermes`), Cursor |
+| `.claude-plugin/plugin.json`, `.mcp.json` | Claude's plugins                                 | Claude Code, claude.ai, Claude's desktop app and Cowork; OpenClaw takes it as a bundle                   |
+| `.codex-plugin/plugin.json`, `.mcp.json`  | Codex plugins                                    | OpenAI Codex (`openai/plugins` layout)                                                                   |
+| `.cursor-plugin/plugin.json`, `.mcp.json` | Cursor's plugins                                 | Cursor                                                                                                   |
+| `skills/`                                 | Agent Skills                                     | every client above, and the `skills` command line                                                        |
+| `assets/logo.svg`, `assets/icon.png`      |                                                  | vector logo/composer icon and 512×512 PNG listing icon                                                   |
 
 The repository's root holds the marketplaces that point at this folder:
-`.claude-plugin/marketplace.json` for Claude Code and
-`.cursor-plugin/marketplace.json` for Cursor.
+`.claude-plugin/marketplace.json` for Claude Code,
+`.cursor-plugin/marketplace.json` for Cursor, and
+`.agents/plugins/marketplace.json` for OpenAI Codex.
+
+## Per-provider MCP visibility
+
+Peal's MCP server adapts its exposed tool list per client platform so every
+directory's policies and tool limits are satisfied automatically:
+
+- **Claude, ChatGPT, Codex, Cursor, and default:** curated core catalog
+  (35 tools, under Cursor's 40-tool ceiling) covering workspace lookup,
+  social accounts, publishing, media alt text, comments, analytics, and
+  short links — with zero AI media generation, ad spend, billing, or webhook
+  tools.
+- **Hermes, OpenClaw, and explicit `?provider=full`:** full safe catalog
+  (129 tools, still excluding AI media generation, permanent comment
+  deletion, person-only review replies, and ad-spend/webhook automation
+  creation). Pass `?provider=hermes`, `?provider=openclaw`, or `?provider=full`
+  when connecting through generic MCP proxies or SDKs whose `clientInfo.name`
+  is `"mcp"`. Note that provider visibility is catalog curation (not access
+  control): workspace roles and OAuth scopes are enforced on every call.
 
 ## Privacy
 
@@ -60,6 +85,6 @@ checks every `peal` command and flag, every curl call, every error code
 and every MCP tool a skill names against the command line's help
 (`peal-cli/out/help.txt`), the API's document
 (`peal-contract/out/openapi.json`) and the server's tools
-(`peal-mcp/out/tools.json`), and that the manifests say the same thing
-and connect to one endpoint. Change a skill with the command, the endpoint
-or the tool it names.
+(`peal-mcp/out/tools.json`), and validates all four plugin manifests,
+marketplace manifests, and `agents/openai.yaml`. Change a skill with the
+command, the endpoint or the tool it names.

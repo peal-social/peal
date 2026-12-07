@@ -199,9 +199,13 @@ export const ingressRules = (
           route(app, r.pattern, origins[r.to], {}),
         )
       : adminRoutes.map((r) => route(app, r.pattern, origins[r.to], guarded(audiences.admin)))),
-    // The app: the server answers /api/* and the OAuth discovery documents,
-    // the web app everything else.
-    route(app, String.raw`^/+(api/|\.well-known/oauth-)`, origins.server),
+    // The app: the server answers /api/*, the OAuth/OIDC discovery documents
+    // and OpenAI's domain verification challenge; the web app everything else.
+    route(
+      app,
+      String.raw`^/+(api/|\.well-known/(?:oauth-|openid-configuration|openai-apps-challenge))`,
+      origins.server,
+    ),
     all(app, origins.web),
     // What the site, the docs and the blog measure, through the web app's
     // relay. Nothing else of these host names reaches the web app.

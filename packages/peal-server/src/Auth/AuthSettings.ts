@@ -1,4 +1,6 @@
 import * as Config from "effect/Config";
+import * as ConfigProvider from "effect/ConfigProvider";
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import { publicOriginConfig } from "../PublicUrl.ts";
@@ -9,6 +11,24 @@ const listOf = (text: string, separator: RegExp) =>
     .split(separator)
     .map((entry) => entry.trim())
     .filter((entry) => entry !== "");
+
+/** Parses a comma-separated list of origin URLs, producing a typed `ConfigError` on malformed input. */
+const originListConfig = (name: string) =>
+  Config.String(name).pipe(
+    Config.withDefault(""),
+    Config.mapEffect((text) =>
+      Effect.try({
+        try: () => listOf(text, /,/u).map((origin) => new URL(origin).origin),
+        catch: (cause) =>
+          new Config.ConfigError(
+            new ConfigProvider.SourceError({
+              message: `Invalid URL in ${name}: ${cause instanceof Error ? cause.message : String(cause)}`,
+              cause,
+            }),
+          ),
+      }),
+    ),
+  );
 
 /** A setting that is set: unset and blank both read as none. */
 const optional = (name: string) =>
@@ -120,6 +140,8 @@ const captcha = Config.map(optional("TURNSTILE_SECRET_KEY"), (secret) => secret)
  * | `PEAL_SIGN_UP` | `open`; `invitation` lets in only someone an invitation went to, and the first account |
  * | `PEAL_STAFF_TWO_STEP` | `false`; `true` refuses staff whose account has no second step |
  * | `MCP_DYNAMIC_REGISTRATION` | `false`; `true` lets MCP clients register themselves |
+ * | `MCP_ALLOWED_ORIGINS` | none; comma-separated browser origins allowed to call `/api/mcp` |
+ * | `OPENAI_APPS_CHALLENGE` | none; plain-text token served at `/.well-known/openai-apps-challenge` |
  * | `TURNSTILE_SECRET_KEY`, `TURNSTILE_VERIFY_URL` | none: no captcha |
  * | `GOOGLE_SIGN_IN_CLIENT_ID`, `GOOGLE_SIGN_IN_CLIENT_SECRET` | none: no Google |
  * | `PEAL_OIDC_CLIENT_ID`, `PEAL_OIDC_CLIENT_SECRET`, `PEAL_OIDC_ISSUER`, `PEAL_OIDC_NAME`, `PEAL_OIDC_SCOPES` | none: no OpenID Connect provider |
@@ -153,6 +175,8 @@ export const authSettingsConfig = Config.all({
   dynamicClientRegistration: Config.Boolean("MCP_DYNAMIC_REGISTRATION").pipe(
     Config.withDefault(false),
   ),
+  mcpAllowedOrigins: originListConfig("MCP_ALLOWED_ORIGINS"),
+  openaiAppsChallenge: optional("OPENAI_APPS_CHALLENGE"),
   captcha,
   google,
   oidc,

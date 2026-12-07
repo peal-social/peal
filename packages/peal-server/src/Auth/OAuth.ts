@@ -26,23 +26,38 @@ export const workspaceScopes = [
 ] as const;
 export type WorkspaceScope = (typeof workspaceScopes)[number];
 
+/**
+ * Scopes advertised in RFC 9728 protected-resource metadata for MCP clients.
+ * Intentionally omits `workspace:ads` (strict directory profiles expose no ad tools).
+ * Pragmatically includes `offline_access` so MCP clients that derive requested scopes from
+ * `scopes_supported` receive refresh tokens instead of disconnecting every 15 minutes.
+ */
+export const mcpSupportedScopes = [
+  "workspace:read",
+  "workspace:write",
+  "workspace:publish",
+  "offline_access",
+] as const;
+
 /** Every scope a client may ask for: the OpenID ones describe the person, `offline_access` renews tokens. */
 export const oauthScopes = ["openid", "profile", "email", "offline_access", ...workspaceScopes];
 
 /** What the command line asks for: renewing its sign-in, and every workspace scope. */
 export const cliScopes = ["offline_access", ...workspaceScopes];
 
-/** What a client that registers itself gets unless it asks for more. */
+/** What a client that registers itself gets unless it asks for more; Peal's consent page lets the user untick publishing for draft-only access. */
 export const registrationDefaultScopes = [
   "openid",
   "profile",
   "email",
   "offline_access",
   "workspace:read",
+  "workspace:write",
+  "workspace:publish",
 ];
 
 /** What a client that registers itself may ask for besides; the person agrees to each on the consent page. */
-export const registrationAllowedScopes = ["workspace:write", "workspace:publish", "workspace:ads"];
+export const registrationAllowedScopes = ["workspace:ads"];
 
 /** The path the MCP endpoint is served at on the server. */
 export const mcpPath = "/mcp";
@@ -127,6 +142,8 @@ export const publishingPermissions: ReadonlySet<string> = new Set([
   "post:schedule",
   "post:approve",
   "post:publish",
+  "automations:manage",
+  "webhooks:manage",
 ]);
 
 /** What reaches an ad network: `workspace:ads` leaves it to an application, beside the scope each takes anyway. */

@@ -1,0 +1,20 @@
+{
+  "name": "peal",
+  "interface": {
+    "displayName": "Peal"
+  },
+  "plugins": [
+    {
+      "name": "peal",
+      "source": {
+        "source": "local",
+        "path": "./packages/peal-skills"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

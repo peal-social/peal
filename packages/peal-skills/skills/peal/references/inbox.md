@@ -49,11 +49,11 @@ peal inbox confirm-reply --command-id "$IDEMPOTENCY" --comment-id <comment-id> -
 Never send again what waits to be confirmed: it may be live already.
 
 `reply-privately` answers a comment's author in private, once, on Instagram
-or a Facebook Page within seven days of the comment. `moderate-comment`
-hides, shows again or deletes someone's comment where the platform lets an
-app do it (`--action hide`, `unhide` or `delete`): deleting only when the
-user asks. Answering or withdrawing a reply to a review is done in person,
-in the web app.
+or a Facebook Page within seven days of the comment. On the developer CLI,
+`moderate-comment` hides, shows again or deletes someone's comment where the
+platform lets an app do it (`--action hide`, `unhide` or `delete`); comment
+deletion is never exposed over MCP. Answering or withdrawing a reply to a
+review is done in person, in the web app, and is never exposed over MCP.
 
 ## Automations
 

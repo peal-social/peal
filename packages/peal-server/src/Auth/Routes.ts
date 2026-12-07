@@ -6,22 +6,27 @@ import { RuntimeContext } from "alchemy";
 import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Headers from "effect/http/Headers";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as ServerRequest from "effect/http/HttpServerRequest";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { InvitationId } from "peal-domain-access/Invitation/Invitation.id";
+import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
 import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { CurrentMcpCaller, type McpCaller } from "peal-mcp/PealMcp";
 import { InviteeAddresses } from "../Access/InviteeAddresses.ts";
+import { McpResourcePath } from "../McpAddress.ts";
 import { atSurface } from "../Public/Domain.ts";
 import { Auth, authBasePath } from "./Auth.ts";
-import { holdsStaffRole } from "./Authenticator.ts";
+import { Authenticator, holdsStaffRole, presentedBy } from "./Authenticator.ts";
 import { providersOf } from "./AuthOptions.ts";
 import { trustedOriginsOf } from "./AuthSettings.ts";
 import { Impersonated } from "./Impersonated.ts";
@@ -33,6 +38,7 @@ import {
   issuerOf,
   mcpPaths,
   mcpResourceOf,
+  mcpSupportedScopes,
   workspaceScopes,
 } from "./OAuth.ts";
 
@@ -94,7 +100,7 @@ const authRoute = Effect.gen(function* () {
 });
 
 /** RFC 9728 metadata for one of Peal's resources: who issues its tokens, and the scopes they carry. */
-const resourceMetadata = (resource: (publicUrl: string) => string) =>
+const resourceMetadata = (resource: (publicUrl: string) => string, scopes: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const auth = yield* Auth;
     const { publicUrl } = auth.settings;
@@ -103,9 +109,14 @@ const resourceMetadata = (resource: (publicUrl: string) => string) =>
         resource: resource(publicUrl),
         authorization_servers: [issuerOf(publicUrl)],
         bearer_methods_supported: ["header"],
-        scopes_supported: workspaceScopes,
+        scopes_supported: scopes,
       },
-      { headers: { "cache-control": "public, max-age=3600" } },
+      {
+        headers: {
+          "access-control-allow-origin": "*",
+          "cache-control": "public, max-age=3600",
+        },
+      },
     );
   });
 
@@ -114,12 +125,29 @@ const serverMetadata = (of: "oauth" | "openid") =>
   Effect.gen(function* () {
     const auth = yield* Auth;
     const instance = yield* inAuth(auth.auth);
-    return yield* handled(
+    const response = yield* handled(
       of === "oauth"
         ? oauthProviderAuthServerMetadata(instance)
         : oauthProviderOpenIdConfigMetadata(instance),
     );
+    return HttpServerResponse.setHeader(response, "access-control-allow-origin", "*");
   });
+
+/** OpenAI ChatGPT Apps domain verification challenge token, served as plain text when configured. */
+const openaiAppsChallenge = Effect.gen(function* () {
+  const auth = yield* Auth;
+  return Option.match(auth.settings.openaiAppsChallenge, {
+    onNone: () => HttpServerResponse.empty({ status: 404 }),
+    onSome: (token) =>
+      HttpServerResponse.text(token, {
+        status: 200,
+        headers: {
+          "cache-control": "no-store",
+          "content-type": "text/plain; charset=utf-8",
+        },
+      }),
+  });
+});
 
 /**
  * The person a browser's session is, for Peal's own routes that change
@@ -343,39 +371,146 @@ const pickWorkspace = Effect.gen(function* () {
   return answer(200, { workspaceId: body.value.workspaceId });
 }).pipe(Effect.catchTag("Impersonated", refusedToStaff));
 
+const mcpCorsHeaders = (origin: string): Record<string, string> => ({
+  "access-control-allow-headers":
+    "authorization, content-type, accept, mcp-protocol-version, mcp-session-id, x-peal-mcp-provider",
+  "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+  "access-control-allow-origin": origin,
+  "access-control-expose-headers": "mcp-session-id, mcp-protocol-version, www-authenticate",
+  vary: "Origin",
+});
+
+const mcpChallengeScope = mcpSupportedScopes.join(" ");
+
+const mcpUnauthorizedResponse = (
+  metadataUrl: string,
+  invalidToken: boolean,
+  cors: Record<string, string> | undefined,
+) =>
+  HttpServerResponse.jsonUnsafe(
+    {
+      error: invalidToken ? "invalid_token" : "unauthorized",
+      error_description: invalidToken
+        ? "Bearer token is invalid or expired."
+        : "Bearer token required.",
+    },
+    {
+      status: 401,
+      headers: {
+        "cache-control": "no-store",
+        "www-authenticate": invalidToken
+          ? `Bearer error="invalid_token", resource_metadata="${metadataUrl}", scope="${mcpChallengeScope}"`
+          : `Bearer resource_metadata="${metadataUrl}", scope="${mcpChallengeScope}"`,
+        ...cors,
+      },
+    },
+  );
+
 /**
- * The MCP endpoint refuses a request that carries an `Origin`, before its
- * credential is read: MCP clients are programs, and a web page that reaches
- * the endpoint from a browser, with whatever the browser holds, is refused
- * (403, as a JSON-RPC error).
+ * Guards the MCP endpoint on two layers in strict order:
+ * 1. Refuses any request carrying an `Origin` outside `MCP_ALLOWED_ORIGINS` (403, before reading
+ *    credentials), while handling CORS preflight for explicitly allowed origins.
+ * 2. Requires a valid Bearer credential (OAuth 2.1 access token or workspace API key — never a
+ *    browser session cookie), returning HTTP 401 with an RFC 9728 `WWW-Authenticate` header on
+ *    missing/invalid credentials while preserving 403 (`SecondStepRequired`) and 404
+ *    (`WorkspaceNotFound`) so compliant clients do not loop OAuth.
  */
 export const McpOriginGuard = HttpRouter.middleware(
-  (httpEffect) =>
-    Effect.flatMap(HttpServerRequest, (request) => {
-      const path = request.url.split("?")[0] ?? "";
-      return isMcpPath(path) && request.headers["origin"] !== undefined
-        ? Effect.succeed(
-            HttpServerResponse.jsonUnsafe(
+  Effect.gen(function* () {
+    const auth = yield* Auth;
+    const authenticator = yield* Authenticator;
+    const allowedOrigins = new Set(auth.settings.mcpAllowedOrigins);
+    const { publicUrl } = auth.settings;
+
+    return (httpEffect) =>
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest;
+        const path = request.url.split("?")[0] ?? "";
+        if (!isMcpPath(path)) return yield* httpEffect;
+
+        const origin = request.headers["origin"];
+        if (origin !== undefined && !allowedOrigins.has(origin)) {
+          return HttpServerResponse.jsonUnsafe(
+            {
+              jsonrpc: "2.0",
+              id: null,
+              error: { code: -32000, message: "Requests from a browser page are refused." },
+            },
+            { status: 403 },
+          );
+        }
+
+        const cors = origin === undefined ? undefined : mcpCorsHeaders(origin);
+        if (request.method === "OPTIONS" && cors !== undefined) {
+          return HttpServerResponse.empty({ status: 204, headers: cors });
+        }
+
+        const rewrittenPath = yield* McpResourcePath;
+        const resourcePath = path.startsWith("/api/mcp") ? "/api/mcp" : rewrittenPath;
+        const metadataUrl = `${publicUrl}/.well-known/oauth-protected-resource${resourcePath}`;
+
+        const presented = presentedBy(request.headers);
+        if (presented._tag !== "Bearer") {
+          return mcpUnauthorizedResponse(metadataUrl, false, cors);
+        }
+
+        const outcome = yield* Effect.result(
+          authenticator.authenticate(Headers.set(request.headers, surfaceHeader, "mcp"), {
+            write: false,
+          }),
+        );
+
+        if (Result.isFailure(outcome)) {
+          const failure = outcome.failure;
+          if (failure._tag === "SecondStepRequired") {
+            return HttpServerResponse.jsonUnsafe(
               {
-                jsonrpc: "2.0",
-                id: null,
-                error: { code: -32000, message: "Requests from a browser page are refused." },
+                _tag: "SecondStepRequired",
+                message: "Two-step verification is required for this workspace.",
               },
-              { status: 403 },
-            ),
-          )
-        : httpEffect;
-    }),
+              { status: 403, headers: { "cache-control": "no-store", ...cors } },
+            );
+          }
+          if (failure._tag === "WorkspaceNotFound") {
+            return HttpServerResponse.jsonUnsafe(
+              { _tag: "WorkspaceNotFound", message: "Workspace not found." },
+              { status: 404, headers: { "cache-control": "no-store", ...cors } },
+            );
+          }
+          return mcpUnauthorizedResponse(metadataUrl, true, cors);
+        }
+
+        const actor = outcome.success;
+        if (actor._tag !== "Member") {
+          return mcpUnauthorizedResponse(metadataUrl, true, cors);
+        }
+
+        const caller: McpCaller = {
+          workspaceId: actor.workspaceId,
+          credential: actor.via?._tag ?? "Session",
+          permissions: actor.permissions,
+        };
+        const response = yield* Effect.provideService(
+          httpEffect,
+          CurrentMcpCaller,
+          Option.some(caller),
+        );
+        return cors === undefined ? response : HttpServerResponse.setHeaders(response, cors);
+      });
+  }),
   { global: true },
 );
 
 const authRoutes = HttpRouter.addAll([
   HttpRouter.route("*", `${authBasePath}/*`, authRoute),
+  // Root discovery fallbacks alongside RFC 8414 / RFC 9728 path-inserted routes for older MCP clients.
+  HttpRouter.route("GET", "/.well-known/oauth-authorization-server", serverMetadata("oauth")),
   HttpRouter.route(
     "GET",
     `/.well-known/oauth-authorization-server${authBasePath}`,
     serverMetadata("oauth"),
   ),
+  HttpRouter.route("GET", "/.well-known/openid-configuration", serverMetadata("openid")),
   HttpRouter.route(
     "GET",
     `/.well-known/openid-configuration${authBasePath}`,
@@ -383,16 +518,22 @@ const authRoutes = HttpRouter.addAll([
   ),
   HttpRouter.route(
     "GET",
+    "/.well-known/oauth-protected-resource",
+    resourceMetadata((publicUrl) => mcpResourceOf(publicUrl, "/api/mcp"), mcpSupportedScopes),
+  ),
+  HttpRouter.route(
+    "GET",
     "/.well-known/oauth-protected-resource/api",
-    resourceMetadata(apiResourceOf),
+    resourceMetadata(apiResourceOf, workspaceScopes),
   ),
   ...mcpPaths.map((path) =>
     HttpRouter.route(
       "GET",
       `/.well-known/oauth-protected-resource${path}`,
-      resourceMetadata((publicUrl) => mcpResourceOf(publicUrl, path)),
+      resourceMetadata((publicUrl) => mcpResourceOf(publicUrl, path), mcpSupportedScopes),
     ),
   ),
+  HttpRouter.route("GET", "/.well-known/openai-apps-challenge", openaiAppsChallenge),
   HttpRouter.route("POST", "/api/invitations/:id/accept", acceptInvitation),
   HttpRouter.route("GET", "/api/invitations", waitingInvitations),
   HttpRouter.route("GET", "/api/sign-in-settings", signInSettings),

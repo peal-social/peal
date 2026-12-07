@@ -11,7 +11,7 @@ Le client se connecte en votre nom, dans un navigateur. Il agit dans le seul esp
 
 ## Le point d'accès [#endpoint]
 
-Le point d'accès est `/api/mcp` à l'adresse où vous ouvrez Peal : `https://app.peal.social/api/mcp` sur Peal Cloud, ou `https://peal.example.com/api/mcp` sur votre propre serveur. Il parle Streamable HTTP, dans la révision 2025-11-25 du protocole.
+Le point d'accès est `/api/mcp` à l'adresse où vous ouvrez Peal : `https://app.peal.social/api/mcp` sur Peal Cloud, ou `https://peal.example.com/api/mcp` sur votre propre serveur. Il parle Streamable HTTP dans les révisions `2025-11-25`, `2025-06-18` et `2025-03-26`, et répond `401` avec l'en-tête `WWW-Authenticate` RFC 9728 lorsqu'aucun jeton n'est envoyé.
 
 La plupart des clients le prennent comme un serveur distant en HTTP :
 
@@ -52,7 +52,7 @@ Dans ChatGPT et Claude, ajoutez un connecteur avec l'adresse du point d'accès. 
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `workspace:read`    | Lire, sans rien changer. Tout client la reçoit.                                                                                                        |
 | `workspace:write`   | Ce que permet votre rôle, sauf faire partir des publications.                                                                                          |
-| `workspace:publish` | Programmer et publier, valider, répondre aux commentaires et envoyer des messages.                                                                     |
+| `workspace:publish` | Programmer et publier, valider, répondre aux commentaires, envoyer des messages et gérer les automatisations ou webhooks.                              |
 | `workspace:ads`     | Avec `workspace:write`, connecter des comptes publicitaires. Avec `workspace:publish`, booster des publications dans ce qu'un propriétaire a autorisé. |
 
 Laissez la publication décochée et le client écrit des brouillons que vous envoyez. Un jeton ne fait jamais plus que ce que permet aujourd'hui votre rôle, et seulement dans l'espace choisi.
@@ -79,9 +79,9 @@ La clé agit dans son propre espace, avec au plus ce que permet aujourd'hui le r
 
 ## Les outils [#tools]
 
-Chaque outil est un appel à l'un des modèles du domaine de Peal, nommé `<modèle>_<appel>_<sorte>` : `publishing_SendPost_send` envoie une commande, `publishing_Details_get` lit une chose par sa `key`, `publishing_List_ask` pose une question. La réponse d'une commande est son reçu, avec la réponse du modèle dans `reply`. [Outils MCP](/developers/mcp/tools) les liste tous.
+Chaque outil est nommé `<modèle>_<appel>_<sorte>` (par exemple `workspace_Current_get`, `social-accounts_Roster_get`, `publishing_SendPost_send`, `publishing_Details_get`, `publishing_List_ask`). Chaque outil déclare un titre lisible et ses annotations de sécurité (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), et les outils liés à un espace utilisent automatiquement l'espace connecté si `workspaceId` ou `key` est omis. Les clients d'annuaire (Claude, ChatGPT, Codex, Cursor et profil par défaut) reçoivent un catalogue principal de 35 outils ; les autres clients comme Hermes Agent ou OpenClaw peuvent demander le catalogue étendu de 129 outils avec `?provider=full` (ou `?provider=hermes` / `?provider=openclaw`). Cette visibilité par fournisseur sert à adapter le catalogue aux limites et règles de chaque annuaire, pas au contrôle d'accès : chaque appel vérifie toujours votre rôle et vos portées OAuth. [Outils MCP](/developers/mcp/tools) les liste tous.
 
-Certaines actions ne sont jamais un outil et restent aux personnes, dans l'application web : supprimer, valider, confirmer ce qu'est devenue une publication que Peal n'a pas pu confirmer, dépenser et régler des plafonds, déconnecter des comptes, les secrets des webhooks, les envois de fichiers, et vos propres notifications.
+Certaines actions ne sont jamais un outil et restent aux personnes, dans l'application web : la génération de médias par IA, supprimer des ressources ou des commentaires, répondre aux avis, valider des publications, confirmer ce qu'est devenue une publication que Peal n'a pas pu confirmer, dépenser ou créer/activer des automatisations, régler des plafonds, déconnecter des comptes, les secrets des webhooks, les envois de fichiers, et vos propres notifications.
 
 ## Le plugin [#plugin]
 

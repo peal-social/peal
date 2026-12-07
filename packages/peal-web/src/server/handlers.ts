@@ -19,7 +19,11 @@ const discoveryDocuments = [
   "/.well-known/openid-configuration",
 ];
 
-const serverDocuments: ReadonlySet<string> = new Set(["/.well-known/api-catalog", "/llms.txt"]);
+const serverDocuments: ReadonlySet<string> = new Set([
+  "/.well-known/api-catalog",
+  "/.well-known/openai-apps-challenge",
+  "/llms.txt",
+]);
 
 export const serverPathOf = (pathname: string): string => {
   if (pathname.startsWith(browserRpcPrefix)) {

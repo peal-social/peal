@@ -31,12 +31,12 @@ An agent that runs on its own, on a server or in a scheduled job, uses an API ke
 
 A token a person signs in with carries scopes, and Peal gives it the part of their role those scopes cover:
 
-| Scope               | What the agent may do                                                                                        |
-| ------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `workspace:read`    | Read posts, files, accounts, analytics, the inbox. Change nothing.                                           |
-| `workspace:write`   | Write drafts, upload, save queues, tags and signatures: what the role allows, short of putting anything out. |
-| `workspace:publish` | Schedule and publish posts, approve them, reply to comments and send messages.                               |
-| `workspace:ads`     | With the two above, connect ad accounts and boost posts within what an owner allowed.                        |
+| Scope               | What the agent may do                                                                                           |
+| ------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `workspace:read`    | Read posts, files, accounts, analytics, the inbox. Change nothing.                                              |
+| `workspace:write`   | Write drafts, upload, save queues, tags and signatures: what the role allows, short of putting anything out.    |
+| `workspace:publish` | Schedule and publish posts, approve them, reply to comments, send messages, and manage automations or webhooks. |
+| `workspace:ads`     | With the two above, connect ad accounts and boost posts within what an owner allowed.                           |
 
 An API key carries its maker's role as it is today: a key made by an editor drafts and schedules, one made by a viewer only reads. Leave `workspace:publish` unticked, or give the agent a key whose role can't schedule, when a person should send every post.
 

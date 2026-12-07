@@ -1,7 +1,8 @@
 {
   "name": "peal",
   "owner": {
-    "name": "Peal"
+    "name": "Peal",
+    "email": "hello@peal.social"
   },
   "metadata": {
     "description": "Peal's plugin: its MCP server and its agent skill."
@@ -10,7 +11,7 @@
     {
       "name": "peal",
       "source": "packages/peal-skills",
-      "description": "Unified AI infrastructure for marketing teams and agents: Peal's MCP server and skill, for posts, the inbox, automations, ads and analytics."
+      "description": "Social media publishing, inbox, and analytics for teams and AI agents: Peal's MCP server and skill."
     }
   ]
 }

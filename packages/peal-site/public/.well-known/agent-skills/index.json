@@ -2,8 +2,8 @@
   "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
   "skills": [
     {
-      "description": "Draft, schedule and publish social media posts through a Peal server, with its HTTP API (curl), the peal command line or its MCP tools, and read how they went. Use when a task writes, schedules, publishes, moves, cancels or checks posts in Peal, uploads media to it, reads its social accounts, short links, usage or audit logs, answers comments, reads analytics, boosts a published post as an ad, or sets up a script or an agent that does. Covers API keys and sign-in, finding social account and media ids, idempotent sending, reading outcomes, errors and rate limits.",
-      "digest": "sha256:baa0b21430500969d733dd5195ce23018650ed69da70381fc3569c77947e81a1",
+      "description": "Draft, schedule and publish social media posts through a Peal server, with its MCP tools, HTTP API (curl) or the peal command line, and read how they went. Use when a task writes, schedules, publishes, moves, cancels or checks posts in Peal, uploads or describes media, reads its social accounts, short links, usage or audit logs, answers comments, reads analytics, or sets up a script or an agent that does. Covers OAuth sign-in and API keys, finding workspace, social account and media ids, idempotent sending, reading outcomes, errors and rate limits.",
+      "digest": "sha256:e90a62be42387f7d507beebdf3128fc68d0aa14b3f5c83776bf6ec38c112eed2",
       "name": "peal",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/peal/SKILL.md"

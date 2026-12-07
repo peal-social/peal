@@ -1,13 +1,16 @@
 # Ads and boosts
 
-Read [SKILL.md](../SKILL.md) first: its rules apply here, and the rules
-about money in its "Ads and boosts" section come before anything below.
+Read [SKILL.md](../SKILL.md) first: its rules apply here, and never send a
+CLI boost request without explicit budget, dates, targeting, and confirmation
+from the user in the current conversation.
 
 A boost promotes a post the workspace already published through Peal as an
 ad on an ad account connected to the workspace. The ad network charges the
-ad account. Peal never handles the money. The HTTP API has no ads yet: use
-the command line. The MCP tools read ads and stop a boost
-(`ads_StopBoost_send`); they never request one.
+ad account. Peal never handles the money. On directory MCP profiles (Claude,
+ChatGPT, Codex, Cursor), ad tools are hidden entirely; on extended MCP
+profiles (`?provider=full`), MCP tools only read ads and pause or stop a
+boost (`ads_PauseBoost_send`, `ads_StopBoost_send`) — they never start or
+increase spend. The HTTP API has no ads yet; developer CLI commands follow.
 
 ## What is in place before a boost
 

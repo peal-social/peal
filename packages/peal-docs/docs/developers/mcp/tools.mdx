@@ -5,17 +5,23 @@ sidebar:
   icon: wrench
 ---
 
-The MCP endpoint offers 101 tools, one per call to one of Peal's domain models. Each needs a permission of your role, and a client's token needs the [scope](/developers/mcp#sign-in) that covers it.
+The MCP endpoint serves a curated 35-tool core catalog for directory clients (Claude, ChatGPT, Codex, Cursor, and default) and 129 safe tools total on the extended `full` profile (`?provider=full`). Each needs a permission of your role, and a client's token needs the [scope](/developers/mcp#sign-in) that covers it.
+
+## Workspace [#workspace]
+
+| Tool                    | What it does                                                               | Needs |
+| ----------------------- | -------------------------------------------------------------------------- | ----- |
+| `workspace_Current_get` | Returns the workspace ID, credential type, and permissions of the session. | —     |
 
 ## How tools are named [#tools]
 
 A tool's name is `<model>_<call>_<kind>`, and its kind says what it takes:
 
-| Kind   | Example                    | Arguments                                                                                 |
-| ------ | -------------------------- | ----------------------------------------------------------------------------------------- |
-| `send` | `publishing_SendPost_send` | `input`, the command's fields, with `commandId` to send it again safely and `consistency` |
-| `get`  | `publishing_Details_get`   | `key`, the id of what it reads (a post's, or the workspace's for the workspace's lists)   |
-| `ask`  | `publishing_List_ask`      | `input`, the question's fields, with `after` and `take` for a list                        |
+| Kind   | Example                    | Arguments                                                                               |
+| ------ | -------------------------- | --------------------------------------------------------------------------------------- |
+| `send` | `publishing_SendPost_send` | `input`, the command's fields, with `commandId` to send it again safely                 |
+| `get`  | `publishing_Details_get`   | `key`, the id of what it reads (a post's, or the workspace's for the workspace's lists) |
+| `ask`  | `publishing_List_ask`      | `input`, the question's fields, with `after` and `take` for a list                      |
 
 A `send` answers its receipt, with what the model answered in `reply`. Sent again with the same `commandId`, a command is applied once and answers what it answered the first time. A refusal names its `_tag` (`MissingPermission`, `PostNotFound`…) and its fields. `get` and `ask` tools change nothing, and say so in their hints.
 
@@ -100,16 +106,20 @@ Where the workspace holds posts for an approval, `post:create` is enough to send
 | `inbox_Threads_ask`               | The comment threads under the workspace's posts.                 | `inbox:read`    |
 | `inbox_Comments_ask`              | One thread's comments.                                           | `inbox:read`    |
 | `inbox_Handling_get`              | How a comment was dealt with.                                    | `inbox:read`    |
+| `inbox_ThreadHandling_get`        | Top-level post comments written on a thread and their status.    | `inbox:read`    |
 | `inbox_ReplyToComment_send`       | Answers a comment in public.                                     | `inbox:reply`   |
+| `inbox_CommentOnPost_send`        | Posts a top-level comment under a post as the social account.    | `inbox:reply`   |
+| `inbox_ReactToComment_send`       | Likes or unlikes a comment on a supported platform.              | `inbox:reply`   |
+| `inbox_ReactToPost_send`          | Likes or unlikes a post on a supported platform.                 | `inbox:reply`   |
+| `inbox_PinComment_send`           | Pins or unpins a comment on platforms that support pinning.      | `inbox:reply`   |
 | `inbox_ArchiveComment_send`       | Sets a comment aside.                                            | `inbox:reply`   |
 | `inbox_OpenComment_send`          | Brings an archived comment back.                                 | `inbox:reply`   |
-| `inbox_ModerateComment_send`      | Hides, shows or deletes a comment, where the platform allows it. | `inbox:reply`   |
 | `inbox_Reviews_ask`               | Reviews of the workspace's locations, last 29 days.              | `inbox:read`    |
-| `inbox_ReplyToReview_send`        | Answers a review.                                                | `inbox:reply`   |
 | `inbox_ArchiveReview_send`        | Sets a review aside.                                             | `inbox:reply`   |
 | `inbox_OpenReview_send`           | Brings an archived review back.                                  | `inbox:reply`   |
 | `inbox_Conversations_ask`         | The workspace's direct conversations.                            | `messages:read` |
 | `inbox_Messages_ask`              | One conversation's messages.                                     | `messages:read` |
+| `inbox_UnreadCount_ask`           | Counts unread direct conversations across the workspace.         | `messages:read` |
 | `inbox_SendMessage_send`          | Sends a direct message.                                          | `messages:send` |
 | `inbox_ReplyPrivately_send`       | Answers a commenter in private, on Instagram or a Facebook Page. | `messages:send` |
 | `inbox_MarkConversationRead_send` | Marks a conversation read.                                       | `messages:read` |
@@ -129,11 +139,15 @@ A reply or a message is sent once. One whose outcome Peal can't tell waits for a
 | `analytics_Days_ask`                   | Each day of each account in a range.                       | `analytics:read` |
 | `analytics_Engagement_ask`             | What the posts of a range gained each day.                 | `analytics:read` |
 | `analytics_PostSnapshots_ask`          | One post on one account over time.                         | `analytics:read` |
+| `analytics_PostTimeline_ask`           | One tracked post's snapshot timeline, oldest first.        | `analytics:read` |
 | `analytics_SocialAccountSnapshots_ask` | One account's followers and days.                          | `analytics:read` |
 | `analytics_BestTimes_ask`              | When an account's posts did best.                          | `analytics:read` |
+| `analytics_Delta_ask`                  | Incremental post and account metric deltas since a cursor. | `analytics:read` |
+| `analytics_ContentDecay_ask`           | Average post performance decay curve from 1h to 30d.       | `analytics:read` |
+| `analytics_PostingFrequency_ask`       | Posts-per-week vs engagement correlation over a range.     | `analytics:read` |
 | `analytics_CountedPlatforms_ask`       | The platforms this server reads metrics on.                | `analytics:read` |
 
-## Ads [#ads-tools]
+## Ads (`?provider=full`) [#ads-tools]
 
 | Tool                       | What it does                                            | Needs                       |
 | -------------------------- | ------------------------------------------------------- | --------------------------- |
@@ -147,7 +161,33 @@ A reply or a message is sent once. One whose outcome Peal can't tell waits for a
 | `ads_Boosts_ask`           | The workspace's boosts.                                 | `ads:read`                  |
 | `ads_Details_get`          | One boost.                                              | `ads:read`                  |
 | `ads_PostInsights_ask`     | A post's paid numbers.                                  | `ads:read`                  |
+| `ads_PauseBoost_send`      | Pauses a running boost without deleting it.             | `ads:spend` or `ads:manage` |
 | `ads_StopBoost_send`       | Stops a boost for good.                                 | `ads:spend` or `ads:manage` |
+
+## Automations (`?provider=full`, read & pause only) [#automations-tools]
+
+| Tool                                | What it does                                                    | Needs                |
+| ----------------------------------- | --------------------------------------------------------------- | -------------------- |
+| `automations_ListAutomations_ask`   | Lists the workspace's automation rules, newest first.           | `automations:read`   |
+| `automations_AutomationDetails_get` | Reads one automation rule's configuration and status.           | `automations:read`   |
+| `automations_ListSequences_ask`     | Lists drip sequences in the workspace, newest first.            | `automations:read`   |
+| `automations_SequenceDetails_get`   | Reads one drip sequence's configuration and status.             | `automations:read`   |
+| `automations_ListEnrollments_ask`   | Lists contact enrollments for one drip sequence.                | `automations:read`   |
+| `automations_ListWorkflows_ask`     | Lists chat workflows in the workspace, newest first.            | `automations:read`   |
+| `automations_WorkflowDetails_get`   | Reads one chat workflow's graph, status, and version history.   | `automations:read`   |
+| `automations_ListAdRules_ask`       | Lists automated ad rules in the workspace, newest first.        | `automations:read`   |
+| `automations_AdRuleDetails_get`     | Reads one automated ad rule's configuration and status.         | `automations:read`   |
+| `automations_ListApprovals_ask`     | Lists human-in-the-loop approval requests for an automation.    | `automations:read`   |
+| `automations_ApprovalDetails_get`   | Reads one automation approval request's status and metadata.    | `automations:read`   |
+| `automations_ListRuns_ask`          | Lists execution runs of one automation rule, newest first.      | `automations:read`   |
+| `automations_RunDetails_get`        | Reads one automation run's status and step summaries.           | `automations:read`   |
+| `automations_ListChecks_ask`        | Lists condition and schedule check evaluations for a rule.      | `automations:read`   |
+| `automations_ListActions_ask`       | Lists executed automation actions across the workspace.         | `automations:read`   |
+| `automations_WorkspaceControls_get` | Reads global and per-ad-account kill switches and raise limits. | `automations:read`   |
+| `automations_PauseAutomation_send`  | Pauses an active automation rule.                               | `automations:manage` |
+| `automations_PauseSequence_send`    | Pauses a drip sequence without deleting enrollments.            | `automations:manage` |
+| `automations_PauseWorkflow_send`    | Pauses an active chat workflow.                                 | `automations:manage` |
+| `automations_PauseAdRule_send`      | Pauses an active automated ad rule.                             | `automations:manage` |
 
 ## Articles [#blogs-tools]
 
@@ -162,26 +202,27 @@ A reply or a message is sent once. One whose outcome Peal can't tell waits for a
 | `blogs_List_ask`               | The workspace's articles.                              | `post:read`     |
 | `blogs_Details_get`            | One article.                                           | `post:read`     |
 
-## Webhooks and the assistant [#webhooks-assistant]
+## Webhooks [#webhooks-assistant]
 
-| Tool                           | What it does                              | Needs                 |
-| ------------------------------ | ----------------------------------------- | --------------------- |
-| `webhooks_Endpoints_get`       | The workspace's endpoints.                | `webhooks:read`       |
-| `webhooks_Standing_get`        | Since when an endpoint's deliveries fail. | `webhooks:read`       |
-| `webhooks_List_ask`            | The deliveries, newest first.             | `webhooks:read`       |
-| `webhooks_SendTest_send`       | Sends an endpoint a test event.           | `webhooks:manage`     |
-| `webhooks_ResendDelivery_send` | Sends a delivery again.                   | `webhooks:manage`     |
-| `assistant_Providers_get`      | The workspace's AI providers and models.  | `assistant:configure` |
-| `assistant_Progress_get`       | Where a video or slideshow stands.        | `assistant:use`       |
+| Tool                           | What it does                              | Needs             |
+| ------------------------------ | ----------------------------------------- | ----------------- |
+| `webhooks_Endpoints_get`       | The workspace's endpoints.                | `webhooks:read`   |
+| `webhooks_Standing_get`        | Since when an endpoint's deliveries fail. | `webhooks:read`   |
+| `webhooks_List_ask`            | The deliveries, newest first.             | `webhooks:read`   |
+| `webhooks_SendTest_send`       | Sends an endpoint a test event.           | `webhooks:manage` |
+| `webhooks_ResendDelivery_send` | Sends a delivery again.                   | `webhooks:manage` |
 
 ## What no tool does [#account-data]
 
 These stay with people, in the web app or the [command line](/developers/cli):
 
-- deleting posts, files, articles and saved items, and taking a post or an article off its platform;
+- AI media generation (images, video, slideshows, voice) and external AI provider configuration;
+- deleting posts, comments, files, articles and saved items, and taking a post or an article off its platform;
+- replying to or withdrawing replies to business reviews;
 - approving and rejecting posts, and choosing which posts wait for an approval;
 - confirming what became of a post, a reply or a message Peal couldn't confirm;
-- spending: boosting a post, allowing an ad account to spend, and spend caps;
+- spending: boosting a post, resuming or rebudgeting ad campaigns, allowing an ad account to spend, and spend caps;
+- creating or activating automations, sequences, chat workflows, or automated ad rules;
 - connecting and disconnecting accounts, and connect links;
 - uploading files, since a tool call carries no file;
 - webhook endpoints' secrets and changes, and AI providers' keys;
