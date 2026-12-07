@@ -1,7 +1,7 @@
 {
   "name": "peal",
   "displayName": "Peal",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Social media publishing, inbox, and analytics for teams and AI agents. With Peal's MCP server and skill, your agent lists connected accounts, writes drafts, checks platform rules, schedules and publishes posts, answers comments, and reads analytics in the Peal workspace you sign in to.",
   "author": {
     "name": "Peal",

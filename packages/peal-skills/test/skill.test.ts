@@ -279,10 +279,16 @@ describe("the peal skill", () => {
     for (const capability of [
       "deletes media",
       "disconnects social accounts",
-      "connect links",
+      "revokes connect links",
+      "deletes posts",
+      "approves or rejects",
+      "deletes webhook endpoints",
+      "privately answers",
+      "hides and deletes comments",
       "direct messages",
+      "pauses automations",
       "default link settings",
-      "paid post boosts",
+      "pauses and stops paid post boosts",
       "spend",
     ]) {
       expect(description).toContain(capability);

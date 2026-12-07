@@ -2,6 +2,11 @@
 
 What changed in each release of Peal's agent skill, plugin manifests, and MCP Registry listing.
 
+## 0.2.2
+
+- The skill's description and the guide now also name hiding, unhiding and deleting comments (command line only), private replies, deleting and retrying posts, approving or rejecting a post a member asked for, revoking connect links, deleting webhook endpoints, and pausing a boost. ClawHub's audit of 0.2.1 flagged comment moderation as missing from the description.
+- Codex's `agents/openai.yaml` says the skill is for a Peal workspace, used when the user asks for Peal, and its MCP server description lists what the server does.
+
 ## 0.2.1
 
 - The skill's description and the guide now name everything it can do: managing social accounts and connect links, deleting media, direct messages, link settings, and paid boosts with their spend. Each of these runs only when the user asks.

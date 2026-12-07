@@ -1,12 +1,12 @@
 ---
 name: peal
-description: Run a Peal social media workspace through its MCP tools, HTTP API (curl) or the peal command line. Drafts, schedules, publishes, edits, unpublishes and cancels posts; uploads, describes and deletes media; reads, relabels, disables, enables and disconnects social accounts and creates connect links; manages queues, tags, signatures, approvals and webhooks; reads reviews, replies to and archives comments, sends inbox direct messages and pauses inbox automations; reads analytics, usage, audit logs and short links and changes the default link settings; and requests, checks and stops paid post boosts and reads ad accounts and their spend, within the owner's spending ceiling. Use when a task does any of these in Peal or sets up a script or an agent that does. Public, destructive and paid actions run only when the user asks for them. Covers OAuth sign-in and API keys, finding ids, idempotent sending, outcomes, errors and rate limits.
+description: Run a Peal social media workspace over MCP, the HTTP API (curl) or the peal CLI. Drafts, schedules, publishes, edits, retries, unpublishes, cancels and deletes posts, and approves or rejects them for a member; imports, uploads, describes and deletes media; reads, relabels, disables, enables and disconnects social accounts and creates or revokes connect links; creates, changes and deletes queues, tags, signatures, social account sets and posting defaults; updates, tests and deletes webhook endpoints and resends deliveries; reads reviews, replies to, privately answers, archives, hides and deletes comments, sends direct messages and pauses automations; reads analytics, usage, audit logs and short links and changes the default link settings; and requests, pauses and stops paid post boosts and reads ad accounts and spend within the owner's spending ceiling. Use for any of these in Peal. Public, destructive and paid actions run only when the user asks. Covers sign-in, ids, idempotency, errors and rate limits.
 license: Apache-2.0
 compatibility: Connects over Streamable HTTP MCP (OAuth 2.1, no local tools required). Optional headless HTTP API calls need curl 7.82 or later with PEAL_URL and PEAL_API_KEY; optional CLI commands need a Peal checkout with Bun.
 metadata:
   homepage: https://peal.social
   source: https://github.com/peal-social/peal/tree/main/packages/peal-skills/skills/peal
-  version: "0.2.1"
+  version: "0.2.2"
   openclaw:
     homepage: https://docs.peal.social/developers/mcp
     primaryEnv: PEAL_API_KEY
@@ -48,16 +48,16 @@ Everything runs in the one workspace the sign-in or key belongs to, with at
 most what the person allowed. Reads are safe. The rest runs only when the
 user asks for it:
 
-| Area             | Actions                                                                                      | Runs only when                                                         |
-| ---------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Posts            | Draft, schedule, publish, move, cancel, retry; edit or unpublish a live post                 | The user asked for these social accounts and this time, or this change |
-| Media            | Import, upload, describe, delete                                                             | Deleting: the user named the file                                      |
-| Social accounts  | Read, relabel, disable, enable, disconnect; create or revoke connect links                   | The user asked; disconnecting deletes the account's token              |
-| Publishing setup | Queues, tags, signatures, social account sets, approvals, per-account defaults               | The user asked                                                         |
-| Inbox            | Read comments, messages, reviews; reply, archive, send a direct message, pause an automation | The user gave the words to send, or asked                              |
-| Reporting        | Analytics, usage, audit logs, short links; change the default link settings                  | Changing settings: the user asked                                      |
-| Webhooks         | Read endpoints and deliveries; update an endpoint, send a test, resend a delivery            | Changing or sending: the user asked                                    |
-| Paid boosts      | Read ad accounts, spend and insights; request a boost (command line only), pause or stop one | The user gave the budget, dates and targeting in this conversation     |
+| Area             | Actions                                                                                                                                                                    | Runs only when                                                                                    |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Posts            | Draft, schedule, publish, move, cancel, retry, delete; edit or unpublish a live post; approve or reject one                                                                | The user asked for these social accounts and this time, or this change; approving: a member asked |
+| Media            | Import, upload, describe, delete                                                                                                                                           | Deleting: the user named the file                                                                 |
+| Social accounts  | Read, relabel, disable, enable, disconnect; create or revoke connect links                                                                                                 | The user asked; disconnecting deletes the account's token                                         |
+| Publishing setup | Create, change or delete queues, tags, signatures, social account sets, posting defaults                                                                                   | The user asked                                                                                    |
+| Inbox            | Read comments, messages, reviews; reply in public or in private, archive, send a direct message, pause an automation; hide, unhide or delete a comment (command line only) | The user gave the words to send, or asked                                                         |
+| Reporting        | Analytics, usage, audit logs, short links; change the default link settings                                                                                                | Changing settings: the user asked                                                                 |
+| Webhooks         | Read endpoints and deliveries; update, test or delete an endpoint, resend a delivery                                                                                       | Changing, sending or deleting: the user asked                                                     |
+| Paid boosts      | Read ad accounts, spend and insights; request a boost (command line only), pause or stop one                                                                               | The user gave the budget, dates and targeting in this conversation                                |
 
 ## Three ways in
 

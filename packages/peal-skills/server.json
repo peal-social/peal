@@ -4,7 +4,7 @@
   "title": "Peal",
   "description": "Social media scheduling, publishing, inbox, and analytics for teams and AI agents.",
   "websiteUrl": "https://docs.peal.social/developers/mcp",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "repository": {
     "url": "https://github.com/peal-social/peal",
     "source": "github",
