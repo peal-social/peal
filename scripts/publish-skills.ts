@@ -30,6 +30,9 @@ import { sectionOf } from "./release.ts";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 
+/** Default ClawHub organisation handle so publishes never land on a personal profile. */
+export const DEFAULT_CLAWHUB_OWNER_HANDLE = "peal";
+
 const PluginManifestSchema = Schema.Struct({
   extensions: Schema.optional(
     Schema.Struct({
@@ -738,30 +741,7 @@ export const publishToClawhub = (
     const ownerHandle =
       explicitOwner !== undefined && explicitOwner !== ""
         ? explicitOwner
-        : yield* Clawhub.whoami({}).pipe(
-            Effect.provide(credentialsLayer),
-            Effect.mapError(
-              (cause) =>
-                new PublishSkillsError({
-                  cause,
-                  message: `ClawHub whoami failed: ${String(cause)}`,
-                  stage: "clawhub-whoami",
-                })
-            ),
-            Effect.flatMap((response) => {
-              const handle = response.user?.handle?.trim().replace(/^@+/u, "");
-
-              return handle !== undefined && handle !== ""
-                ? Effect.succeed(handle)
-                : Effect.fail(
-                    new PublishSkillsError({
-                      message:
-                        "ClawHub whoami returned no handle; set CLAWHUB_OWNER_HANDLE explicitly.",
-                      stage: "clawhub-whoami",
-                    })
-                  );
-            })
-          );
+        : DEFAULT_CLAWHUB_OWNER_HANDLE;
 
     const existing = yield* Clawhub.getSkillVersion({
       ownerHandle,

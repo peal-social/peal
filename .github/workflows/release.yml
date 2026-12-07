@@ -645,7 +645,7 @@ jobs:
     timeout-minutes: 10
     environment:
       name: release
-      url: https://clawhub.ai/skills/peal
+      url: https://clawhub.ai/peal/peal
     permissions:
       contents: read
     steps:
@@ -659,7 +659,7 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts
       - env:
           CLAWHUB_TOKEN: ${{ secrets.CLAWHUB_TOKEN }}
-          CLAWHUB_OWNER_HANDLE: ${{ vars.CLAWHUB_OWNER_HANDLE }}
+          CLAWHUB_OWNER_HANDLE: ${{ vars.CLAWHUB_OWNER_HANDLE || 'peal' }}
         run: bun scripts/publish-skills.ts clawhub
 
   # The skills and plugins' tag and GitHub release, once the registries have it.

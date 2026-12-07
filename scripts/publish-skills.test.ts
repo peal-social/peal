@@ -350,7 +350,7 @@ describe("publishToMcpRegistry (E2E via @distilled.cloud/mcp-registry)", () => {
 });
 
 describe("publishToClawhub (E2E via @distilled.cloud/clawhub)", () => {
-  it("resolves owner via whoami, checks idempotency, and uploads multipart skill bundle", async () => {
+  it("defaults ownerHandle to peal org, checks idempotency, and uploads multipart skill bundle", async () => {
     const calls: string[] = [];
     let receivedPayload: typeof ClawhubPayloadSchema.Type | undefined;
     let receivedFiles: readonly string[] = [];
@@ -364,15 +364,11 @@ describe("publishToClawhub (E2E via @distilled.cloud/clawhub)", () => {
           return new Response("Unauthorized", { status: 401 });
         }
 
-        if (request.method === "GET" && url.pathname === "/api/v1/whoami") {
-          return Response.json({ user: { handle: "peal-social" } });
-        }
-
         if (
           request.method === "GET" &&
           url.pathname === "/api/v1/skills/peal/versions/0.2.0"
         ) {
-          expect(url.searchParams.get("ownerHandle")).toBe("peal-social");
+          expect(url.searchParams.get("ownerHandle")).toBe("peal");
 
           return new Response("Not Found", { status: 404 });
         }
@@ -405,7 +401,7 @@ describe("publishToClawhub (E2E via @distilled.cloud/clawhub)", () => {
       );
 
       expect(result).toEqual({
-        ownerHandle: "peal-social",
+        ownerHandle: "peal",
         publicationStatus: "published",
         slug: "peal",
         status: "published",
@@ -415,14 +411,13 @@ describe("publishToClawhub (E2E via @distilled.cloud/clawhub)", () => {
       expect(receivedPayload?.slug).toBe("peal");
       expect(receivedPayload?.displayName).toBe("Peal");
       expect(receivedPayload?.version).toBe("0.2.0");
-      expect(receivedPayload?.ownerHandle).toBe("peal-social");
+      expect(receivedPayload?.ownerHandle).toBe("peal");
       expect(receivedPayload?.acceptLicenseTerms).toBe(true);
       expect(receivedPayload?.tags).toEqual(["latest"]);
       expect(receivedFiles).toContain("SKILL.md");
       expect(receivedFiles).not.toContain("LICENSE");
       expect(receivedFiles.length).toBeGreaterThanOrEqual(10);
       expect(calls).toEqual([
-        "GET /api/v1/whoami",
         "GET /api/v1/skills/peal/versions/0.2.0",
         "POST /api/v1/skills",
       ]);
