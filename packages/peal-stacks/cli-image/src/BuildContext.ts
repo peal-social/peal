@@ -24,7 +24,7 @@ export const dockerfile = (version: string, revision: string) =>
     `LABEL org.opencontainers.image.title="peal" \\`,
     `      org.opencontainers.image.description="The peal command line" \\`,
     `      org.opencontainers.image.source="https://github.com/peal-social/peal" \\`,
-    `      org.opencontainers.image.url="https://docs.peal.social/developers/cli" \\`,
+    `      org.opencontainers.image.url="https://docs.peal.social/peal-api/cli" \\`,
     `      org.opencontainers.image.version="${version}" \\`,
     `      org.opencontainers.image.revision="${revision}" \\`,
     `      org.opencontainers.image.licenses="Apache-2.0"`,

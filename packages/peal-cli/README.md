@@ -15,6 +15,6 @@ Each release is a set of executables for macOS, Linux and Windows on [Peal's Git
 
 ## Resources
 
-- [Peal CLI overview](https://peal.social/cli/) · [CLI documentation & install guide](https://docs.peal.social/developers/cli#install)
+- [Peal CLI overview](https://peal.social/cli/) · [CLI documentation & install guide](https://docs.peal.social/peal-api/cli#install)
 - [AI Agents & MCP](https://peal.social/agents/) · [2026 Platform Specs & Limits](https://peal.social/platform-specs/)
 - [Pricing](https://peal.social/pricing/) · [`CHANGELOG.md`](CHANGELOG.md)

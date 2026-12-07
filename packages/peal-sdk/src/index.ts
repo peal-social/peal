@@ -61,7 +61,6 @@ export interface WaitForMediaOptions {
 
 export type MediaWaitErrorCode =
   | "media_rejected"
-  | "media_failed"
   | "probe_failed"
   | "timeout"
   | "api_error";
@@ -186,22 +185,6 @@ const terminalErrorOf = (
     );
   }
 
-  const status: string = media.status;
-
-  if (status === "failed") {
-    const reason = media.probeFailure ?? "processing failed";
-
-    return new MediaWaitError(
-      `Media "${mediaId}" failed processing (${reason}). Upload the file again.`,
-      {
-        code: "media_failed",
-        mediaId,
-        probeFailure: media.probeFailure,
-        status,
-      }
-    );
-  }
-
   if (media.status === "uploaded" && media.probeFailure !== null) {
     return new MediaWaitError(
       `Media "${mediaId}" failed probing (${media.probeFailure}). Retry completion if transient, or upload a valid file.`,
@@ -221,7 +204,7 @@ const terminalErrorOf = (
  * Polls `GET /api/v1/media/{mediaId}` until the file reaches `"ready"` and returns it.
  *
  * Throws `MediaWaitError` immediately if the API returns an error, if the file is
- * `"rejected"` or `"failed"`, if probing reports a `probeFailure`, or if `timeoutMs`
+ * `"rejected"`, if probing reports a `probeFailure`, or if `timeoutMs`
  * elapses before the file becomes ready. Respects `signal` for cancellation.
  */
 export const waitForMedia = async (

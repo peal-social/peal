@@ -109,11 +109,21 @@ describe("the static image's nginx", () => {
     expect(docsServer).toContain('default_type "application/linkset+json";');
   });
 
-  it("negotiates Accept: text/markdown on the docs server with Vary: Accept and RSS charset/gzip", () => {
+  it("quotes nginx map regex keys so directives parse cleanly", () => {
     expect(config).toContain("map $http_accept $docs_prefers_markdown {");
+    expect(config).toContain(
+      "map $docs_prefers_markdown:$uri $docs_md_candidate {"
+    );
+    expect(config).not.toMatch(/^\s*~[^"\n]*;/mu);
+  });
+
+  it("negotiates Accept: text/markdown on the docs server with try_files, Vary: Accept, and RSS charset/gzip", () => {
     expect(config).toContain("application/rss+xml");
     expect(docsServer).toContain("add_header Vary Accept always;");
-    expect(docsServer).toContain("rewrite ^ /index.md last;");
+    expect(docsServer).toContain("try_files $docs_root_try /index.html =404;");
+    expect(docsServer).toContain(
+      "try_files $docs_md_candidate $uri $uri/index.html $uri.html =404;"
+    );
     expect(docsServer).toContain("location ~ \\.md$");
   });
 });

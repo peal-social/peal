@@ -8,7 +8,27 @@ import path from "node:path";
 
 import { $ } from "bun";
 
+import {
+  createPeal,
+  defaultBaseUrl,
+  MediaWaitError,
+  waitForMedia,
+} from "../src/index.ts";
 import { publishedManifest } from "./manifest.ts";
+
+const exportedSurface = [
+  createPeal({ apiKey: "peal_synthetic_build" }).getConfig().baseUrl ===
+    defaultBaseUrl,
+  new MediaWaitError("synthetic", {
+    code: "timeout",
+    mediaId: "m-1",
+  }) instanceof Error,
+  waitForMedia.length >= 0,
+];
+
+if (!exportedSurface.every(Boolean)) {
+  throw new Error("SDK exported surface check failed");
+}
 
 const root = path.join(import.meta.dirname, "..");
 const dist = path.join(root, "dist");

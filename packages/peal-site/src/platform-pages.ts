@@ -575,8 +575,8 @@ export const platformPageData = (
 
   const docsUrl =
     locale === "en"
-      ? `https://docs.peal.social/platforms/${profile.slug}`
-      : `https://docs.peal.social/fr/platforms/${profile.slug}`;
+      ? `https://docs.peal.social/peal-creative/channels/platforms/${profile.slug}`
+      : `https://docs.peal.social/peal-creative/channels/platforms/${profile.slug}`;
 
   const title = fr
     ? `API ${profile.name} et programmation — Peal`

@@ -117,5 +117,5 @@
     $env:Path = "$dir;$env:Path"
     Write-Output "Added $dir to your user PATH: open a new terminal to use it there."
   }
-  Write-Output "Run 'peal --help' to start, or read https://docs.peal.social/developers/cli"
+  Write-Output "Run 'peal --help' to start, or read https://docs.peal.social/peal-api/cli"
 }

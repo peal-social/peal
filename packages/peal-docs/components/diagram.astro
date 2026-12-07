@@ -3,8 +3,12 @@
 // tokens from `peal-ui/styles/tokens.css`, adapting cleanly to light/dark
 // themes and mobile viewports. Paired with `diagramMarkdown` in
 // `blume.config.ts` (`agents.markdownComponents`) for `.md` / `llms-full.txt`.
-import { diagramDefinitions, isDiagramVariant } from './diagram-data.ts';
-import type { DiagramTone, DiagramVariant } from './diagram-data.ts';
+import {
+  diagramDefinitions,
+  isDiagramVariant,
+  prepareDiagramLayout,
+} from "./diagram-data.ts";
+import type { DiagramVariant } from "./diagram-data.ts";
 
 interface Props {
   variant: DiagramVariant;
@@ -19,26 +23,12 @@ const resolvedVariant: DiagramVariant = isDiagramVariant(variant)
   : "platform-architecture";
 
 const definition = diagramDefinitions[resolvedVariant];
+const layout = prepareDiagramLayout(definition);
 const resolvedTitle = title ?? definition.defaultTitle;
 const resolvedCaption = caption ?? definition.defaultCaption;
 const titleId = `peal-diagram-title-${resolvedVariant}`;
 const descId = `peal-diagram-desc-${resolvedVariant}`;
 const markerId = `peal-diagram-arrow-${resolvedVariant}`;
-
-const toneClass = (tone: DiagramTone): string => `peal-diagram-tone-${tone}`;
-
-const sublabelLinesFor = (
-  sublabel: string | readonly string[] | undefined
-): readonly string[] => {
-  if (sublabel === undefined) {
-    return [];
-  }
-
-  return Array.isArray(sublabel) ? sublabel : sublabel.split("\n");
-};
-
-const edgePillWidth = (label: string): number =>
-  Math.ceil(label.length * 6.2) + 14;
 ---
 
 <figure class="peal-diagram not-prose">
@@ -91,17 +81,12 @@ const edgePillWidth = (label: string): number =>
 
       <g class="peal-diagram-edges">
         {
-          definition.edges.map((edge) => (
-            <g
-              class:list={[
-                "peal-diagram-edge",
-                edge.tone === undefined ? undefined : toneClass(edge.tone),
-              ]}
-            >
+          layout.edges.map((edge) => (
+            <g class={edge.className}>
               <path
                 d={edge.d}
                 marker-end={`url(#${markerId})`}
-                stroke-dasharray={edge.dashed === true ? "4 4" : undefined}
+                stroke-dasharray={edge.dashArray}
               />
             </g>
           ))
@@ -110,122 +95,73 @@ const edgePillWidth = (label: string): number =>
 
       <g class="peal-diagram-nodes">
         {
-          definition.nodes.map((node) => {
-            const centerX = node.x + node.width / 2;
-            const midY = node.y + node.height / 2;
-            const hasEyebrow = node.eyebrow !== undefined;
-            const sublabelLines = sublabelLinesFor(node.sublabel);
-            const subCount = sublabelLines.length;
-
-            let eyebrowY = midY - 16;
-            let labelY = midY + 4.5;
-            let subStartY = midY + 19;
-
-            if (hasEyebrow) {
-              if (subCount >= 2) {
-                eyebrowY = midY - 22;
-                labelY = midY - 3;
-                subStartY = midY + 13;
-              } else if (subCount === 1) {
-                eyebrowY = midY - 16;
-                labelY = midY + 3;
-                subStartY = midY + 19;
-              } else {
-                eyebrowY = midY - 7;
-                labelY = midY + 11;
-              }
-            } else if (subCount >= 2) {
-              labelY = midY - 11;
-              subStartY = midY + 5;
-            } else if (subCount === 1) {
-              labelY = midY - 4;
-              subStartY = midY + 12;
-            }
-
-            return (
-              <g class:list={["peal-diagram-node", toneClass(node.tone)]}>
-                <rect
-                  height={node.height}
-                  rx="10"
-                  width={node.width}
-                  x={node.x}
-                  y={node.y}
-                />
-                {hasEyebrow && (
-                  <text
-                    class="peal-diagram-node-eyebrow"
-                    text-anchor="middle"
-                    x={centerX}
-                    y={eyebrowY}
-                  >
-                    {node.eyebrow}
-                  </text>
-                )}
+          layout.nodes.map((node) => (
+            <g class={node.className}>
+              <rect
+                height={node.height}
+                rx="10"
+                width={node.width}
+                x={node.x}
+                y={node.y}
+              />
+              {node.eyebrow !== undefined && (
                 <text
-                  class="peal-diagram-node-label"
+                  class="peal-diagram-node-eyebrow"
                   text-anchor="middle"
-                  x={centerX}
-                  y={labelY}
+                  x={node.centerX}
+                  y={node.eyebrowY}
                 >
-                  {node.label}
+                  {node.eyebrow}
                 </text>
-                {subCount > 0 && (
-                  <text
-                    class="peal-diagram-node-sublabel"
-                    text-anchor="middle"
-                    x={centerX}
-                    y={subStartY}
-                  >
-                    {sublabelLines.map((line, index) => (
-                      <tspan dy={index === 0 ? 0 : 13.5} x={centerX}>
-                        {line}
-                      </tspan>
-                    ))}
-                  </text>
-                )}
-              </g>
-            );
-          })
+              )}
+              <text
+                class="peal-diagram-node-label"
+                text-anchor="middle"
+                x={node.centerX}
+                y={node.labelY}
+              >
+                {node.label}
+              </text>
+              {node.sublabelLines.length > 0 && (
+                <text
+                  class="peal-diagram-node-sublabel"
+                  text-anchor="middle"
+                  x={node.centerX}
+                  y={node.subStartY}
+                >
+                  {node.sublabelLines.map((line) => (
+                    <tspan dy={line.dy} x={node.centerX}>
+                      {line.text}
+                    </tspan>
+                  ))}
+                </text>
+              )}
+            </g>
+          ))
         }
       </g>
 
       <g class="peal-diagram-edge-labels">
         {
-          definition.edges.map((edge) => {
-            if (
-              edge.label === undefined ||
-              edge.labelX === undefined ||
-              edge.labelY === undefined
-            ) {
-              return null;
-            }
-
-            const pillWidth = edgePillWidth(edge.label);
-            const pillHeight = 18;
-            const pillX = edge.labelX - pillWidth / 2;
-            const pillY = edge.labelY - 12.5;
-
-            return (
-              <g
-                class:list={[
-                  "peal-diagram-edge-label",
-                  edge.tone === undefined ? undefined : toneClass(edge.tone),
-                ]}
+          layout.edgeLabels.map((edgeLabel) => (
+            <g class={edgeLabel.className}>
+              <rect
+                class="peal-diagram-edge-pill"
+                height={edgeLabel.pillHeight}
+                rx="5"
+                width={edgeLabel.pillWidth}
+                x={edgeLabel.pillX}
+                y={edgeLabel.pillY}
+              />
+              <text
+                text-anchor="middle"
+                x={edgeLabel.labelX}
+                y={edgeLabel.labelY}
               >
-                <rect
-                  class="peal-diagram-edge-pill"
-                  height={pillHeight}
-                  rx="5"
-                  width={pillWidth}
-                  x={pillX}
-                  y={pillY}
-                />
-                <text text-anchor="middle" x={edge.labelX} y={edge.labelY}>
-                  {edge.label}
-                </text>
-              </g>
-            );
-          })
+                {edgeLabel.label}
+              </text>
+            </g>
+          ))
         }
       </g>
     </svg>

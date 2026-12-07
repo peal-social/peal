@@ -262,7 +262,7 @@ export const pricingJsonLd = (
     name: "Peal Self-Hosted (Apache-2.0)",
     price: "0.00",
     priceCurrency: "USD",
-    url: "https://docs.peal.social/self-hosting",
+    url: "https://docs.peal.social/peal-api/self-hosting",
   };
 
   return {

@@ -16,11 +16,11 @@ Networks drop between request and response. Peal pairs `Idempotency-Key` request
 
 Send `Idempotency-Key` (1–255 characters, such as a UUID) on every mutating `/api/v1/*` request (`POST`, `PUT`, `PATCH`, `DELETE`). Generate one key per intended mutation and reuse that exact key across retries.
 
-| Request sent                                           | Within 30 days | API behavior                                          |
-| ------------------------------------------------------ | -------------- | ----------------------------------------------------- |
-| Same key + same payload & operation                    | Yes            | Applies once and replays the original outcome         |
-| Same key + different payload on **any** mutating route | Yes            | Returns `409 idempotency_key_reused`; applies nothing |
-| No `Idempotency-Key` header                            | —              | Applies the mutation every time it arrives            |
+| Request sent                                                         | Within 30 days | API behavior                                          |
+| -------------------------------------------------------------------- | -------------- | ----------------------------------------------------- |
+| Same key + same payload & operation                                  | Yes            | Applies once and replays the original outcome         |
+| Same key + different payload on the same workspace, method, and path | Yes            | Returns `409 idempotency_key_reused`; applies nothing |
+| No `Idempotency-Key` header                                          | —              | Applies the mutation every time it arrives            |
 
 In-flight claims hold a 60-second pending lease; completed keys stay recorded for 30 days per workspace and operation.
 

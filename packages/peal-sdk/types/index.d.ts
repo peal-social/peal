@@ -31,7 +31,7 @@ export interface WaitForMediaOptions {
     /** Optional `AbortSignal` to cancel polling. */
     readonly signal?: AbortSignal;
 }
-export type MediaWaitErrorCode = "media_rejected" | "media_failed" | "probe_failed" | "timeout" | "api_error";
+export type MediaWaitErrorCode = "media_rejected" | "probe_failed" | "timeout" | "api_error";
 export interface MediaWaitErrorDetails {
     readonly code: MediaWaitErrorCode;
     readonly mediaId: string;
@@ -57,7 +57,7 @@ export declare class MediaWaitError extends Error {
  * Polls `GET /api/v1/media/{mediaId}` until the file reaches `"ready"` and returns it.
  *
  * Throws `MediaWaitError` immediately if the API returns an error, if the file is
- * `"rejected"` or `"failed"`, if probing reports a `probeFailure`, or if `timeoutMs`
+ * `"rejected"`, if probing reports a `probeFailure`, or if `timeoutMs`
  * elapses before the file becomes ready. Respects `signal` for cancellation.
  */
 export declare const waitForMedia: (options: WaitForMediaOptions) => Promise<Media>;

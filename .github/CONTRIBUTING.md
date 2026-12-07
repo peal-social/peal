@@ -76,10 +76,9 @@ contributors meet first:
   `packages/peal-contract` regenerates its OpenAPI document in the same pull
   request (`bun nx run peal-contract:generate`): its tests fail while the
   document is stale.
-- **The docs change with the code.** Docs pages exist in English and French
-  (`packages/peal-docs/docs/` and `docs/fr/`): update both. Every setting a
-  package reads is listed on the environment variables page, in both
-  languages.
+- **The docs change with the code.** Customer-facing docs live in
+  `packages/peal-docs/docs/`. Every setting a package reads is listed on the
+  environment variables page.
 - **Dependencies are pinned** to the exact latest release, and `bun.lock`
   is committed with them. Dependabot
   (`.github/dependabot.yml`) opens grouped pull requests each Monday for the
@@ -404,7 +403,7 @@ environment:
 
 ## Settings
 
-The docs' [environment variables](../packages/peal-docs/docs/self-hosting/environment-variables.mdx)
+The docs' [environment variables](../packages/peal-docs/docs/peal-api/self-hosting/environment-variables.mdx)
 page lists every variable the server, the stacks, the web app and the
 command line read. In development, these are the ones you may want:
 

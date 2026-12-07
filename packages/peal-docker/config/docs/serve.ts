@@ -149,8 +149,11 @@ const docsOtlpEndpoint = (): string | undefined => {
   return raw === undefined || raw === "" ? undefined : raw.replace(/\/+$/u, "");
 };
 
+const pathnameOf = (rawUrl: string | undefined): string =>
+  (rawUrl ?? "/").split("?")[0]?.split("#")[0] ?? "/";
+
 const normalizeDocsRoute = (rawUrl: string | undefined): string => {
-  const pathname = (rawUrl ?? "/").split("?")[0]?.split("#")[0] ?? "/";
+  const pathname = pathnameOf(rawUrl);
 
   if (pathname === "/") {
     return "/";
@@ -364,6 +367,119 @@ const flushDocsMetrics = (): void => {
   });
 };
 
+const ensureDocsFlushTimer = (): void => {
+  if (docsFlushTimer === undefined) {
+    docsFlushTimer = setInterval(flushDocsMetrics, 15_000);
+    docsFlushTimer.unref();
+  }
+};
+
+const incrementDocsCounter = (
+  key: string,
+  method: string,
+  route: string,
+  status: number
+): void => {
+  const counter = docsCounters.get(key);
+
+  if (counter !== undefined) {
+    counter.count += 1;
+  } else if (docsCounters.size < 200) {
+    docsCounters.set(key, { count: 1, method, route, status });
+  }
+};
+
+interface DocsHistogram {
+  readonly buckets: number[];
+  count: number;
+  readonly method: string;
+  readonly route: string;
+  readonly status: number;
+  sum: number;
+}
+
+const getOrCreateDocsHistogram = (
+  key: string,
+  method: string,
+  route: string,
+  status: number
+): DocsHistogram | null => {
+  const existing = docsHistograms.get(key);
+
+  if (existing !== undefined) {
+    return existing;
+  }
+
+  if (docsHistograms.size >= 200) {
+    return null;
+  }
+
+  const created: DocsHistogram = {
+    buckets: Array.from({ length: docsHistogramBounds.length + 1 }, () => 0),
+    count: 0,
+    method,
+    route,
+    status,
+    sum: 0,
+  };
+
+  docsHistograms.set(key, created);
+
+  return created;
+};
+
+const observeDocsHistogram = (
+  key: string,
+  method: string,
+  route: string,
+  status: number,
+  seconds: number
+): void => {
+  const hist = getOrCreateDocsHistogram(key, method, route, status);
+
+  if (hist === null) {
+    return;
+  }
+
+  hist.count += 1;
+  hist.sum += seconds;
+
+  const idx = docsHistogramBounds.findIndex((bound) => seconds <= bound);
+  const target = idx === -1 ? docsHistogramBounds.length : idx;
+
+  hist.buckets[target] = (hist.buckets[target] ?? 0) + 1;
+};
+
+const reportDocsServerError = (
+  method: string,
+  route: string,
+  status: number
+): void => {
+  postDocsOtlp("/v1/logs", {
+    resourceLogs: [
+      {
+        resource: docsResource(),
+        scopeLogs: [
+          {
+            logRecords: [
+              {
+                attributes: docsAttrsOf(method, route, status),
+                body: {
+                  stringValue: `peal-docs answered ${status} on ${method} ${route}`,
+                },
+                severityNumber: 17,
+                severityText: "ERROR",
+                timeUnixNano: `${Date.now()}000000`,
+              },
+            ],
+            scope: { name: "peal-docs" },
+          },
+        ],
+      },
+    ],
+  });
+};
+
 const recordDocsRequest = (
   method: string,
   route: string,
@@ -374,69 +490,56 @@ const recordDocsRequest = (
     return;
   }
 
-  if (docsFlushTimer === undefined) {
-    docsFlushTimer = setInterval(flushDocsMetrics, 15_000);
-    docsFlushTimer.unref();
-  }
+  ensureDocsFlushTimer();
 
   const key = `${method}|${route}|${status}`;
   const seconds = Math.max(0, durationMs) / 1000;
-  const counter = docsCounters.get(key);
 
-  if (counter !== undefined) {
-    counter.count += 1;
-  } else if (docsCounters.size < 200) {
-    docsCounters.set(key, { count: 1, method, route, status });
-  }
-
-  let hist = docsHistograms.get(key);
-
-  if (hist === undefined && docsHistograms.size < 200) {
-    hist = {
-      buckets: Array.from({ length: docsHistogramBounds.length + 1 }, () => 0),
-      count: 0,
-      method,
-      route,
-      status,
-      sum: 0,
-    };
-    docsHistograms.set(key, hist);
-  }
-
-  if (hist !== undefined) {
-    hist.count += 1;
-    hist.sum += seconds;
-    const idx = docsHistogramBounds.findIndex((bound) => seconds <= bound);
-    const target = idx === -1 ? docsHistogramBounds.length : idx;
-
-    hist.buckets[target] = (hist.buckets[target] ?? 0) + 1;
-  }
+  incrementDocsCounter(key, method, route, status);
+  observeDocsHistogram(key, method, route, status, seconds);
 
   if (status >= 500) {
-    postDocsOtlp("/v1/logs", {
-      resourceLogs: [
-        {
-          resource: docsResource(),
-          scopeLogs: [
-            {
-              logRecords: [
-                {
-                  attributes: docsAttrsOf(method, route, status),
-                  body: {
-                    stringValue: `peal-docs answered ${status} on ${method} ${route}`,
-                  },
-                  severityNumber: 17,
-                  severityText: "ERROR",
-                  timeUnixNano: `${Date.now()}000000`,
-                },
-              ],
-              scope: { name: "peal-docs" },
-            },
-          ],
-        },
-      ],
-    });
+    reportDocsServerError(method, route, status);
   }
+};
+
+const normalizeAcceptHeader = (
+  accept: string | string[] | undefined
+): string | undefined => {
+  const header = Array.isArray(accept) ? accept.join(",") : accept;
+
+  return header === undefined || header.trim() === "" ? undefined : header;
+};
+
+const parseQualityValue = (params: readonly string[]): number => {
+  const qSegment = params
+    .map((segment) => segment.trim().toLowerCase())
+    .find((segment) => segment.startsWith("q="));
+
+  if (qSegment === undefined) {
+    return 1;
+  }
+
+  const parsedQ = Number(qSegment.slice(2));
+
+  return Number.isFinite(parsedQ) ? parsedQ : 1;
+};
+
+const parseAcceptEntry = (
+  part: string
+): { readonly kind: "markdown" | "html"; readonly q: number } | undefined => {
+  const [rawType = "", ...params] = part.trim().split(";");
+  const mediaType = rawType.trim().toLowerCase();
+
+  if (mediaType === "text/html") {
+    return { kind: "html", q: parseQualityValue(params) };
+  }
+
+  if (mediaType === "text/markdown" || mediaType === "text/x-markdown") {
+    return { kind: "markdown", q: parseQualityValue(params) };
+  }
+
+  return undefined;
 };
 
 /**
@@ -446,11 +549,9 @@ const recordDocsRequest = (
 export const prefersMarkdown = (
   accept: string | string[] | undefined
 ): boolean => {
-  const header: string | undefined = Array.isArray(accept)
-    ? accept.join(",")
-    : accept;
+  const header = normalizeAcceptHeader(accept);
 
-  if (header === undefined || header.trim() === "") {
+  if (header === undefined) {
     return false;
   }
 
@@ -458,34 +559,43 @@ export const prefersMarkdown = (
   let htmlQ = 0;
 
   for (const part of header.split(",")) {
-    const segments = part.trim().split(";");
-    const mediaType = (segments[0] ?? "").trim().toLowerCase();
+    const entry = parseAcceptEntry(part);
 
-    if (
-      mediaType !== "text/markdown" &&
-      mediaType !== "text/x-markdown" &&
-      mediaType !== "text/html"
-    ) {
+    if (entry === undefined) {
       continue;
     }
 
-    const qSegment = segments
-      .slice(1)
-      .map((segment) => segment.trim().toLowerCase())
-      .find((segment) => segment.startsWith("q="));
-
-    const parsedQ = qSegment === undefined ? 1 : Number(qSegment.slice(2));
-    const q = Number.isFinite(parsedQ) ? parsedQ : 1;
-
-    if (mediaType === "text/html") {
-      htmlQ = Math.max(htmlQ, q);
+    if (entry.kind === "html") {
+      htmlQ = Math.max(htmlQ, entry.q);
     } else {
-      markdownQ = Math.max(markdownQ, q);
+      markdownQ = Math.max(markdownQ, entry.q);
     }
   }
 
   return markdownQ > 0 && markdownQ >= htmlQ;
 };
+
+const nonPagePrefixes = ["/_astro", "/api/", "/.well-known/"] as const;
+
+const decodePathname = (rawUrl: string | undefined): string | undefined => {
+  const [rawPath = "/"] = (rawUrl ?? "/").split("?");
+  const [withoutHash = "/"] = rawPath.split("#");
+
+  try {
+    return decodeURIComponent(withoutHash);
+  } catch {
+    return undefined;
+  }
+};
+
+const hasUnsafePathSegment = (decoded: string): boolean =>
+  decoded.includes("\0") ||
+  decoded.includes("\\") ||
+  decoded.split("/").includes("..");
+
+const isNonPagePath = (cleaned: string): boolean =>
+  nonPagePrefixes.some((prefix) => cleaned.startsWith(prefix)) ||
+  /\.[a-z0-9]+$/iu.test(cleaned);
 
 /**
  * Maps a negotiable docs request URL to its static `.md` mirror path, or
@@ -495,33 +605,15 @@ export const prefersMarkdown = (
 export const markdownPathFor = (
   rawUrl: string | undefined
 ): string | undefined => {
-  const [rawPath = "/"] = (rawUrl ?? "/").split("?");
-  const [withoutHash = "/"] = rawPath.split("#");
+  const decoded = decodePathname(rawUrl);
 
-  let decoded: string;
-
-  try {
-    decoded = decodeURIComponent(withoutHash);
-  } catch {
-    return undefined;
-  }
-
-  if (
-    decoded.includes("\0") ||
-    decoded.includes("\\") ||
-    decoded.split("/").includes("..")
-  ) {
+  if (decoded === undefined || hasUnsafePathSegment(decoded)) {
     return undefined;
   }
 
   const cleaned = decoded.replace(/\/+$/u, "");
 
-  if (
-    cleaned.startsWith("/_astro") ||
-    cleaned.startsWith("/api/") ||
-    cleaned.startsWith("/.well-known/") ||
-    /\.[a-z0-9]+$/iu.test(cleaned)
-  ) {
+  if (isNonPagePath(cleaned)) {
     return undefined;
   }
 
@@ -532,6 +624,33 @@ export const markdownPathFor = (
 export const markdownTokenEstimate = (bytes: number): number =>
   Math.max(1, Math.ceil(Math.max(0, bytes) / 4));
 
+const safePathSegmentPattern = /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/u;
+
+const normalizeMarkdownSegments = (
+  mdPath: string
+): readonly string[] | undefined => {
+  if (!mdPath.startsWith("/") || !mdPath.endsWith(".md")) {
+    return undefined;
+  }
+
+  const segments = mdPath.slice(1).split("/");
+
+  if (
+    segments.length === 0 ||
+    segments.some(
+      (segment) =>
+        segment === "" ||
+        segment === "." ||
+        segment === ".." ||
+        !safePathSegmentPattern.test(segment)
+    )
+  ) {
+    return undefined;
+  }
+
+  return segments;
+};
+
 /**
  * Resolves `mdPath` strictly inside `clientDir` and returns its file path and
  * byte size when a regular file exists there.
@@ -540,16 +659,14 @@ export const resolveMarkdownFile = (
   clientDir: string,
   mdPath: string
 ): { readonly bytes: number; readonly filePath: string } | undefined => {
-  if (!mdPath.startsWith("/") || !mdPath.endsWith(".md")) {
+  const segments = normalizeMarkdownSegments(mdPath);
+
+  if (segments === undefined || clientDir === "" || clientDir.includes("\0")) {
     return undefined;
   }
 
-  const root = path.resolve(clientDir);
-  const candidate = path.resolve(root, mdPath.slice(1));
-
-  if (!candidate.startsWith(`${root}${path.sep}`)) {
-    return undefined;
-  }
+  const root = clientDir.replace(/\/+$/u, "");
+  const candidate = `${root}/${segments.join("/")}`;
 
   try {
     const stat = statSync(candidate);
@@ -562,13 +679,8 @@ export const resolveMarkdownFile = (
   }
 };
 
-const defaultDocsClientDir = (): string => {
-  const configured = process.env["DOCS_CLIENT_DIR"]?.trim();
-
-  return configured !== undefined && configured !== ""
-    ? path.resolve(configured)
-    : path.resolve(process.cwd(), "packages/peal-docs/dist/client");
-};
+const defaultDocsClientDir = (): string =>
+  path.resolve(process.cwd(), "packages/peal-docs/dist/client");
 
 export interface HeaderWriter {
   readonly setHeader: (
@@ -576,6 +688,12 @@ export interface HeaderWriter {
     value: string | number | readonly string[]
   ) => void;
 }
+
+const queryStringOf = (rawUrl = "/"): string => {
+  const queryIndex = rawUrl.indexOf("?");
+
+  return queryIndex === -1 ? "" : rawUrl.slice(queryIndex);
+};
 
 /**
  * Applies `Vary: Accept` on negotiable docs routes and rewrites `request.url`
@@ -611,11 +729,7 @@ export const negotiateMarkdownRequest = (
     return false;
   }
 
-  const rawUrl = request.url ?? "/";
-  const queryIndex = rawUrl.indexOf("?");
-  const query = queryIndex === -1 ? "" : rawUrl.slice(queryIndex);
-
-  request.url = `${encodeURI(mdPath)}${query}`;
+  request.url = `${encodeURI(mdPath)}${queryStringOf(request.url)}`;
   response.setHeader("Content-Type", "text/markdown; charset=utf-8");
   response.setHeader(
     "X-Markdown-Tokens",
@@ -662,24 +776,78 @@ export const docsLinkHeaderOf = (rawUrl: string | undefined): string => {
   ].join(", ");
 };
 
+const isCacheableDocsRequest = (
+  request: IncomingMessage | undefined
+): boolean => {
+  const verb = (request?.method ?? "GET").toUpperCase();
+
+  if (verb !== "GET" && verb !== "HEAD") {
+    return false;
+  }
+
+  const [pathname = "/"] = (request?.url ?? "/").split("?");
+
+  return !pathname.startsWith("/api/") && !pathname.startsWith("/_astro/");
+};
+
 const applyDocsResponseHeaders = (
   request: IncomingMessage | undefined,
   response: Pick<ServerResponse, "setHeader">
 ): void => {
   response.setHeader("Link", docsLinkHeaderOf(request?.url));
 
-  const verb = (request?.method ?? "GET").toUpperCase();
-  const [pathname = "/"] = (request?.url ?? "/").split("?");
-
-  if (
-    (verb === "GET" || verb === "HEAD") &&
-    !pathname.startsWith("/api/") &&
-    !pathname.startsWith("/_astro/")
-  ) {
+  if (isCacheableDocsRequest(request)) {
     response.setHeader(
       "Cache-Control",
       "public, max-age=300, stale-while-revalidate=86400"
     );
+  }
+};
+
+interface HttpExchange {
+  readonly request: IncomingMessage | undefined;
+  readonly response: ServerResponse | undefined;
+}
+
+const observeDocsResponse = (
+  request: IncomingMessage,
+  response: ServerResponse
+): void => {
+  if (docsOtlpEndpoint() === undefined) {
+    return;
+  }
+
+  const started = Date.now();
+  const method = (request.method ?? "GET").toUpperCase();
+  const route = normalizeDocsRoute(request.url);
+
+  response.once("finish", () => {
+    recordDocsRequest(method, route, response.statusCode, Date.now() - started);
+  });
+};
+
+const handleDocsResponse = (
+  request: IncomingMessage | undefined,
+  response: ServerResponse
+): void => {
+  if (request !== undefined) {
+    negotiateMarkdownRequest(request, response);
+  }
+
+  applyDocsResponseHeaders(request, response);
+
+  if (request !== undefined) {
+    observeDocsResponse(request, response);
+  }
+};
+
+const handleHttpExchange = ({ request, response }: HttpExchange): void => {
+  if (addressHeaders.length > 0 && request !== undefined) {
+    forwardReader(request);
+  }
+
+  if (response !== undefined) {
+    handleDocsResponse(request, response);
   }
 };
 
@@ -698,30 +866,5 @@ subscribe("http.server.request.start", (message) => {
       ? message.response
       : undefined;
 
-  if (addressHeaders.length > 0 && request !== undefined) {
-    forwardReader(request);
-  }
-
-  if (response !== undefined) {
-    if (request !== undefined) {
-      negotiateMarkdownRequest(request, response);
-    }
-
-    applyDocsResponseHeaders(request, response);
-
-    if (request !== undefined && docsOtlpEndpoint() !== undefined) {
-      const started = Date.now();
-      const method = (request.method ?? "GET").toUpperCase();
-      const route = normalizeDocsRoute(request.url);
-
-      response.once("finish", () => {
-        recordDocsRequest(
-          method,
-          route,
-          response.statusCode,
-          Date.now() - started
-        );
-      });
-    }
-  }
+  handleHttpExchange({ request, response });
 });

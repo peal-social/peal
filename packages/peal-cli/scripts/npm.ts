@@ -83,7 +83,7 @@ npm install --global @peal-social/cli
 peal --help
 \`\`\`
 
-How to sign in and every command: [peal.social/cli](https://peal.social/cli/) and [docs.peal.social/developers/cli](https://docs.peal.social/developers/cli).
+How to sign in and every command: [peal.social/cli](https://peal.social/cli/) and [docs.peal.social/peal-api/cli](https://docs.peal.social/peal-api/cli).
 Works with Peal Cloud (first 2 connected accounts free, see [peal.social/pricing](https://peal.social/pricing/)) or any self-hosted Peal server.
 Also pair with [AI agents & MCP](https://peal.social/agents/) and the [2026 Platform Specs & Limits Reference](https://peal.social/platform-specs/).
 The same command line ships as one executable per system on

@@ -79,7 +79,7 @@ describe("the install host's Worker", () => {
     });
 
     expect(response.status).toBe(302);
-    expect(response.headers.get("location")).toBe("https://docs.peal.social/developers/cli");
+    expect(response.headers.get("location")).toBe("https://docs.peal.social/peal-api/cli");
   });
 
   it("answers HEAD as GET", () => {

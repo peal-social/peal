@@ -2,7 +2,7 @@ import { defineMeta } from "blume";
 
 // Platforms subgroup under Channels: 15 publishing platforms, WhatsApp
 // (inbox-only), and 4 blog/website platforms.
-export const shared = {
+const shared = {
   icon: "layout-grid",
   pages: [
     "index",

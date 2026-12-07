@@ -2,6 +2,7 @@
 // back with its kind and its text, and the plain source is the text alone.
 import { describe, expect, it } from "@effect/vitest";
 import {
+  buildPealCodeTheme,
   decodeHighlighted,
   encodeHighlighted,
   highlightedSource,
@@ -40,5 +41,14 @@ describe("highlighted code", () => {
 
   it("refuses a run that holds a newline", () => {
     expect(() => encodeHighlighted([[{ text: "a\nb" }]])).toThrow("separator or a newline");
+  });
+
+  it("builds a CSS-variable Shiki theme for light and dark registrations", () => {
+    const theme = buildPealCodeTheme("peal-dark", "dark");
+
+    expect(theme.name).toBe("peal-dark");
+    expect(theme.type).toBe("dark");
+    expect(theme.colors["editor.background"]).toBe("var(--code-background)");
+    expect(theme.settings.length).toBeGreaterThanOrEqual(8);
   });
 });

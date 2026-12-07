@@ -46,29 +46,33 @@ const href = appUrl === undefined || appUrl === "" ? undefined : appUrl;
     activateByTitle: (title: string, sync: boolean) => void;
   };
 
+  const isMcpTitle = (trimmed: string): boolean =>
+    trimmed === "MCP" || trimmed.startsWith("MCP (");
+
   const canonicalOf = (title: string): string | undefined => {
     const trimmed = title.trim();
 
-    if (trimmed === "MCP" || trimmed.startsWith("MCP (")) {
+    if (isMcpTitle(trimmed)) {
       return "mcp";
     }
 
-    for (const [key, aliases] of TAB_ALIASES) {
-      if (aliases.includes(trimmed)) {
-        return key;
-      }
-    }
-
-    return undefined;
+    return [...TAB_ALIASES].find(([, aliases]) => aliases.includes(trimmed))?.[0];
   };
 
-  const isGuideSurfaceGroup = (tabs: HTMLElement): boolean => {
-    const labels = [...tabs.querySelectorAll('[role="tab"]')].map((tab) =>
-      tab.textContent?.trim() ?? ""
-    );
+  const tabTitleOf = (tab: Element): string => (tab.textContent ?? "").trim();
 
-    return labels.some((text) => text === "Web app");
-  };
+  const tabTitlesOf = (tabs: HTMLElement): readonly string[] =>
+    [...tabs.querySelectorAll('[role="tab"]')].map(tabTitleOf);
+
+  const isGuideSurfaceGroup = (tabs: HTMLElement): boolean =>
+    tabTitlesOf(tabs).includes("Web app");
+
+  const isPersistableGroup = (tabs: HTMLElement): boolean =>
+    PERSISTED_KEYS.has(tabs.dataset.syncKey ?? "") &&
+    !isGuideSurfaceGroup(tabs);
+
+  const isTargetIgnored = (target: EventTarget | null): boolean =>
+    target instanceof HTMLElement && isGuideSurfaceGroup(target);
 
   const read = (): string | undefined => {
     try {
@@ -78,34 +82,82 @@ const href = appUrl === undefined || appUrl === "" ? undefined : appUrl;
     }
   };
 
-  document.addEventListener("blume-tabs-change", (event) => {
-    // SAFETY: Blume's tabs (blume/components/content/Tabs.astro) dispatch
-    // this event only as a CustomEvent whose detail is { key?, title? }.
-    const { detail } = event as CustomEvent<{ key?: string; title?: string }>;
-    const syncKey = detail?.key ?? "";
-
-    if (detail?.title === undefined || !PERSISTED_KEYS.has(syncKey)) {
-      return;
-    }
-
-    const {target} = event;
-
-    if (target instanceof HTMLElement && isGuideSurfaceGroup(target)) {
-      return;
-    }
-
-    const canonical = canonicalOf(detail.title);
-
-    if (canonical === undefined) {
-      return;
-    }
-
+  const writePreference = (canonical: string): void => {
     try {
       localStorage.setItem(STORAGE_KEY, canonical);
     } catch {
       // Storage refused (private window): the choice lasts for this page only.
     }
-  });
+  };
+
+  const eventDetailOf = (
+    event: Event
+  ): { key?: string; title?: string } | undefined => {
+    // SAFETY: Blume's tabs (blume/components/content/Tabs.astro) dispatch
+    // this event only as a CustomEvent whose detail is { key?, title? }.
+    const { detail } = event as CustomEvent<{ key?: string; title?: string }>;
+
+    return detail ?? undefined;
+  };
+
+  const readPersistedTitle = (event: Event): string | undefined => {
+    const detail = eventDetailOf(event);
+
+    if (detail === undefined || !PERSISTED_KEYS.has(detail.key ?? "")) {
+      return undefined;
+    }
+
+    return detail.title;
+  };
+
+  const handleTabsChange = (event: Event): void => {
+    if (isTargetIgnored(event.target)) {
+      return;
+    }
+
+    const title = readPersistedTitle(event);
+    const canonical = title === undefined ? undefined : canonicalOf(title);
+
+    if (canonical !== undefined) {
+      writePreference(canonical);
+    }
+  };
+
+  document.addEventListener("blume-tabs-change", handleTabsChange);
+
+  const findMatchingTabTitle = (
+    titles: readonly string[],
+    canonical: string,
+    aliases: readonly string[]
+  ): string | undefined => {
+    const direct = aliases.find((alias) => titles.includes(alias));
+
+    if (direct !== undefined || canonical !== "mcp") {
+      return direct;
+    }
+
+    return titles.find((label) => label.startsWith("MCP ("));
+  };
+
+  const activateTabGroup = (
+    tabs: BlumeTabs,
+    canonical: string,
+    aliases: readonly string[]
+  ): boolean => {
+    if (!isPersistableGroup(tabs)) {
+      return false;
+    }
+
+    const match = findMatchingTabTitle(tabTitlesOf(tabs), canonical, aliases);
+
+    if (match === undefined) {
+      return false;
+    }
+
+    tabs.activateByTitle(match, false);
+
+    return true;
+  };
 
   // Switches every compatible group that has a tab matching the preferred client.
   const activate = (preferred: string): number => {
@@ -116,32 +168,10 @@ const href = appUrl === undefined || appUrl === "" ? undefined : appUrl;
       return 0;
     }
 
-    let switched = 0;
+    const groups = [...document.querySelectorAll<BlumeTabs>("blume-tabs")];
 
-    for (const tabs of document.querySelectorAll<BlumeTabs>("blume-tabs")) {
-      const syncKey = tabs.dataset.syncKey ?? "";
-
-      if (!PERSISTED_KEYS.has(syncKey) || isGuideSurfaceGroup(tabs)) {
-        continue;
-      }
-
-      const tabTitles = [...tabs.querySelectorAll('[role="tab"]')].map(
-        (tab) => tab.textContent?.trim() ?? ""
-      );
-
-      const match =
-        aliases.find((alias) => tabTitles.includes(alias)) ??
-        (canonical === "mcp"
-          ? tabTitles.find((label) => label.startsWith("MCP ("))
-          : undefined);
-
-      if (match !== undefined) {
-        tabs.activateByTitle(match, false);
-        switched += 1;
-      }
-    }
-
-    return switched;
+    return groups.filter((tabs) => activateTabGroup(tabs, canonical, aliases))
+      .length;
   };
 
   const restore = () => {

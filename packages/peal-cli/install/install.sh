@@ -200,7 +200,7 @@ main() {
       say "  export PATH=\"$dir:\$PATH\""
       ;;
   esac
-  say "Run 'peal --help' to start, or read https://docs.peal.social/developers/cli"
+  say "Run 'peal --help' to start, or read https://docs.peal.social/peal-api/cli"
 }
 
 main "$@"

@@ -1,6 +1,6 @@
 import { defineMeta } from "blume";
 
-export const shared = {
+const shared = {
   icon: "webhook",
   pages: ["index", "events"],
   title: "Webhooks",

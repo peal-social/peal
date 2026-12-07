@@ -17,27 +17,34 @@ import {
   diagramDefinitions,
   diagramMarkdown,
 } from "../components/diagram-data.ts";
-import { generateLlmsFiles } from "./generate-llms.ts";
+import { readSourceChangelog } from "./lib/changelog-source.ts";
+import { buildChangelogFiles } from "./lib/changelog.ts";
+import { generateLlmsFiles } from "./lib/llms.ts";
 import {
   buildCliReference,
   buildErrorCodesReference,
   buildMcpToolsReference,
   buildWebhookEventsReference,
+} from "./lib/references-builders.ts";
+import {
   collectCliCommands,
   collectErrorCodes,
+} from "./lib/references-cli-errors.ts";
+import {
   collectMcpProviderPolicies,
   collectMcpTools,
-  collectWebhookEvents,
+} from "./lib/references-mcp.ts";
+import { collectWebhookEvents } from "./lib/references-webhooks.ts";
+import {
   embeddedReferencePath,
   generateAllReferences,
   normalizeGeneratedMarkdown,
-} from "./generate-references.ts";
-import { buildChangelogFiles, readSourceChangelog } from "./sync-changelog.ts";
+} from "./lib/references.ts";
 
 const docsPkgRoot = path.resolve(import.meta.dirname, "..");
 
 /** Validates an RSS 2.0 XML payload for changelog feed invariants. */
-export const rssFeedIssues = (xml: string): readonly string[] => {
+const rssFeedIssues = (xml: string): readonly string[] => {
   const issues: string[] = [];
 
   if (!xml.includes("<rss") || !xml.includes('version="2.0"')) {
@@ -68,7 +75,7 @@ export const rssFeedIssues = (xml: string): readonly string[] => {
 };
 
 /** Validates HTML <head> RSS autodiscovery link tag (attribute-order independent). */
-export const hasRssAutodiscovery = (html: string): boolean =>
+const hasRssAutodiscovery = (html: string): boolean =>
   [...html.matchAll(/<link\b[^>]*>/giu)].some(
     ([tag]) =>
       /\brel=["']alternate["']/iu.test(tag) &&

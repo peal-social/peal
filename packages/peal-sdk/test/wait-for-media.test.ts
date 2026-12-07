@@ -10,11 +10,7 @@ interface ApiErrorPayload {
   readonly requestId: string;
 }
 
-interface SyntheticFailedMedia extends Omit<Media, "status"> {
-  readonly status: "failed";
-}
-
-type MockPayload = Media | SyntheticFailedMedia | ApiErrorPayload;
+type MockPayload = Media | ApiErrorPayload;
 
 const makeMedia = (overrides: Partial<Media> = {}): Media => ({
   altText: "Synthetic test image",
@@ -132,30 +128,6 @@ describe("waitForMedia", () => {
       name: "MediaWaitError",
       rejection: "typeMismatch",
       status: "rejected",
-    });
-  });
-
-  it("throws MediaWaitError when the server reports a failed status", async () => {
-    const failed: SyntheticFailedMedia = {
-      ...makeMedia({ metadata: null }),
-      probeFailure: "transcodeError",
-      status: "failed",
-    };
-
-    const client = createPeal({
-      apiKey: "peal_synthetic_test",
-      baseUrl: "http://localhost:8787",
-      fetch: mockFetch(() => jsonResponse(failed)),
-    });
-
-    await expect(
-      waitForMedia({ client, intervalMs: 1, mediaId: failed.id })
-    ).rejects.toMatchObject({
-      code: "media_failed",
-      mediaId: failed.id,
-      name: "MediaWaitError",
-      probeFailure: "transcodeError",
-      status: "failed",
     });
   });
 

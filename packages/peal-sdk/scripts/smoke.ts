@@ -30,9 +30,11 @@ try {
   writeFileSync(
     path.join(project, "smoke.js"),
     [
-      'import { createPeal, defaultBaseUrl, postsCreate } from "@peal-social/sdk";',
+      'import { MediaWaitError, createPeal, defaultBaseUrl, postsCreate, waitForMedia } from "@peal-social/sdk";',
       'const client = createPeal({ apiKey: "peal_synthetic_smoke" });',
       'if (typeof postsCreate !== "function") throw new Error("postsCreate is missing");',
+      'if (typeof waitForMedia !== "function") throw new Error("waitForMedia is missing");',
+      'if (typeof MediaWaitError !== "function") throw new Error("MediaWaitError is missing");',
       'if (client.getConfig().baseUrl !== defaultBaseUrl) throw new Error("baseUrl");',
       'console.log("@peal-social/sdk imports under Node.js", process.version);',
       "",

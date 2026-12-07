@@ -74,13 +74,13 @@ flowchart LR
 - **Compose and schedule:** Write once with per-channel text, media, and option overrides. Supports multi-part threads, images, videos, PDF documents, alt text, a drag-and-drop calendar, queues, a searchable media library, a writing assistant (Anthropic or any OpenAI-compatible model), and a timeline video editor.
 - **No duplicate posts:** Transient failures retry at 1, 5, 15, 60, and 60 minutes before marking a target failed. If a platform accepts a request and the response is lost, Peal marks it `unconfirmed` instead of resending automatically. Every write endpoint also accepts an `Idempotency-Key` header and guards against accidental duplicates within 23 hours.
 - **Team workspaces and approvals:** Workspaces support 5 member roles, invitations, internal approval gates, external review links for people outside the workspace, password/Google/OpenID Connect sign-in, email and in-app notifications, a weekly digest, and a staff console with audit logging.
-- **Unified analytics and inbox:** Polls post metrics every hour for 48 hours and then daily through day 30, with day-by-day comparisons and CSV export. Answer comments, Google Business Profile reviews, and opt-in direct messages as the connected account from one [inbox](https://docs.peal.social/guides/engage/inbox).
-- **Automations and ads:** Reply automatically to comments matching keywords (up to 25 replies per day per rule), post follow-up comments or reposts when a post reaches a like threshold, track [Meta and Google Ads](https://docs.peal.social/guides/engage/ads) beside organic performance, and boost posts within owner-defined monthly spend ceilings.
-- **Developer and agent ready:** Typed OpenAPI 3.1 API, zero-dependency TypeScript SDK, cross-platform CLI, remote MCP server with OAuth 2.1, Agent Skills plugin, verified n8n nodes, Standard Webhooks deliveries (8 retries over roughly 24 hours), and [partner embedding](https://docs.peal.social/developers/embedding) with connect links.
+- **Unified analytics and inbox:** Polls post metrics every hour for 48 hours and then daily through day 30, with day-by-day comparisons and CSV export. Answer comments, Google Business Profile reviews, and opt-in direct messages as the connected account from one [inbox](https://docs.peal.social/peal-creative/engage/inbox).
+- **Automations and ads:** Reply automatically to comments matching keywords (up to 25 replies per day per rule), post follow-up comments or reposts when a post reaches a like threshold, track [Meta and Google Ads](https://docs.peal.social/peal-creative/engage/ads) beside organic performance, and boost posts within owner-defined monthly spend ceilings.
+- **Developer and agent ready:** Typed OpenAPI 3.1 API, zero-dependency TypeScript SDK, cross-platform CLI, remote MCP server with OAuth 2.1, Agent Skills plugin, verified n8n nodes, Standard Webhooks deliveries (8 retries over roughly 24 hours), and [partner embedding](https://docs.peal.social/peal-api/embedding) with connect links.
 
 ## Platforms
 
-Every platform's character counting rules, media limits, and supported post formats are generated directly from code in the [2026 Platform Specs & Limits Reference](https://peal.social/platform-specs/), the [Platforms hub](https://peal.social/platforms/), and the [Platforms docs](https://docs.peal.social/platforms).
+Every platform's character counting rules, media limits, and supported post formats are generated directly from code in the [2026 Platform Specs & Limits Reference](https://peal.social/platform-specs/), the [Platforms hub](https://peal.social/platforms/), and the [Platforms docs](https://docs.peal.social/peal-creative/channels/platforms).
 
 ### Social networks
 
@@ -101,7 +101,7 @@ Every platform's character counting rules, media limits, and supported post form
 | Google Business Profile |    ✓    |                     | Reviews (awaiting Google)                           |
 
 > [!NOTE]
-> Items marked "awaiting" are implemented in Peal and stay disabled until the platform approves the server's app (Meta App Review, Google verification/API access, or LinkedIn comment scopes). X bills per read, so X analytics remain off unless the server operator enables them. Direct messages stay off by default, must be enabled per channel by an owner or admin, and are retained for 30 days ([Inbox](https://docs.peal.social/guides/engage/inbox), [Analytics](https://docs.peal.social/guides/engage/analytics)).
+> Items marked "awaiting" are implemented in Peal and stay disabled until the platform approves the server's app (Meta App Review, Google verification/API access, or LinkedIn comment scopes). X bills per read, so X analytics remain off unless the server operator enables them. Direct messages stay off by default, must be enabled per channel by an owner or admin, and are retained for 30 days ([Inbox](https://docs.peal.social/peal-creative/engage/inbox), [Analytics](https://docs.peal.social/peal-creative/engage/analytics)).
 
 ### Chats
 
@@ -115,7 +115,7 @@ Chat channels accept posts and threads without reading metrics or replies back:
 
 ### Websites
 
-Websites accept articles with a title, formatted body, excerpt, tags, categories, and a featured image ([Websites and articles](https://docs.peal.social/guides/channels/websites)):
+Websites accept articles with a title, formatted body, excerpt, tags, categories, and a featured image ([Websites and articles](https://docs.peal.social/peal-creative/channels/websites)):
 
 | Website               | Connection                       | Max tags | Max categories | Publication modes              | Unpublish behavior |
 | --------------------- | -------------------------------- | :------: | :------------: | ------------------------------ | ------------------ |
@@ -126,7 +126,7 @@ Websites accept articles with a title, formatted body, excerpt, tags, categories
 
 ### Ads
 
-Ad accounts stay off until the server operator enables ads, and spending stays blocked until a workspace owner approves an account and sets its monthly ceiling ([Ads](https://docs.peal.social/guides/engage/ads)):
+Ad accounts stay off until the server operator enables ads, and spending stays blocked until a workspace owner approves an account and sets its monthly ceiling ([Ads](https://docs.peal.social/peal-creative/engage/ads)):
 
 | Network              | Synced data                                | Sync cadence  | Linked to organic posts             | Post boosts                                             |
 | -------------------- | ------------------------------------------ | ------------- | ----------------------------------- | ------------------------------------------------------- |
@@ -135,15 +135,15 @@ Ad accounts stay off until the server operator enables ads, and spending stays b
 
 ## Developer tools
 
-| Surface                | Package / Endpoint                                                                    | Documentation                                                 |
-| ---------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| HTTP API (OpenAPI 3.1) | `https://app.peal.social/api/v1` ([`openapi.json`](https://peal.social/openapi.json)) | [API reference](https://docs.peal.social/reference)           |
-| TypeScript SDK         | `npm install @peal-social/sdk`                                                        | [SDK docs](https://docs.peal.social/developers/sdks)          |
-| Command line (`peal`)  | `@peal-social/cli` / `peal-social/tap/peal`                                           | [CLI docs](https://docs.peal.social/developers/cli)           |
-| Remote MCP server      | `https://app.peal.social/api/mcp` (Streamable HTTP, OAuth 2.1)                        | [MCP docs](https://docs.peal.social/developers/mcp)           |
-| Agent plugin & skill   | [`packages/peal-skills`](packages/peal-skills)                                        | [AI agents guide](https://peal.social/agents/)                |
-| n8n community nodes    | `@peal-social/n8n-nodes-peal`                                                         | [n8n guide](https://docs.peal.social/developers/n8n)          |
-| Signed webhooks        | Standard Webhooks (HMAC-SHA256)                                                       | [Webhooks docs](https://docs.peal.social/developers/webhooks) |
+| Surface                | Package / Endpoint                                                                    | Documentation                                               |
+| ---------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| HTTP API (OpenAPI 3.1) | `https://app.peal.social/api/v1` ([`openapi.json`](https://peal.social/openapi.json)) | [API reference](https://docs.peal.social/reference)         |
+| TypeScript SDK         | `npm install @peal-social/sdk`                                                        | [SDK docs](https://docs.peal.social/peal-api/sdks)          |
+| Command line (`peal`)  | `@peal-social/cli` / `peal-social/tap/peal`                                           | [CLI docs](https://docs.peal.social/peal-api/cli)           |
+| Remote MCP server      | `https://app.peal.social/api/mcp` (Streamable HTTP, OAuth 2.1)                        | [MCP docs](https://docs.peal.social/peal-api/mcp)           |
+| Agent plugin & skill   | [`packages/peal-skills`](packages/peal-skills)                                        | [AI agents guide](https://peal.social/agents/)              |
+| n8n community nodes    | `@peal-social/n8n-nodes-peal`                                                         | [n8n guide](https://docs.peal.social/peal-api/automations)  |
+| Signed webhooks        | Standard Webhooks (HMAC-SHA256)                                                       | [Webhooks docs](https://docs.peal.social/peal-api/webhooks) |
 
 ### TypeScript SDK
 
@@ -241,7 +241,7 @@ alchemy plan --stage <stage>
 alchemy deploy --stage <stage>
 ```
 
-Caddy serves Peal on `PUBLIC_URL` with an automatic Let's Encrypt certificate. See the [self-hosting guide](https://docs.peal.social/self-hosting) and [environment variables reference](https://docs.peal.social/self-hosting/environment-variables) for every option and platform app setup.
+Caddy serves Peal on `PUBLIC_URL` with an automatic Let's Encrypt certificate. See the [self-hosting guide](https://docs.peal.social/peal-api/self-hosting) and [environment variables reference](https://docs.peal.social/peal-api/self-hosting/environment-variables) for every option and platform app setup.
 
 > [!IMPORTANT]
 > The first deploy generates Peal's internal signing and encryption secrets and stores them in `packages/peal-stacks/app/.alchemy/`. Back up that directory and keep a separate copy of `PEAL_BACKUP_CIPHER_PASS` so connected account tokens and encrypted data remain recoverable.
@@ -314,7 +314,7 @@ See [peal.social/pricing](https://peal.social/pricing/) or [pricing.md](https://
 
 ## Resources
 
-- **Product & docs:** [Website](https://peal.social) • [Documentation](https://docs.peal.social) • [API reference](https://docs.peal.social/reference) • [Self-hosting guide](https://docs.peal.social/self-hosting) • [2026 Platform Specs & Limits](https://peal.social/platform-specs/)
+- **Product & docs:** [Website](https://peal.social) • [Documentation](https://docs.peal.social) • [API reference](https://docs.peal.social/reference) • [Self-hosting guide](https://docs.peal.social/peal-api/self-hosting) • [2026 Platform Specs & Limits](https://peal.social/platform-specs/)
 - **Developer & agent hubs:** [Social Media API](https://peal.social/social-media-api/) • [Scheduling API](https://peal.social/scheduling-api/) • [Unified Inbox API](https://peal.social/unified-inbox-api/) • [AI Agents & MCP](https://peal.social/agents/) • [n8n Nodes](https://peal.social/n8n/)
 - **Machine-readable endpoints:** [`llms.txt`](https://peal.social/llms.txt) • [`openapi.json`](https://peal.social/openapi.json) • [API Catalog (`/.well-known/api-catalog`)](https://peal.social/.well-known/api-catalog)
 - **Community & support:** [Discord](https://discord.gg/VBZ5pPT9ss) • [Feedback & feature requests](https://github.com/peal-social/peal/discussions/categories/feedback) • [Q&A](https://github.com/peal-social/peal/discussions/categories/q-a) • [Roadmap](https://github.com/orgs/peal-social/projects/1) • [Issues](https://github.com/peal-social/peal/issues) • [Status](https://status.peal.social)

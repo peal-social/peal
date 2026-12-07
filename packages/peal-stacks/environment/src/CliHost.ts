@@ -13,7 +13,7 @@ import { type EnvironmentSettings, hostOf } from "./Settings.ts";
 export const cliReleaseDownloads = "https://github.com/peal-social/peal/releases/latest/download";
 
 /** The command line's install page, where a browser lands. */
-export const cliDocs = "https://docs.peal.social/developers/cli";
+export const cliDocs = "https://docs.peal.social/peal-api/cli";
 
 /**
  * The Worker's module: plain JavaScript, uploaded as it is (no bundling).

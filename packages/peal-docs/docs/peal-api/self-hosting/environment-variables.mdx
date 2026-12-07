@@ -5,9 +5,7 @@ sidebar:
   icon: variable
 ---
 
-The server, the web app and the command line read plain environment variables, so you can run them on any host. The values on this page are examples.
-
-The server runs in production mode when `NODE_ENV` is `production`, which its image sets. In production, a setting marked "required in production" has no default, and the server won't start without it. Elsewhere it has a development default. The server's local entry (`bun nx run peal-server:dev`) needs no setting at all: it keeps everything in memory until it stops.
+The server, the web app and the command line read plain environment variables, so you can run them on any host (the values below are examples). The server runs in production mode when `NODE_ENV` is `production`, which its image sets: settings marked "required in production" have no default and the server won't start without them, whereas elsewhere they have development defaults. The local entry (`bun nx run peal-server:dev`) needs no setting at all and keeps everything in memory until it stops.
 
 ## Server [#server]
 
@@ -36,7 +34,7 @@ A deployed server keeps its data in Postgres, at `CLUSTER_DATABASE_URL`, which t
 
 ### Sign-in [#sign-in]
 
-These settings cover sessions, sign-in and who can make an account:
+These settings cover sessions, sign-in and who can make an account (Better Auth also reads `BETTER_AUTH_TRUSTED_ORIGINS`, which adds origins like `TRUSTED_ORIGINS`; use `TRUSTED_ORIGINS` instead):
 
 | Variable                          | Default                                                                                                               | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -52,8 +50,6 @@ These settings cover sessions, sign-in and who can make an account:
 | `PEAL_PARTNER_SELF_SERVICE`       | `false`                                                                                                               | `true` lets the owners and admins of any workspace open a [partner account](/peal-api/embedding) for it themselves, in its settings. Unset or `false`, only staff open one, from the [staff console](/peal-api/self-hosting/staff#partners). Another value stops the server.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `PEAL_STAFF_TWO_STEP`             | `false`                                                                                                               | `true` refuses the [staff console](/peal-api/self-hosting/staff#two-step) to staff whose own account doesn't have [two-step verification](/peal-creative/workspace/account#two-step) on. Anyone else still finds no console. Members turn two-step verification on themselves, and owners can require it in a workspace, without any setting. Another value stops the server.                                                                                                                                                                                                                                                                                                                                                 |
 | `PEAL_SIGN_UP`                    | `open`                                                                                                                | Who can make an account. `open` lets anyone. `invitation` lets in only someone who opens a pending invitation's link and signs up with the address it went to, and the first account of a server that has none ([Who may sign up](/peal-api/self-hosting/options#sign-up)). Another value stops the server.                                                                                                                                                                                                                                                                                                                                                                                                                   |
-
-Better Auth also reads `BETTER_AUTH_TRUSTED_ORIGINS`, which adds origins the way `TRUSTED_ORIGINS` does. Use `TRUSTED_ORIGINS` instead.
 
 ### Sign-in providers [#sign-in-providers]
 
@@ -168,7 +164,7 @@ Media goes in an S3-compatible store. These settings say where, and when the ser
 
 ### Writing assistant [#ai]
 
-The writing assistant is off until you set `PEAL_AI_PROVIDER`, and its images until you set `PEAL_AI_IMAGE_PROVIDER`:
+The writing assistant is off until you set `PEAL_AI_PROVIDER`, and its images until you set `PEAL_AI_IMAGE_PROVIDER`. Naming a provider without its required settings stops the server at startup ([Writing assistant](/peal-api/self-hosting/assistant#ai)):
 
 | Variable                 | Default                     | What it does                                                                                                                                                                                                                                                                                                                                                                                             |
 | ------------------------ | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -182,8 +178,6 @@ The writing assistant is off until you set `PEAL_AI_PROVIDER`, and its images un
 | `PEAL_AI_IMAGE_API_KEY`  | unset                       | The image provider's key, required with every provider. For an `openai-compatible` endpoint that asks for no key, set any value. Keep it secret.                                                                                                                                                                                                                                                         |
 | `PEAL_AI_DAILY_REQUESTS` | `100`                       | How many requests each workspace may send the assistant per UTC day, on an instance that doesn't bill. With billing, each plan sets its own. `0` lets none through. A negative or malformed value stops the server at startup.                                                                                                                                                                           |
 | `PEAL_AI_SESSIONS_FILE`  | unset: in memory            | The path of a SQLite file where the server keeps the assistant's conversations, on a volume that only the server's process writes to. Unset, they're kept in memory and lost when the server stops.                                                                                                                                                                                                      |
-
-If you name a provider without the settings it needs, the server stops at startup, and the error names the missing variable. [Writing assistant](/peal-api/self-hosting/assistant#ai) explains the rest.
 
 ### Ads [#ads]
 
@@ -205,13 +199,9 @@ Ads are off until you set `PEAL_ADS`:
 | `MICROSOFT_ADS_CLIENT_ID`, `MICROSOFT_ADS_CLIENT_SECRET` | unset   | Microsoft Advertising API v13 OAuth 2.0 client credentials (`https://ads.microsoft.com/msads.manage`, `offline_access`) when `PEAL_ADS_NETWORKS` names `microsoft`. Keep `MICROSOFT_ADS_CLIENT_SECRET` secret.                                                                                                                                                                                                                                                                                 |
 | `MICROSOFT_ADS_DEVELOPER_TOKEN`                          | unset   | Microsoft Advertising developer token sent in the `DeveloperToken` header on Microsoft Advertising API v13 calls when `PEAL_ADS_NETWORKS` names `microsoft`. Keep it secret.                                                                                                                                                                                                                                                                                                                   |
 
-Ads on Meta use Meta's main app, the one Facebook Pages connect with. [What Meta asks of the operator](/peal-api/self-hosting/ads#operator) lists the permissions and reviews it takes. Stay on `read` until Meta has granted the app `ads_management`.
-
-Google Ads needs a client of its own, and access that Google gives the client's project. [Google Ads](/peal-api/self-hosting/ads#google) shows how to get both.
+Ads on Meta use Meta's main app, the one Facebook Pages connect with ([What Meta asks of the operator](/peal-api/self-hosting/ads#operator)); stay on `read` until Meta grants `ads_management`. Google Ads needs a client of its own and project access ([Google Ads](/peal-api/self-hosting/ads#google)).
 
 ### Short links [#short-links]
-
-These settings say where short links live:
 
 | Variable          | Default                                                                        | What it does                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ----------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -219,7 +209,7 @@ These settings say where short links live:
 
 ### Billing [#billing]
 
-Billing is off until you set a Stripe key:
+Billing is off until you set a Stripe key ([Billing](/peal-api/self-hosting/options#billing) explains the plans and what they limit):
 
 | Variable                      | Default                      | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ----------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -229,8 +219,6 @@ Billing is off until you set a Stripe key:
 | `STRIPE_LOOKUP_KEY_PREFIX`    | `peal`                       | The start of the Stripe prices' lookup keys. The plans' keys are `<prefix>_<plan>_monthly` and `<prefix>_<plan>_yearly`. Per-account pricing's are `<prefix>_accounts`, `<prefix>_outbound_messages`…, which are also its meters' event names. The catalogue in the Environment stack (`packages/peal-stacks/environment`) uses the same prefix. Use lowercase letters, digits and underscores, 81 characters at most, so a meter's event name stays within Stripe's 100. Another value stops the server at startup. |
 | `STRIPE_API_URL`              | Stripe's API                 | Another address for Stripe's API, read only with `STRIPE_SECRET_KEY`. A developer's stage of the App stack sets it to the payment provider's mock, `http://stripe-mock:12111`.                                                                                                                                                                                                                                                                                                                                       |
 | `STRIPE_PORTAL_CONFIGURATION` | unset: the account's default | The id of the Stripe customer portal configuration that billing managers open, such as `bpc_…`. Unset, the portal uses the Stripe account's default configuration.                                                                                                                                                                                                                                                                                                                                                   |
-
-[Billing](/peal-api/self-hosting/options#billing) explains the plans and what they limit.
 
 ### Captcha [#captcha]
 
@@ -257,19 +245,16 @@ Product analytics is off until you set `PEAL_POSTHOG_KEY`. The server then sends
 | `PEAL_POSTHOG_EXCLUDED_IDS`     | none                                                                  | User and workspace ids, separated by commas. The server sends nothing about an excluded user, and nothing about an excluded workspace, whoever acts in it, its own service identity included. Use it for a person or a customer who objected. A value that isn't such an id stops the server. Delete what PostHog already holds about them by hand.                                          |
 
 <Callout type="warning" title="Name PostHog before you turn it on">
-  Product analytics sends your users' data to a processor. Add PostHog to your
-  own privacy notice before you set the key. Before you set `PEAL_POSTHOG_WEB`
-  to `on`, also describe the web app's measurement and its session recordings
-  there, and turn session replay on in the PostHog project: the app then asks
-  each person before it records anything. Leave the project's authorized domains
-  for replay empty: the relay sends PostHog no `Origin` or `Referer`, so a
-  domain set there turns replay off, and the app records its signed-in pages
-  alone anyway.
+  Product analytics sends user data to a processor, so add PostHog to your
+  privacy notice first. Before setting `PEAL_POSTHOG_WEB` to `on`, also disclose
+  measurement and session recordings and enable replay in PostHog (leave replay
+  authorized domains empty since the relay omits `Origin`/`Referer`; only
+  signed-in pages are recorded after consent).
 </Callout>
 
 ### Telemetry [#telemetry]
 
-The server exports nothing until an OTLP endpoint is set. On the [App stack](#stacks), every process exports to the stack's collector, where the stage runs one ([Monitoring](/peal-api/self-hosting/monitoring#telemetry)):
+The server exports nothing until an OTLP endpoint is set, and the exporters also read standard `OTEL_EXPORTER_OTLP_*` variables such as `OTEL_EXPORTER_OTLP_HEADERS`. On the [App stack](#stacks), every process exports to the stack's collector ([Monitoring](/peal-api/self-hosting/monitoring#telemetry)):
 
 | Variable                      | Default       | What it does                                                                                                                       |
 | ----------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
@@ -277,25 +262,16 @@ The server exports nothing until an OTLP endpoint is set. On the [App stack](#st
 | `OTEL_SERVICE_NAME`           | `peal-server` | The service name that telemetry is reported under.                                                                                 |
 | `OTEL_SERVICE_VERSION`        | unset         | The release the processes run, which staff's health page shows. The App stack sets it to the commit it deploys.                    |
 
-The exporters also read the standard `OTEL_EXPORTER_OTLP_*` variables, such as `OTEL_EXPORTER_OTLP_HEADERS`.
-
 ### Job runner [#job-runner]
 
-The library that runs Peal's jobs also reads its own settings from the environment, under these names: `SHARDS_PER_GROUP`, `SHARD_GROUPS`, `AVAILABLE_SHARD_GROUPS`, `RUNNER_SHARD_WEIGHT`, `SHARD_LOCK_REFRESH_INTERVAL`, `SHARD_LOCK_EXPIRATION`, `SHARD_LOCK_DISABLE_ADVISORY`, `PREEMPTIVE_SHUTDOWN`, `ENTITY_MAILBOX_CAPACITY`, `ENTITY_MAILBOX_METRICS`, `MAX_RESIDENT_ENTITIES`, `UNPROCESSED_MESSAGE_BATCH_SIZE`, `ENTITY_MAX_IDLE_TIME`, `ENTITY_REGISTRATION_TIMEOUT`, `ENTITY_REPLY_POLL_INTERVAL`, `SEND_RETRY_INTERVAL`, `REFRESH_ASSIGNMENTS_INTERVAL`, `RUNNER_JOIN_DEBOUNCE`, `RUNNER_HEALTH_CHECK_INTERVAL`, `SIMULATE_REMOTE_SERIALIZATION`, `LISTEN_HOST` and `LISTEN_PORT`.
-
-Leave them unset. Peal is tested with their defaults, and `SHARD_LOCK_DISABLE_ADVISORY=true` would let two servers run the same jobs. On the App stack's job runners, Alchemy also sets `CLUSTER_SHARD_GROUPS`, the shard group of their pool: leave it as Alchemy sets it.
+The job runner library also reads `SHARDS_PER_GROUP`, `SHARD_GROUPS`, `AVAILABLE_SHARD_GROUPS`, `RUNNER_SHARD_WEIGHT`, `SHARD_LOCK_REFRESH_INTERVAL`, `SHARD_LOCK_EXPIRATION`, `SHARD_LOCK_DISABLE_ADVISORY`, `PREEMPTIVE_SHUTDOWN`, `ENTITY_MAILBOX_CAPACITY`, `ENTITY_MAILBOX_METRICS`, `MAX_RESIDENT_ENTITIES`, `UNPROCESSED_MESSAGE_BATCH_SIZE`, `ENTITY_MAX_IDLE_TIME`, `ENTITY_REGISTRATION_TIMEOUT`, `ENTITY_REPLY_POLL_INTERVAL`, `SEND_RETRY_INTERVAL`, `REFRESH_ASSIGNMENTS_INTERVAL`, `RUNNER_JOIN_DEBOUNCE`, `RUNNER_HEALTH_CHECK_INTERVAL`, `SIMULATE_REMOTE_SERIALIZATION`, `LISTEN_HOST` and `LISTEN_PORT`. Leave them unset (`SHARD_LOCK_DISABLE_ADVISORY=true` would let two servers run the same jobs), and leave Alchemy's `CLUSTER_SHARD_GROUPS` as set on App stack runners.
 
 ### Tests [#tests]
 
-These settings are for tests and for a developer's stage of the App stack, which turns them on. Leave each one unset on a server that people use:
+Leave these test and dev-stage settings unset on any production server:
 
-- `PEAL_TEST_ROUTES=on` adds routes that let scripts drive the server, such as `POST /test/jobs/<name>`, which runs a scheduled job at once.
-- `PEAL_FAKE_PLATFORM=on` adds a made-up platform and made-up metrics, which reach no real platform.
-- `SHORT_LINKS_TEST_ROUTES=on` adds routes that create short links the way publishing does.
-- `PEAL_LOCAL_BUCKET_URL`, `http://localhost:8787/test/bucket/` by default, is where the local entry's in-memory store answers the links it signs.
-- `GOOGLE_SIGN_IN_ISSUER` replaces Google's issuer, `https://accounts.google.com`, with a fake one.
-- `X_API_URL` replaces X's API, `https://api.x.com`, with a fake one.
-- `TELEGRAM_API_URL`, `DISCORD_API_URL`, `SLACK_API_URL`, `WORDPRESS_COM_API_URL`, `DEVTO_API_URL` and `HASHNODE_API_URL` replace Telegram's Bot API (`https://api.telegram.org`), Discord's API (`https://discord.com/api/v10`), Slack's Web API (`https://slack.com/api`), WordPress.com's API (`https://public-api.wordpress.com`), DEV's (`https://dev.to`) and Hashnode's (`https://gql-beta.hashnode.com/`) with fake ones. A bot's token and a webhook's travel in those addresses: point them only at a service you run.
+- **Harness routes & fakes**: `PEAL_TEST_ROUTES=on` adds test driver routes (such as `POST /test/jobs/<name>`), `PEAL_FAKE_PLATFORM=on` adds a synthetic platform and metrics, `SHORT_LINKS_TEST_ROUTES=on` adds short-link creation routes, and `PEAL_LOCAL_BUCKET_URL` (`http://localhost:8787/test/bucket/` by default) sets the local in-memory bucket URL.
+- **API base overrides**: `GOOGLE_SIGN_IN_ISSUER` (overrides `https://accounts.google.com`), `X_API_URL` (overrides `https://api.x.com`), `TELEGRAM_API_URL` (`https://api.telegram.org`), `DISCORD_API_URL` (`https://discord.com/api/v10`), `SLACK_API_URL` (`https://slack.com/api`), `WORDPRESS_COM_API_URL` (`https://public-api.wordpress.com`), `DEVTO_API_URL` (`https://dev.to`) and `HASHNODE_API_URL` (`https://gql-beta.hashnode.com/`). Point overrides only at services you control, as tokens travel in those URLs.
 
 ## Web app [#web-app]
 

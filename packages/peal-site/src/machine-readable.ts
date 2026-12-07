@@ -352,7 +352,7 @@ export const indexMarkdown = (
     "## Developer & AI Agent Surfaces",
     "",
     `- **REST API (OpenAPI 3.1):** ${absoluteUrl(origin, "/openapi.json")} — Reference: ${defaultDocsOrigin}/reference`,
-    `- **TypeScript SDK:** \`npm install @peal-social/sdk\` — ${defaultDocsOrigin}/developers/sdks`,
+    `- **TypeScript SDK:** \`npm install @peal-social/sdk\` — ${defaultDocsOrigin}/peal-api/sdks`,
     `- **Command Line (CLI):** \`npm install --global @peal-social/cli\` or \`brew install peal-social/tap/peal\` — ${defaultDocsOrigin}/developers/cli`,
     `- **Remote MCP Server:** \`${defaultAppOrigin}/api/mcp\` (Streamable HTTP, OAuth 2.1 + API key auth) — ${defaultDocsOrigin}/developers/mcp`,
     `- **Agent Skill Discovery:** ${absoluteUrl(origin, `${skillsRoot}/index.json`)}`,

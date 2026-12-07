@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.5
+
+- Updated the Peal node, Peal Trigger node, Peal API credential, and README
+  documentation links to the current `docs.peal.social/peal-api/*` paths. No
+  functional changes to the nodes.
+
 ## 0.3.4
 
 - Updated the development e2e command in the package README. No functional

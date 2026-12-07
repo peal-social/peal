@@ -4,7 +4,7 @@
   "codexVersion": "1.0",
   "categories": ["Marketing & Content"],
   "resources": {
-    "credentialDocumentation": [{ "url": "https://docs.peal.social/developers/n8n" }],
-    "primaryDocumentation": [{ "url": "https://docs.peal.social/developers/n8n" }]
+    "credentialDocumentation": [{ "url": "https://docs.peal.social/peal-api/automations" }],
+    "primaryDocumentation": [{ "url": "https://docs.peal.social/peal-api/automations" }]
   }
 }

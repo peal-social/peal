@@ -1,6 +1,6 @@
 import { defineMeta } from "blume";
 
-export const shared = {
+const shared = {
   icon: "server",
   pages: [
     "index",
