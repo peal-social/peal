@@ -42,6 +42,14 @@ import {
   selectAll,
   toggleSelected,
 } from "peal-ui/effect/keyboard/list-selection";
+import {
+  initialModality,
+  ModalityState,
+  onKeyboardNav,
+  onPointerMove,
+  onPointerPress,
+  shouldAllowPointerHover,
+} from "peal-ui/effect/keyboard/modality";
 import { uiAlertDialog, uiContextMenu } from "peal-ui/effect/overlays";
 import type { MenuEntry } from "peal-ui/effect/overlays";
 import {
@@ -199,13 +207,16 @@ const PostsListMsg = UiSchema.TaggedEnum({
     direction: Schema.Literals(["next", "previous"]),
     keys: Schema.Array(Schema.String),
   },
+  HoveredRow: { postId: Schema.String },
   InspectedPost: { postId: Schema.String },
   MovedCursor: {
     direction: Schema.Literals(["next", "previous"]),
     keys: Schema.Array(Schema.String),
   },
+  MovedPointer: { x: Schema.Number, y: Schema.Number },
   OpenedActivePost: { keys: Schema.Array(Schema.String) },
   OpenedContextMenu: { postId: Schema.String },
+  PressedPointer: {},
   RequestedBulkConfirm: {
     ids: Schema.Array(Schema.String),
     kind: Schema.Literals(["cancel", "delete"]),
@@ -338,6 +349,82 @@ const normalizeInitialOutcome = (raw: string | null | undefined): string => {
   return Option.isSome(decodeOutcomeResult(trimmed)) ? trimmed : "";
 };
 
+const filterVisiblePosts = <
+  T extends {
+    readonly postId: string;
+    readonly result: string | null;
+    readonly socialAccountIds: readonly string[];
+    readonly status: string;
+  },
+>(
+  items: readonly T[],
+  filter: {
+    readonly outcomeFilter: string;
+    readonly search: string;
+    readonly statusFilter: string;
+    readonly tab: string;
+  },
+  displayTitleOf: (post: T) => string,
+): readonly T[] => {
+  const byTab =
+    filter.statusFilter !== ""
+      ? items.filter((p) => p.status === filter.statusFilter)
+      : filter.tab === "drafts"
+        ? items.filter((p) => p.status === "draft")
+        : filter.tab === "scheduled"
+          ? items.filter((p) => p.status === "scheduled" || p.status === "publishing")
+          : filter.tab === "approvals"
+            ? items.filter((p) => p.status === "pendingApproval")
+            : items;
+  const byOutcome =
+    filter.outcomeFilter === "" ? byTab : byTab.filter((p) => p.result === filter.outcomeFilter);
+  const normalizedSearch = filter.search.trim().toLowerCase();
+
+  if (normalizedSearch === "") {
+    return byOutcome;
+  }
+
+  return byOutcome.filter((post) => {
+    const label = displayTitleOf(post).toLowerCase();
+
+    return (
+      label.includes(normalizedSearch) ||
+      post.postId.toLowerCase().includes(normalizedSearch) ||
+      post.status.toLowerCase().includes(normalizedSearch)
+    );
+  });
+};
+
+const groupPostsForList = <T extends { readonly status: string }>(
+  items: readonly T[],
+): {
+  readonly approval: readonly T[];
+  readonly draft: readonly T[];
+  readonly other: readonly T[];
+  readonly scheduled: readonly T[];
+} => ({
+  approval: items.filter((p) => p.status === "pendingApproval"),
+  draft: items.filter((p) => p.status === "draft"),
+  other: items.filter(
+    (p) =>
+      p.status !== "pendingApproval" &&
+      p.status !== "scheduled" &&
+      p.status !== "publishing" &&
+      p.status !== "draft",
+  ),
+  scheduled: items.filter((p) => p.status === "scheduled" || p.status === "publishing"),
+});
+
+const orderedListKeysOf = <T extends { readonly postId: string; readonly status: string }>(
+  items: readonly T[],
+): readonly string[] => {
+  const grouped = groupPostsForList(items);
+
+  return [...grouped.approval, ...grouped.scheduled, ...grouped.draft, ...grouped.other].map(
+    (p) => p.postId,
+  );
+};
+
 export const PostsPage = Html.component({
   message: PostsListMsg,
   model: Schema.Struct({
@@ -351,6 +438,7 @@ export const PostsPage = Html.component({
     contextMenuPostId: Schema.NullOr(Schema.String),
     inspectedPostId: Schema.NullOr(Schema.String),
     layout: Schema.Literals(["calendar", "list"]),
+    modality: ModalityState,
     outcomeFilter: Schema.String,
     search: Schema.String,
     selection: ListSelectionState,
@@ -407,6 +495,7 @@ export const PostsPage = Html.component({
     bulkFailed: 0,
     bulkPending: 0,
     contextMenuPostId: null,
+    modality: initialModality,
   }),
 }).make({
   init: ($) => {
@@ -434,6 +523,7 @@ export const PostsPage = Html.component({
       contextMenuPostId: null,
       inspectedPostId: null,
       layout: $.props.initialLayout,
+      modality: initialModality,
       outcomeFilter: initialOutcome,
       search: $.props.initialQuery ?? "",
       selection: initialListSelection,
@@ -451,7 +541,6 @@ export const PostsPage = Html.component({
       return [];
     }
 
-    const normalizedSearch = model.search.trim().toLowerCase();
     const accountsById = Option.match(AsyncResult.value(queries.roster), {
       onNone: () =>
         new Map<
@@ -479,50 +568,27 @@ export const PostsPage = Html.component({
         }),
     });
     const tr = createTranslator(props.locale);
+    const postDisplayTitle = (post: {
+      readonly postId: string;
+      readonly socialAccountIds: readonly string[];
+    }): string => {
+      const names = post.socialAccountIds
+        .map((id) => {
+          const acc = accountsById.get(id);
+
+          return acc !== undefined ? channelTitle(acc) : null;
+        })
+        .filter((name): name is string => name !== null);
+
+      return names.length > 0
+        ? names.join(" · ")
+        : `${tr.t("WorkspaceShell.pages.post")} ${post.postId.slice(-6)}`;
+    };
 
     const keys = Option.match(AsyncResult.value(queries.posts), {
       onNone: () => [],
-      onSome: (value) => {
-        const byTab =
-          model.statusFilter !== ""
-            ? value.items.filter((p) => p.status === model.statusFilter)
-            : model.tab === "drafts"
-              ? value.items.filter((p) => p.status === "draft")
-              : model.tab === "scheduled"
-                ? value.items.filter((p) => p.status === "scheduled" || p.status === "publishing")
-                : model.tab === "approvals"
-                  ? value.items.filter((p) => p.status === "pendingApproval")
-                  : value.items;
-        const byOutcome =
-          model.outcomeFilter === ""
-            ? byTab
-            : byTab.filter((p) => p.result === model.outcomeFilter);
-        const bySearch =
-          normalizedSearch === ""
-            ? byOutcome
-            : byOutcome.filter((post) => {
-                const names = post.socialAccountIds
-                  .map((id) => {
-                    const acc = accountsById.get(id);
-
-                    return acc !== undefined ? channelTitle(acc) : null;
-                  })
-                  .filter((name): name is string => name !== null);
-                const label = (
-                  names.length > 0
-                    ? names.join(" · ")
-                    : `${tr.t("WorkspaceShell.pages.post")} ${post.postId.slice(-6)}`
-                ).toLowerCase();
-
-                return (
-                  label.includes(normalizedSearch) ||
-                  post.postId.toLowerCase().includes(normalizedSearch) ||
-                  post.status.toLowerCase().includes(normalizedSearch)
-                );
-              });
-
-        return bySearch.map((p) => p.postId);
-      },
+      onSome: (value) =>
+        orderedListKeysOf(filterVisiblePosts(value.items, model, postDisplayTitle)),
     });
 
     if (keys.length === 0) {
@@ -538,8 +604,18 @@ export const PostsPage = Html.component({
       HtmlSubscription.keySequences(
         [
           {
+            key: "J",
+            message: PostsListMsg.ExtendedSelection({ direction: "next", keys }),
+            shift: true,
+          },
+          {
             key: "j",
             message: PostsListMsg.ExtendedSelection({ direction: "next", keys }),
+            shift: true,
+          },
+          {
+            key: "K",
+            message: PostsListMsg.ExtendedSelection({ direction: "previous", keys }),
             shift: true,
           },
           {
@@ -553,12 +629,40 @@ export const PostsPage = Html.component({
             shift: false,
           },
           {
+            key: "J",
+            message: PostsListMsg.MovedCursor({ direction: "next", keys }),
+            shift: false,
+          },
+          {
             key: "k",
             message: PostsListMsg.MovedCursor({ direction: "previous", keys }),
             shift: false,
           },
-          { key: "x", message: PostsListMsg.ToggledActiveRowSelected({ keys }) },
-          { key: "o", message: PostsListMsg.OpenedActivePost({ keys }) },
+          {
+            key: "K",
+            message: PostsListMsg.MovedCursor({ direction: "previous", keys }),
+            shift: false,
+          },
+          {
+            key: "x",
+            message: PostsListMsg.ToggledActiveRowSelected({ keys }),
+            shift: false,
+          },
+          {
+            key: "X",
+            message: PostsListMsg.ToggledActiveRowSelected({ keys }),
+            shift: false,
+          },
+          {
+            key: "o",
+            message: PostsListMsg.OpenedActivePost({ keys }),
+            shift: false,
+          },
+          {
+            key: "O",
+            message: PostsListMsg.OpenedActivePost({ keys }),
+            shift: false,
+          },
           ...(hasDismissibleState
             ? [{ key: "Escape", message: PostsListMsg.ClearedSelection() }]
             : []),
@@ -598,7 +702,7 @@ export const PostsPage = Html.component({
         bulkFailed: 0,
         bulkPending: 0,
         inspectedPostId: null,
-        selection: clearSelection($.model.selection),
+        selection: initialListSelection,
       }).run(
         retryPostsListCmd.make().pipe(Command.asNoop),
         ShowToastCommand.make({
@@ -624,25 +728,33 @@ export const PostsPage = Html.component({
       });
     },
     ChangedLayout: ($, { layout }) => $.evolve({ layout }),
-    ChangedSearch: ($, { value }) => $.evolve({ search: value }),
+    ChangedSearch: ($, { value }) => $.evolve({ search: value, selection: initialListSelection }),
     ChangedTab: ($, { tab }) =>
       $.evolve({
         inspectedPostId: null,
         outcomeFilter: "",
-        selection: clearSelection($.model.selection),
+        selection: initialListSelection,
         statusFilter: "",
         tab,
       }),
     ClearedFilters: ($) =>
-      $.evolve({ outcomeFilter: "", search: "", statusFilter: "", tab: "all" }),
-    ClearedOutcomeFilter: ($) => $.evolve({ outcomeFilter: "" }),
+      $.evolve({
+        inspectedPostId: null,
+        outcomeFilter: "",
+        search: "",
+        selection: initialListSelection,
+        statusFilter: "",
+        tab: "all",
+      }),
+    ClearedOutcomeFilter: ($) => $.evolve({ outcomeFilter: "", selection: initialListSelection }),
     ClearedSelection: ($) =>
       $.model.contextMenuPostId !== null
         ? $.evolve({ contextMenuPostId: null })
         : $.model.selection.selectedKeys.length > 0
           ? $.evolve({ selection: clearSelection($.model.selection) })
           : $.evolve({ inspectedPostId: null }),
-    ClearedStatusFilter: ($) => $.evolve({ outcomeFilter: "", statusFilter: "" }),
+    ClearedStatusFilter: ($) =>
+      $.evolve({ outcomeFilter: "", selection: initialListSelection, statusFilter: "" }),
     ClickedBulkUnschedule: ($, { ids }) =>
       $.model.bulkBusy || ids.length === 0
         ? $.model
@@ -723,16 +835,38 @@ export const PostsPage = Html.component({
       return $.evolve({ contextMenuPostId: null });
     },
     ExtendedSelection: ($, { direction, keys }) =>
-      $.evolve({ selection: (sel) => extendSelection(sel, keys, direction) }),
+      $.evolve({
+        modality: onKeyboardNav,
+        selection: (sel) => extendSelection(sel, keys, direction),
+      }),
+    HoveredRow: ($, { postId }) =>
+      $.model.contextMenuPostId !== null ||
+      !shouldAllowPointerHover($.model.modality) ||
+      $.model.selection.activeKey === postId
+        ? $.model
+        : $.evolve({
+            selection: (sel) => ({ ...sel, activeKey: postId }),
+          }),
     InspectedPost: ($, { postId }) =>
       $.evolve({
         inspectedPostId: $.model.inspectedPostId === postId ? null : postId,
+        modality: () => onPointerPress(),
         selection: (sel) => ({ ...sel, activeKey: postId }),
       }),
     MovedCursor: ($, { direction, keys }) =>
-      $.evolve({ selection: (sel) => moveCursor(sel, keys, direction) }),
+      $.evolve({
+        modality: onKeyboardNav,
+        selection: (sel) => moveCursor(sel, keys, direction),
+      }),
+    MovedPointer: ($, { x, y }) =>
+      $.evolve({
+        modality: (current) => onPointerMove(current, x, y),
+      }),
     OpenedActivePost: ($, { keys }) => {
-      const targetId = $.model.selection.activeKey ?? keys[0] ?? null;
+      const targetId =
+        $.model.selection.activeKey !== null && keys.includes($.model.selection.activeKey)
+          ? $.model.selection.activeKey
+          : (keys[0] ?? null);
 
       if (targetId === null) {
         return $.model;
@@ -755,18 +889,25 @@ export const PostsPage = Html.component({
         contextMenuPostId: postId,
         selection: (sel) => ({ ...sel, activeKey: postId }),
       }),
+    PressedPointer: ($) => $.evolve({ modality: () => onPointerPress() }),
     RequestedBulkConfirm: ($, { ids, kind }) =>
       ids.length === 0 ? $.model : $.evolve({ bulkConfirm: { ids, kind } }),
     SelectedAllPosts: ($, { keys }) => $.evolve({ selection: (sel) => selectAll(sel, keys) }),
     ToggledActiveRowSelected: ($, { keys }) => {
-      const targetId = $.model.selection.activeKey ?? keys[0] ?? null;
+      const targetId =
+        $.model.selection.activeKey !== null && keys.includes($.model.selection.activeKey)
+          ? $.model.selection.activeKey
+          : (keys[0] ?? null);
 
       return targetId === null
         ? $.model
         : $.evolve({ selection: (sel) => toggleSelected(sel, keys, targetId) });
     },
     ToggledPostSelected: ($, { keys, postId }) =>
-      $.evolve({ selection: (sel) => toggleSelected(sel, keys, postId) }),
+      $.evolve({
+        modality: () => onPointerPress(),
+        selection: (sel) => toggleSelected(sel, keys, postId),
+      }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -820,9 +961,7 @@ export const PostsPage = Html.component({
       return `${tr.t("WorkspaceShell.pages.post")} ${post.postId.slice(-6)}`;
     };
 
-    const selectedCount = model.selection.selectedKeys.length;
     const hasSearch = model.search.trim() !== "";
-    const normalizedSearch = model.search.trim().toLowerCase();
     const hasExtraFilter =
       hasSearch || model.statusFilter !== "" || model.outcomeFilter !== "" || model.tab !== "all";
 
@@ -942,37 +1081,9 @@ export const PostsPage = Html.component({
                   uiSkeleton(h, "h-10 w-full"),
                 ),
         onSome: (value) => {
-          const all = value.items;
-          const byTab =
-            model.statusFilter !== ""
-              ? all.filter((p) => p.status === model.statusFilter)
-              : model.tab === "drafts"
-                ? all.filter((p) => p.status === "draft")
-                : model.tab === "scheduled"
-                  ? all.filter((p) => p.status === "scheduled" || p.status === "publishing")
-                  : model.tab === "approvals"
-                    ? all.filter((p) => p.status === "pendingApproval")
-                    : all;
-
-          const byOutcome =
-            model.outcomeFilter === ""
-              ? byTab
-              : byTab.filter((p) => p.result === model.outcomeFilter);
-
-          const items =
-            normalizedSearch === ""
-              ? byOutcome
-              : byOutcome.filter((post) => {
-                  const label = postDisplayTitle(post).toLowerCase();
-
-                  return (
-                    label.includes(normalizedSearch) ||
-                    post.postId.toLowerCase().includes(normalizedSearch) ||
-                    post.status.toLowerCase().includes(normalizedSearch)
-                  );
-                });
-
-          const visibleKeys = items.map((p) => p.postId);
+          const items = filterVisiblePosts(value.items, model, postDisplayTitle);
+          const grouped = groupPostsForList(items);
+          const visibleKeys = orderedListKeysOf(items);
 
           if (model.layout === "calendar") {
             const todayKey = Option.getOrElse(
@@ -1137,6 +1248,7 @@ export const PostsPage = Html.component({
           const selectedPosts = items.filter((p) =>
             model.selection.selectedKeys.includes(p.postId),
           );
+          const selectedCount = selectedPosts.length;
           const unschedulableIds = selectedPosts
             .filter((p) => mayUnschedule({ status: toBulkPostStatus(p.status) }))
             .map((p) => p.postId);
@@ -1160,31 +1272,25 @@ export const PostsPage = Html.component({
           }[] = [
             {
               key: "pendingApproval",
-              rows: items.filter((p) => p.status === "pendingApproval"),
+              rows: grouped.approval,
               title: tr.t("Posts.List.view", { view: "approval" }),
               tone: "warning",
             },
             {
               key: "scheduled",
-              rows: items.filter((p) => p.status === "scheduled" || p.status === "publishing"),
+              rows: grouped.scheduled,
               title: tr.t("Posts.List.view", { view: "scheduled" }),
               tone: "brand",
             },
             {
               key: "draft",
-              rows: items.filter((p) => p.status === "draft"),
+              rows: grouped.draft,
               title: tr.t("Posts.List.view", { view: "drafts" }),
               tone: "neutral",
             },
             {
               key: "other",
-              rows: items.filter(
-                (p) =>
-                  p.status !== "pendingApproval" &&
-                  p.status !== "scheduled" &&
-                  p.status !== "publishing" &&
-                  p.status !== "draft",
-              ),
+              rows: grouped.other,
               title: tr.t("Posts.outcome", { outcome: "published" }),
               tone: "success",
             },
@@ -1196,6 +1302,9 @@ export const PostsPage = Html.component({
             h.div.class("flex min-w-0 flex-1 flex-col overflow-y-auto").children(
               uiDataList(h, {
                 ariaLabel: tr.t("Posts.List.title"),
+                modality: model.modality.modality,
+                onPointerDown: PostsListMsg.PressedPointer(),
+                onPointerMove: (x, y) => PostsListMsg.MovedPointer({ x, y }),
                 children: groups.flatMap((group) => [
                   uiDataGroupHeader(h, {
                     count: group.rows.length,
@@ -1276,6 +1385,7 @@ export const PostsPage = Html.component({
                                 )
                             : undefined,
                         onOpen: PostsListMsg.InspectedPost({ postId: post.postId }),
+                        onPointerHover: PostsListMsg.HoveredRow({ postId: post.postId }),
                         onToggleSelect: PostsListMsg.ToggledPostSelected({
                           keys: visibleKeys,
                           postId: post.postId,

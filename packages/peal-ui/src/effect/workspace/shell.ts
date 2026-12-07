@@ -12,10 +12,9 @@ export interface ShellBreadcrumb {
 }
 
 /**
- * Dense keyboard-first workspace shell shared by both Workspace pages and the
- * Staff Console:
+ * Dense keyboard-first workspace shell used by workspace pages (`peal-web/src/pages/shell.ts`):
  * - `8px` `--canvas` floor gutter (`p-2`)
- * - Collapsible `232px` / `52px` left sidebar rail on desktop
+ * - Collapsible `244px` / `52px` left sidebar rail on desktop
  * - `uiDrawer` mobile navigation overlay
  * - Inset `rounded-xl` `--surface-1` workspace frame (`border-border` + `surface-highlight`, zero shadow)
  * - Sticky `44px` location header (`h-11`) with breadcrumb trail + right actions

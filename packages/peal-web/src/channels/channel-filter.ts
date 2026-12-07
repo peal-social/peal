@@ -129,7 +129,7 @@ const viewOfStatus = {
 } as const satisfies Record<Channel["status"], Exclude<ChannelView, "all"> | null>;
 
 /** The view a channel belongs to, besides All. */
-export const viewOfChannel = (channel: Channel): "attention" | "off" | null =>
+export const viewOfChannel = (channel: Pick<Channel, "status">): "attention" | "off" | null =>
   viewOfStatus[channel.status];
 
 /**

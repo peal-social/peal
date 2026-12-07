@@ -211,7 +211,7 @@ export interface WorkspaceFrameOptions<Msg, R = never> {
 /**
  * Dense keyboard-first workspace shell backed by `uiWorkspaceShell`:
  * - `8px` `--canvas` floor gutter (`p-2`)
- * - Collapsible `232px` / `52px` left sidebar rail with workspace switcher,
+ * - Collapsible `244px` / `52px` left sidebar rail with workspace switcher,
  *   dense `28px` nav items, section drill-down, and consolidated account menu
  * - Inset `rounded-xl` `--surface-1` workspace frame (`border-border` + `surface-highlight`)
  * - Sticky `44px` location header (`h-11`) with breadcrumbs + `<h1>` + right actions

@@ -126,7 +126,12 @@ export const extendSelection = (
     return initialListSelection;
   }
 
-  const anchor = state.anchorKey ?? state.activeKey ?? visibleKeys[0] ?? null;
+  const anchor =
+    state.anchorKey !== null && visibleKeys.includes(state.anchorKey)
+      ? state.anchorKey
+      : state.activeKey !== null && visibleKeys.includes(state.activeKey)
+        ? state.activeKey
+        : (visibleKeys[0] ?? null);
   const moved = moveCursor(state, visibleKeys, direction, "none");
   const target = moved.activeKey;
 
@@ -153,7 +158,12 @@ export const pointerSelect = (
   }
 
   if (modifiers.shift === true) {
-    const anchor = state.anchorKey ?? state.activeKey ?? key;
+    const anchor =
+      state.anchorKey !== null && visibleKeys.includes(state.anchorKey)
+        ? state.anchorKey
+        : state.activeKey !== null && visibleKeys.includes(state.activeKey)
+          ? state.activeKey
+          : key;
 
     return {
       activeKey: key,
@@ -178,13 +188,20 @@ export const selectAll = (
   state: ListSelectionState,
   visibleKeys: readonly string[],
 ): ListSelectionState => ({
-  activeKey: state.activeKey ?? visibleKeys[0] ?? null,
-  anchorKey: state.anchorKey ?? visibleKeys[0] ?? null,
+  activeKey:
+    state.activeKey !== null && visibleKeys.includes(state.activeKey)
+      ? state.activeKey
+      : (visibleKeys[0] ?? null),
+  anchorKey:
+    state.anchorKey !== null && visibleKeys.includes(state.anchorKey)
+      ? state.anchorKey
+      : (visibleKeys[0] ?? null),
   selectedKeys: [...visibleKeys],
 });
 
-/** Clears multi-selection (`Escape` layer 2) while preserving the active cursor. */
+/** Clears multi-selection (`Escape` layer 2) and range anchor while preserving the active cursor. */
 export const clearSelection = (state: ListSelectionState): ListSelectionState => ({
   ...state,
+  anchorKey: null,
   selectedKeys: [],
 });

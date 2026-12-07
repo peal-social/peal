@@ -28,6 +28,7 @@ import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { loadAnew } from "#app-context.ts";
+import { viewOfChannel } from "#channels/channel-filter.ts";
 import { channelTitle } from "#channels/channel-name.ts";
 import { channelErrorOf } from "#channels/channel-refusal.ts";
 import {
@@ -88,10 +89,11 @@ const decodeLabel = Schema.decodeOption(Label);
 
 const runChannelAction = (action: typeof ChannelAction.Type, commandId?: string) => {
   const accountId = SocialAccountId.make(action.accountId);
+  const idPart = commandId !== undefined ? { commandId } : {};
 
   if (action._tag === "Disconnect") {
     return SocialAccountsUI.DisconnectAccount.make({
-      commandId,
+      ...idPart,
       input: { accountId },
     }).pipe(
       Command.match({
@@ -103,7 +105,7 @@ const runChannelAction = (action: typeof ChannelAction.Type, commandId?: string)
 
   if (action._tag === "Disable") {
     return SocialAccountsUI.DisableAccount.make({
-      commandId,
+      ...idPart,
       input: { accountId },
     }).pipe(
       Command.match({
@@ -118,7 +120,7 @@ const runChannelAction = (action: typeof ChannelAction.Type, commandId?: string)
     const parsedLabel = trimmed === "" ? null : Option.getOrNull(decodeLabel(trimmed));
 
     return SocialAccountsUI.RenameAccount.make({
-      commandId,
+      ...idPart,
       input: { accountId, label: parsedLabel },
     }).pipe(
       Command.match({
@@ -129,7 +131,7 @@ const runChannelAction = (action: typeof ChannelAction.Type, commandId?: string)
   }
 
   return SocialAccountsUI.EnableAccount.make({
-    commandId,
+    ...idPart,
     input: { accountId },
   }).pipe(
     Command.match({
@@ -361,11 +363,7 @@ export const ChannelsPage = Html.component({
           onSome: () => {
             const q = model.search.trim().toLowerCase();
             const filtered = allAccounts.filter((acc) => {
-              if (model.view === "attention" && !acc.reconnectNeeded) {
-                return false;
-              }
-
-              if (model.view === "off" && acc.status === "active") {
+              if (model.view !== "all" && viewOfChannel(acc) !== model.view) {
                 return false;
               }
 
@@ -422,7 +420,8 @@ export const ChannelsPage = Html.component({
                 : uiListFrame(
                     h,
                     ...filtered.map((acc) => {
-                      const isEnabled = acc.status === "active";
+                      const isPending = acc.status === "pending";
+                      const isEnabled = acc.status !== "disabled";
                       const title = channelTitle(acc);
                       const platformLabel = tr.t("ChannelsPage.platform", {
                         platform: acc.platform,
@@ -455,6 +454,8 @@ export const ChannelsPage = Html.component({
                                       tr.t("ChannelsPage.status.refreshNeeded"),
                                       "destructive",
                                     ),
+                                  isPending &&
+                                    uiBadge(h, tr.t("ChannelsPage.status.pending"), "secondary"),
                                   !isEnabled &&
                                     uiBadge(h, tr.t("ChannelsPage.status.disabled"), "destructive"),
                                 ),
@@ -465,23 +466,25 @@ export const ChannelsPage = Html.component({
                                   .children(acc.handle),
                             ),
                           h.div.class("flex shrink-0 items-center gap-1.5").children(
-                            h.a
-                              .attr("href", reconnectHref)
-                              .attr(
-                                "aria-label",
-                                `${tr.t("ChannelsPage.reconnect")} ${title} on ${platformLabel}`,
-                              )
-                              .class(
-                                "hairline inline-flex h-7 items-center gap-1.5 rounded-full bg-surface-2/70 px-2.5 text-ui-xs font-medium text-ink-muted transition-colors duration-150 hover:bg-surface-3 hover:text-foreground",
-                              )
-                              .children(
-                                icon(h, RefreshCw, "size-3"),
-                                tr.t("ChannelsPage.reconnect"),
-                              ),
+                            !isPending &&
+                              h.a
+                                .attr("href", reconnectHref)
+                                .attr(
+                                  "aria-label",
+                                  `${tr.t("ChannelsPage.reconnect")} ${title} on ${platformLabel}`,
+                                )
+                                .class(
+                                  "hairline inline-flex h-7 items-center gap-1.5 rounded-full bg-surface-2/70 px-2.5 text-ui-xs font-medium text-ink-muted transition-colors duration-150 hover:bg-surface-3 hover:text-foreground",
+                                )
+                                .children(
+                                  icon(h, RefreshCw, "size-3"),
+                                  tr.t("ChannelsPage.reconnect"),
+                                ),
                             uiButton(h, {
                               ariaLabel: tr.t("ChannelsPage.rename.account", {
                                 handle: acc.handle,
                               }),
+                              disabled: isPending,
                               onPress: ChannelsMsg.OpenedRenameDialog({
                                 accountId: acc.socialAccountId,
                                 currentLabel: acc.label,
@@ -493,6 +496,7 @@ export const ChannelsPage = Html.component({
                               ariaLabel: isEnabled
                                 ? tr.t("ChannelsPage.power.off")
                                 : tr.t("ChannelsPage.power.on"),
+                              disabled: isPending,
                               onPress: ChannelsMsg.ClickedToggle({
                                 accountId: acc.socialAccountId,
                                 enabled: isEnabled,
@@ -502,6 +506,7 @@ export const ChannelsPage = Html.component({
                             }).children(icon(h, Power, "size-3.5")),
                             uiButton(h, {
                               ariaLabel: tr.t("ChannelsPage.disconnect"),
+                              disabled: isPending,
                               onPress: ChannelsMsg.RequestedDisconnect({
                                 accountId: acc.socialAccountId,
                               }),

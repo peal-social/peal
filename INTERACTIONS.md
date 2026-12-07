@@ -1,39 +1,31 @@
 # Peal Workspace Interaction & Keyboard Contract
 
-This document defines the keyboard-first interaction contract implemented by `peal-ui/effect/keyboard` and consumed by `peal-web`. Every behavior below is tested via `effect/ui/testing` (`Story.explore`, `HtmlScene`, `HtmlPlay`) and `@e2e-dev/web`.
+This document describes the keyboard-first interaction behavior implemented by `packages/peal-ui/src/effect/keyboard` and `packages/peal-web`. Core keyboard and list interactions are verified through `effect/ui/testing` (`Story`, `Story.explore`, `HtmlScene`).
 
-## 1. Architecture & Single-Listener Rule
+## 1. Architecture & Listener Ownership
 
 - Effect UI permits **at most one document `keydown` listener per phase per component instance**.
-- `KeymapProvider` (`packages/peal-ui/src/effect/keyboard/keymap-provider.ts`) is the single headless owner mounted inside `WorkspaceArea` (and Staff Console). It owns the sole `HtmlSubscription.keySequences` subscription combining single-key actions and two-key navigation chords (`timeout: "750 millis"`).
-- Every `effect/ui/kit` floating overlay (`Dialog`, `AlertDialog`, `Drawer`, `Popover`, `Menu`, `ContextMenu`, `Combobox`, `Tooltip`) automatically engages `HtmlSubscription.holdModal` / `Dismissal.TrackDismissal`, so global non-modal shortcuts never fire while a modal or editable input is active (`whileTyping: false`, `whileModal: false`).
+- `KeymapProvider` (`packages/peal-ui/src/effect/keyboard/keymap-provider.ts`) is mounted inside `WorkspaceArea` (`packages/peal-web/src/App.ts`) and owns global workspace shortcuts and two-key navigation chords (`timeout: "750 millis"`).
+- `PostsPage` (`packages/peal-web/src/pages/posts.ts`) owns a list-scoped `HtmlSubscription.keySequences` subscription for posts-list triage (`j`, `k`, `Shift+J`, `Shift+K`, `x`, `o`, `Escape`). Both listeners honor `defaultPrevented`, `whileTyping`, and `whileModal`.
+- Floating overlays from `effect/ui/kit` (`Dialog`, `AlertDialog`, `Drawer`, `Popover`, `Menu`, `ContextMenu`, `Combobox`, `Tooltip`) engage `HtmlSubscription.holdModal` / `Dismissal`, so global non-modal shortcuts do not fire while a modal or editable input is active (`whileTyping: false`, `whileModal: false`).
 
-## 2. Scoped Priority Stack
+## 2. Scoped Priority API (`KeymapProvider`)
 
-Mounted surfaces report their active scope and localized shortcut descriptors to `KeymapProvider` via `reads: { keymap: { owner: KeymapProvider, report } }` (`shares.collects`).
+`KeymapProvider` exposes a `shares.collects` priority stack (`modal` > `popover` > `inspector` > `list` > `global`) via `resolveActiveScope` and `isScopeEligible` so descendant surfaces can report active scopes and shortcuts without owner feedback cycles (`report` functions must never read `h.reads.keymap`).
 
-Priority order (highest wins; only the topmost active scope claiming a key executes):
+In `peal-web` today, `WorkspaceArea` passes permission-filtered bindings from `workspaceKeymapBindings` (`packages/peal-web/src/shell/workspace-commands.ts`) to `KeymapProvider` and populates `uiShortcutSheet` from `workspaceShortcutGroups`, while `PostsPage` handles its own list-scoped bindings directly.
 
-1. `modal` — `Dialog`, `AlertDialog`, `uiCommand` (`⌘K`), `uiShortcutSheet` (`?`)
-2. `popover` — `Menu`, `ContextMenu`, `Popover`, `Combobox`, `Select`, `DatePicker`
-3. `inspector` — Active detail or side inspector pane (`uiInspectorPane`, right pane of `uiSplitPane`)
-4. `list` — Dense virtualized list or inbox list (`uiDataList`)
-5. `global` — Workspace shell navigation, chords, panel toggles, and command triggers
+## 3. Bound Workspace Shortcuts
 
-`report` functions must never derive from `h.reads.keymap` (preventing owner feedback cycles).
-
-## 3. Canonical Key Grammar
-
-Single source of truth for workspace bindings: `packages/peal-web/src/shell/keys.ts` and `packages/peal-web/src/shell/shortcut-sheet.ts`.
+Global bindings are built in `packages/peal-web/src/shell/workspace-commands.ts` (from `packages/peal-web/src/shell/keys.ts`) and `packages/peal-web/src/App.ts`. List bindings live in `PostsPage` (`packages/peal-web/src/pages/posts.ts`).
 
 ### Global & Shell (`global`)
 
-- `mod+k`: Open/toggle Command Palette (`uiCommand` over `Dialog` + inline `Combobox`)
-- `?` or `mod+/`: Open/toggle Keyboard Shortcuts sheet (`uiShortcutSheet`, populated dynamically from collected active scopes + permission-filtered groups)
-- `mod+\`: Toggle sidebar rail collapsed (`232px` ↔ `52px`)
-- `mod+j`: Toggle slide-over Agent panel
+- `mod+k`: Open/toggle Command Palette (`uiCommand` over `Dialog` + inline `Combobox`, active even while a modal or input is focused)
+- `?` or `mod+/`: Open/toggle Keyboard Shortcuts sheet (`uiShortcutSheet`)
+- `mod+\` or `[`: Toggle sidebar rail collapsed (`244px` ↔ `52px`)
+- `mod+j`: Toggle slide-over Agent panel (when permitted)
 - `c`: Create new post (when permitted)
-- `mod+z`: Undo last reversible action (when available)
 
 ### Go-To Chords (`global`, `750ms` window)
 
@@ -48,51 +40,42 @@ Single source of truth for workspace bindings: `packages/peal-web/src/shell/keys
 - `g` → `d`: Drafts view (Posts filtered to drafts)
 - `g` → `a`: Approvals view (Posts filtered to approvals)
 
-All SPA transitions run via `Router.push(AppRoute, target)` with `.viewTransition(["nav"])` — never `window.location.assign`.
+All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` rather than `window.location.assign`.
 
-### Dense Data Lists (`list`)
+### Posts List (`PostsPage` — `list` layout)
 
-- `j` / `ArrowDown`: Move active cursor to next row (auto-scroll via `VirtualList` `scrollTo`)
-- `k` / `ArrowUp`: Move active cursor to previous row
-- `x`: Toggle selection on active row
-- `Shift+j` / `Shift+k` / `Shift+Click`: Extend contiguous range selection from anchor row
-- `mod+a`: Select all visible rows
-- `o` / `Enter`: Open active row in inspector or detail route
-- `f`: Focus filter bar / open filter picker
-- `v` / `u` / `r` / `l` / `Shift+Backspace`: Contextual selection actions (when selection is non-empty and permitted)
-
-### Inbox Triage (`list` + `inspector`)
-
-- `j` / `k`: Step through conversations/reviews/threads
-- `r`: Focus reply composer input
-- `e`: Archive / mark resolved (optimistic set-style update)
+- `j` / `k`: Move active cursor to next/previous visible row in grouped display order (works with Caps Lock on)
+- `Shift+J` / `Shift+K`: Extend contiguous range selection from the anchor row (works with Caps Lock on)
+- `x`: Toggle selection on the active row (works with Caps Lock on)
+- `o`: Open the active post's detail route (works with Caps Lock on)
+- `Escape`: Unwind one layer when dismissible state is open (context menu → active multi-selection → open side inspector)
 
 ### Command Palette (`modal` — `uiCommand`)
 
 - `ArrowDown` / `ArrowUp`: Highlight next/previous command (`aria-activedescendant`, focus stays in search input, `loopFocus: true`, `autoHighlight: true`)
-- `Enter`: Execute highlighted command or drill into nested sub-page (e.g., workspace switcher, post filter presets, theme picker)
+- `Enter`: Execute highlighted command or drill into a nested sub-page (workspace switcher, post filter presets, theme picker)
 - `Backspace` (on empty query): Pop nested sub-page back to root palette
 - `Escape`: Close palette and restore focus to trigger
 
 ## 4. Escape Layer Unwinding
 
-Each press of `Escape` unwinds **exactly one layer**:
+Each press of `Escape` unwinds one layer:
 
 1. Topmost `Dismissal` overlay (`Tooltip` → `Popover`/`Menu`/`ContextMenu` → `Dialog`/`Drawer`/`uiCommand`)
-2. Active multi-selection in `uiDataList` (clears `selectedKeys`, keeps `activeKey`)
-3. Open side inspector / Agent drawer (closes drawer, restores focus to list active row)
-4. Focused search/filter input (blurs back to list scope)
+2. Open context menu in `PostsPage`
+3. Active multi-selection in `PostsPage` (clears `selectedKeys` and `anchorKey`, keeps `activeKey`)
+4. Open side inspector in `PostsPage` or slide-over Agent drawer
 
 ## 5. Pointer-vs-Keyboard Modality Arbitration
 
-`packages/peal-ui/src/effect/keyboard/modality.ts` prevents stationary cursors from stealing active row highlight during keyboard scrolling:
+`packages/peal-ui/src/effect/keyboard/modality.ts` prevents stationary pointers from stealing row highlight during keyboard navigation in `KeymapProvider` and `uiDataList` / `PostsPage`:
 
-- Any list navigation key (`j`, `k`, `ArrowDown`, `ArrowUp`, `Home`, `End`) sets modality to `"keyboard"` and records the last known pointer coordinates `(x, y)`.
-- Row `pointerenter` events do not change `activeKey` while modality is `"keyboard"`.
-- Modality returns to `"pointer"` only after a `pointermove` moves at least `4px` Manhattan distance from `(x, y)` (or on explicit pointer click).
+- Keyboard navigation (`j`, `k`, `Shift+J`, `Shift+K` in `PostsPage`, and matched bindings in `KeymapProvider`) switches modality to `"keyboard"` and clears any prior pointer origin so sub-threshold pointer jitter cannot accumulate across keypresses.
+- While modality is `"keyboard"`, `uiDataList` sets `data-modality="keyboard"` (suppressing CSS row hover highlight and hover-only checkbox reveal), and `PostsPage.HoveredRow` ignores `pointerenter` (it also ignores `pointerenter` while a row context menu is open).
+- `uiDataList` and `KeymapProvider` attach `pointermove` and `pointerdown` listeners only while modality is `"keyboard"`.
+- Modality returns to `"pointer"` after `pointermove` moves at least `4px` Manhattan distance from the recorded pointer origin, or on an explicit `pointerdown` / row click.
 
-## 6. Focus Zones & State Preservation
+## 6. State Preservation & Hydration Safety
 
-- Focus zones (`rail`, `list`, `inspector`) remember their last focused item key when focus shifts across panes.
-- Moving or hiding an inspector/drawer uses `Component.child` / `Component.childMany` so in-progress drafts, queries, and commands survive without remount interruption (`Command.InterruptedByRemount`).
-- Every component holding secrets, in-flight flags, or transient overlay state sets `restore: false` (or a sanitizer) and pipes init commands through `Command.skipOnRestore`.
+- Components holding secrets (`Schema.Redacted`) isolate secret input state in leaf components so parent route models stay serializable and hydrate cleanly during SSR. `KeymapProvider` opts out of state restoration with `restore: false`.
+- Pages with in-flight submission/upload or modal state (`WorkspaceArea`, `PostsPage`, `PostComposerPage`, `MediaPage`) define `restore` sanitizers that clear transient flags (`bulkBusy`, `submitting`, open overlays, uploading attachments, and keyboard modality).

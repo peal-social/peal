@@ -130,8 +130,12 @@ const parseCombo = (
   readonly meta?: boolean;
 } => {
   const parts = combo.split("+");
-  const key = parts[parts.length - 1] ?? combo;
+  const rawKey = parts[parts.length - 1] ?? combo;
   const mods = new Set(parts.slice(0, -1).map((m) => m.toLowerCase()));
+  const key =
+    mods.has("shift") && rawKey.length === 1 && rawKey >= "a" && rawKey <= "z"
+      ? rawKey.toUpperCase()
+      : rawKey;
 
   return {
     ...(mods.has("alt") ? { alt: true } : {}),

@@ -21,11 +21,12 @@ export const initialModality: ModalityState = {
 };
 
 /**
- * Transitions modality to `"keyboard"` on any list/palette navigation key so
- * rows scrolled under a stationary pointer do not hijack active focus.
+ * Transitions modality to `"keyboard"` and clears any prior pointer origin on
+ * every list/palette navigation key so sub-threshold pointer jitter cannot
+ * accumulate across keypresses and hijack active focus.
  */
 export const onKeyboardNav = (state: ModalityState): ModalityState =>
-  state.modality === "keyboard"
+  state.modality === "keyboard" && state.lastPointerX === null && state.lastPointerY === null
     ? state
     : { lastPointerX: null, lastPointerY: null, modality: "keyboard" };
 

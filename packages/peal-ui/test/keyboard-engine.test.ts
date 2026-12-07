@@ -139,6 +139,28 @@ describe("peal-ui keyboard engine (Story, Story.explore, HtmlScene)", () => {
     const narrowed = reconcileKeys(state, ["pst-1", "pst-3"]);
     expect(narrowed.selectedKeys).toEqual(["pst-3"]);
     expect(narrowed.activeKey).toBe("pst-1");
+
+    // clearSelection drops anchorKey while preserving activeKey so a later Shift+K starts fresh.
+    let fresh = moveCursor(initialListSelection, sampleKeys, "next");
+    fresh = extendSelection(fresh, sampleKeys, "next");
+    expect(fresh.selectedKeys).toEqual(["pst-1", "pst-2"]);
+    fresh = clearSelection(fresh);
+    expect(fresh.anchorKey).toBeNull();
+    expect(fresh.activeKey).toBe("pst-2");
+    fresh = moveCursor(fresh, sampleKeys, "next");
+    fresh = extendSelection(fresh, sampleKeys, "previous");
+    expect(fresh.selectedKeys).toEqual(["pst-2", "pst-3"]);
+    expect(fresh.activeKey).toBe("pst-2");
+
+    // extendSelection recovers when anchorKey/activeKey is no longer in visibleKeys.
+    const stale = extendSelection(
+      { activeKey: "pst-4", anchorKey: "pst-4", selectedKeys: [] },
+      ["pst-1", "pst-2"],
+      "next",
+    );
+    expect(stale.activeKey).toBe("pst-1");
+    expect(stale.anchorKey).toBe("pst-1");
+    expect(stale.selectedKeys).toEqual(["pst-1"]);
   });
 
   it("blocks stationary pointer hover during keyboard navigation until movement >= threshold", () => {
@@ -150,11 +172,19 @@ describe("peal-ui keyboard engine (Story, Story.explore, HtmlScene)", () => {
     expect(shouldAllowPointerHover(mod)).toBe(false);
 
     // Sub-threshold jitter must stay in keyboard mode.
+    mod = onPointerMove(mod, 100, 100);
     mod = onPointerMove(mod, 101, 101);
     expect(shouldAllowPointerHover(mod)).toBe(false);
 
-    // Movement >= POINTER_MOVE_THRESHOLD_PX restores pointer hover.
-    mod = onPointerMove(mod, 100 + POINTER_MOVE_THRESHOLD_PX, 100);
+    // A subsequent keyboard navigation clears the prior pointer origin so jitter cannot accumulate.
+    mod = onKeyboardNav(mod);
+    expect(mod.lastPointerX).toBeNull();
+    expect(mod.lastPointerY).toBeNull();
+    mod = onPointerMove(mod, 103, 101);
+    expect(shouldAllowPointerHover(mod)).toBe(false);
+
+    // Movement >= POINTER_MOVE_THRESHOLD_PX from the new origin restores pointer hover.
+    mod = onPointerMove(mod, 103 + POINTER_MOVE_THRESHOLD_PX, 101);
     expect(shouldAllowPointerHover(mod)).toBe(true);
 
     mod = onKeyboardNav(mod);
