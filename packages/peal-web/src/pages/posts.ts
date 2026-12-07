@@ -81,6 +81,7 @@ import { CurrentCalendarDayQuery, ShowToastCommand } from "#app-context.ts";
 import { channelTitle } from "#channels/channel-name.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { addDays, dateKey, parseDate, renderPostsCalendar } from "#pages/posts/calendar.ts";
+import { PostTargetCountsCard } from "#pages/posts/post-counts.ts";
 import { allOf, keptTo, mayCancel, mayUnschedule } from "#posts/bulk.ts";
 import { listFilterOf, noFilter } from "#posts/calendar-filter.ts";
 import { CalendarViewSchema } from "#posts/calendar-query.ts";
@@ -1040,6 +1041,8 @@ export const PostsPage = Html.component({
             readonly handle: string;
             readonly label: string | null;
             readonly platform: string;
+            readonly reconnectNeeded?: boolean;
+            readonly status?: string;
           }
         >(),
       onSome: ({ state }) =>
@@ -1052,6 +1055,8 @@ export const PostsPage = Html.component({
                 readonly handle: string;
                 readonly label: string | null;
                 readonly platform: string;
+                readonly reconnectNeeded?: boolean;
+                readonly status?: string;
               }
             >(),
           onSome: (s) => new Map(Object.entries(s.accounts)),
@@ -2273,6 +2278,8 @@ export const PostDetailPage = Html.component({
             readonly handle: string;
             readonly label: string | null;
             readonly platform: string;
+            readonly reconnectNeeded?: boolean;
+            readonly status?: string;
           }
         >(),
       onSome: ({ state }) =>
@@ -2285,6 +2292,8 @@ export const PostDetailPage = Html.component({
                 readonly handle: string;
                 readonly label: string | null;
                 readonly platform: string;
+                readonly reconnectNeeded?: boolean;
+                readonly status?: string;
               }
             >(),
           onSome: (s) => new Map(Object.entries(s.accounts)),
@@ -2672,6 +2681,30 @@ export const PostDetailPage = Html.component({
                                         }),
                                       ),
                                   ),
+                              target.status._tag === "Published" &&
+                                isDetailPlatform(platform) &&
+                                PostTargetCountsCard(h, {
+                                  key: `counts-${target.targetId}`,
+                                  props: {
+                                    locale: h.props.locale,
+                                    name,
+                                    paused:
+                                      acc?.status === "disabled"
+                                        ? "disabled"
+                                        : acc?.reconnectNeeded === true
+                                          ? "refreshNeeded"
+                                          : null,
+                                    platform,
+                                    publishedAtIso: DateTime.formatIso(target.status.publishedAt),
+                                    removed: shapedTarget?.removedAt !== null,
+                                    story:
+                                      target.options !== undefined &&
+                                      "format" in target.options &&
+                                      target.options.format === "story",
+                                    targetId: target.targetId,
+                                    timeZone: browserTimeZone(),
+                                  },
+                                }),
                               target.status._tag === "Failed" &&
                                 h.div
                                   .class("flex flex-wrap items-center justify-between gap-2")
