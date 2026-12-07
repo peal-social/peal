@@ -2005,6 +2005,6 @@ export class AnalyticsGroup extends HttpApiGroup.make("analytics")
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/guides/engage/analytics#api", "Analytics") }),
+    OpenApi.annotations({ externalDocs: docsLink("/peal-api/analytics#overview", "Analytics") }),
   )
   .prefix("/api/v1/analytics") {}

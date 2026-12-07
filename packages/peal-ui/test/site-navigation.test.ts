@@ -6,8 +6,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { AdNetworkSchema } from "peal-contract/ad-network";
 import { ChannelPlatformSchema } from "peal-contract/platform";
 import type { SiteHeaderProps } from "../src/effect/site-types";
-import { defaultLocale, locales } from "../src/lib/site/locales";
-import type { Locale } from "../src/lib/site/locales";
+import { locales } from "../src/lib/site/locales";
 import { chromeMessages as messages } from "../src/lib/site/messages";
 import {
   developerRows,
@@ -32,14 +31,13 @@ const docsPaths = [
   ...siteEntries.map((entry) => entry.docs),
 ];
 
-// A link may name a heading of its page (`page#anchor`): the page must exist.
-const pageExists = (locale: Locale, link: string) => {
-  const folder = locale === defaultLocale ? docsRoot : path.join(docsRoot, locale);
-
+// A link may name a heading of its page (`page#anchor`): the English docs page must exist.
+const pageExists = (link: string) => {
   const [page = link] = link.split("#");
 
   return (
-    existsSync(path.join(folder, `${page}.mdx`)) || existsSync(path.join(folder, page, "index.mdx"))
+    existsSync(path.join(docsRoot, `${page}.mdx`)) ||
+    existsSync(path.join(docsRoot, page, "index.mdx"))
   );
 };
 
@@ -86,10 +84,10 @@ const labels = (settings: SiteSettings) =>
   );
 
 describe("the site's navigation", () => {
-  it.each(locales.flatMap((locale) => docsPaths.map((page) => ({ locale, page }))))(
-    "links to $page, which the docs have in $locale",
-    ({ locale, page }) => {
-      expect(pageExists(locale, page)).toBe(true);
+  it.each(docsPaths.map((page) => ({ page })))(
+    "links to $page, which the docs have",
+    ({ page }) => {
+      expect(pageExists(page)).toBe(true);
     },
   );
 

@@ -1,0 +1,94 @@
+---
+title: Peal Studio & AI media
+description: "Edit videos on a timeline in Studio, build slide videos, and generate AI images, videos, voice-overs, and transcripts with your workspace providers."
+sidebar:
+  icon: clapperboard
+---
+
+**Peal Studio** combines an embedded Shotstack Studio timeline video editor (**Studio -> Editor**), a slide-video builder, and bring-your-own-key (BYO) AI generators for images, video, voice-overs, and transcription. Every output lands directly in your workspace [Media library](/peal-creative/media).
+
+Contributors and above can open Studio and generate media. Owners and admins configure workspace AI and Shotstack keys in **Settings -> Assistant & Studio** ([Workspace settings](/peal-creative/workspace#providers)).
+
+## Timeline video editor (`Studio -> Editor`) [#editor]
+
+Open **Studio -> Editor** in the workspace sidebar to compose multi-track videos directly in the browser:
+
+- **Add assets**: select **Add files** to pull images, videos, and audio from your Media library (`peal:media/<id>`), or add text, shapes, and captions beside the preview.
+- **Edit on tracks**: drag clips to arrange them and drag clip edges to trim. Track 1 renders on top. Captions derive from a video or audio track's speech (the preview shows placeholder text; Shotstack burns real captions on render).
+- **Generate inline**: trigger **Generate an image**, **Generate a video**, or **Generate a voice-over** right from the toolbar using your workspace providers.
+- **Save frame & export**: **Save frame** captures the current playhead frame into **Media** (for covers or stills). **Export video** renders on your workspace's Shotstack account and saves the finished MP4 into **Media**.
+- **Draft persistence**: your current timeline stays saved in your browser's local storage per user and workspace until you start a new edit. Shotstack Studio's editor controls are in English.
+
+| Shortcut                          | Action                                |
+| --------------------------------- | ------------------------------------- |
+| `Space`                           | Play or pause                         |
+| `←` / `→`                         | Nudge selected clip, or move playhead |
+| `,` / `.`                         | Step back or forward one frame        |
+| `Home` / `End`                    | Jump to start or end                  |
+| `Delete`                          | Delete selected clip                  |
+| `⌘Z` / `Ctrl+Z` (+ `Shift`)       | Undo / redo                           |
+| `⌘C` / `⌘V` (`Ctrl+C` / `Ctrl+V`) | Copy and paste clip                   |
+
+### Slide-video builder & Shotstack Edit CLI [#slide-video]
+
+To assemble a quick narrated slideshow without opening the timeline editor, choose **Make a slide video** on **Media** (requires a connected Shotstack key and, on Peal Cloud, a payment method on file):
+
+- **Inputs**: 2–10 ready JPEG/PNG images, optional captions (up to 120 characters/slide), motion (`none`, `zoomIn`, `zoomOut`, `slide`), transition (`fade` or `none`), optional library voice-over, aspect (`9:16`, `16:9`, `1:1`), and 2–10 seconds/slide (90 seconds max, 1080p short side, 25 fps).
+- **CLI rendering**: submit slide plans or full Shotstack Edit JSON (up to 20 tracks, 200 clips, 300 seconds, referencing library assets as `peal:media/<media-id>` and fonts from `https://fonts.gstatic.com/`) using `peal assistant request-generation` and poll with `peal assistant progress get`.
+
+<Callout type="warning" title="Your Shotstack account pays for each render">
+  Peal bills nothing for Studio exports or slide videos; your Shotstack account
+  is billed directly. On self-hosted instances, your S3 bucket must be publicly
+  reachable by Shotstack via signed URLs (1-hour expiry). Peal runs 1 render at
+  a time per workspace (max 20/day UTC, 20-minute timeout, 200 MiB max output)
+  and never auto-retries interrupted renders.
+</Callout>
+
+## AI image generation [#generate]
+
+Open **Generate an image** from **Media**, **Studio -> Editor**, or the composer's library picker (prompts up to 1,000 characters):
+
+- **Workspace BYO provider**: uses your workspace key (up to 50 images/day, 2 concurrent; consumes zero Peal assistant allowance or meters).
+- **Instance model**: available when the operator configures an instance image model (counts against billing usage meters on metered instances, or 5 daily assistant requests on legacy/unbilled instances; requires a payment method on billed instances).
+- **AI disclosure labels**: generated files are tagged **Made by AI** and stored without re-encoding. When attached in the web app composer, Peal automatically enables platform AI-disclosure flags on YouTube, TikTok, and X (editable before posting). API, CLI, and MCP callers must set those flags explicitly.
+
+## AI video generation [#generate-video]
+
+Configure a workspace key for **Google Gemini (Veo)** or **xAI (Grok Imagine)** to generate MP4 videos from text prompts (1–1,000 characters) and an optional starting image from your library:
+
+| Provider            | Aspects               | Length        | First frame |
+| ------------------- | --------------------- | ------------- | ----------- |
+| Google Gemini (Veo) | `16:9`, `9:16`        | Chosen by Veo | Yes         |
+| xAI (Grok Imagine)  | `16:9`, `9:16`, `1:1` | 1–15 seconds  | Yes         |
+
+Video jobs run asynchronously on the server (1 concurrent per workspace, 20/day UTC, 15-minute timeout, 200 MiB max output). Peal erases the prompt once finished, never retries an interrupted job (to prevent double billing at your provider), and tags outputs **Made by AI**.
+
+```sh
+peal assistant request-generation --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --generation-id 0190f3a0-0000-7000-8000-00000000f001 \
+  --brief '{"_tag":"Video","prompt":"Product catalogue pages turning in sunlight","aspect":"9:16","seconds":null,"firstFrame":null}'
+peal assistant progress get --key 0190f3a0-0000-7000-8000-00000000f001
+```
+
+## AI voice-overs & transcription [#voiceover]
+
+Configure workspace keys for voice-overs (**OpenAI**, **Google Gemini**, **Mistral**, **xAI**, **ElevenLabs**, or **fal**) and transcription (**OpenAI**, **Google Gemini**, **Mistral**, **xAI**, **Groq**, **ElevenLabs**, or **fal**):
+
+- **Voice-overs**: 1–4,000 characters rendered to MP3 (WAV for Gemini), up to 50/day UTC, 48 MiB max output, 90-second timeout. Tagged **Made by AI**. Use voice-overs inside Studio or slide videos (social networks do not publish standalone audio).
+- **Transcription**: open the transcript action on any ready audio or video file up to 25 MB (up to 50/day UTC, 90-second timeout). Copy the text or save it as the file's library description (up to 2,000 characters).
+
+<Callout
+  type="warning"
+  title="Prompts and media go straight to your configured provider"
+>
+  Peal sends prompts and source audio/video directly to the provider you chose
+  using your workspace key, bills nothing on top, and never writes prompts,
+  transcripts, or generated media to server logs. No MCP tool triggers paid AI
+  video, voice-over, transcription, or Shotstack renders.
+</Callout>
+
+## Next steps [#next]
+
+- Connect AI and Shotstack keys in [Workspace settings](/peal-creative/workspace#providers).
+- Organize, search, and attach outputs in [Media library](/peal-creative/media).
+- Draft copy with the [Writing assistant](/peal-creative/posts/assistant).

@@ -39,6 +39,6 @@
 ## Resources
 
 - [Peal MCP overview](https://peal.social/mcp/) · [AI Agents guide](https://peal.social/agents/)
-- [MCP documentation](https://docs.peal.social/developers/mcp) · [Agent Skills & plugins](../peal-skills/README.md)
+- [MCP documentation](https://docs.peal.social/peal-api/mcp) · [Agent Skills & plugins](../peal-skills/README.md)
 - [2026 Platform Specs & API Limits](https://peal.social/platform-specs/) · [Pricing](https://peal.social/pricing/) (first 2 connected accounts free, no credit card)
 - [Machine-readable site index (`llms.txt`)](https://peal.social/llms.txt) · [API Catalog (`/.well-known/api-catalog`)](https://peal.social/.well-known/api-catalog)

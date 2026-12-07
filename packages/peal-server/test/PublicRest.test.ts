@@ -266,6 +266,10 @@ describe("the rate limit", () => {
         assert.strictEqual(refused.status, 429);
         assert.strictEqual(refused.body.code, "rate_limited");
         assert.isAbove(refused.body.retryAfterSeconds, 0);
+        assert.strictEqual(refused.headers["retry-after"], String(refused.body.retryAfterSeconds));
+        assert.strictEqual(refused.headers["ratelimit-limit"], "3");
+        assert.strictEqual(refused.headers["ratelimit-remaining"], "0");
+        assert.isAbove(Number(refused.headers["ratelimit-reset"]), 0);
         // Another key of the same workspace counts on its own.
         const other = yield* opened("rest-limit-other");
         assert.strictEqual((yield* call("GET", "/api/v1/tags", other.key)).status, 200);

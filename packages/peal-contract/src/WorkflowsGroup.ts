@@ -455,7 +455,7 @@ export class WorkflowsGroup extends HttpApiGroup.make("workflows")
       title: "Workflows",
       description:
         "Directed graph chat workflows supporting 8 triggers, 16 core node types, variable interpolation, version history, dry-run testing, API triggers, and execution timelines.",
-      externalDocs: docsLink("/developers/automations#workflows", "Chat workflows reference"),
+      externalDocs: docsLink("/peal-api/automations#workflows", "Chat workflows reference"),
     }),
   )
   .prefix("/api/v1/workflows") {}

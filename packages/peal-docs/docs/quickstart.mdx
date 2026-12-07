@@ -1,65 +1,63 @@
 ---
 title: Quickstart
-description: Create a workspace, connect an account, then write, schedule and follow your first post, in the app.
+description: "Publish your first scheduled post in PealCreative or automate it through PealAPI in five minutes."
 sidebar:
   icon: rocket
   order: 2
 ---
 
-You'll go from a new account to your first scheduled post in the web app. You need an account on one of the [platforms](/platforms) Peal posts to. Each step links to the guide that says more.
+Go from a new workspace to your first scheduled post in the web app (`PealCreative`), or jump straight into code with `PealAPI`. You need at least one account on any of Peal's [15 publishing platforms](/peal-creative/channels/platforms).
+
+## Web app (PealCreative) [#web-app]
 
 <Steps>
   <Step title="Create a workspace">
-    Click **Create an account**, or sign in. Peal creates your first workspace
-    and opens it. A workspace holds a team's channels, posts and members, and
-    you can invite people to it later ([Workspace settings](/guides/workspace)).
+    Sign up or sign in. Peal creates your first workspace automatically. Invite
+    teammates and set roles later in [Workspace settings](/peal-creative/workspace).
   </Step>
   <Step title="Connect a channel">
-    Click **Channels** in the workspace's sidebar, then the platform's
-    **Connect** button, such as **Connect Bluesky**. Sign in on the platform and
-    allow Peal. The account becomes a channel the workspace posts to. Each
-    [platform's page](/platforms) says what it asks for.
+    Open **Channels** in the workspace sidebar (or press `⌘K`) and choose a
+    platform. Authorize Peal on the network to add the account as a workspace
+    channel ([Connect channels](/peal-creative/channels)).
   </Step>
-  <Step title="Write a post">
-    Click **Posts** in the sidebar, then **New post**. Select the channels it
-    goes to, and type its text. You'll see each platform's limit and a preview
-    per channel as you type, and you can give a channel its own text ([Write a
-    post](/guides/posts)).
+  <Step title="Compose a post">
+    Open **Posts -> New post**, pick target channels, and write your copy. Live
+    counters enforce each platform's limits, and you can override text, media,
+    or options per channel ([Write a post](/peal-creative/posts)).
   </Step>
-  <Step title="Schedule it">
-    Click **When**, set the date, time and time zone, then click **Schedule**.
-    To send it at once, click **Publish now** instead. The post shows on the
-    calendar, which **Posts** shows from **Display** ([Schedule a
-    post](/guides/posts/schedule#calendar)).
+  <Step title="Schedule or publish">
+    Open **When**, pick a date, time, and time zone, and select **Schedule** (or
+    **Publish now**). Scheduled posts appear on the calendar
+    ([Schedule posts](/peal-creative/posts/schedule)).
   </Step>
-  <Step title="Follow it">
-    Once the post has gone out, open it from the calendar. For each channel, its
-    page shows the status, the post's address on the platform, or why it failed
-    ([Follow up on a post](/guides/posts/schedule#follow-up)). The bell tells
-    you how it went, and so does an email if you ask for one
-    ([Notifications](/guides/workspace/notifications)).
+  <Step title="Track outcomes">
+    Open the post after its publish time to view each target's permalink, status,
+    or failure reason, and review engagement in [Analytics](/peal-creative/engage/analytics).
   </Step>
 </Steps>
 
-## Next [#next]
+## Code & agents (PealAPI) [#api]
 
-From here, you can let Peal fill your time slots, get a client's approval, or post from your own code:
+To schedule posts, upload media, reply to messages, or manage ads from code, create a workspace API key under **Settings -> API keys** (`peal_...`) and follow the [PealAPI quickstart](/peal-api/quickstart).
 
 <CardGroup cols={2}>
-  <Card title="Queues" href="/guides/posts/queues" icon="list-ordered">
-    Fill a channel's time slots for you.
+  <Card title="API quickstart" href="/peal-api/quickstart" icon="terminal">
+    Authenticate, upload media, and schedule your first post with
+    `@peal-social/sdk` or `curl`.
+  </Card>
+  <Card title="Connect channels" href="/peal-creative/channels" icon="cable">
+    Connect social accounts, blog platforms, or WhatsApp Business, or share a
+    hosted connect link.
   </Card>
   <Card
-    title="Review and approval"
-    href="/guides/posts/review"
-    icon="circle-check"
+    title="Queues & recycling"
+    href="/peal-creative/posts/queues"
+    icon="list-ordered"
   >
-    Show a post to a client before it goes out.
+    Fill weekly time slots automatically, recycle evergreen posts, or pull from
+    RSS/Atom/JSON feeds.
   </Card>
-  <Card title="Analytics" href="/guides/engage/analytics" icon="chart-line">
-    See how your posts did.
-  </Card>
-  <Card title="API quickstart" href="/api-quickstart" icon="code">
-    Post from your own code.
+  <Card title="MCP & AI agents" href="/peal-api/mcp" icon="bot">
+    Connect Claude, Cursor, Codex, or custom agents over Streamable HTTP MCP.
   </Card>
 </CardGroup>

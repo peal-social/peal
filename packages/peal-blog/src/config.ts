@@ -60,7 +60,7 @@ export const blogSettings = (values: BlogEnvironment): BlogSettings => {
   return {
     app: (locale, path) => siteLink(app, locale, path),
     discord: present(values.BLOG_DISCORD_URL),
-    docs: (locale, path) => siteLink(docs, locale, path),
+    docs: (_locale, path) => siteLink(docs, "en", path),
     measurement: measurementSettings({
       cookieDomain: values.BLOG_POSTHOG_COOKIE_DOMAIN,
       environment: values.BLOG_POSTHOG_ENVIRONMENT,

@@ -222,6 +222,6 @@ export class LabelsGroup extends HttpApiGroup.make("labels")
       title: "Labels",
       description:
         "Manage Facebook Messenger Page custom labels and attach or remove them on Messenger conversations.",
-      externalDocs: docsLink("/developers", "Messenger Page labels API"),
+      externalDocs: docsLink("/peal-api/inbox#contacts-broadcasts", "Messenger Page labels API"),
     }),
   ) {}

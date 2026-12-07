@@ -1,0 +1,79 @@
+---
+title: Idempotency & reliability
+description: Safely retry mutations with Idempotency-Key, avoid 23-hour duplicate posts, and settle unconfirmed platform outcomes.
+sidebar:
+  icon: repeat
+---
+
+Networks drop between request and response. Peal pairs `Idempotency-Key` request fingerprinting with a 23-hour duplicate guard and an explicit `unconfirmed` state so retries never silently double-post.
+
+<Diagram
+  variant="post-lifecycle"
+  caption="Post and per-target states from draft to published, failed, or unconfirmed."
+/>
+
+## Idempotency-Key contract [#idempotency]
+
+Send `Idempotency-Key` (1–255 characters, such as a UUID) on every mutating `/api/v1/*` request (`POST`, `PUT`, `PATCH`, `DELETE`). Generate one key per intended mutation and reuse that exact key across retries.
+
+| Request sent                                                         | Within 30 days | API behavior                                          |
+| -------------------------------------------------------------------- | -------------- | ----------------------------------------------------- |
+| Same key + same payload & operation                                  | Yes            | Applies once and replays the original outcome         |
+| Same key + different payload on the same workspace, method, and path | Yes            | Returns `409 idempotency_key_reused`; applies nothing |
+| No `Idempotency-Key` header                                          | —              | Applies the mutation every time it arrives            |
+
+In-flight claims hold a 60-second pending lease; completed keys stay recorded for 30 days per workspace and operation.
+
+### Route-specific exceptions [#exceptions]
+
+- **`POST /api/v1/webhooks`:** Because signing secrets are shown once, replaying a key that already created a webhook returns `409 webhook_already_created` (naming `webhookId`), and the key never expires. If that endpoint is later deleted, reusing the key returns `409 idempotency_key_reused`.
+- **`POST /api/v1/posts/bulk-import`:** Deduplicates using the body's `importKey` (`409 import_key_reused` on different CSV content).
+- **Dry-run calls** (`validateOnly: true` on ads endpoints) and **webhook secret rotation** (`POST /api/v1/webhooks/{webhookId}/rotate-secret`) always execute fresh.
+
+```ts
+import { createPeal, postsCreate } from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const key = crypto.randomUUID();
+
+const { data: post, error } = await postsCreate({
+  client,
+  headers: { "idempotency-key": key },
+  body: {
+    content: { parts: [{ text: "Doors open at 9 tomorrow." }] },
+    targets: [{ socialAccountId: "0190f3a0-0000-7000-8000-00000000c001" }],
+    schedule: { type: "now" },
+  },
+});
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+console.log(post.id);
+```
+
+## When to retry [#retry]
+
+- **Network timeout, `500`, `502`, `503`:** Retry with backoff under the **same** `Idempotency-Key`.
+- **`429 rate_limited`:** Wait `Retry-After` (`retryAfterSeconds`), then retry under the **same** `Idempotency-Key`.
+- **`400`, `401`, `403`, `404`, `422`:** Fix the request or credentials first; retrying unchanged returns the same error.
+
+## 23-hour duplicate guard [#duplicates]
+
+Sending identical text and media to the same social account within 23 hours (under a different `Idempotency-Key`) returns `409 duplicate_post` naming the earlier `postId`. A daily post at the same local time passes even across DST transitions because the shortest local day is 23 hours. Pass `allowDuplicate: true` when you intend to repeat content.
+
+## Unconfirmed deliveries [#unconfirmed]
+
+If a social platform accepts a publish call and times out before replying, Peal marks the target `unconfirmed` (with `unconfirmedReason`) and **never retries it automatically**.
+
+<Callout type="warning" title="Never blindly retry an unconfirmed target">
+  Check the destination social account first. Retrying when the first call
+  succeeded publishes a duplicate post.
+</Callout>
+
+After checking the platform:
+
+- **Post is live:** Call [`POST /api/v1/posts/{postId}/targets/{targetId}/confirm`](/reference/posts/posts-confirm-target) with `{ "found": true, "permalink": "..." }`.
+- **Post is absent and you want to publish:** Call [`POST /api/v1/posts/{postId}/targets/{targetId}/retry`](/reference/posts/posts-retry-target) to resume from the first unpublished part.
+- **Post is absent and you want to stop:** Confirm with `{ "found": false }`.

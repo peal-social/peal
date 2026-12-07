@@ -1,0 +1,57 @@
+---
+title: Tags, signatures & channel sets
+description: "Organize posts with tags, reuse closing signatures, save channel sets, configure per-channel default options, and duplicate posts."
+sidebar:
+  icon: tag
+---
+
+Reuse recurring post metadata across your workspace with **tags**, **signatures**, **channel sets**, and **per-channel default options**.
+
+Contributors and above can create and edit all four (`post:update` in PealAPI); Viewers have read-only access (`post:read`).
+
+## Tags [#tags]
+
+Create up to **100 workspace tags** (unique name up to 40 characters + palette color) in **Settings -> Tags**, and attach up to **10 tags per post** regardless of post status. Filter both the Posts list and Calendar by tags and channels together. Deleting a tag removes it from posts without touching post content.
+
+## Signatures [#signatures]
+
+Save up to **50 reusable closing text blocks** (up to 2,000 characters each) in **Settings -> Signatures**, scoped to the whole workspace, a single platform, or one channel:
+
+- Insert manually from the composer's **Signature** menu, or set one default per workspace, platform, and channel (more specific defaults replace broader ones).
+- Signatures count toward platform character limits, append under the last part of a thread, and are never duplicated if the text already ends with them.
+- Updating or deleting a signature leaves existing posts unchanged.
+- HTTP API posts never append default signatures silently; CLI and MCP opt in via `--default-signatures`.
+
+## Channel sets [#sets]
+
+Save up to **50 channel sets** (up to 50 channels each, including per-channel options) from the composer (**Save selection as a set**) or manage them in **Settings -> Channel sets**.
+
+If a channel in a set is later disconnected, the composer warns you and skips it rather than failing silently; if no connected channels remain, scheduling is refused until you pick another channel.
+
+## Per-channel default options [#defaults]
+
+Save recurring platform options (such as a Pinterest board, YouTube audience, or LinkedIn visibility) on a channel so every new post inherits them automatically. Options resolve in priority order: **post options -> channel set options -> channel defaults**.
+
+Configure defaults in **Settings**, through the CLI (`peal publishing set-defaults` / `clear-defaults`), or via the HTTP API (`GET`, `PUT`, `DELETE /api/v1/social-accounts/{socialAccountId}/defaults`):
+
+```sh
+peal publishing set-defaults \
+  --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --social-account-id 0190f3a0-0000-7000-8000-00000000c004 \
+  --options '{"platform":"youtube","privacy":"unlisted"}'
+```
+
+## Duplicate a post [#duplicate]
+
+Select **Duplicate** on any post or calendar item to create a fresh draft copying text, media, channel overrides, options, and tags (omitting any channels disconnected or media deleted since).
+
+## Programmatic access [#api]
+
+| Resource         | `/api/v1` endpoints                                                                                                |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Tags             | `GET`, `POST /api/v1/tags`; `GET`, `PUT`, `DELETE /api/v1/tags/{tagId}`                                            |
+| Post tags        | `GET`, `PUT /api/v1/posts/{postId}/tags`                                                                           |
+| Signatures       | `GET`, `POST /api/v1/signatures`; `GET`, `PUT`, `DELETE /api/v1/signatures/{signatureId}`                          |
+| Channel sets     | `GET`, `POST /api/v1/social-account-sets`; `GET`, `PUT`, `DELETE /api/v1/social-account-sets/{socialAccountSetId}` |
+| Channel defaults | `GET`, `PUT`, `DELETE /api/v1/social-accounts/{socialAccountId}/defaults`                                          |
+| Queues           | `GET`, `POST /api/v1/queues`; `GET`, `PUT`, `DELETE /api/v1/queues/{queueId}`                                      |

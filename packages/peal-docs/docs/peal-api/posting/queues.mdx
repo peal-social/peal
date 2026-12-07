@@ -1,0 +1,107 @@
+---
+title: Queues, recycling & feeds
+description: Manage weekly queues, preview and reshuffle slots, automate evergreen recycling, and ingest RSS/Atom/JSON feeds via /api/v1.
+sidebar:
+  icon: list-ordered
+---
+
+Automate recurring publishing over HTTP with queues (`/api/v1/queues`), evergreen recycling (`/api/v1/recycling`), and RSS/Atom/JSON feeds (`/api/v1/feeds`).
+
+## Weekly queues [#queues]
+
+A queue stores up to 100 weekly slots (`day` + `time`) in an IANA `timeZone` across up to 50 social accounts (max 20 queues per workspace). Reading needs `post:read`; creating or updating needs `post:update`.
+
+- `GET /api/v1/queues`, `POST /api/v1/queues`, `GET`/`PUT`/`DELETE /api/v1/queues/{queueId}` manage queues.
+- `GET /api/v1/queues/{queueId}/next-slot` returns the next open slot without scheduling anything.
+- `GET /api/v1/queues/{queueId}/preview` previews upcoming open and occupied slots.
+- Schedule onto a queue by passing `schedule: { "type": "nextSlot", "queueId": "..." }` to `POST /api/v1/posts` or `POST /api/v1/posts/{postId}/schedule`.
+
+If no free slot exists within one year, the API returns `409 queue_has_no_room`. If you schedule with `at` or `wallClock` plus `queueId` onto an occupied slot, the API returns `409 slot_taken`.
+
+### Reshuffle waiting posts [#reshuffle]
+
+When you edit a queue's weekly timetable, existing queued posts keep their original timestamps until you call `POST /api/v1/queues/{queueId}/reshuffle` (`post:schedule`). Waiting posts already sitting on a valid slot stay put; the rest move in chronological order onto the next free slots within one year.
+
+<CodeGroup>
+
+```ts TypeScript SDK
+import {
+  createPeal,
+  queuesNextSlot,
+  queuesPreview,
+  queuesReshuffle,
+} from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const queueId = "0190f3a0-0000-7000-8000-00000000e001";
+
+const { data: next } = await queuesNextSlot({
+  client,
+  throwOnError: true,
+  path: { queueId },
+});
+
+const { data: preview } = await queuesPreview({
+  client,
+  throwOnError: true,
+  path: { queueId },
+});
+
+const { data: reshuffled } = await queuesReshuffle({
+  client,
+  throwOnError: true,
+  path: { queueId },
+  headers: { "idempotency-key": crypto.randomUUID() },
+});
+
+console.log(next, preview, reshuffled);
+```
+
+```bash cURL
+curl https://app.peal.social/api/v1/queues/0190f3a0-0000-7000-8000-00000000e001/next-slot \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+
+curl -X POST https://app.peal.social/api/v1/queues/0190f3a0-0000-7000-8000-00000000e001/reshuffle \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Idempotency-Key: 1a3c5e7b-9d0f-4a2c-8e4b-6d8f0a2c4e6b"
+```
+
+</CodeGroup>
+
+## Evergreen recycling [#recycling]
+
+The 7 operations under `/api/v1/recycling` re-publish evergreen posts on a cadence with optional text variants and a target queue:
+
+- `GET /api/v1/recycling` and `POST /api/v1/recycling` (`recyclingList`, `recyclingCreate`)
+- `GET` / `PUT /api/v1/recycling/{ruleId}` (`recyclingGet`, `recyclingUpdate`)
+- `POST /api/v1/recycling/{ruleId}/{pause,resume,stop}` (`recyclingPause`, `recyclingResume`, `recyclingStop`)
+
+```bash
+curl -X POST https://app.peal.social/api/v1/recycling \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 2b4d6f8a-0c1e-4b3d-9a5c-7e9f1b3d5a7c" \
+  -d '{
+    "postId": "0190f3a0-0000-7000-8000-00000000d001",
+    "interval": { "every": 14, "unit": "days" },
+    "queueId": "0190f3a0-0000-7000-8000-00000000e001"
+  }'
+```
+
+## RSS, Atom, and JSON feeds [#feeds]
+
+The 10 operations under `/api/v1/feeds` watch public RSS, Atom, or JSON feeds and turn new entries into drafts or queued/scheduled posts:
+
+- `POST /api/v1/feeds/preview` (`feedsPreview`) fetches and parses a feed URL before saving.
+- `GET` / `POST /api/v1/feeds` and `GET` / `PUT` / `DELETE /api/v1/feeds/{feedId}` manage feed subscriptions.
+- `POST /api/v1/feeds/{feedId}/{pause,resume,move}` control polling and move a feed to another queue or mode.
+- `GET /api/v1/feeds/{feedId}/items` lists seen entries and the posts generated from them.
+
+```bash
+curl -X POST https://app.peal.social/api/v1/feeds/preview \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "address": "https://example.com/feed.xml" }'
+```
+
+Inspect every schema under [Queues](/reference/queues/queues-list), [Recycling](/reference/recycling/recycling-list), and [Feeds](/reference/feeds/feeds-list) in the API reference.

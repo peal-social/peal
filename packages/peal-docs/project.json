@@ -10,25 +10,20 @@
       "dependsOn": ["peal-contract:generate"]
     },
     "validate": {
-      "command": "blume validate --strict",
+      "command": "DOCS_SITE_URL=${DOCS_SITE_URL:-https://docs.peal.social} blume validate --strict",
       "options": { "cwd": "{projectRoot}" },
       "dependsOn": ["peal-contract:generate"],
       "cache": false
     },
-    "typography": {
-      "command": "bun scripts/french-typography.ts --check",
-      "options": { "cwd": "{projectRoot}" },
-      "cache": false
-    },
     "scripts": {
-      "command": "bun test scripts",
+      "command": "bun test scripts && bun scripts/generate-llms.ts --check --site https://docs.peal.social && bun scripts/generate-references.ts --check && bun scripts/sync-changelog.ts --check",
       "options": { "cwd": "{projectRoot}" },
       "dependsOn": ["peal-contract:generate"],
       "cache": false
     },
     "test": {
       "executor": "nx:noop",
-      "dependsOn": ["validate", "typography", "scripts"]
+      "dependsOn": ["validate", "scripts"]
     },
     "build": {
       "command": "blume build",

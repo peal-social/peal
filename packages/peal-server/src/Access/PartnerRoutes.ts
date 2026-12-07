@@ -168,16 +168,42 @@ const create = withScope("workspaces:write", (caller, request) =>
       return answer(400, { _tag: "BadRequest", message: "Send { name, externalId?, slug? }." });
     const access = yield* AccessInternalApi.Client;
     const workspaceId = WorkspaceId.make(yield* randomUuid);
-    yield* access.AddCustomer(
-      {
-        partnerId: caller.partnerId,
-        workspaceId,
-        name: body.value.name,
-        slug: body.value.slug ?? slugOf(body.value.name),
-        externalId: body.value.externalId ?? null,
-      },
-      { consistency: "strong" },
-    );
+    const conflict = yield* access
+      .AddCustomer(
+        {
+          partnerId: caller.partnerId,
+          workspaceId,
+          name: body.value.name,
+          slug: body.value.slug ?? slugOf(body.value.name),
+          externalId: body.value.externalId ?? null,
+        },
+        { consistency: "strong" },
+      )
+      .pipe(
+        Effect.as<HttpServerResponse.HttpServerResponse | undefined>(undefined),
+        Effect.catchTags({
+          ExternalIdTaken: (taken) =>
+            Effect.succeed(
+              answer(409, {
+                _tag: taken._tag,
+                code: "external_id_in_use",
+                message:
+                  "A customer workspace with this externalId already exists. Call GET /api/partner/workspaces to look up its id.",
+                workspaceId: taken.workspaceId,
+              }),
+            ),
+          SlugTaken: (taken) =>
+            Effect.succeed(
+              answer(409, {
+                _tag: taken._tag,
+                code: "slug_in_use",
+                message:
+                  "A workspace with this slug already exists. Choose a different slug or omit slug to generate one automatically.",
+              }),
+            ),
+        }),
+      );
+    if (conflict !== undefined) return conflict;
     // The customer pools with the partner: `payerOf` bills a customer's workspace to whoever pays
     // for the partner's home. Something that counted for it first enrolled the same pair, so it is
     // the partner's either way; a request that stopped here is billed so at the workspace's first use.

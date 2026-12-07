@@ -214,8 +214,27 @@ describe("the public API", () => {
         });
         assert.strictEqual(anonymous.headers["x-request-id"], "synthetic-request-1");
 
-        // A workspace the caller is not in is not found, whether it exists or not.
+        // An unbound credential (browser session) omitting Peal-Workspace gets 400 with actionable guidance.
         const stranger = yield* signUp("stranger");
+        const omittedWorkspace = yield* call("GET", "/api/v1/workspace", browser(stranger));
+        assert.strictEqual(omittedWorkspace.status, 400);
+        assert.deepInclude(omittedWorkspace.body, {
+          _tag: "WorkspaceHeaderRequired",
+          code: "workspace_header_required",
+        });
+        assert.include(String(omittedWorkspace.body.message), "Peal-Workspace");
+
+        const blankWorkspace = yield* call("GET", "/api/v1/workspace", {
+          ...browser(stranger),
+          "peal-workspace": "   ",
+        });
+        assert.strictEqual(blankWorkspace.status, 400);
+        assert.deepInclude(blankWorkspace.body, {
+          _tag: "WorkspaceHeaderRequired",
+          code: "workspace_header_required",
+        });
+
+        // A workspace the caller is not in is not found, whether it exists or not.
         const elsewhere = yield* call("GET", "/api/v1/workspace", browser(stranger, workspaceId));
         assert.strictEqual(elsewhere.status, 404);
         assert.deepInclude(elsewhere.body, {

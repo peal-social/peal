@@ -10,6 +10,7 @@ import {
   Forbidden,
   InvalidRequest,
   Unauthenticated,
+  WorkspaceHeaderRequired,
   WorkspaceNotFound,
 } from "peal-contract/Errors";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -117,11 +118,25 @@ export const refusalOf = (
   });
 
 /** The contract's errors a route answers itself: the session's, a permission's, a body's. */
-const ContractError = Schema.Union([Unauthenticated, Forbidden, WorkspaceNotFound, InvalidRequest]);
+const ContractError = Schema.Union([
+  Unauthenticated,
+  Forbidden,
+  WorkspaceHeaderRequired,
+  WorkspaceNotFound,
+  InvalidRequest,
+]);
 const encodeContractError = Schema.encodeUnknownOption(ContractError);
-const contractSchemas = [Unauthenticated, Forbidden, WorkspaceNotFound, InvalidRequest] as const;
+const contractSchemas = [
+  Unauthenticated,
+  Forbidden,
+  WorkspaceHeaderRequired,
+  WorkspaceNotFound,
+  InvalidRequest,
+] as const;
 
-const contractAnswer = (error: Unauthenticated | Forbidden | WorkspaceNotFound | InvalidRequest) =>
+const contractAnswer = (
+  error: Unauthenticated | Forbidden | WorkspaceHeaderRequired | WorkspaceNotFound | InvalidRequest,
+) =>
   Effect.gen(function* () {
     const body = encodeContractError(error);
     const schema = contractSchemas.find((each) => Schema.is(each)(error));
@@ -145,6 +160,7 @@ const refusal = <E>(error: E) =>
       Schema.is(InvalidRequest)(error) ||
       Schema.is(Unauthenticated)(error) ||
       Schema.is(Forbidden)(error) ||
+      Schema.is(WorkspaceHeaderRequired)(error) ||
       Schema.is(WorkspaceNotFound)(error)
         ? contractAnswer(error)
         : Effect.fail(error).pipe(answer({}), Effect.catch(contractAnswer)),

@@ -156,7 +156,8 @@ describe("the TypeScript SDK", () => {
         assert.strictEqual(refused.response?.status, 401);
         assert.deepInclude(refused.error, { code: "unauthenticated" });
 
-        const empty = yield* Effect.promise(() => postsList({ client }));
+        const empty = yield* Effect.promise(() => postsList({ client, query: { limit: 10 } }));
+        assert.strictEqual(empty.response?.status, 200);
         assert.deepStrictEqual(empty.data?.items, []);
 
         const emptyComments = yield* Effect.promise(() => commentsList({ client }));

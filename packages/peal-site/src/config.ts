@@ -24,12 +24,10 @@ export type { SocialAccount } from "peal-ui/lib/site/links";
 const docsOrigin = originOf(SITE_DOCS_URL);
 
 /**
- * A page of the docs site in the reader's language, or `undefined` when no
- * docs URL is configured. The docs serve English at the root and other
- * locales under their prefix, as this site does.
+ * A page of the English docs site, or `undefined` when no docs URL is configured.
  */
-export const docsLink = (locale: Locale, path = ""): string | undefined =>
-  siteLink(docsOrigin, locale, path);
+export const docsLink = (_locale: Locale, path = ""): string | undefined =>
+  siteLink(docsOrigin, "en", path);
 
 const appOrigin = originOf(SITE_APP_URL);
 

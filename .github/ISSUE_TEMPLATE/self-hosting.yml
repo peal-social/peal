@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Check the [Self-hosting](https://docs.peal.social/self-hosting) and
-        [Environment variables](https://docs.peal.social/self-hosting/environment-variables) pages first.
+        Check the [Self-hosting](https://docs.peal.social/peal-api/self-hosting) and
+        [Environment variables](https://docs.peal.social/peal-api/self-hosting/environment-variables) pages first.
         Give setting **names**, never their values.
   - type: dropdown
     id: setup

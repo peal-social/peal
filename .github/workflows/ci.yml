@@ -225,7 +225,7 @@ jobs:
           CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
           FALLOW_AUDIT_ACCEPTED: ${{ contains(github.event.pull_request.labels.*.name, 'fallow-accepted') }}
           GH_TOKEN: ${{ github.token }}
-        run: bun scripts/ci-budget.ts --job="checks" --budget=45 -- bun scripts/ci-checks.ts
+        run: bun scripts/ci-budget.ts --job="checks" --budget=75 -- bun scripts/ci-checks.ts
 
   # Parallel type-aware lint shards: Ultracite/oxlint on non-Effect packages
   # and Effect's patched oxlint (`effecttsgo/*`) split into four bounded-memory
@@ -616,7 +616,7 @@ jobs:
           path: .ci-timings
           key: test-timings-${{ runner.os }}-server-${{ matrix.shard }}-${{ github.sha }}
 
-  # Documentation validation, French typography, and docs script tests.
+  # Documentation validation and docs script tests.
   test-docs:
     needs: runner
     runs-on: ${{ needs.runner.outputs.linux }}

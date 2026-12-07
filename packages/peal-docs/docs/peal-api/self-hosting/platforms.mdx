@@ -1,0 +1,241 @@
+---
+title: Platform apps
+description: "Register Peal's app on each platform a self-hosted server offers, with the addresses to give each one."
+sidebar:
+  icon: layout-grid
+---
+
+Your server offers a platform once you register an app for it and set its credentials. Configure token keys and callback addresses first, then follow each platform section below.
+
+## Register the apps [#channels]
+
+Each platform takes its own settings, and several require platform approval before serving other people:
+
+| Platform                                    | Settings                                                                                                             | Before serving other people                     |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| [Bluesky](#bluesky)                         | `BLUESKY_CLIENT_KEYS`                                                                                                | Nothing to register                             |
+| [LinkedIn](#linkedin)                       | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`                                                                       | Nothing: both products are granted at once      |
+| [LinkedIn company pages](#linkedin-pages)   | `LINKEDIN_PAGES_CLIENT_ID`, `LINKEDIN_PAGES_CLIENT_SECRET`                                                           | LinkedIn's review, then its Standard tier       |
+| [X](#x)                                     | `X_CLIENT_ID`, `X_CLIENT_SECRET`                                                                                     | Credits bought ahead                            |
+| [TikTok](#tiktok)                           | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`                                                                          | TikTok's audit                                  |
+| [Threads, Instagram, Facebook Pages](#meta) | `META_APP_ID`, `META_APP_SECRET`, `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `THREADS_APP_ID`, `THREADS_APP_SECRET` | Meta's App Review and Business Verification     |
+| [YouTube](#youtube)                         | `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`                                                                         | A published consent screen, verified by Google  |
+| [Pinterest](#pinterest)                     | `PINTEREST_APP_ID`, `PINTEREST_APP_SECRET`                                                                           | Pinterest's Standard access                     |
+| [Google Business Profile](#google-business) | `GOOGLE_BUSINESS_CLIENT_ID`, `GOOGLE_BUSINESS_CLIENT_SECRET`                                                         | Google's access to the Business Profile APIs    |
+| [Slack](#slack)                             | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`                                                                             | Public distribution, which you turn on at Slack |
+| [Snapchat](#snapchat)                       | `SNAPCHAT_CLIENT_ID`, `SNAPCHAT_CLIENT_SECRET`                                                                       | Snap's allowlisting of the app                  |
+| [WordPress websites](#wordpress)            | None: each member gives their site's application password                                                            | Nothing to register                             |
+| [WordPress.com](#wordpress-com)             | `WORDPRESS_COM_CLIENT_ID`, `WORDPRESS_COM_CLIENT_SECRET`                                                             | Nothing known to review                         |
+| [DEV and Hashnode](#devto-hashnode)         | None: each member gives a key of their own                                                                           | Nothing to register                             |
+
+For LinkedIn, X, YouTube, Pinterest, Google Business Profile, Slack, Snapchat and WordPress.com, setting only one of the credential pair stops the server at startup; without both, **Channels** hides the platform. [Environment variables](/peal-api/self-hosting/environment-variables#channels) lists every platform variable and default.
+
+### Token keys [#token-keys]
+
+The server encrypts connected account tokens and [webhook](/peal-api/webhooks#delivery) signing secrets with `PEAL_TOKEN_KEYS` (comma-separated `keyId:key` entries; first encrypts, all decrypt; a malformed value stops startup). Generate a key with:
+
+```sh
+echo "k1:$(openssl rand -base64 32)"
+```
+
+To rotate, prepend a new key and keep old ones. Keep a secret backup — without these keys, every channel must be reconnected.
+
+### Network and memory [#network]
+
+The server calls platform APIs over HTTPS on public addresses (default port 443) and buffers whole media files in memory unless a platform supports chunked uploads or URL fetches:
+
+| Platform                | Outbound hosts                                                                                                                                     | Media transfer                                                   |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Mastodon                | Each account's Mastodon server                                                                                                                     | Images and videos read whole                                     |
+| Bluesky                 | Account's PDS and `https://video.bsky.app`                                                                                                         | Images and videos read whole (videos up to 300 MB)               |
+| LinkedIn                | `www.linkedin.com`, `api.linkedin.com`, LinkedIn upload URLs                                                                                       | Videos in 4 MiB chunks                                           |
+| X                       | `api.x.com`                                                                                                                                        | Videos in 4 MiB chunks                                           |
+| TikTok                  | `open.tiktokapis.com`, TikTok upload URLs                                                                                                          | Videos in 10 MB chunks, or fetched by TikTok ([TikTok](#tiktok)) |
+| Meta                    | `graph.facebook.com`, `graph.instagram.com`, `api.instagram.com`, `graph.threads.com`                                                              | Images and videos fetched by Meta via presigned links            |
+| YouTube                 | `oauth2.googleapis.com`, `www.googleapis.com`                                                                                                      | Videos in 8 MiB resumable chunks                                 |
+| Pinterest               | `api.pinterest.com` (or Sandbox) and Pinterest's video store URL                                                                                   | Videos streamed; images fetched by Pinterest via presigned links |
+| Google Business Profile | `oauth2.googleapis.com`, `mybusinessaccountmanagement.googleapis.com`, `mybusinessbusinessinformation.googleapis.com`, `mybusiness.googleapis.com` | Photos fetched by Google via presigned links                     |
+| Google Ads              | `oauth2.googleapis.com`, `googleads.googleapis.com` (when `PEAL_ADS_NETWORKS` includes `google`)                                                   | None (read-only)                                                 |
+| Slack                   | `slack.com`, `files.slack.com`                                                                                                                     | Images streamed                                                  |
+| Snapchat                | `accounts.snapchat.com`, `businessapi.snapchat.com`                                                                                                | Videos encrypted and sent in 32 MiB chunks                       |
+| WordPress.com           | `public-api.wordpress.com`                                                                                                                         | Images read whole                                                |
+| DEV                     | `dev.to`                                                                                                                                           | Images read whole                                                |
+| Hashnode                | `gql-beta.hashnode.com` and Hashnode's image upload URL                                                                                            | Images streamed                                                  |
+
+### Addresses to register [#platform-addresses]
+
+Copy addresses exactly — even a trailing slash causes OAuth rejections. Server-to-server endpoints (Meta callbacks and Bluesky metadata) must be publicly reachable with no login wall:
+
+| Address                                                                        | Purpose                                                                                                                                                          |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_URL/connect/<platform>/callback`                                       | OAuth redirect for `linkedin`, `x`, `tiktok`, `youtube`, `pinterest`, `googleBusiness`, `slack`, `snapchat`, `wordpress-com`, `facebook`, `instagram`, `threads` |
+| `PUBLIC_URL/api/data-deletion/<app>`                                           | Meta data deletion request URL (`facebook`, `instagram`, `threads`)                                                                                              |
+| `PUBLIC_URL/api/data-deletion/<app>/deauthorize`                               | Meta deauthorize callback URL (`facebook`, `instagram`, `threads`)                                                                                               |
+| `PUBLIC_URL/api/platform-events/meta/<app>`                                    | Meta Webhooks callback URL (`facebook`, `instagram`)                                                                                                             |
+| `PUBLIC_URL/api/channels/oauth/bluesky/client-metadata.json` and `…/jwks.json` | Bluesky OAuth client metadata and public JWKS                                                                                                                    |
+
+## Bluesky [#bluesky]
+
+Bluesky needs no app registration: its servers read Peal's client metadata and JWKS at `/api/channels/oauth/bluesky/`. The App stack generates keys automatically on first deploy. For manual setups (`PUBLIC_URL` must be HTTPS without a port):
+
+```sh
+bun nx run peal-server:bluesky-key
+```
+
+Set the output in `BLUESKY_CLIENT_KEYS` (comma-separated; prepend a new key to rotate and retain old keys until existing sessions refresh). Without keys, only `localhost` works via Bluesky's 2-week development client.
+
+## LinkedIn [#linkedin]
+
+Register an app on LinkedIn's developer portal owned by a LinkedIn Page:
+
+1. Add **Sign In with LinkedIn using OpenID Connect** and **Share on LinkedIn** (both granted immediately without review).
+2. Under **Auth**, register `PUBLIC_URL/connect/linkedin/callback`.
+3. Set `LINKEDIN_CLIENT_ID` and `LINKEDIN_CLIENT_SECRET`.
+
+LinkedIn profile apps receive no refresh tokens, so members reconnect every 60 days (Peal warns a week ahead). Keep `LINKEDIN_API_VERSION` current: LinkedIn retires versions one year after release and rejects calls on retired versions.
+
+## LinkedIn company pages [#linkedin-pages]
+
+Company pages require LinkedIn's **Community Management API** on a dedicated app with no other products:
+
+1. Create a second app for the same LinkedIn Page (verified by a page super admin) and request **Community Management API** using a business email for a registered organization.
+2. Start on **Development tier** (500 app calls/day, 100/member), then request **Standard tier** with your privacy policy and screencasts of connecting, posting, and reading analytics.
+3. Add `PUBLIC_URL/connect/linkedin/callback` under **Auth**, then set `LINKEDIN_PAGES_CLIENT_ID` and `LINKEDIN_PAGES_CLIENT_SECRET`.
+
+Peal requests `w_organization_social`, `r_organization_social`, and `rw_organization_admin` (60-day tokens, auto-renewed for a year if LinkedIn grants refresh tokens). Only Pages support post analytics and ambiguous-delivery lookup.
+
+**Comments in the inbox:** Once your app's **Products** tab includes `r_organization_social_feed` and `w_organization_social_feed`, add `linkedin` to `PEAL_INBOX_PLATFORMS` (otherwise LinkedIn rejects every Pages sign-in). Peal caps daily comment reads at `LINKEDIN_DAILY_COMMENT_CALLS` (default 200) and `LINKEDIN_DAILY_COMMENT_CALLS_PER_MEMBER` (default 40) to preserve publishing quota — raise both on Standard tier. For Standard review, note that Peal displays comment text and timestamp only ("A LinkedIn member", no commenter profile fields).
+
+## X [#x]
+
+Register an app in X's developer console:
+
+1. Enable OAuth 2.0 as **Web App, Automated App or Bot** with **Read and write** permissions.
+2. Add `PUBLIC_URL/connect/x/callback` (X rejects `localhost`, so use `http://127.0.0.1:<port>` in development).
+3. Set `X_CLIENT_ID` and `X_CLIENT_SECRET`.
+
+<Callout type="warning" title="X bills the app for every request">
+  X bills each API request against prepaid credits
+  ([pricing](https://docs.x.com/x-api/getting-started/pricing)); a post with a
+  link costs about 13x more than one without. Buy credits and configure a
+  spending cap in X's console.
+</Callout>
+
+On `402` or `usage-capped`, Peal holds queued posts and retries every 30 minutes for up to 24 hours before failing, logging `peal.app_refused` hourly and incrementing `peal.publishing.app_refusals`. Per-workspace X post and link counts are tracked monthly (UTC) in `billing.metered_posts`. Access tokens last 2 hours and are renewed on publish or every 30 days of inactivity.
+
+## TikTok [#tiktok]
+
+Register an app on TikTok for Developers:
+
+1. Add **Login Kit** with HTTPS redirect URI `PUBLIC_URL/connect/tiktok/callback` (use an HTTPS tunnel locally).
+2. Add **Content Posting API** (**Direct Post** enabled) and **Display API**, with scopes `user.info.basic`, `user.info.profile`, `video.publish`, and `video.list`.
+3. Set `TIKTOK_CLIENT_KEY` and `TIKTOK_CLIENT_SECRET`.
+
+Unaudited apps are limited to 5 private-account creators/day and private-only posts. Before scheduling, Peal displays creator nickname, audience choices, interaction toggles, and TikTok consent as required. To allow TikTok photos (and URL-based video pulls), verify your public media domain under **URL properties** and set `TIKTOK_MEDIA_URL_PREFIX`; without it, videos upload in 10 MB chunks and TikTok photo posts are refused.
+
+## Threads, Instagram and Facebook Pages [#meta]
+
+One Meta developer app connects all three platforms through four use cases:
+
+| Use case                        | Connects                               | Permissions                                                                                                                                                                              | Settings                                                             |
+| ------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| **Facebook Login**              | Facebook Pages & Page-linked Instagram | `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`; Instagram: `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`; optional `business_management` | `META_APP_ID`, `META_APP_SECRET` (App basic settings)                |
+| **Instagram** (Instagram Login) | Instagram professional accounts        | `instagram_business_basic`, `instagram_business_content_publish`, `instagram_business_manage_insights`                                                                                   | `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` (Business login settings) |
+| **Instagram** (Unified login)   | Business-portfolio Instagram accounts  | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `instagram_manage_comments`, plus mandatory `instagram_manage_messages`                                     | `META_INSTAGRAM_CONFIG_ID` with `META_APP_ID`, `META_APP_SECRET`     |
+| **Threads**                     | Threads accounts                       | `threads_basic`, `threads_content_publish`                                                                                                                                               | `THREADS_APP_ID`, `THREADS_APP_SECRET` (Threads settings)            |
+
+Instagram offers every configured sign-in path in priority order (first is primary):
+
+| Way in                                        | Requirements                               | Token lifecycle                       | Capabilities & API host                                                   |
+| --------------------------------------------- | ------------------------------------------ | ------------------------------------- | ------------------------------------------------------------------------- |
+| Unified login (`META_INSTAGRAM_CONFIG_ID`)    | Professional account in business portfolio | Never-expiring system user token      | Images/reels/carousels, insights, comments (no DMs); `graph.facebook.com` |
+| Instagram Login (`INSTAGRAM_APP_ID`)          | Professional account, no Page needed       | 60 days, renewed by Peal a week ahead | Images/reels/carousels, insights; `graph.instagram.com`                   |
+| Facebook Login through a Page (`META_APP_ID`) | Professional account linked to a Page      | Non-expiring Page token               | Same plus Graph-only APIs; `graph.facebook.com`                           |
+
+Register the [table](#platform-addresses) redirect, data deletion, and deauthorize URLs on Facebook Login (both `facebook` and `instagram` redirects), Instagram Business Login, Unified login (uses Facebook Login's Instagram redirect and callbacks), and Threads. Meta fetches media from presigned links (valid 2 hours, must be publicly reachable). Peal signs Facebook Login and Unified login calls with `appsecret_proof` (so **Require App Secret** can be enabled; Instagram Login tokens carry no proof). Each Instagram account is capped at 100 API posts per 24 hours. Serving non-role users requires Live mode, Business Verification, and App Review for every permission.
+
+### Set up Unified login [#unified-login]
+
+After Facebook Login works, go to **Use cases** > **Manage messaging & content on Instagram** > **Customize** > **API setup with Unified login** > **Create new configuration**:
+
+1. Select Instagram accounts with a never-expiring system user token; keep `instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`, add `instagram_manage_insights` (leave `ads_management`/`ads_read` off).
+2. Register `PUBLIC_URL/connect/instagram/callback` as the configuration redirect URL, then set `META_INSTAGRAM_CONFIG_ID` (non-secret) and restart.
+
+Configurations are all-or-nothing (Meta always includes `instagram_manage_messages`). Testing in Development mode requires inviting the Instagram account as an Instagram tester from a different business portfolio; Live mode requires Advanced Access for every permission in the configuration. A 60-day token configuration forces manual reconnect (Peal does not request `business_management` renewal). Unsetting `META_INSTAGRAM_CONFIG_ID` stops new Unified sign-ins while keeping existing channels publishing.
+
+<Accordion>
+<AccordionItem title="Comments, direct messages, data deletion & deauthorize">
+
+- **Comments (`PEAL_INBOX_PLATFORMS` with `facebook` and/or `instagram`)**: Add `pages_read_user_content` and `pages_manage_engagement` (Facebook Login Pages), `instagram_manage_comments` (Facebook Login Instagram; Unified login already has it), and `instagram_business_manage_comments` (Instagram Login). Optional at sign-in; App Review required for non-role accounts.
+- **Direct messages (`PEAL_INBOX_MESSAGES` with `facebook` and/or `instagram` + `META_WEBHOOK_VERIFY_TOKEN`)**: Add `pages_messaging` and `pages_manage_metadata` (Facebook Login Pages), `instagram_manage_messages`, `pages_manage_metadata`, and `pages_messaging` (Facebook Login Instagram), and `instagram_business_manage_messages` (Instagram Login; Unified login has no DMs). Configure Webhooks at `PUBLIC_URL/api/platform-events/meta/facebook` and `…/instagram` with `META_WEBHOOK_VERIFY_TOKEN` and subscribe to `messages` and `message_echoes` on a Live app (signatures verified with app secret; payloads read IDs only). Instagram account owners must enable **Allow access to messages** in Connected tools. Peal subscribes via `subscribed_apps` daily and unsubscribes on disconnect or workspace deletion (unreleased channels increment `peal.channels.release.left_subscribed` and log `channelId`, `platform`, `accountId`, and `connection`; remove via Page **Business integrations**, Instagram **Apps and websites**, or `DELETE /{page-id}/subscribed_apps` with an App Access Token). For 7-day human replies past Meta's 24-hour window (`HUMAN_AGENT` tag), get Meta Human Agent review + Business Verification, then set `PEAL_META_HUMAN_AGENT=true`.
+- **Data deletion & deauthorize**: Signed calls to `PUBLIC_URL/api/data-deletion/<app>` delete matching channels/tokens across workspaces idempotently and return a confirmation code plus `PUBLIC_URL/data-deletion/<code>` (matching app-scoped ID, IG ID, or Unified system user/account ID). Signed calls to `PUBLIC_URL/api/data-deletion/<app>/deauthorize` flag affected channels for reconnect without deleting data.
+
+</AccordionItem>
+</Accordion>
+
+## YouTube [#youtube]
+
+Create an OAuth client in Google Cloud:
+
+1. Create a project and enable **YouTube Data API v3**.
+2. Under **Google Auth Platform**, configure an **External** consent screen with scopes `https://www.googleapis.com/auth/youtube.upload` and `https://www.googleapis.com/auth/youtube.readonly`.
+3. Create a **Web application** client with redirect URI `PUBLIC_URL/connect/youtube/callback`, then set `YOUTUBE_CLIENT_ID` and `YOUTUBE_CLIENT_SECRET`.
+
+One connection maps to one channel (including Brand Accounts). Access tokens last 1 hour (auto-renewed on use or monthly) and are revoked on disconnect unless shared by another workspace. While the consent screen stays in **Testing**, only test users can connect and tokens expire after 7 days; publish and verify the app for production. Videos upload in 8 MiB resumable chunks.
+
+| Quota         | Default daily budget          | How Peal uses it                                                                                                     |
+| ------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Video Uploads | 100 (resets midnight Pacific) | Enforced via `YOUTUBE_DAILY_UPLOADS`; excess uploads wait for the next day                                           |
+| API units     | 10,000 units/day              | `YOUTUBE_DAILY_THUMBNAILS` (default 80, ~4,000 units), `YOUTUBE_DAILY_COMMENT_UNITS` (default 3,000), 3,000 reserved |
+
+**Comments in the inbox:** Add `youtube` to `PEAL_INBOX_PLATFORMS` and add sensitive scope `https://www.googleapis.com/auth/youtube.force-ssl` to the consent screen (requested optionally at sign-in; requires Google verification for non-test users).
+
+## Pinterest [#pinterest]
+
+Register an app on `developers.pinterest.com` under **My apps** (with your privacy policy link) to obtain **Trial access**, add exact redirect URI `PUBLIC_URL/connect/pinterest/callback`, and set `PINTEREST_APP_ID` and `PINTEREST_APP_SECRET`. Peal requests `boards:read`, `boards:write`, `pins:read`, `pins:write`, and `user_accounts:read` (no secret boards). Tokens last 30 days and renew a week early (60-day rolling refresh; disconnect deletes Peal's copy only). Images are fetched by Pinterest from 2-hour presigned URLs.
+
+| Access              | Limits                                      | Behavior & setting                                                                              |
+| ------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| **Trial access**    | 1,000 calls/day total                       | Sandbox-only private Pins (no video Pins/analytics); set `PINTEREST_SANDBOX=true`               |
+| **Standard access** | 100 writes + 60 analytics reads/min/account | Real Pins; unset `PINTEREST_SANDBOX` (requires screencast review; reconnect accounts on switch) |
+
+## Google Business Profile [#google-business]
+
+Google grants Business Profile API access per Cloud project:
+
+1. Create/pick a Cloud project, note its project number, and submit **Application for Basic API Access** via the [GBP API contact form](https://support.google.com/business/contact/api_default) from an account managing a verified Business Profile (60+ days active with a website).
+2. Confirm project quota rose from 0 to 300 req/min, then enable **Google My Business API**, **My Business Account Management API**, and **My Business Business Information API**.
+3. Configure an **External** consent screen with scope `https://www.googleapis.com/auth/business.manage`, create a **Web application** client with redirect URI `PUBLIC_URL/connect/googleBusiness/callback` (can share the YouTube client if both APIs live in one project), and set `GOOGLE_BUSINESS_CLIENT_ID` and `GOOGLE_BUSINESS_CLIENT_SECRET`.
+
+Each connection maps to one verified location (up to 200 listed per sign-in). Tokens renew hourly/monthly and revoke on disconnect; Testing consent screens expire after 7 days and unapproved projects return `429`. Photos are fetched from 2-hour presigned URLs, and calls share the 300 req/min quota. Adding `googleBusiness` to `PEAL_INBOX_PLATFORMS` enables [review](/peal-creative/engage/inbox) reads and replies (test on a staging location first). You are bound by [Google's GBP API policies](https://developers.google.com/my-business/content/policies), including notifying owners of profile changes within 48 hours and allowing disconnects.
+
+## Slack [#slack]
+
+At `api.slack.com/apps`, create an app from scratch:
+
+1. Under **OAuth & Permissions**, add bot scopes `incoming-webhook`, `chat:write`, `chat:write.public`, and `files:write`, register `PUBLIC_URL/connect/slack/callback`, and leave token rotation **off** (Peal does not rotate Slack tokens and Slack cannot disable rotation once enabled).
+2. Under **Manage Distribution**, enable public distribution (no directory listing required).
+3. Set `SLACK_CLIENT_ID` and `SLACK_CLIENT_SECRET` (unrelated to `SLACK_ALERTS_WEBHOOK_URL` used by Telemetry/Uptime stacks).
+
+Members choose the destination channel on Slack's install screen. Bot tokens do not expire and are not revoked on single-channel disconnect because one token serves the whole Slack workspace.
+
+## Snapchat [#snapchat]
+
+1. Create a business organization in Snap Ads Manager (with a test Public Profile).
+2. As an Organization Admin in Business Manager (**Business Details** > **OAuth Apps** > **+ OAuth App** — do not use Snap's Developer Portal), register exact redirect URI `PUBLIC_URL/connect/snapchat/callback` (immutable after creation) and save the one-time client secret.
+3. Send your Snap contact the client ID (never the secret) to allowlist it for the Public Profile API.
+4. Only after allowlisting, set `SNAPCHAT_CLIENT_ID` and `SNAPCHAT_CLIENT_SECRET`.
+
+Peal requests `snapchat-profile-api`. Tokens expire hourly and auto-renew; disconnecting deletes Peal's tokens locally.
+
+## WordPress websites [#wordpress]
+
+WordPress sites need no app registration: members connect with their site URL, username, and an application password ([Websites and articles](/peal-creative/channels/websites)), encrypted with `PEAL_TOKEN_KEYS`. Peal calls public HTTPS REST endpoints only; to allow internal hosts, list them in `PEAL_OUTBOUND_ALLOWED_HOSTS` ([Environment variables](/peal-api/self-hosting/environment-variables#channels)) only if every workspace member may reach them.
+
+## WordPress.com [#wordpress-com]
+
+At `developer.wordpress.com/apps`, create a **Web** application with exact redirect URI `PUBLIC_URL/connect/wordpress-com/callback` (no review documented) and set `WORDPRESS_COM_CLIENT_ID` and `WORDPRESS_COM_CLIENT_SECRET`. Peal requests no extra scope, calls core routes through `public-api.wordpress.com`, and flags channels **Reconnect** if a token is rejected.
+
+## DEV and Hashnode [#devto-hashnode]
+
+Neither requires a registered app: members provide a DEV API key or Hashnode personal access token (stored encrypted with `PEAL_TOKEN_KEYS`). Hashnode's API requires a publication on Hashnode's Pro plan.

@@ -23,7 +23,7 @@ its own format.
 | Hermes Agent                | `hermes mcp add peal --url "https://app.peal.social/api/mcp?provider=hermes" --auth oauth` (set `trust: untrusted` in `~/.hermes/config.yaml` per `extensions.com.nousresearch.hermes`) |
 | OpenClaw                    | Add remote server `https://app.peal.social/api/mcp?provider=openclaw` (or install `.claude-plugin/` as a bundle)                                                                        |
 | The skill alone, any agent  | `npx skills add peal-social/peal`, or copy `skills/peal/` to where your agent reads skills                                                                                              |
-| Any other MCP client        | Add the remote server `https://app.peal.social/api/mcp` ([Connect an MCP client](https://docs.peal.social/developers/mcp))                                                              |
+| Any other MCP client        | Add the remote server `https://app.peal.social/api/mcp` ([Connect an MCP client](https://docs.peal.social/peal-api/mcp))                                                                |
 
 Peal's site also serves the skill for discovery, at
 `https://peal.social/.well-known/agent-skills/index.json`, alongside the

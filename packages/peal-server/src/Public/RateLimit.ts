@@ -8,7 +8,6 @@ import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import { RateLimit } from "peal-contract/Authentication";
-import { RateLimited } from "peal-contract/Errors";
 import { rateCard } from "peal-contract/rate-card";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import type { Actor } from "peal-domain-shared/Actor";
@@ -224,10 +223,20 @@ export const RateLimitLive = Layer.effect(
         if (actor._tag === "None") return yield* httpEffect;
         const standing = yield* counter.count(actor.value);
         if (Option.isSome(standing) && standing.value.count > standing.value.limit) {
-          return yield* RateLimited.make({
-            limit: standing.value.limit,
-            retryAfterSeconds: standing.value.reset,
-          });
+          return HttpServerResponse.jsonUnsafe(
+            {
+              _tag: "RateLimited",
+              limit: standing.value.limit,
+              retryAfterSeconds: standing.value.reset,
+            },
+            {
+              status: 429,
+              headers: {
+                "retry-after": String(standing.value.reset),
+                ...standingHeaders(standing.value),
+              },
+            },
+          );
         }
         const response = yield* withIdempotencyGuard(
           idempotencyKeys,

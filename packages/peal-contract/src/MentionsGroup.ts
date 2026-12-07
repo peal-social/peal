@@ -216,6 +216,6 @@ export class MentionsGroup extends HttpApiGroup.make("mentions")
       title: "Mentions",
       description:
         "List and reply to public brand mentions and tags across Instagram, Facebook Pages, and LinkedIn Organization Pages.",
-      externalDocs: docsLink("/developers", "Mentions inbox reference"),
+      externalDocs: docsLink("/peal-api/inbox#reviews-mentions", "Mentions inbox reference"),
     }),
   ) {}

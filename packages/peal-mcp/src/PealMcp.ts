@@ -413,7 +413,7 @@ export const transport = (path: `/${string}` = "/mcp", options: TransportOptions
     name: "peal",
     version: serverVersion,
     description: serverDescription,
-    websiteUrl: "https://docs.peal.social/developers/mcp",
+    websiteUrl: "https://docs.peal.social/peal-api/mcp",
     path,
     allowSessionTermination: true,
     ...(options.allowedOrigins === undefined || options.allowedOrigins.length === 0

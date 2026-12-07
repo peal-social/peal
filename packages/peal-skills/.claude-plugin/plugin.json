@@ -8,7 +8,7 @@
     "email": "hello@peal.social",
     "url": "https://peal.social"
   },
-  "homepage": "https://docs.peal.social/developers/mcp",
+  "homepage": "https://docs.peal.social/peal-api/mcp",
   "privacyPolicyUrl": "https://peal.social/privacy",
   "repository": "https://github.com/peal-social/peal",
   "license": "Apache-2.0",

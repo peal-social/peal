@@ -16,7 +16,7 @@ export class PealApi implements ICredentialType {
 
   displayName = "Peal API";
 
-  documentationUrl = "https://docs.peal.social/developers/n8n";
+  documentationUrl = "https://docs.peal.social/peal-api/automations";
 
   icon: Icon = {
     dark: "file:../icons/peal.dark.svg",

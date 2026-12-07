@@ -89,3 +89,108 @@ export const highlightedSource = (encoded: string): string =>
   decodeHighlighted(encoded)
     .map((runs) => runs.map((run) => run.text).join(""))
     .join("\n");
+
+export interface PealCodeThemeRule {
+  scope?: string[];
+  settings: {
+    background?: string;
+    foreground: string;
+  };
+}
+
+export interface PealCodeTheme {
+  colors: {
+    "editor.background": string;
+    "editor.foreground": string;
+  };
+  name: string;
+  settings: PealCodeThemeRule[];
+  type: "dark" | "light";
+}
+
+const themeColour = (name: CodeTokenKind | "background" | "foreground"): string =>
+  `var(--code-${name})`;
+
+const themeScopes: Readonly<Record<CodeTokenKind, readonly string[]>> = {
+  comment: ["comment", "punctuation.definition.comment", "string.quoted.docstring"],
+  constant: [
+    "constant.numeric",
+    "constant.language",
+    "constant.character",
+    "support.constant",
+    "variable.language.this",
+    "variable.language.self",
+    "variable.language.super",
+  ],
+  deleted: ["invalid", "markup.deleted", "punctuation.definition.deleted"],
+  keyword: [
+    "keyword",
+    "keyword.operator.new",
+    "keyword.operator.expression",
+    "keyword.operator.word",
+    "storage",
+    "storage.type.function",
+    "storage.modifier",
+    "support.type.property-name.json",
+    "punctuation.support.type.property-name",
+    "variable.other.normal.shell",
+    "constant.other.option",
+    "entity.name.tag",
+  ],
+  punctuation: [
+    "punctuation",
+    "keyword.operator",
+    "meta.brace",
+    "punctuation.definition.template-expression",
+    "punctuation.separator.key-value",
+    "constant.character.escape.line-continuation",
+  ],
+  string: ["string", "punctuation.definition.string", "string.quoted", "string.template"],
+  type: [
+    "entity.name.type",
+    "entity.name.class",
+    "entity.other.inherited-class",
+    "support.class",
+    "support.type",
+    "storage.type.java",
+    "storage.type.generic.java",
+    "storage.type.object.array.java",
+    "storage.type.cs",
+    "entity.name.type.rust",
+  ],
+};
+
+// Names that read as plain text, though their grammar files them under a kind:
+// a Java import's package path, a shell command's bare arguments.
+const plainScopes: readonly string[] = [
+  "storage.modifier.import.java",
+  "storage.modifier.package.java",
+  "string.unquoted.argument",
+];
+
+/**
+ * Peal's Shiki theme (DESIGN.md, Code): every TextMate scope maps onto
+ * `peal-ui`'s `--code-*` CSS variables rather than literal hex values, so
+ * `tokens.css` stays the single source of truth across light and dark modes.
+ */
+export const buildPealCodeTheme = (name: string, type: "dark" | "light"): PealCodeTheme => ({
+  colors: {
+    "editor.background": themeColour("background"),
+    "editor.foreground": themeColour("foreground"),
+  },
+  name,
+  settings: [
+    {
+      settings: {
+        background: themeColour("background"),
+        foreground: themeColour("foreground"),
+      },
+    },
+    ...Object.entries(themeScopes).map(([kind, scope]) => ({
+      scope: [...scope],
+      settings: { foreground: `var(--code-${kind})` },
+    })),
+    { scope: [...plainScopes], settings: { foreground: themeColour("foreground") } },
+  ],
+  type,
+});

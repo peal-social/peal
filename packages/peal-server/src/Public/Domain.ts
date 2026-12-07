@@ -8,6 +8,7 @@ import {
   Forbidden,
   InvalidRequest,
   Unauthenticated,
+  WorkspaceHeaderRequired,
   WorkspaceNotFound,
 } from "peal-contract/Errors";
 import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
@@ -20,7 +21,7 @@ import { Authenticator } from "../Auth/Authenticator.ts";
 // contract's errors.
 
 /** The errors the session and the permission guards answer, as the contract writes them. */
-export type CommonError = Unauthenticated | Forbidden | WorkspaceNotFound;
+export type CommonError = Unauthenticated | Forbidden | WorkspaceHeaderRequired | WorkspaceNotFound;
 
 const common = (error: {
   readonly _tag: string;
@@ -108,9 +109,10 @@ export const answer =
 /**
  * The workspace a request acts in: its `Peal-Workspace` header, else the
  * credential's own (an API key's). No credential Peal accepts is a 401
- * before anything else; a workspace the caller is not a member of, or none
- * at all, is the contract's 404 `WorkspaceNotFound`. The model's own session
- * judges the call again.
+ * before anything else; an unbound credential that omits `Peal-Workspace` is
+ * a 400 `WorkspaceHeaderRequired`; a workspace the caller is not a member of,
+ * or that does not exist, is the contract's 404 `WorkspaceNotFound`. The
+ * model's own session judges the call again.
  */
 export const workspaceOf = Effect.fn(function* (
   headers: Headers.Headers,
@@ -131,13 +133,12 @@ export const callerOf = Effect.fn(function* (
 ) {
   const authenticator = yield* Authenticator;
   const actor = yield* authenticator.authenticate(headers, options).pipe(answer({}));
-  const workspaceId = Option.fromUndefinedOr(asked).pipe(
+  const trimmedAsked = asked?.trim();
+  const workspaceId = Option.fromUndefinedOr(trimmedAsked === "" ? undefined : trimmedAsked).pipe(
     Option.orElse(() => (actor._tag === "Member" ? Option.some(actor.workspaceId) : Option.none())),
   );
   if (Option.isNone(workspaceId)) {
-    return yield* WorkspaceNotFound.make({
-      message: "Name the workspace the request acts in with the `Peal-Workspace` header.",
-    });
+    return yield* WorkspaceHeaderRequired.make({});
   }
   return { actor, workspaceId: WorkspaceId.make(workspaceId.value) };
 });

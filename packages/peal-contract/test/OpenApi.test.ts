@@ -65,6 +65,25 @@ describe("the OpenAPI document", () => {
       if (method !== "get") expect(headers, `${method} ${path}`).toContain("idempotency-key");
     }
   });
+  it("declares every query limit parameter as a bounded integer", () => {
+    const limits = operations.flatMap(({ path, method, operation }) =>
+      (operation.parameters ?? []).flatMap((parameter) =>
+        "in" in parameter && parameter.in === "query" && parameter.name === "limit"
+          ? [{ where: `${method.toUpperCase()} ${path}`, schema: parameter.schema }]
+          : [],
+      ),
+    );
+    expect(limits.length).toBeGreaterThan(20);
+    for (const { where, schema } of limits) {
+      expect(schema, where).toMatchObject({ type: "integer" });
+      const bounded = schema as { readonly minimum?: unknown; readonly maximum?: unknown };
+      expect(typeof bounded.minimum === "number" && bounded.minimum >= 1, where).toBe(true);
+      expect(
+        typeof bounded.maximum === "number" && bounded.maximum >= (bounded.minimum as number),
+        where,
+      ).toBe(true);
+    }
+  });
 });
 
 describe("the error catalogue", () => {
@@ -80,6 +99,7 @@ describe("the error catalogue", () => {
         "invalid_request",
         "unauthenticated",
         "forbidden",
+        "workspace_header_required",
         "workspace_not_found",
         "post_not_found",
         "not_found",

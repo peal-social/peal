@@ -117,7 +117,13 @@ describe("partner accounts, served", () => {
           bearer(key),
         );
         assert.strictEqual(again.status, 409);
-        assert.strictEqual(again.body.workspaceId, customer);
+        assert.deepStrictEqual(again.body, {
+          _tag: "ExternalIdTaken",
+          code: "external_id_in_use",
+          message:
+            "A customer workspace with this externalId already exists. Call GET /api/partner/workspaces to look up its id.",
+          workspaceId: customer,
+        });
         const listed = yield* call(
           HttpClientRequest.get("/api/partner/workspaces"),
           bearer(reader),

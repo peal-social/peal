@@ -74,7 +74,7 @@ export interface PlatformEntry {
 }
 
 const wordpress: Omit<PlatformEntry, "group"> = {
-  docs: "platforms/wordpress",
+  docs: "peal-creative/channels/platforms/wordpress",
   mark: markOf(siWordpress),
   name: "WordPress",
 };
@@ -82,74 +82,90 @@ const wordpress: Omit<PlatformEntry, "group"> = {
 // Both kinds of WordPress site are one entry, whose page leads to each.
 const channelEntries: Readonly<Record<ChannelPlatform, Omit<PlatformEntry, "group">>> = {
   bluesky: {
-    docs: "platforms/bluesky",
+    docs: "peal-creative/channels/platforms/bluesky",
     mark: markOf(siBluesky),
     name: "Bluesky",
   },
-  devto: { docs: "platforms/devto", mark: markOf(siDevdotto), name: "DEV" },
-  discord: { docs: "platforms/discord", mark: discordMark, name: "Discord" },
+  devto: {
+    docs: "peal-creative/channels/platforms/devto",
+    mark: markOf(siDevdotto),
+    name: "DEV",
+  },
+  discord: {
+    docs: "peal-creative/channels/platforms/discord",
+    mark: discordMark,
+    name: "Discord",
+  },
   facebook: {
-    docs: "platforms/facebook",
+    docs: "peal-creative/channels/platforms/facebook",
     mark: markOf(siFacebook),
     name: "Facebook",
   },
   googleBusiness: {
-    docs: "platforms/google-business",
+    docs: "peal-creative/channels/platforms/google-business",
     mark: ownMark(googleBusinessProfile),
     name: "Google Business Profile",
   },
   hashnode: {
-    docs: "platforms/hashnode",
+    docs: "peal-creative/channels/platforms/hashnode",
     mark: markOf(siHashnode),
     name: "Hashnode",
   },
   instagram: {
-    docs: "platforms/instagram",
+    docs: "peal-creative/channels/platforms/instagram",
     mark: markOf(siInstagram),
     name: "Instagram",
   },
   linkedin: {
-    docs: "platforms/linkedin",
+    docs: "peal-creative/channels/platforms/linkedin",
     mark: ownMark(linkedin),
     name: "LinkedIn",
   },
   mastodon: {
-    docs: "platforms/mastodon",
+    docs: "peal-creative/channels/platforms/mastodon",
     mark: markOf(siMastodon),
     name: "Mastodon",
   },
   pinterest: {
-    docs: "platforms/pinterest",
+    docs: "peal-creative/channels/platforms/pinterest",
     mark: markOf(siPinterest),
     name: "Pinterest",
   },
-  slack: { docs: "platforms/slack", mark: slackMark, name: "Slack" },
+  slack: {
+    docs: "peal-creative/channels/platforms/slack",
+    mark: slackMark,
+    name: "Slack",
+  },
   snapchat: {
-    docs: "platforms/snapchat",
+    docs: "peal-creative/channels/platforms/snapchat",
     mark: markOf(siSnapchat),
     name: "Snapchat",
   },
   telegram: {
-    docs: "platforms/telegram",
+    docs: "peal-creative/channels/platforms/telegram",
     mark: telegramMark,
     name: "Telegram",
   },
   threads: {
-    docs: "platforms/threads",
+    docs: "peal-creative/channels/platforms/threads",
     mark: markOf(siThreads),
     name: "Threads",
   },
-  tiktok: { docs: "platforms/tiktok", mark: markOf(siTiktok), name: "TikTok" },
+  tiktok: {
+    docs: "peal-creative/channels/platforms/tiktok",
+    mark: markOf(siTiktok),
+    name: "TikTok",
+  },
   whatsapp: {
-    docs: "guides/engage/inbox#direct-messages",
+    docs: "peal-creative/channels/platforms/whatsapp",
     mark: markOf(siWhatsapp),
     name: "WhatsApp",
   },
   wordpress,
   wordpressCom: wordpress,
-  x: { docs: "platforms/x", mark: markOf(siX), name: "X" },
+  x: { docs: "peal-creative/channels/platforms/x", mark: markOf(siX), name: "X" },
   youtube: {
-    docs: "platforms/youtube",
+    docs: "peal-creative/channels/platforms/youtube",
     mark: markOf(siYoutube),
     name: "YouTube",
   },
@@ -157,46 +173,46 @@ const channelEntries: Readonly<Record<ChannelPlatform, Omit<PlatformEntry, "grou
 
 const adEntries: Readonly<Record<AdNetwork, Omit<PlatformEntry, "group">>> = {
   google: {
-    docs: "guides/engage/ads#google",
+    docs: "peal-creative/engage/ads",
     mark: markOf(siGoogleads),
     name: "Google Ads",
   },
   linkedin: {
-    docs: "guides/engage/ads",
+    docs: "peal-creative/engage/ads",
     mark: ownMark(linkedin),
     name: "LinkedIn Ads",
   },
-  meta: { docs: "guides/engage/ads", mark: markOf(siMeta), name: "Meta ads" },
+  meta: {
+    docs: "peal-creative/engage/ads",
+    mark: markOf(siMeta),
+    name: "Meta ads",
+  },
   microsoft: {
-    docs: "guides/engage/ads",
+    docs: "peal-creative/engage/ads",
     mark: ownMark(microsoft),
     name: "Microsoft Ads",
   },
   pinterest: {
-    docs: "guides/engage/ads",
+    docs: "peal-creative/engage/ads",
     mark: markOf(siPinterest),
     name: "Pinterest Ads",
   },
   reddit: {
-    docs: "guides/engage/ads",
+    docs: "peal-creative/engage/ads",
     mark: markOf(siReddit),
     name: "Reddit Ads",
   },
   snapchat: {
-    docs: "guides/engage/ads",
+    docs: "peal-creative/engage/ads",
     mark: markOf(siSnapchat),
     name: "Snapchat Ads",
   },
   tiktok: {
-    docs: "guides/engage/ads",
+    docs: "peal-creative/engage/ads",
     mark: markOf(siTiktok),
     name: "TikTok Ads",
   },
-  x: {
-    docs: "guides/engage/ads",
-    mark: markOf(siX),
-    name: "X Ads",
-  },
+  x: { docs: "peal-creative/engage/ads", mark: markOf(siX), name: "X Ads" },
 };
 
 // The contract's chats are those connected with a pasted secret; Slack is

@@ -491,7 +491,7 @@ const scheduling = [
 ];
 
 const postsDocs = OpenApi.annotations({
-  externalDocs: docsLink("/developers/posting", "Posting through the API"),
+  externalDocs: docsLink("/peal-api/posting", "Posting through the API"),
 });
 const doc = (summary: string, description: string, page?: string) =>
   OpenApi.annotations({
@@ -511,7 +511,7 @@ export class PostsGroup extends HttpApiGroup.make("posts")
       doc(
         "List the posts",
         `Lists the workspace's posts, newest first, ${defaultPostPageSize} a page unless \`limit\` says otherwise, of one \`status\` or all. Read a post for its content and targets. Needs post:read.`,
-        "/developers/posting/list",
+        "/peal-api/posting#list",
       ),
     ),
   )
@@ -541,7 +541,7 @@ export class PostsGroup extends HttpApiGroup.make("posts")
       doc(
         "Create a post",
         "Writes a post for some of the workspace's social accounts, one target each. Parts may reference uploaded `media` ids or inline public HTTPS URLs (in `media` or `mediaUrls`), which Peal imports and probes transparently. With a `schedule` it gets its time at once (`now` sends it), or waits for an approval where the workspace holds posts; without, it is a draft. Pass `recycling` alongside `schedule` to start an evergreen recycling rule in the same request. Send an `Idempotency-Key`: a retry then makes one post. Needs post:create, post:schedule to give it a time or recycle, and media:upload when importing inline URLs.",
-        "/developers/posting",
+        "/peal-api/posting",
       ),
     ),
   )
@@ -648,7 +648,7 @@ export class PostsGroup extends HttpApiGroup.make("posts")
       doc(
         "Schedule a post",
         "Gives a draft its time, or moves a post waiting for its time or for an approval: an instant, a wall-clock time, or a queue's next free time. Where the workspace holds posts, it waits for an approval instead. Needs post:schedule.",
-        "/developers/posting/queues",
+        "/peal-api/posting/queues",
       ),
     ),
   )
@@ -723,7 +723,7 @@ export class PostsGroup extends HttpApiGroup.make("posts")
       doc(
         "Retry all retryable failed targets",
         "Sends every retryable failed target of a post again in one call, each in a new round from the part after its last live part. Unconfirmed targets are never retried blindly: inspect them on the platform and confirm or retry each target individually. Refuses with InvalidTransition when no target is a retryable failure. Needs post:schedule.",
-        "/developers/posting/published",
+        "/peal-api/posting#published",
       ),
     ),
   )
@@ -737,7 +737,7 @@ export class PostsGroup extends HttpApiGroup.make("posts")
       doc(
         "Retry a target",
         "Sends a failed or unconfirmed target again, now, from the part after the last one live. Check an unconfirmed one on the platform first: it may be live. Needs post:schedule.",
-        "/developers/posting/published",
+        "/peal-api/posting#published",
       ),
     ),
   )
@@ -752,7 +752,7 @@ export class PostsGroup extends HttpApiGroup.make("posts")
       doc(
         "Confirm a target",
         "Records what you found on the platform for an unconfirmed target: live, or not there. The post's result is revised. Needs post:schedule.",
-        "/developers/posting/published",
+        "/peal-api/posting#published",
       ),
     ),
   )
@@ -780,7 +780,7 @@ export class PostsGroup extends HttpApiGroup.make("posts")
       doc(
         "Edit a live post",
         "Replaces the text of one part of a published post on one social account's platform, checked as scheduling checks it. The change goes out in the background: read the post to follow it. Needs post:publish.",
-        "/developers/posting/published",
+        "/peal-api/posting#published",
       ),
     ),
   )
@@ -794,7 +794,7 @@ export class PostsGroup extends HttpApiGroup.make("posts")
       doc(
         "Delete a live post from a platform",
         "Deletes a published post from one social account's platform, every part of it, the last first. A failed removal may be asked again. Needs post:publish.",
-        "/developers/posting/published",
+        "/peal-api/posting#published",
       ),
     ),
   )
@@ -808,7 +808,7 @@ export class PostsGroup extends HttpApiGroup.make("posts")
       doc(
         "Pin a live post",
         "Pins a published post on one social account's platform where supported (Mastodon, Bluesky, Telegram, Slack). Runs through the durable change journal in the background: read the post to follow it. Platforms without pinning end the change with `notSupported`. Needs post:publish.",
-        "/developers/posting/published",
+        "/peal-api/posting#published",
       ),
     ),
   )
@@ -822,7 +822,7 @@ export class PostsGroup extends HttpApiGroup.make("posts")
       doc(
         "Unpin a live post",
         "Unpins a published post on one social account's platform where supported (Mastodon, Bluesky, Telegram, Slack). Runs through the durable change journal in the background: read the post to follow it. Needs post:publish.",
-        "/developers/posting/published",
+        "/peal-api/posting#published",
       ),
     ),
   )
@@ -837,7 +837,7 @@ export class PostsGroup extends HttpApiGroup.make("posts")
       doc(
         "Toggle comments on a live post",
         "Enables or disables comments on a published post where supported (Instagram, Bluesky). Runs through the durable change journal in the background: read the post to follow it. Platforms without comment toggling end the change with `notSupported`. Needs post:publish.",
-        "/developers/posting/published",
+        "/peal-api/posting#published",
       ),
     ),
   )
@@ -852,7 +852,7 @@ export class PostsGroup extends HttpApiGroup.make("posts")
       doc(
         "Update live post metadata",
         "Updates platform metadata on a published post where supported (YouTube title, description, tags, category, visibility, playlist, made-for-kids, embeddable, language; Pinterest title, description, board, board section, link). Runs through the durable change journal in the background. Needs post:publish.",
-        "/developers/posting/published",
+        "/peal-api/posting#published",
       ),
     ),
   )
@@ -867,7 +867,7 @@ export class PostsGroup extends HttpApiGroup.make("posts")
       doc(
         "Approve a post",
         "Approves a post that waits for an approval, naming the request and the subject hash its `approval` gave. It gets its time, or goes back to draft if its time passed meanwhile. An API key approves only what a member asked for in person. Needs post:approve.",
-        "/guides/posts/review",
+        "/peal-creative/posts/review",
       ),
     ),
   )
@@ -882,7 +882,7 @@ export class PostsGroup extends HttpApiGroup.make("posts")
       doc(
         "Send a post back for changes",
         "Sends a post that waits for an approval back to draft, naming the request and the subject hash its `approval` gave. Needs post:approve.",
-        "/guides/posts/review",
+        "/peal-creative/posts/review",
       ),
     ),
   )
@@ -916,7 +916,7 @@ export class ApprovalsGroup extends HttpApiGroup.make("approvals")
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/guides/posts/review", "Approvals") }),
+    OpenApi.annotations({ externalDocs: docsLink("/peal-creative/posts/review", "Approvals") }),
   )
   .prefix("/api/v1/approval-settings") {}
 
@@ -932,11 +932,11 @@ export class PendingApprovalsGroup extends HttpApiGroup.make("pendingApprovals")
       doc(
         "List the posts waiting for an approval",
         `Lists the workspace's posts waiting for an approval, newest first, ${defaultPostPageSize} a page unless \`limit\` says otherwise: the same as listing the posts with \`status=pendingApproval\`. Approve or reject each. Needs post:read.`,
-        "/guides/posts/review",
+        "/peal-creative/posts/review",
       ),
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/guides/posts/review", "Approvals") }),
+    OpenApi.annotations({ externalDocs: docsLink("/peal-creative/posts/review", "Approvals") }),
   )
   .prefix("/api/v1/approvals") {}

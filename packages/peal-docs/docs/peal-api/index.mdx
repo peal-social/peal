@@ -1,0 +1,92 @@
+---
+title: PealAPI
+description: Build integrations with Peal's 418-operation HTTP API, TypeScript SDK, CLI, MCP server, webhooks, and self-hosting stack.
+sidebar:
+  icon: code-xml
+  order: 1
+---
+
+PealAPI exposes workspaces, social accounts, media uploads, publishing, inbox and CRM, analytics, ads, conversions, automations, programmatic connect, BYO OAuth apps, and webhooks under `/api/v1` — backed by an OpenAPI 3.1 contract (`2026-12-01`) and the zero-dependency `@peal-social/sdk`.
+
+The public HTTP API ships 418 operations across 44 tags (`https://app.peal.social/api/v1/openapi.json`). Website articles, notifications, the writing assistant, and billing changes remain in the web app, CLI, and MCP.
+
+<Prompt description="Using a coding agent? Start here." actions={["copy"]}>
+  Read https://docs.peal.social/peal-api/llms.txt and follow the PealAPI
+  quickstart. Read PEAL_API_KEY from the environment, verify GET
+  /api/v1/workspace, list active accounts from GET /api/v1/social-accounts, and
+  ask me to confirm before scheduling or publishing any public post.
+</Prompt>
+
+## Start here [#start-here]
+
+<CardGroup cols={2}>
+  <Card title="API quickstart" href="/peal-api/quickstart" icon="terminal">
+    Authenticate, upload media with `waitForMedia`, and schedule a post in five
+    minutes.
+  </Card>
+  <Card title="API conventions" href="/peal-api/conventions" icon="book-open">
+    Auth, `Peal-Workspace`, `Peal-Version`, cursor paging, rate limits,
+    idempotency, and errors.
+  </Card>
+  <Card title="Webhooks" href="/peal-api/webhooks" icon="webhook">
+    Verify Standard Webhooks HMAC-SHA256 signatures, handle retries, and inspect
+    all 48 events.
+  </Card>
+  <Card title="API reference" href="/reference" icon="braces">
+    Every `/api/v1` endpoint, schema, and error envelope generated from OpenAPI
+    3.1.
+  </Card>
+</CardGroup>
+
+## API surfaces [#surfaces]
+
+<CardGroup cols={2}>
+  <Card title="Posting & queues" href="/peal-api/posting" icon="square-pen">
+    Validate, schedule, bulk-import CSVs, manage queues, evergreen recycling,
+    and RSS feeds.
+  </Card>
+  <Card title="Inbox, CRM & broadcasts" href="/peal-api/inbox" icon="inbox">
+    89 operations across 9 DM platforms, comments, reviews, mentions, contacts,
+    labels, and broadcasts.
+  </Card>
+  <Card
+    title="Analytics & reporting"
+    href="/peal-api/analytics"
+    icon="bar-chart-3"
+  >
+    37 operations for post timelines, dashboards, best times, demographics, and
+    CSV/NDJSON exports.
+  </Card>
+  <Card title="Ads, conversions & rules" href="/peal-api/ads" icon="megaphone">
+    107+ operations across 9 ad networks, post boosts, tracking tags,
+    conversions, and ad rules.
+  </Card>
+  <Card title="Automations & n8n" href="/peal-api/automations" icon="workflow">
+    Event rules, drip sequences, versioned chat workflows, ad rules, and
+    `@peal-social/n8n-nodes-peal`.
+  </Card>
+  <Card title="Embedding & BYO OAuth" href="/peal-api/embedding" icon="users">
+    Partner workspaces, hosted connect links, headless `/api/v1/connect`, and
+    `/api/v1/oauth-apps`.
+  </Card>
+</CardGroup>
+
+## Clients & operations [#clients]
+
+<CardGroup cols={2}>
+  <Card title="TypeScript SDK" href="/peal-api/sdks" icon="package">
+    `@peal-social/sdk` for Node.js, Bun, Deno, and bundlers — typed from OpenAPI
+    3.1.
+  </Card>
+  <Card title="Command line" href="/peal-api/cli" icon="terminal">
+    Standalone `peal` binary with JSON output across 16 command groups.
+  </Card>
+  <Card title="MCP & AI agents" href="/peal-api/mcp" icon="bot">
+    Streamable HTTP MCP server (`/api/mcp`), OAuth 2.1, agent safety, and 129
+    safe tools.
+  </Card>
+  <Card title="Self-hosting" href="/peal-api/self-hosting" icon="server">
+    Deploy Peal on your own servers with Postgres, S3-compatible storage, and
+    full env-var reference.
+  </Card>
+</CardGroup>

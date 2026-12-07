@@ -1,4 +1,7 @@
+import * as HttpApi from "effect/http-api/HttpApi";
+import type * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
+import type * as SchemaAST from "effect/SchemaAST";
 
 /**
  * The query of a list read a page at a time: `cursor` is the `nextCursor`
@@ -29,3 +32,179 @@ export const nextCursor = Schema.NullOr(
 /** A page of a list: its items, and the cursor of the next one. */
 export const pageOf = <S extends Schema.Top>(item: S, identifier: string) =>
   Schema.Struct({ items: Schema.Array(item), nextCursor }).annotate({ identifier });
+
+interface LimitBounds {
+  readonly minimum?: number;
+  readonly maximum?: number;
+  readonly description?: string;
+}
+
+const CheckAnnotation = Schema.Struct({
+  description: Schema.optionalKey(Schema.String),
+  representation: Schema.optionalKey(
+    Schema.Struct({
+      id: Schema.String,
+      payload: Schema.optionalKey(Schema.Unknown),
+    }),
+  ),
+});
+const BoundsPayload = Schema.Struct({
+  minimum: Schema.optionalKey(Schema.Number),
+  maximum: Schema.optionalKey(Schema.Number),
+});
+const decodeCheckAnnotation = Schema.decodeUnknownOption(CheckAnnotation);
+const decodeBoundsPayload = Schema.decodeUnknownOption(BoundsPayload);
+
+interface MutableLimitState {
+  isInt: boolean;
+  minimum: number | undefined;
+  maximum: number | undefined;
+  description: string | undefined;
+}
+
+const boundRepresentationIds = new Set([
+  "effect/schema/isBetween",
+  "effect/schema/isGreaterThanOrEqualTo",
+  "effect/schema/isLessThanOrEqualTo",
+]);
+
+const checksOf = (ast: SchemaAST.AST): ReadonlyArray<{ readonly annotations?: unknown }> =>
+  "checks" in ast && Array.isArray(ast.checks) ? ast.checks : [];
+
+const descriptionOf = (ast: SchemaAST.AST): string | undefined =>
+  typeof ast.annotations?.["description"] === "string" ? ast.annotations["description"] : undefined;
+
+const applyBoundsPayload = (state: MutableLimitState, payload: unknown): void => {
+  const bounds = decodeBoundsPayload(payload);
+  if (bounds._tag === "None") return;
+  if (bounds.value.minimum !== undefined) state.minimum = bounds.value.minimum;
+  if (bounds.value.maximum !== undefined) state.maximum = bounds.value.maximum;
+};
+
+const applyCheckAnnotation = (state: MutableLimitState, annotations: unknown): void => {
+  const parsed = decodeCheckAnnotation(annotations);
+  if (parsed._tag === "None") return;
+  if (parsed.value.description !== undefined) state.description = parsed.value.description;
+  const repr = parsed.value.representation;
+  if (repr === undefined) return;
+  if (repr.id === "effect/schema/isInt") {
+    state.isInt = true;
+  } else if (boundRepresentationIds.has(repr.id)) {
+    applyBoundsPayload(state, repr.payload);
+  }
+};
+
+const toLimitBounds = (state: MutableLimitState): LimitBounds | undefined => {
+  if (!state.isInt) return undefined;
+  return {
+    ...(state.minimum === undefined ? {} : { minimum: state.minimum }),
+    ...(state.maximum === undefined ? {} : { maximum: state.maximum }),
+    ...(state.description === undefined ? {} : { description: state.description }),
+  };
+};
+
+const extractLimitBounds = (ast: SchemaAST.AST): LimitBounds | undefined => {
+  const state: MutableLimitState = {
+    isInt: false,
+    minimum: undefined,
+    maximum: undefined,
+    description: descriptionOf(ast),
+  };
+
+  for (const check of checksOf(ast)) {
+    applyCheckAnnotation(state, check.annotations);
+  }
+
+  return toLimitBounds(state);
+};
+
+const openApiPathOf = (path: string): string => path.replaceAll(/:([^/]+)/gu, "{$1}");
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const httpMethods = ["get", "post", "put", "patch", "delete"] as const;
+
+const recordEndpointLimitBounds = (
+  boundsByOp: Map<string, LimitBounds>,
+  method: string,
+  path: string,
+  query: { readonly ast: SchemaAST.AST } | undefined,
+): void => {
+  if (query === undefined || query.ast._tag !== "Objects") return;
+  const limitProp = query.ast.propertySignatures.find((prop) => prop.name === "limit");
+  if (limitProp === undefined) return;
+  const bounds = extractLimitBounds(limitProp.type);
+  if (bounds !== undefined) {
+    boundsByOp.set(`${method.toLowerCase()} ${openApiPathOf(path)}`, bounds);
+  }
+};
+
+const collectLimitBounds = <Id extends string, Groups extends HttpApiGroup.Constraint>(
+  api: HttpApi.HttpApi<Id, Groups>,
+): Map<string, LimitBounds> => {
+  const boundsByOp = new Map<string, LimitBounds>();
+  HttpApi.reflect(api, {
+    onGroup: () => {},
+    onEndpoint: ({ endpoint }) => {
+      recordEndpointLimitBounds(boundsByOp, endpoint.method, endpoint.path, endpoint.query);
+    },
+  });
+  return boundsByOp;
+};
+
+const limitSchemaOf = (bounds: LimitBounds): Record<string, unknown> => ({
+  type: "integer",
+  ...(bounds.minimum === undefined ? {} : { minimum: bounds.minimum }),
+  ...(bounds.maximum === undefined ? {} : { maximum: bounds.maximum }),
+  ...(bounds.description === undefined ? {} : { description: bounds.description }),
+});
+
+const rewriteLimitParameters = (operation: unknown, bounds: LimitBounds | undefined): void => {
+  if (bounds === undefined || !isRecord(operation) || !Array.isArray(operation["parameters"])) {
+    return;
+  }
+  for (const parameter of operation["parameters"]) {
+    if (!isRecord(parameter) || parameter["in"] !== "query" || parameter["name"] !== "limit") {
+      continue;
+    }
+    parameter["schema"] = limitSchemaOf(bounds);
+  }
+};
+
+const rewritePathItemLimits = (
+  path: string,
+  pathItem: unknown,
+  boundsByOp: ReadonlyMap<string, LimitBounds>,
+): void => {
+  if (!isRecord(pathItem)) return;
+  for (const method of httpMethods) {
+    rewriteLimitParameters(pathItem[method], boundsByOp.get(`${method} ${path}`));
+  }
+};
+
+/**
+ * Rewrites integer `limit` query parameters in the generated OpenAPI 3.1
+ * document from `{ type: "string" }` (the wire form of `NumberFromString` /
+ * `FiniteFromString`) to `{ type: "integer", minimum, maximum, description }`
+ * so OpenAPI docs and generated SDKs accept numeric `limit` values while the
+ * server continues decoding URL query strings.
+ */
+export const applyNumericLimitSchemas = <
+  Id extends string,
+  Groups extends HttpApiGroup.Constraint,
+  S extends Record<string, unknown>,
+>(
+  api: HttpApi.HttpApi<Id, Groups>,
+  spec: S,
+): S => {
+  const paths = spec["paths"];
+  if (!isRecord(paths)) return spec;
+
+  const boundsByOp = collectLimitBounds(api);
+  for (const [path, pathItem] of Object.entries(paths)) {
+    rewritePathItemLimits(path, pathItem, boundsByOp);
+  }
+
+  return spec;
+};

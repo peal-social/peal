@@ -1,14 +1,29 @@
 import { defineConfig } from "blume";
+import type { ComponentMarkdown } from "blume";
 import { anthropic } from "blume/ai";
 import { turnstile } from "blume/captcha";
 import { node } from "blume/deploy";
 import { memory } from "blume/ratelimit";
 import { openapi } from "blume/reference";
+import { Option, Schema } from "effect";
 
+import { pealDarkCodeTheme, pealLightCodeTheme } from "./code-theme.ts";
+import { diagramMarkdown } from "./components/diagram-data.ts";
 import { platformVariables } from "./platform-variables.ts";
 import { pricingVariables } from "./pricing-variables.ts";
 import { redirects } from "./redirects.ts";
 import { retentionVariables } from "./retention-variables.ts";
+
+const DiagramPropsSchema = Schema.Struct({
+  caption: Schema.optional(Schema.String),
+  title: Schema.optional(Schema.String),
+  variant: Schema.optional(Schema.String),
+});
+
+const decodeDiagramProps = Schema.decodeUnknownOption(DiagramPropsSchema);
+
+const serializeDiagram: ComponentMarkdown = ({ props }) =>
+  diagramMarkdown(Option.getOrElse(decodeDiagramProps(props), () => ({})));
 
 // Values that differ per deployment come from the environment, so the same
 // sources build anyone's copy of the docs. Each is optional: an unset or empty
@@ -83,6 +98,9 @@ export default defineConfig({
         "Peal is an open-source social media scheduling platform: teams write a post once, schedule it across platforms and see how it performs. It can be self-hosted with Postgres and an S3-compatible store. The API reference lists every HTTP endpoint.",
       enabled: true,
     },
+    markdownComponents: {
+      Diagram: serializeDiagram,
+    },
   },
   ai: { assistant: assistant() },
   deployment: deployment(),
@@ -91,12 +109,14 @@ export default defineConfig({
   // The public repository, which the footer links to, and each page's
   // "Edit this page" link (dir is where the docs sit in it).
   github: { dir: "packages/peal-docs", owner: "peal-social", repo: "peal" },
-  i18n: {
-    defaultLocale: "en",
-    locales: [
-      { code: "en", label: "English" },
-      { code: "fr", label: "Français" },
-    ],
+  // Peal's dual-theme Shiki syntax palette driven by `--code-*` variables.
+  markdown: {
+    code: {
+      theme: {
+        dark: pealDarkCodeTheme,
+        light: pealLightCodeTheme,
+      },
+    },
   },
   // The mark shows beside the title. Blume finds the favicon and the Apple
   // touch icon in public/ by their file names.
@@ -108,53 +128,37 @@ export default defineConfig({
   // docs image's serve.ts writes into X-Forwarded-For. The count is the
   // server's own memory, exact as the image runs one process.
   rateLimit: memory({ requests: 10, window: 600 }),
-  // One tab per reader, each a folder of docs/ (DESIGN.md, Docs): the
-  // loose pages at the root are Get started.
+  // Five-section IA, one top-level tab per journey: Overview (root pages),
+  // PealCreative, PealAPI, API Reference, and Changelog.
   navigation: {
-    // The changelog is the site's page, which every copy of the docs links
-    // to: what Peal's releases bring is the same for a self-hosted Peal.
-    // A header link has one address for every language (Blume localises
-    // its label alone), so French readers land on the English page, which
-    // links to its French version.
-    actions: [
-      {
-        href: "https://peal.social/changelog",
-        label: { en: "Changelog", fr: "Journal des modifications" },
-      },
-    ],
     // A section with pages of its own drills down, as the app's sidebar
     // does: its pages replace the list, under a link back.
     sidebar: { display: "page" },
     tabs: [
       {
-        label: { en: "Get started", fr: "Démarrer" },
+        label: "Overview",
         path: "/",
         icon: "house",
       },
       {
-        label: { en: "Guides", fr: "Guides" },
-        path: "/guides",
+        label: "PealCreative",
+        path: "/peal-creative",
         icon: "square-pen",
       },
       {
-        label: { en: "Platforms", fr: "Plateformes" },
-        path: "/platforms",
-        icon: "layout-grid",
-      },
-      {
-        label: { en: "Developers", fr: "Développeurs" },
-        path: "/developers",
+        label: "PealAPI",
+        path: "/peal-api",
         icon: "code-xml",
       },
       {
-        label: { en: "API reference", fr: "Référence de l’API" },
+        label: "API Reference",
         path: "/reference",
         icon: "braces",
       },
       {
-        label: { en: "Self-hosting", fr: "Auto-hébergement" },
-        path: "/self-hosting",
-        icon: "server",
+        label: "Changelog",
+        path: "/changelog",
+        icon: "history",
       },
     ],
   },
@@ -163,6 +167,13 @@ export default defineConfig({
   // which the docs' measurement counts. Never the query's text: its length
   // alone, here as a second guard after the measurement's own allowlist.
   search: { analytics: { queries: false } },
+  seo: {
+    rss: {
+      enabled: true,
+      limit: 50,
+      types: ["changelog"],
+    },
+  },
   reference: [
     // Written by `nx run peal-contract:generate`, which every docs target
     // depends on, so the reference always matches the contract. The overlay

@@ -24,7 +24,7 @@ const networkErrors = [
 ] as const;
 
 const docs = OpenApi.annotations({
-  externalDocs: docsLink("/developers/ads#conversions-api", "Server-Side Conversions API"),
+  externalDocs: docsLink("/peal-api/ads#conversions-api", "Server-Side Conversions API"),
 });
 
 /**

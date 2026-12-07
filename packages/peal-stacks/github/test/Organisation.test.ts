@@ -23,7 +23,7 @@ describe("the GitHub stack", () => {
         name: "homebrew-tap",
         visibility: "public",
         hasIssues: false,
-        homepage: "https://docs.peal.social/developers/cli",
+        homepage: "https://docs.peal.social/peal-api/cli",
       });
     }),
   );

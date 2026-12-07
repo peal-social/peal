@@ -1,0 +1,98 @@
+---
+title: Plans & billing
+description: "Peal Cloud per-account pricing in USD, usage meters, X API pass-through rates, billing accounts, EU VAT and 14-day withdrawal, and retired channel plans."
+sidebar:
+  icon: credit-card
+---
+
+On Peal Cloud, every workspace shares its [billing account](#accounts)'s plan: either the **free tier** or **per-account pricing** once you add a payment method. Both include all platforms, unlimited members, workspaces, posts, calendar, analytics, API, CLI, and MCP. Self-hosted instances bill nothing and impose no plan limits ([Self-hosting](/peal-api/self-hosting/options#billing)).
+
+## Per-account pricing [#pricing]
+
+Billing accounts pay monthly in US dollars for connected social, chat, and website accounts across all their workspaces, priced on a graduated ladder (shown excluding VAT and with France's {{vat-rate}}% VAT):
+
+| Connected accounts                                 | Monthly rate per account |
+| -------------------------------------------------- | ------------------------ |
+| {{accounts-band-1-from}} to {{accounts-band-1-to}} | {{accounts-band-1-en}}   |
+| {{accounts-band-2-from}} to {{accounts-band-2-to}} | {{accounts-band-2-en}}   |
+| {{accounts-band-3-from}} to {{accounts-band-3-to}} | {{accounts-band-3-en}}   |
+| {{accounts-band-4-from}} and up                    | {{accounts-band-4-en}}   |
+
+### Daily account-day counting [#counting]
+
+- Each UTC day (`1` to {{days-per-month}}; day {{day-not-counted}} is never counted) records the peak simultaneous connected accounts across the billing account (including turned-off or reconnect-needed channels, Discord/Telegram/Slack chats, and websites; excluding ad accounts).
+- At month end, total account-days divide by {{days-per-month}} and pass through the ladder; the first {{free-account-days}} account-days are free. Disconnected accounts stop counting the next UTC day.
+- Invoices issue on the 1st of the following month for the prior calendar month.
+
+Full-month examples:
+
+| Accounts                   | Monthly total        |
+| -------------------------- | -------------------- |
+| {{accounts-2-count-en}}    | {{accounts-2-en}}    |
+| {{accounts-5-count-en}}    | {{accounts-5-en}}    |
+| {{accounts-10-count-en}}   | {{accounts-10-en}}   |
+| {{accounts-20-count-en}}   | {{accounts-20-en}}   |
+| {{accounts-50-count-en}}   | {{accounts-50-en}}   |
+| {{accounts-100-count-en}}  | {{accounts-100-en}}  |
+| {{accounts-1000-count-en}} | {{accounts-1000-en}} |
+
+Part-month example: {{part-month-all-en}} accounts all month plus {{part-month-extras-en}} equals {{part-month-days-en}} account-days (`{{part-month-units-en}}` accounts through the ladder) = **{{part-month-en}}**.
+
+## Usage meters & X API rates [#meters]
+
+Monthly allowances reset on the 1st of each UTC month across all workspaces in a billing account. Without a payment method (or during a failed payment), meters pause at their allowance (`402 UsageAllowanceReached`); with a payment method, overage is billed on the monthly invoice.
+
+| Meter                                                                    | Monthly allowance                                                       | Beyond allowance                              |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------- | --------------------------------------------- |
+| Outbound [inbox](/peal-creative/engage/inbox) messages & comment replies | {{messages-allowance-en}}                                               | {{messages-price-en}} per {{messages-per-en}} |
+| Active [managed ads](/peal-creative/engage/ads)                          | {{ads-allowance-en}}                                                    | {{ads-price-en}} per ad                       |
+| Instance AI writing assistant / images                                   | Monthly allowance with payment method (BYO providers are never metered) | Pauses at allowance until priced              |
+| [X](/peal-creative/channels/platforms/x) API pass-through                | None                                                                    | Passed through at X's rates below             |
+
+### X API pass-through [#x]
+
+Connecting X on Peal Cloud requires a payment method and per-account pricing. Peal passes through X's published rates (as of {{x-rates-read-en}}) with zero markup, capped by a configurable monthly ceiling (default {{x-ceiling-en}} excl. tax; alerts at 80% and 100%):
+
+| X API call                                    | Rate               |
+| --------------------------------------------- | ------------------ |
+| Post published (each thread part)             | {{x-post-en}}      |
+| Post published with a link                    | {{x-post-link-en}} |
+| Post metrics read (once/UTC day, opt-in)      | {{x-post-read-en}} |
+| Account followers read (once/UTC day, opt-in) | {{x-user-read-en}} |
+
+At the ceiling, X posts fail cleanly (`xCeilingReached`) without affecting other networks.
+
+## Free tier vs payment method [#payment-method]
+
+| Allowance                            | Without payment method     | With payment method                                             |
+| ------------------------------------ | -------------------------- | --------------------------------------------------------------- |
+| Connected accounts                   | Up to {{free-accounts}}    | Unlimited (graduated ladder)                                    |
+| Media storage (fair use)             | {{free-storage-en}}        | {{storage-per-account-en}}/account (min {{storage-minimum-en}}) |
+| API rate limit (`/api/v1`, CLI, MCP) | {{api-without-en}} req/min | {{api-with-en}} req/min ({{api-on-request-en}} on request)      |
+| Instance AI assistant                | Off                        | Monthly allowance                                               |
+
+## Billing accounts, usage & standing [#accounts]
+
+Every workspace created by a user shares their **billing account** (partner customer workspaces share the partner's billing account). Subscriptions are ordered and cancelled from the account's **billing workspace**; other workspaces show usage read-only (`409 billed_elsewhere`). Owners can transfer a workspace to another Owner under **Billing** (7-day offer).
+
+Query live usage and standing programmatically with `GET /api/v1/usage`, `peal billing usage get`, `peal billing standing get`, or MCP `billing_Usage_get` / `billing_Standing_get` (usage records are kept {{keep-usage-en}}).
+
+If a workspace exceeds its plan (for example after cancellation), publishing pauses (`planLimit`) without deleting posts until you add a payment method or disconnect excess channels.
+
+## Ordering, VAT, cancelling & 14-day withdrawal [#ordering]
+
+- **VAT & currency**: prices are in USD excl. tax. EU VAT applies at checkout (reverse-charged for valid EU VAT numbers; French VAT applies in France).
+- **Ordering**: Owners and Admins tick the explicit consent checkbox on **Settings -> Billing** and complete Stripe Checkout (**Order with obligation to pay**).
+- **Cancelling**: cancel anytime online via **Cancel your contract** (signed in, via your confirmation email's contract number, or via email verification link). Per-account billing ends at month end with a final invoice for elapsed usage.
+- **14-day consumer withdrawal**: consumers (excluding businesses with a verified VAT number) may withdraw within 14 days via **Withdraw from contract here**; unused prepaid amounts refund within 14 days, and metered usage is billed only up to withdrawal.
+
+## Retired channel-based plans [#legacy-plans]
+
+Channel-based plans are no longer sold and are being retired (30+ days' notice before end date; unused prepaid time refunded via credit note). Existing subscriptions can switch anytime under **Move to per-account pricing**:
+
+| Plan     | Channels                 | Members                 | Posts/mo                       | Assistant/day                     | Media                        | Monthly (incl. / excl. VAT)                        | Yearly (incl. / excl. VAT)                       |
+| -------- | ------------------------ | ----------------------- | ------------------------------ | --------------------------------- | ---------------------------- | -------------------------------------------------- | ------------------------------------------------ |
+| Starter  | {{starter-channels-en}}  | {{starter-members-en}}  | {{starter-scheduledPosts-en}}  | {{starter-assistantRequests-en}}  | {{starter-mediaStorage-en}}  | {{starter-month-en}} ({{starter-month-excl-en}})   | {{starter-year-en}} ({{starter-year-excl-en}})   |
+| Pro      | {{pro-channels-en}}      | {{pro-members-en}}      | {{pro-scheduledPosts-en}}      | {{pro-assistantRequests-en}}      | {{pro-mediaStorage-en}}      | {{pro-month-en}} ({{pro-month-excl-en}})           | {{pro-year-en}} ({{pro-year-excl-en}})           |
+| Business | {{business-channels-en}} | {{business-members-en}} | {{business-scheduledPosts-en}} | {{business-assistantRequests-en}} | {{business-mediaStorage-en}} | {{business-month-en}} ({{business-month-excl-en}}) | {{business-year-en}} ({{business-year-excl-en}}) |
+| Agency   | {{agency-channels-en}}   | {{agency-members-en}}   | {{agency-scheduledPosts-en}}   | {{agency-assistantRequests-en}}   | {{agency-mediaStorage-en}}   | {{agency-month-en}} ({{agency-month-excl-en}})     | {{agency-year-en}} ({{agency-year-excl-en}})     |

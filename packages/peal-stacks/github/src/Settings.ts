@@ -43,7 +43,7 @@ export const gitHubSettings: GitHubSettings = {
     name: "homebrew-tap",
     description:
       "Homebrew formula and Scoop manifest of Peal's command line, updated from each release.",
-    homepage: "https://docs.peal.social/developers/cli",
+    homepage: "https://docs.peal.social/peal-api/cli",
     topics: ["homebrew", "homebrew-tap", "scoop", "scoop-bucket", "cli", "peal"],
   },
   cliNpm: "on",

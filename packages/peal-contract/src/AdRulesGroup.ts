@@ -323,7 +323,7 @@ export class AdRulesGroup extends HttpApiGroup.make("adRules")
       title: "Automated Ad Rules",
       description:
         "Scheduled automated ad rules evaluating campaign, ad-set, and ad metrics over lookback windows to pause, resume, rebudget, or alert, with full undo support and kill-switch enforcement.",
-      externalDocs: docsLink("/developers/automations#ad-rules", "Automated ad rules reference"),
+      externalDocs: docsLink("/peal-api/automations#ad-rules", "Automated ad rules reference"),
     }),
   )
   .prefix("/api/v1/ads/rules") {}

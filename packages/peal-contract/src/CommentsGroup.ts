@@ -882,7 +882,7 @@ export class CommentsGroup extends HttpApiGroup.make("comments")
       title: "Comments",
       description:
         "Read commented posts (including posts published outside Peal and paid ads), inspect comment threads and nested replies, reply publicly or privately, moderate (hide/unhide/delete), archive, and settle unconfirmed deliveries across connected social networks.",
-      externalDocs: docsLink("/developers", "Peal's developer docs"),
+      externalDocs: docsLink("/peal-api/inbox#comments", "Comments API"),
     }),
   ) {}
 
@@ -979,7 +979,7 @@ export class AdCommentsGroup extends HttpApiGroup.make("adComments")
       title: "Ad comments",
       description:
         "Read, reply to, and delete comments on paid ad creatives (such as Meta ads) connected to the workspace.",
-      externalDocs: docsLink("/developers", "Peal's developer docs"),
+      externalDocs: docsLink("/peal-api/inbox#comments", "Comments API"),
     }),
   ) {}
 
@@ -1031,6 +1031,6 @@ export class InboxPostsGroup extends HttpApiGroup.make("inboxPosts")
     OpenApi.annotations({
       title: "Inbox posts",
       description: "React to posts (like / unlike) across connected social networks.",
-      externalDocs: docsLink("/developers", "Peal's developer docs"),
+      externalDocs: docsLink("/peal-api/inbox#comments", "Comments API"),
     }),
   ) {}

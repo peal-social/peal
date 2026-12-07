@@ -1,0 +1,39 @@
+---
+title: Notifications
+description: "Configure in-app notifications, email alerts, role routing, and the Monday weekly digest across all your workspaces."
+sidebar:
+  icon: bell
+---
+
+**Notifications** aggregate events across all workspaces you belong to in one personal feed (**Avatar -> Notifications** or **Settings -> Personal -> Notifications**). The badge refreshes every 30 seconds and on tab focus.
+
+## Event routing by role [#events]
+
+| Area                    | Events covered                                                                                                                    | Recipients                                                                                                                      |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| **Posts & automations** | Published, failed, `unconfirmed` (to check), repeating/feed/follow-up/comment rules stopped                                       | Post or rule creator + Editors/Admins/Owners who opt in to follow all workspace posts (API-created posts notify all schedulers) |
+| **Reviews & approvals** | Approval requested, approved, changes requested, post commented                                                                   | Approvers (Owner/Admin/Editor) for new requests; author, requester, and commenters for updates                                  |
+| **Channels & webhooks** | Token expired or expiring soon, direct messages disabled, webhook delivery failures or auto-disable (`410 Gone` / 5 days failing) | Owners and Admins                                                                                                               |
+| **Ads & boosts**        | Boost lifecycle changes, `unconfirmed` boost spend, ad network sign-in renewal                                                    | Workspace Owners (boosts); Owners and Admins (ad network sign-in)                                                               |
+| **Inbox comments**      | New comments on published posts (capped at 1 alert/post/day, count only)                                                          | Post author + comment handlers who opt in to follow all posts                                                                   |
+
+Settling or reposting an `unconfirmed` post automatically marks its pending notifications read and cancels unsent emails.
+
+## Email preferences [#email]
+
+Configure personal email toggles under **Settings -> Personal -> Email notifications** (applies across all workspaces, localized to your account language):
+
+- **On by default**: failed or `unconfirmed` posts, stopped recycling/feed/follow-up/comment rules, approval requests and review updates, channel reconnect alerts, and permanently failed webhook deliveries (max 1/day per endpoint).
+- **Off by default**: successful post publishes, daily new-comment alerts, **follow every post** (not just your own), and the weekly digest.
+- **Always emailed (cannot be muted)**: auto-disabled webhook endpoints, boost spend/lifecycle alerts, and ad network sign-in renewals.
+
+## Weekly digest [#digest]
+
+Enable **A week starts** to receive one Monday summary (sent starting `06:19 UTC`) covering every workspace you can read that had activity in the past week or upcoming week: published/failed/scheduled/waiting counts, opening lines of top posts, and engagement totals. Unsubscribe in one click from the email footer or preferences.
+
+## CLI access [#api]
+
+Notifications are personal (not workspace-scoped), so they are excluded from `/api/v1` and MCP. Manage them from the CLI after `peal login`:
+
+- `peal notifications list` / `unread` / `mark-read` / `mark-all-read`
+- `peal notifications choices get` / `choose-preferences`

@@ -133,7 +133,7 @@ Peal give it the next free time instead.
 **Peal Trigger** starts a workflow on the events you choose: a post published,
 failed or finished, a social account that must be reconnected, a file ready, a
 comment or a message received, and the rest of
-[Peal's webhook events](https://docs.peal.social/developers/webhooks). Choose
+[Peal's webhook events](https://docs.peal.social/peal-api/webhooks). Choose
 social accounts to hear only their events.
 
 When you activate the workflow, the trigger creates a webhook endpoint in the
@@ -202,7 +202,7 @@ bun nx run peal-n8n:e2e        # the nodes in a real n8n, in Docker
 - [Peal for n8n overview](https://peal.social/n8n/) · [All supported platforms](https://peal.social/platforms/)
 - [2026 Platform Specs & API Limits](https://peal.social/platform-specs/) · [Pricing](https://peal.social/pricing/) (first 2 connected accounts free, no credit card)
 - [Peal's API reference](https://docs.peal.social/reference)
-- [Peal's webhooks](https://docs.peal.social/developers/webhooks)
+- [Peal's webhooks](https://docs.peal.social/peal-api/webhooks)
 - [n8n's community nodes](https://docs.n8n.io/integrations/community-nodes/)
 
 ## License

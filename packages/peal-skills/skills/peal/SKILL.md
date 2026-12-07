@@ -8,7 +8,7 @@ metadata:
   source: https://github.com/peal-social/peal/tree/main/packages/peal-skills/skills/peal
   version: "0.2.2"
   openclaw:
-    homepage: https://docs.peal.social/developers/mcp
+    homepage: https://docs.peal.social/peal-api/mcp
     primaryEnv: PEAL_API_KEY
     requires:
       anyBins:

@@ -1,0 +1,39 @@
+# Peal Documentation
+
+> Peal is an open-source social media scheduling platform: teams write a post once, schedule it across 15 platforms, manage engagement, and automate publishing through PealCreative and PealAPI.
+
+This file is the root index of Peal's documentation. Every page is served as clean Markdown by appending `.md` to its URL or sending `Accept: text/markdown` to the canonical page URL. Install the TypeScript SDK with `bun add @peal-social/sdk` or the CLI with `bun add -g @peal-social/cli`.
+
+## Start here
+
+- [Introduction](https://docs.peal.social/index.md): Write, schedule, edit video, answer messages, run ads, and automate social channels from PealCreative or PealAPI.
+- [Quickstart](https://docs.peal.social/quickstart.md): Publish your first scheduled post in PealCreative or automate it through PealAPI in five minutes.
+- [PealCreative](https://docs.peal.social/peal-creative.md): Run your workspace in Peal's web app: connect channels, write and schedule posts, edit video in Studio, reply in the inbox, and manage analytics and ads.
+- [PealAPI](https://docs.peal.social/peal-api.md): Build integrations with Peal's 418-operation HTTP API, TypeScript SDK, CLI, MCP server, webhooks, and self-hosting stack.
+- [API quickstart](https://docs.peal.social/peal-api/quickstart.md): Authenticate with an API key, upload an image with waitForMedia, schedule a post on a wall clock, and read its status back.
+- [TypeScript SDK](https://docs.peal.social/peal-api/sdks.md): Install @peal-social/sdk on Node.js, Bun, Deno, or bundlers, upload media with waitForMedia, paginate with numeric limit, and handle typed errors.
+- [API Reference](https://docs.peal.social/reference.md): OpenAPI 3.1 endpoint reference for every `/api/v1/*` route.
+- [Changelog](https://docs.peal.social/changelog.md): Latest PealCreative and PealAPI product and API releases.
+
+## Section indexes
+
+- [PealCreative](https://docs.peal.social/peal-creative/llms.txt): Product workspace documentation: composer, scheduling, queues, 15 connected platforms, media library, inbox, analytics, ads, and billing.
+- [PealAPI](https://docs.peal.social/peal-api/llms.txt): Developer platform documentation: HTTP API quickstart, conventions, TypeScript SDK, CLI, MCP, webhooks, agents, embedding, and self-hosting.
+- [Changelog](https://docs.peal.social/changelog/llms.txt): Product, PealCreative, and PealAPI release history, newest first, paired with the RSS feed.
+- [API Reference](https://docs.peal.social/reference/llms.txt): Complete OpenAPI 3.1 HTTP endpoint reference grouped by resource tag.
+
+## Overview pages
+
+- [Security & privacy](https://docs.peal.social/security.md): Authentication, workspace role controls, audit logs, webhook signing, GDPR data exports, and retention periods in Peal.
+- [Glossary](https://docs.peal.social/glossary.md): Canonical definitions for workspaces, channels, posts, Studio, inbox, automations, ad networks, and API primitives in Peal.
+
+## Machine-readable resources
+
+- [Full documentation corpus](https://docs.peal.social/llms-full.txt): Complete Markdown of every page in a single file.
+- [OpenAPI 3.1 specification](https://docs.peal.social/openapi.json): Machine-readable HTTP API contract.
+- [Changelog RSS feed](https://docs.peal.social/changelog/rss.xml): RSS 2.0 release feed.
+- [API catalog](https://docs.peal.social/.well-known/api-catalog): RFC 9727 linkset of Peal APIs.
+- [AI catalog](https://docs.peal.social/.well-known/ai-catalog.json): Agentic Resource Discovery manifest.
+- [Agent readability manifest](https://docs.peal.social/agent-readability.json): Summary of machine-readable endpoints and content negotiation.
+- [Agent skill](https://docs.peal.social/skill.md): Installable agent skill for Peal docs.
+- [Sitemap](https://docs.peal.social/sitemap.xml): XML sitemap of all indexable pages.

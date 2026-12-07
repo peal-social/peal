@@ -8,9 +8,8 @@ import NavTree from "blume/components/layout/NavTree.astro";
 import Icon from "blume/components/Icon.astro";
 
 const appUrl = process.env.DOCS_APP_URL?.trim().replace(/\/+$/u, "");
-const french = Astro.url.pathname === "/fr" || Astro.url.pathname.startsWith("/fr/");
-const label = french ? "Tableau de bord" : "Dashboard";
-const href = appUrl === undefined || appUrl === "" ? undefined : `${appUrl}${french ? "/fr" : ""}`;
+const label = "Dashboard";
+const href = appUrl === undefined || appUrl === "" ? undefined : appUrl;
 ---
 
 <NavTree {...Astro.props} />
@@ -27,15 +26,53 @@ const href = appUrl === undefined || appUrl === "" ? undefined : `${appUrl}${fre
 }
 
 <script>
-  // A reader who picks a language in one code sample sees it first in every
-  // sample after, on this page and the next ones. Blume already syncs the
-  // tabs of one page; this keeps the choice in the browser across pages.
-  // Only TypeScript (the SDK) and curl are remembered: "CLI" is also a tab of
-  // the guides' "Web app / CLI" groups, which should open on the app.
+  // A reader who picks an API client tab in one code sample sees it first in
+  // every API sample after, on this page and the next ones. Blume already syncs
+  // tabs within a page; this persists the preference across page navigations
+  // while honoring `syncKey` so API samples never clobber guide UI tabs
+  // (e.g. `Web app / CLI` groups).
   const STORAGE_KEY = "peal-docs-code-language";
-  const LANGUAGES = new Set(["TypeScript", "curl"]);
+  const PERSISTED_KEYS = new Set(["", "api-client"]);
 
-  type BlumeTabs = HTMLElement & { activateByTitle: (title: string, sync: boolean) => void };
+  // Canonical preference key -> ordered tab title aliases accepted across pages.
+  const TAB_ALIASES = new Map<string, readonly string[]>([
+    ["cli", ["CLI"]],
+    ["curl", ["cURL", "curl"]],
+    ["mcp", ["MCP"]],
+    ["typescript", ["TypeScript SDK", "TypeScript"]],
+  ]);
+
+  type BlumeTabs = HTMLElement & {
+    activateByTitle: (title: string, sync: boolean) => void;
+  };
+
+  const isMcpTitle = (trimmed: string): boolean =>
+    trimmed === "MCP" || trimmed.startsWith("MCP (");
+
+  const canonicalOf = (title: string): string | undefined => {
+    const trimmed = title.trim();
+
+    if (isMcpTitle(trimmed)) {
+      return "mcp";
+    }
+
+    return [...TAB_ALIASES].find(([, aliases]) => aliases.includes(trimmed))?.[0];
+  };
+
+  const tabTitleOf = (tab: Element): string => (tab.textContent ?? "").trim();
+
+  const tabTitlesOf = (tabs: HTMLElement): readonly string[] =>
+    [...tabs.querySelectorAll('[role="tab"]')].map(tabTitleOf);
+
+  const isGuideSurfaceGroup = (tabs: HTMLElement): boolean =>
+    tabTitlesOf(tabs).includes("Web app");
+
+  const isPersistableGroup = (tabs: HTMLElement): boolean =>
+    PERSISTED_KEYS.has(tabs.dataset.syncKey ?? "") &&
+    !isGuideSurfaceGroup(tabs);
+
+  const isTargetIgnored = (target: EventTarget | null): boolean =>
+    target instanceof HTMLElement && isGuideSurfaceGroup(target);
 
   const read = (): string | undefined => {
     try {
@@ -45,45 +82,108 @@ const href = appUrl === undefined || appUrl === "" ? undefined : `${appUrl}${fre
     }
   };
 
-  document.addEventListener("blume-tabs-change", (event) => {
+  const writePreference = (canonical: string): void => {
+    try {
+      localStorage.setItem(STORAGE_KEY, canonical);
+    } catch {
+      // Storage refused (private window): the choice lasts for this page only.
+    }
+  };
+
+  const eventDetailOf = (
+    event: Event
+  ): { key?: string; title?: string } | undefined => {
     // SAFETY: Blume's tabs (blume/components/content/Tabs.astro) dispatch
     // this event only as a CustomEvent whose detail is { key?, title? }.
     const { detail } = event as CustomEvent<{ key?: string; title?: string }>;
 
-    if (detail?.title === undefined || !LANGUAGES.has(detail.title) || (detail.key ?? "") !== "") {
+    return detail ?? undefined;
+  };
+
+  const readPersistedTitle = (event: Event): string | undefined => {
+    const detail = eventDetailOf(event);
+
+    if (detail === undefined || !PERSISTED_KEYS.has(detail.key ?? "")) {
+      return undefined;
+    }
+
+    return detail.title;
+  };
+
+  const handleTabsChange = (event: Event): void => {
+    if (isTargetIgnored(event.target)) {
       return;
     }
 
-    try {
-      localStorage.setItem(STORAGE_KEY, detail.title);
-    } catch {
-      // Storage refused (private window): the choice lasts for this page only.
+    const title = readPersistedTitle(event);
+    const canonical = title === undefined ? undefined : canonicalOf(title);
+
+    if (canonical !== undefined) {
+      writePreference(canonical);
     }
-  });
+  };
 
-  // Switches every group that has a tab with this title, and answers how many.
-  const activate = (title: string): number => {
-    const groups = [...document.querySelectorAll<BlumeTabs>("blume-tabs")].filter((tabs) =>
-      [...tabs.querySelectorAll('[role="tab"]')].some((tab) => tab.textContent?.trim() === title)
-    );
+  document.addEventListener("blume-tabs-change", handleTabsChange);
 
-    for (const tabs of groups) {
-      tabs.activateByTitle(title, false);
+  const findMatchingTabTitle = (
+    titles: readonly string[],
+    canonical: string,
+    aliases: readonly string[]
+  ): string | undefined => {
+    const direct = aliases.find((alias) => titles.includes(alias));
+
+    if (direct !== undefined || canonical !== "mcp") {
+      return direct;
     }
 
-    return groups.length;
+    return titles.find((label) => label.startsWith("MCP ("));
+  };
+
+  const activateTabGroup = (
+    tabs: BlumeTabs,
+    canonical: string,
+    aliases: readonly string[]
+  ): boolean => {
+    if (!isPersistableGroup(tabs)) {
+      return false;
+    }
+
+    const match = findMatchingTabTitle(tabTitlesOf(tabs), canonical, aliases);
+
+    if (match === undefined) {
+      return false;
+    }
+
+    tabs.activateByTitle(match, false);
+
+    return true;
+  };
+
+  // Switches every compatible group that has a tab matching the preferred client.
+  const activate = (preferred: string): number => {
+    const canonical = canonicalOf(preferred) ?? preferred;
+    const aliases = TAB_ALIASES.get(canonical);
+
+    if (aliases === undefined) {
+      return 0;
+    }
+
+    const groups = [...document.querySelectorAll<BlumeTabs>("blume-tabs")];
+
+    return groups.filter((tabs) => activateTabGroup(tabs, canonical, aliases))
+      .length;
   };
 
   const restore = () => {
-    const title = read();
+    const stored = read();
 
-    if (title === undefined || !LANGUAGES.has(title)) {
+    if (stored === undefined) {
       return;
     }
 
     customElements
       .whenDefined("blume-tabs")
-      .then(() => activate(title))
+      .then(() => activate(stored))
       .catch(() => {
         // The tabs never loaded: there is nothing to switch.
       });

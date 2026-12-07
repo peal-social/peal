@@ -61,7 +61,9 @@ export class WorkspaceGroup extends HttpApiGroup.make("workspace")
       }),
     ),
   )
-  .annotateMerge(OpenApi.annotations({ externalDocs: docsLink("/guides/workspace", "Workspace") }))
+  .annotateMerge(
+    OpenApi.annotations({ externalDocs: docsLink("/peal-creative/workspace", "Workspace") }),
+  )
   .prefix("/api/v1") {}
 
 /** One meter of a month: what was used, and what was billed past what the plan includes. */
@@ -128,7 +130,7 @@ export class UsageGroup extends HttpApiGroup.make("usage")
   )
   .annotateMerge(
     OpenApi.annotations({
-      externalDocs: docsLink("/guides/workspace/billing", "Plans and billing"),
+      externalDocs: docsLink("/peal-creative/workspace/billing", "Plans and billing"),
     }),
   )
   .prefix("/api/v1/usage") {}

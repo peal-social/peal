@@ -1040,6 +1040,6 @@ export class AutomationsGroup extends HttpApiGroup.make("automations")
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/developers/automations", "Automations") }),
+    OpenApi.annotations({ externalDocs: docsLink("/peal-api/automations", "Automations") }),
   )
   .prefix("/api/v1/automations") {}

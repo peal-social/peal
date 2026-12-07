@@ -91,5 +91,7 @@ export class AuditLogsGroup extends HttpApiGroup.make("auditLogs")
       }),
     ),
   )
-  .annotateMerge(OpenApi.annotations({ externalDocs: docsLink("/guides/workspace", "Audit logs") }))
+  .annotateMerge(
+    OpenApi.annotations({ externalDocs: docsLink("/peal-creative/workspace", "Audit logs") }),
+  )
   .prefix("/api/v1/audit-logs") {}
