@@ -7,6 +7,7 @@ import * as RpcClientError from "effect/rpc/RpcClientError";
 import { Component, MessageLog, Query, Router, UiSchema } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { Toaster } from "effect/ui/kit";
 import { Locator, TestHost } from "effect/ui/testing";
 import { Access, AccessHandlers } from "peal-domain-access/Access.model";
 import { Erasure } from "peal-domain-access/Erasure/Erasure.external";
@@ -49,7 +50,7 @@ import {
   LegalStaffUI,
 } from "#api/domain-ui.ts";
 import { NewEntitySuffix } from "#api/entity-ids.ts";
-import { ShowToastCommand } from "#app-context.ts";
+import { ShowToastCommand, SignInSettingsQuery } from "#app-context.ts";
 import { AuthCommandsLayer, AuthConfirmEmailCommand } from "#auth/commands.ts";
 import { AuthService } from "#auth/service.ts";
 import { BrowserStorage } from "#browser/storage.ts";
@@ -707,6 +708,17 @@ describe("Domain EffectUI + HtmlPlay (Domain.InMemory)", () => {
           Effect.provide(
             Layer.mergeAll(
               TestHost.layer(),
+              Query.layer(),
+              SignInSettingsQuery.toLayer(
+                Effect.succeed(() =>
+                  Effect.succeed({
+                    signInProviders: [],
+                    signUp: "open" as const,
+                    turnstileSiteKey: null,
+                  }),
+                ),
+              ),
+              ShowToastCommand.layer.pipe(Layer.provide(Toaster.layer)),
               AuthCommandsLayer.pipe(
                 Layer.provide(
                   Layer.mergeAll(

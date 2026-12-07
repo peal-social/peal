@@ -23,8 +23,11 @@ import {
   ShowToastCommand,
   SignOutCommand,
 } from "#app-context.ts";
+import { SetActiveWorkspaceCommand } from "#auth/commands.ts";
 import { browserTabSide, mountOtherTabsSync, reconcileTabSession } from "#auth/other-tabs.ts";
 import { tellOtherTabs } from "#auth/session-news.ts";
+import { takeSignIn } from "#auth/sign-in-arrival.ts";
+import { tabStorage } from "#auth/signed-out-notice.ts";
 import { isLeaving, resetTabPerson, showPerson, tabPerson } from "#auth/tab-person.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { AdsPage } from "#pages/ads.ts";
@@ -101,6 +104,7 @@ import {
 } from "#shell/workspace-commands.ts";
 import type { WorkspaceCommandSubpageId } from "#shell/workspace-commands.ts";
 import { onTwoStepRefusal } from "#two-step/refusals.ts";
+import { homeOfEffect } from "#workspaces/home.ts";
 import { permissionsFor } from "#workspaces/permissions.ts";
 
 // ---------------------------------------------------------------------------
@@ -265,20 +269,30 @@ const WorkspaceArea = Html.component({
     switcherOpen: false,
   }),
 }).make({
-  init: () => ({
-    accountMenuOpen: false,
-    agentPanelOpen: false,
-    commandOpen: false,
-    commandQuery: "",
-    commandSubpage: null,
-    mobileMenuOpen: false,
-    shortcutsOpen: false,
-    sidebarCollapsed: false,
-    stoppingImpersonation: false,
-    switcherOpen: false,
-    theme: "system" as const,
-    twoStepRequired: false,
-  }),
+  init: ($) =>
+    $.set({
+      accountMenuOpen: false,
+      agentPanelOpen: false,
+      commandOpen: false,
+      commandQuery: "",
+      commandSubpage: null,
+      mobileMenuOpen: false,
+      shortcutsOpen: false,
+      sidebarCollapsed: false,
+      stoppingImpersonation: false,
+      switcherOpen: false,
+      theme: "system" as const,
+      twoStepRequired: false,
+    }).run(
+      ...($.props.user.activeWorkspaceId !== $.props.workspaceId &&
+      $.props.user.impersonatedBy === null
+        ? [
+            SetActiveWorkspaceCommand.make({ workspaceId: $.props.workspaceId }).pipe(
+              Command.asNoop,
+            ),
+          ]
+        : []),
+    ),
   subscriptions: ({ props }) => [
     Subscription.make("two-step-refusal", props.workspaceId, () =>
       twoStepRefusalStream.pipe(Stream.as(WorkspaceMsg.TwoStepRequired())),
@@ -1269,6 +1283,7 @@ const syncTabPersonStream = (userId: string | null, sessionKnown: boolean) =>
 
         if (Option.isNone(shown)) {
           showPerson(userId);
+          Option.map(tabStorage(), takeSignIn);
           tellOtherTabs({ kind: "signedIn", userId });
         }
 
@@ -1359,6 +1374,27 @@ export const App = Html.component({
         Subscription.make("app-canonical-route", AppRoute.print(canonicalTarget), () =>
           Stream.succeed(AppMsg.CanonicalizedRoute({ route: canonicalTarget })),
         ),
+      route._tag === "Home" &&
+        user !== null &&
+        user.activeWorkspaceId === null &&
+        Subscription.make("home-workspace-lookup", `${user.id}:${locale}`, () =>
+          Stream.fromEffect(homeOfEffect(null)).pipe(
+            Stream.flatMap(
+              Option.match({
+                onNone: () => Stream.empty,
+                onSome: (workspaceId) =>
+                  Stream.succeed(
+                    AppMsg.CanonicalizedRoute({
+                      route: localizedRouteOf(
+                        AppRoute.WorkspaceHome({ params: { workspaceId } }),
+                        locale,
+                      ),
+                    }),
+                  ),
+              }),
+            ),
+          ),
+        ),
     ];
   },
   update: {
@@ -1393,6 +1429,7 @@ export const App = Html.component({
           return LoginPage(h, {
             key: "login",
             props: {
+              from: route.search.from ?? null,
               initialError: route.search.error ?? null,
               locale,
               next: route.search.next ?? null,
@@ -1404,7 +1441,10 @@ export const App = Html.component({
           return SignupPage(h, {
             key: "signup",
             props: {
+              from: route.search.from ?? null,
               initialEmail: route.search.email ?? null,
+              initialError: route.search.error ?? null,
+              invitation: route.search.invitation ?? null,
               locale,
               next: route.search.next ?? null,
             },

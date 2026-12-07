@@ -12,6 +12,7 @@ import {
   CurrentSessionQuery,
   fetchSignedInUserId,
   ShowToastCommand,
+  SignInSettingsQuery,
   SignOutCommand,
 } from "#app-context.ts";
 import { App } from "#App.ts";
@@ -444,6 +445,15 @@ describe("mounting multi-tab storage and pageshow listeners", () => {
       Router.static({ routes: AppRoute, url: "/login" }),
       ServerDomainLayer,
       CurrentCalendarDayQuery.layer,
+      SignInSettingsQuery.toLayer(
+        Effect.succeed(() =>
+          Effect.succeed({
+            signInProviders: [],
+            signUp: "open" as const,
+            turnstileSiteKey: null,
+          }),
+        ),
+      ),
       StaffHttpQueriesLayer,
       signedInSession,
       SignOutCommand.toLayer(Effect.succeed(() => Effect.void)),

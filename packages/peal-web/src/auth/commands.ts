@@ -1,7 +1,8 @@
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 import { HttpClient } from "effect/http";
 import { Command } from "effect/ui";
 import { setActiveWorkspaceEffect } from "#auth/active-workspace.ts";
+import { makeChooseWorkspace } from "#auth/choose-workspace.ts";
 import { consentAnswer } from "#auth/consent-scopes.ts";
 import {
   AuthError,
@@ -13,6 +14,12 @@ import {
   TwoFactorEnrolledSchema,
 } from "#auth/service.ts";
 import { tellOtherTabsEffect } from "#auth/session-news.ts";
+import { expectSignIn, forgetSignIn } from "#auth/sign-in-arrival.ts";
+import {
+  SignedOutNoticeSchema,
+  tabStorage,
+  takeSignedOutNoticeEffect,
+} from "#auth/signed-out-notice.ts";
 import { BrowserStorage } from "#browser/storage.ts";
 
 const LocaleSchema = Schema.Literals(["en", "fr"]);
@@ -20,6 +27,7 @@ const LocaleSchema = Schema.Literals(["en", "fr"]);
 /** Signs in with email + redacted password and notifies sibling tabs when a session starts. */
 export class AuthSignInCommand extends Command.Service<AuthSignInCommand>()("peal/Auth/SignIn", {
   args: Schema.Struct({
+    captchaToken: Schema.optionalKey(Schema.String),
     email: Schema.String,
     password: Schema.Redacted(Schema.String),
   }),
@@ -31,9 +39,13 @@ export class AuthSignInCommand extends Command.Service<AuthSignInCommand>()("pea
       const auth = yield* AuthService;
       const storage = yield* BrowserStorage;
 
-      return ({ email, password }) =>
+      return ({ captchaToken, email, password }) =>
         auth
-          .signInEmail({ email, password })
+          .signInEmail({
+            ...(captchaToken === undefined ? {} : { captchaToken }),
+            email,
+            password,
+          })
           .pipe(
             Effect.tap((outcome) =>
               outcome._tag === "SignedIn" && outcome.userId !== null
@@ -43,6 +55,41 @@ export class AuthSignInCommand extends Command.Service<AuthSignInCommand>()("pea
                 : Effect.void,
             ),
           );
+    }),
+  );
+}
+
+/** Starts a Google/OIDC provider sign-in, marking sign-in arrival for sibling tabs. */
+export class AuthSignInProviderCommand extends Command.Service<AuthSignInProviderCommand>()(
+  "peal/Auth/SignInProvider",
+  {
+    args: Schema.Struct({
+      callbackURL: Schema.String,
+      errorCallbackURL: Schema.String,
+      invitationId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+      newUserCallbackURL: Schema.optionalKey(Schema.String),
+      providerId: Schema.Literals(["google", "oidc"]),
+      requestSignUp: Schema.optionalKey(Schema.Boolean),
+    }),
+    error: AuthError,
+    success: Schema.Struct({ redirectUrl: Schema.String }),
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* layer() {
+      const auth = yield* AuthService;
+
+      return (input) =>
+        Effect.sync(() => {
+          Option.map(tabStorage(), expectSignIn);
+        }).pipe(
+          Effect.flatMap(() => auth.signInWithProvider(input)),
+          Effect.tapError(() =>
+            Effect.sync(() => {
+              Option.map(tabStorage(), forgetSignIn);
+            }),
+          ),
+        );
     }),
   );
 }
@@ -91,7 +138,9 @@ export class AuthVerifyTotpCommand extends Command.Service<AuthVerifyTotpCommand
 export class AuthSignUpCommand extends Command.Service<AuthSignUpCommand>()("peal/Auth/SignUp", {
   args: Schema.Struct({
     callbackURL: Schema.String,
+    captchaToken: Schema.optionalKey(Schema.String),
     email: Schema.String,
+    invitationId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
     name: Schema.String,
     password: Schema.Redacted(Schema.String),
   }),
@@ -103,9 +152,16 @@ export class AuthSignUpCommand extends Command.Service<AuthSignUpCommand>()("pea
       const auth = yield* AuthService;
       const storage = yield* BrowserStorage;
 
-      return ({ callbackURL, email, name, password }) =>
+      return ({ callbackURL, captchaToken, email, invitationId, name, password }) =>
         auth
-          .signUpEmail({ callbackURL, email, name, password })
+          .signUpEmail({
+            callbackURL,
+            ...(captchaToken === undefined ? {} : { captchaToken }),
+            email,
+            ...(invitationId === undefined ? {} : { invitationId }),
+            name,
+            password,
+          })
           .pipe(
             Effect.tap((outcome) =>
               outcome._tag === "SignedIn" && outcome.userId !== null
@@ -143,6 +199,7 @@ export class AuthRequestPasswordResetCommand extends Command.Service<AuthRequest
   "peal/Auth/RequestPasswordReset",
   {
     args: Schema.Struct({
+      captchaToken: Schema.optionalKey(Schema.String),
       email: Schema.String,
       redirectTo: Schema.String,
     }),
@@ -153,8 +210,14 @@ export class AuthRequestPasswordResetCommand extends Command.Service<AuthRequest
     Effect.gen(function* layer() {
       const auth = yield* AuthService;
 
-      return ({ email, redirectTo }) =>
-        auth.requestPasswordReset({ email, redirectTo }).pipe(Effect.ignore);
+      return ({ captchaToken, email, redirectTo }) =>
+        auth
+          .requestPasswordReset({
+            ...(captchaToken === undefined ? {} : { captchaToken }),
+            email,
+            redirectTo,
+          })
+          .pipe(Effect.ignore);
     }),
   );
 }
@@ -448,9 +511,57 @@ export class AuthOAuthConsentCommand extends Command.Service<AuthOAuthConsentCom
   );
 }
 
+/** Consumes any one-shot signed-out notice (e.g. `accountDeleted`) stored across sign-out reload. */
+export class TakeSignedOutNoticeCommand extends Command.Service<TakeSignedOutNoticeCommand>()(
+  "peal/Auth/TakeSignedOutNotice",
+  {
+    args: Schema.Struct({}),
+    success: Schema.NullOr(SignedOutNoticeSchema),
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* layer() {
+      const storage = yield* BrowserStorage;
+
+      return () =>
+        takeSignedOutNoticeEffect.pipe(
+          Effect.map(Option.getOrNull),
+          Effect.provideService(BrowserStorage, storage),
+        );
+    }),
+  );
+}
+
+/** Updates the Better Auth session's active workspace in the background without blocking navigation. */
+export class SetActiveWorkspaceCommand extends Command.Service<SetActiveWorkspaceCommand>()(
+  "peal/Auth/SetActiveWorkspace",
+  {
+    args: Schema.Struct({ workspaceId: Schema.String }),
+    success: Schema.Void,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* layer() {
+      const ctx = yield* Effect.context<HttpClient.HttpClient>();
+      const runWith = Effect.runPromiseWith(ctx);
+
+      return ({ workspaceId }) =>
+        Effect.promise(() => {
+          const choose = makeChooseWorkspace({
+            report: () => {},
+            setActive: (id) => runWith(setActiveWorkspaceEffect(id)),
+          });
+
+          return choose(workspaceId);
+        });
+    }),
+  );
+}
+
 /** Combined Effect UI layer for all Better Auth `Command.Service`s. */
 export const AuthCommandsLayer = Layer.mergeAll(
   AuthSignInCommand.layer,
+  AuthSignInProviderCommand.layer,
   AuthVerifyTotpCommand.layer,
   AuthSignUpCommand.layer,
   AuthConfirmEmailCommand.layer,
@@ -466,4 +577,6 @@ export const AuthCommandsLayer = Layer.mergeAll(
   AuthDisableTwoFactorCommand.layer,
   AuthOAuthContinueCommand.layer,
   AuthOAuthConsentCommand.layer,
+  TakeSignedOutNoticeCommand.layer,
+  SetActiveWorkspaceCommand.layer,
 );

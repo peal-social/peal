@@ -3,6 +3,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest, HttpServerRequest } fro
 import { Command, Query } from "effect/ui";
 import { Toaster } from "effect/ui/kit";
 import { CalendarDay, calendarDayOf } from "peal-domain-shared/CalendarDay";
+import { forgetConversation } from "peal-ui/lib/support/crisp";
 import { DownloadExportCommand } from "#analytics/export-download.ts";
 import { serverUrl } from "#api/server-url.ts";
 import { SessionLoadError } from "#api/session-load-error.ts";
@@ -11,6 +12,8 @@ import { AuthCommandsLayer } from "#auth/commands.ts";
 import { forgetPersonKeysEffect } from "#auth/person-storage.ts";
 import { AuthService } from "#auth/service.ts";
 import { tellOtherTabsEffect } from "#auth/session-news.ts";
+import { SignUpModeSchema } from "#auth/sign-in-settings.ts";
+import { signOutAndLoad } from "#auth/sign-out.ts";
 import { keepSignedOutNoticeEffect, SignedOutNoticeSchema } from "#auth/signed-out-notice.ts";
 import { markLeaving, tabPerson } from "#auth/tab-person.ts";
 import { BrowserStorageCommandsLayer } from "#browser/storage-commands.ts";
@@ -227,45 +230,147 @@ export const fetchSignedInUserId = async (
   return user === null ? Option.none() : Option.some(user.id);
 };
 
+export const SignInSettingsSchema = Schema.Struct({
+  signInProviders: Schema.Array(
+    Schema.Struct({
+      id: Schema.Literals(["google", "oidc"]),
+      name: Schema.String,
+    }),
+  ),
+  signUp: SignUpModeSchema,
+  turnstileSiteKey: Schema.NullOr(Schema.String),
+});
+
+export type SignInSettings = typeof SignInSettingsSchema.Type;
+
+const defaultSignInSettings: SignInSettings = {
+  signInProviders: [],
+  signUp: "open",
+  turnstileSiteKey: null,
+};
+
+const decodeSignInSettings = Schema.decodeUnknownOption(SignInSettingsSchema);
+
+/** Reads public sign-in settings (`GET /api/sign-in-settings`): sign-up mode, providers, and Turnstile site key. */
+export class SignInSettingsQuery extends Query.Service<SignInSettingsQuery>()(
+  "peal/SignInSettings",
+  {
+    args: Schema.Struct({}),
+    error: Schema.Never,
+    staleTime: "1 minute",
+    success: SignInSettingsSchema,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(() =>
+      Effect.gen(function* loadSettings() {
+        const request = yield* Effect.serviceOption(HttpServerRequest.HttpServerRequest);
+        const client = yield* HttpClient.HttpClient;
+        const isServer = Option.isSome(request);
+        const origin = Option.match(request, {
+          onNone: () =>
+            globalThis.location === undefined
+              ? "https://app.peal.social"
+              : globalThis.location.origin,
+          onSome: originOfRequest,
+        });
+        const base = isServer ? (yield* serverUrl.pipe(Effect.orDie)).replace(/\/+$/u, "") : origin;
+
+        const res = yield* client
+          .execute(HttpClientRequest.get(`${base}/api/sign-in-settings`))
+          .pipe(Effect.option);
+
+        if (Option.isNone(res) || res.value.status < 200 || res.value.status >= 300) {
+          return defaultSignInSettings;
+        }
+
+        const body: unknown = yield* res.value.json.pipe(Effect.orElseSucceed(() => null));
+
+        return Option.getOrElse(decodeSignInSettings(body), () => defaultSignInSettings);
+      }).pipe(Effect.provide(FetchHttpClient.layer)),
+    ),
+  );
+}
+
+let measurementSignOutHook: () => void = () => {};
+
+/** Registers the browser measurement controller's sign-out cleanup callback. */
+export const registerMeasurementSignOut = (fn: () => void): void => {
+  measurementSignOutHook = fn;
+};
+
 /**
  * Single sanctioned sign-out command (AGENTS.md): signs out with Better Auth,
- * clears per-person browser storage, tells other tabs, optionally stores a
- * signed-out notice, and loads anew.
+ * forgets measurement & Crisp support state, clears per-person browser storage,
+ * tells other tabs, optionally stores a signed-out notice, and loads anew.
  */
 export class SignOutCommand extends Command.Service<SignOutCommand>()("peal/SignOut", {
   args: Schema.Struct({
     notice: Schema.optionalKey(SignedOutNoticeSchema),
     redirectTo: Schema.String,
+    sessionGone: Schema.optionalKey(Schema.Boolean),
   }),
   success: Schema.Void,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* layer() {
       const auth = yield* AuthService;
-      const storage = yield* BrowserStorage;
+      const ctx = yield* Effect.context<BrowserStorage>();
+      const runWith = Effect.runPromiseWith(ctx);
 
-      return ({ notice, redirectTo }) =>
+      return ({ notice, redirectTo, sessionGone }) =>
         Effect.gen(function* signOut() {
           const person = tabPerson();
+          const pending: Promise<void>[] = [];
 
           markLeaving();
 
-          yield* auth.signOut.pipe(Effect.ignore);
+          yield* Effect.promise(async () => {
+            await signOutAndLoad(
+              {
+                endSession: () =>
+                  runWith(
+                    auth.signOut.pipe(
+                      Effect.as(true),
+                      Effect.orElseSucceed(() => false),
+                    ),
+                  ),
+                forgetConversation: () => {
+                  if (globalThis.location !== undefined) {
+                    forgetConversation();
+                  }
+                },
+                forgetMeasurement: () => {
+                  measurementSignOutHook();
 
-          if (Option.isSome(person)) {
-            yield* forgetPersonKeysEffect(person.value);
-          }
+                  if (Option.isSome(person)) {
+                    pending.push(runWith(forgetPersonKeysEffect(person.value)));
+                  }
+                },
+                keepNotice: (kept) => {
+                  pending.push(runWith(keepSignedOutNoticeEffect(kept)));
+                },
+                load: () => {
+                  // Deferred until pending browser storage operations settle below.
+                },
+                tellOtherTabs: () => {
+                  pending.push(runWith(tellOtherTabsEffect({ kind: "signedOut" })));
+                },
+              },
+              {
+                ...(notice === undefined ? {} : { notice }),
+                sessionGone: sessionGone ?? true,
+                to: redirectTo,
+              },
+            );
 
-          yield* tellOtherTabsEffect({ kind: "signedOut" });
+            await Promise.all(pending);
 
-          if (notice !== undefined) {
-            yield* keepSignedOutNoticeEffect(notice);
-          }
-
-          if (globalThis.window !== undefined) {
-            globalThis.window.location.assign(redirectTo);
-          }
-        }).pipe(Effect.provideService(BrowserStorage, storage));
+            if (globalThis.window !== undefined) {
+              globalThis.window.location.assign(redirectTo);
+            }
+          });
+        });
     }),
   );
 }
@@ -318,6 +423,7 @@ export const AppRuntimeServicesLayer = Layer.mergeAll(
   CurrentCalendarDayQuery.layer,
   CurrentSessionQuery.layer,
   DownloadExportCommand.layer,
+  SignInSettingsQuery.layer,
   SignOutCommand.layer,
   StaffHttpQueriesLayer,
 );
