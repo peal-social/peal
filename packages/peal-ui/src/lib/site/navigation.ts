@@ -56,55 +56,55 @@ export const repository = "https://github.com/peal-social/peal";
  * says what each one is.
  */
 export const studioRows: readonly Row[] = [
-  { icon: "bot-message", name: "aiAgent", target: { docs: "guides/agent" } },
+  { icon: "bot-message", name: "aiAgent", target: { docs: "pealcreative/agent" } },
   {
     icon: "wand",
     name: "assistant",
-    target: { docs: "guides/posts/assistant" },
+    target: { docs: "pealcreative/posts/assistant" },
   },
-  { icon: "pen", name: "publishing", target: { docs: "guides/posts" } },
+  { icon: "pen", name: "publishing", target: { docs: "pealcreative/posts" } },
   {
     icon: "calendar",
     name: "calendar",
-    target: { docs: "guides/posts/schedule" },
+    target: { docs: "pealcreative/posts/schedule" },
   },
   {
     icon: "check-check",
     name: "approvals",
-    target: { docs: "guides/posts/review" },
+    target: { docs: "pealcreative/posts/review" },
   },
-  { icon: "inbox", name: "inbox", target: { docs: "guides/engage/inbox" } },
+  { icon: "inbox", name: "inbox", target: { docs: "pealcreative/engage/inbox" } },
   {
     icon: "chart",
     name: "analytics",
-    target: { docs: "guides/engage/analytics" },
+    target: { docs: "pealcreative/engage/analytics" },
   },
-  { icon: "megaphone", name: "ads", target: { docs: "guides/engage/ads" } },
+  { icon: "megaphone", name: "ads", target: { docs: "pealcreative/engage/ads" } },
 ];
 
 export const developerRows: readonly Row[] = [
-  { icon: "braces", name: "api", target: { docs: "developers" } },
-  { icon: "bot", name: "mcp", target: { docs: "developers/mcp" } },
-  { icon: "terminal", name: "cli", target: { docs: "developers/cli" } },
-  { icon: "package", name: "sdks", target: { docs: "developers/sdks" } },
-  { icon: "sparkles", name: "agents", target: { docs: "developers/agents" } },
+  { icon: "braces", name: "api", target: { docs: "pealapi" } },
+  { icon: "bot", name: "mcp", target: { docs: "pealapi/mcp" } },
+  { icon: "terminal", name: "cli", target: { docs: "pealapi/cli" } },
+  { icon: "package", name: "sdks", target: { docs: "pealapi/sdks" } },
+  { icon: "sparkles", name: "agents", target: { docs: "pealapi/mcp" } },
   {
     icon: "webhook",
     name: "webhooks",
-    target: { docs: "developers/webhooks" },
+    target: { docs: "pealapi/webhooks" },
   },
   {
     icon: "panels",
     name: "embedding",
-    target: { docs: "developers/embedding" },
+    target: { docs: "pealapi/embedding" },
   },
 ];
 
 /** The page every platform's own page hangs from. */
-export const platformsPage = "platforms";
+export const platformsPage = "pealcreative/channels/platforms";
 
 /** The latest launch, which the Products menu features. */
-export const launchPage = "platforms/discord";
+export const launchPage = "pealcreative/channels/platforms/discord";
 
 export const resourceRows: readonly Row[] = [
   {
@@ -112,7 +112,7 @@ export const resourceRows: readonly Row[] = [
     name: "changelog",
     target: { page: "changelog" },
   },
-  { icon: "server", name: "selfHosting", target: { docs: "self-hosting" } },
+  { icon: "server", name: "selfHosting", target: { docs: "pealapi/self-hosting" } },
   {
     icon: "activity",
     name: "status",

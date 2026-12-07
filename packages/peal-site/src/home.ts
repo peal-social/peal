@@ -65,13 +65,13 @@ export const platformCount = siteEntries.filter(
 // the repository.
 const sdks = [
   {
-    docs: "developers/sdks#install",
+    docs: "pealapi/sdks#install",
     mark: markOf(siTypescript),
     name: "TypeScript",
     source: "packages/peal-sdk",
   },
   {
-    docs: "developers/sdks#openapi",
+    docs: "pealapi/sdks#openapi",
     mark: markOf(siOpenapiinitiative),
     name: "OpenAPI",
     source: "packages/peal-contract/out/openapi.json",
@@ -161,16 +161,26 @@ export const heroTabs = (
   return [
     {
       chips: [
-        ...chip(settings, "pen", links.publishing, "guides/posts"),
-        ...chip(settings, "calendar", links.calendar, "guides/posts/schedule"),
+        ...chip(settings, "pen", links.publishing, "pealcreative/posts"),
+        ...chip(
+          settings,
+          "calendar",
+          links.calendar,
+          "pealcreative/posts/schedule"
+        ),
         ...chip(
           settings,
           "check-check",
           links.approvals,
-          "guides/posts/review"
+          "pealcreative/posts/review"
         ),
-        ...chip(settings, "inbox", links.inbox, "guides/engage/inbox"),
-        ...chip(settings, "chart", links.analytics, "guides/engage/analytics"),
+        ...chip(settings, "inbox", links.inbox, "pealcreative/engage/inbox"),
+        ...chip(
+          settings,
+          "chart",
+          links.analytics,
+          "pealcreative/engage/analytics"
+        ),
       ],
       chipsLabel: t.hero.chips.studio,
       content: {
@@ -199,12 +209,12 @@ export const heroTabs = (
     },
     {
       chips: [
-        ...chip(settings, "braces", t.hero.chips.restApi, "developers"),
-        ...chip(settings, "bot", links.mcp, "developers/mcp"),
-        ...chip(settings, "terminal", links.cli, "developers/cli"),
-        ...chip(settings, "package", links.sdks, "developers/sdks"),
-        ...chip(settings, "webhook", links.webhooks, "developers/webhooks"),
-        ...chip(settings, "panels", links.embedding, "developers/embedding"),
+        ...chip(settings, "braces", t.hero.chips.restApi, "pealapi"),
+        ...chip(settings, "bot", links.mcp, "pealapi/mcp"),
+        ...chip(settings, "terminal", links.cli, "pealapi/cli"),
+        ...chip(settings, "package", links.sdks, "pealapi/sdks"),
+        ...chip(settings, "webhook", links.webhooks, "pealapi/webhooks"),
+        ...chip(settings, "panels", links.embedding, "pealapi/embedding"),
       ],
       chipsLabel: t.hero.chips.api,
       content: { kind: "code" },
@@ -395,7 +405,7 @@ export const studioBento = (
         illustration: { kind: "previews", previews },
         label: cards.composer.label,
         lead: cards.composer.lead,
-        link: docsLink(settings, "guides/posts", cards.composer.link),
+        link: docsLink(settings, "pealcreative/posts", cards.composer.link),
         text: cards.composer.text,
       },
       {
@@ -418,15 +428,19 @@ export const studioBento = (
         },
         label: cards.approvals.label,
         lead: cards.approvals.lead,
-        link: docsLink(settings, "guides/posts/review", cards.approvals.link),
+        link: docsLink(
+          settings,
+          "pealcreative/posts/review",
+          cards.approvals.link
+        ),
         text: cards.approvals.text,
       },
     ],
     tiles: [
-      tile("calendar", tiles.calendar, "guides/posts/schedule"),
-      tile("inbox", tiles.inbox, "guides/engage/inbox"),
-      tile("chart", tiles.analytics, "guides/engage/analytics"),
-      tile("sparkles", tiles.assistant, "guides/posts/assistant"),
+      tile("calendar", tiles.calendar, "pealcreative/posts/schedule"),
+      tile("inbox", tiles.inbox, "pealcreative/engage/inbox"),
+      tile("chart", tiles.analytics, "pealcreative/engage/analytics"),
+      tile("sparkles", tiles.assistant, "pealcreative/posts/assistant"),
     ],
   };
 };
@@ -473,21 +487,21 @@ export const apiRows = (
     {
       demo: codeDemo("codePublish"),
       icon: "braces",
-      link: docsLink(settings, "api-quickstart", rows.publish.link),
+      link: docsLink(settings, "pealapi/quickstart", rows.publish.link),
       text: rows.publish.text,
       title: rows.publish.title,
     },
     {
       demo: codeDemo("codeMcp"),
       icon: "bot",
-      link: docsLink(settings, "developers/mcp", rows.mcp.link),
+      link: docsLink(settings, "pealapi/mcp", rows.mcp.link),
       text: rows.mcp.text,
       title: rows.mcp.title,
     },
     {
       demo: codeDemo("codeCli"),
       icon: "terminal",
-      link: docsLink(settings, "developers/cli", rows.cli.link),
+      link: docsLink(settings, "pealapi/cli", rows.cli.link),
       text: rows.cli.text,
       title: rows.cli.title,
     },
@@ -501,14 +515,14 @@ export const apiRows = (
         })),
       },
       icon: "package",
-      link: docsLink(settings, "developers/sdks", rows.sdks.link),
+      link: docsLink(settings, "pealapi/sdks", rows.sdks.link),
       text: rows.sdks.text,
       title: rows.sdks.title,
     },
     {
       demo: codeDemo("codeWebhooks"),
       icon: "webhook",
-      link: docsLink(settings, "developers/webhooks", rows.webhooks.link),
+      link: docsLink(settings, "pealapi/webhooks", rows.webhooks.link),
       text: rows.webhooks.text,
       title: rows.webhooks.title,
     },
@@ -534,7 +548,7 @@ export const apiRows = (
         kind: "connect",
       },
       icon: "panels",
-      link: docsLink(settings, "developers/embedding", rows.embedding.link),
+      link: docsLink(settings, "pealapi/embedding", rows.embedding.link),
       text: rows.embedding.text,
       title: rows.embedding.title,
     },
@@ -669,7 +683,7 @@ export const openCells = (
   settings: HomeSettings
 ): FeatureCellContent[] => {
   const { cells } = t.open;
-  const selfHosting = settings.docs("self-hosting");
+  const selfHosting = settings.docs("pealapi/self-hosting");
 
   return [
     {
