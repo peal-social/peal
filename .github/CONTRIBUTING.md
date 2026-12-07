@@ -153,8 +153,8 @@ does.
 
 ## Licence of contributions
 
-Peal is open source under the [Apache License 2.0](../LICENSE.md), every
-package included ([Licensing](../README.md#licensing)). Peal, the copyright
+Peal is open source under the [Apache License 2.0](../LICENSE.md), with
+[`packages/peal-n8n`](../packages/peal-n8n) under [MIT](../packages/peal-n8n/LICENSE.md). Peal, the copyright
 holder named in the [`NOTICE`](../NOTICE), has to be able to ship your
 contribution under that licence and to change the terms of future
 releases. There is no contributor licence agreement to sign: instead, each
