@@ -194,7 +194,7 @@ bun nx run peal-n8n:check      # n8n's lint
 bun nx run peal-n8n:typecheck
 bun nx run peal-n8n:test
 bun nx run peal-n8n:build
-bun nx run peal-n8n-e2e:e2e    # the nodes in a real n8n, in Docker
+bun nx run peal-n8n:e2e        # the nodes in a real n8n, in Docker
 ```
 
 ## Resources

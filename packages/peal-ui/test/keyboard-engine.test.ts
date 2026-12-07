@@ -1,9 +1,9 @@
+import { describe, expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Locator, Story } from "effect/ui/testing";
-import { describe, expect, it } from "vitest";
 import {
   buildKeySequences,
   isScopeEligible,

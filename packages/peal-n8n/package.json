@@ -1,6 +1,6 @@
 {
   "name": "@peal-social/n8n-nodes-peal",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Schedule and publish social media posts with Peal, and start workflows from Peal's webhooks.",
   "keywords": [
     "ai-agent-tool",
@@ -39,6 +39,7 @@
     "provenance": true
   },
   "devDependencies": {
+    "@distilled.cloud/n8n": "1.0.0-rc.23",
     "@n8n/node-cli": "0.59.6",
     "@n8n/scan-community-package": "1.5.0",
     "@types/express": "5.0.6",

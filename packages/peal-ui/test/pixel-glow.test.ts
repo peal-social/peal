@@ -1,6 +1,6 @@
 // The pixel glow's geometry, which the site's canvas and the emails' art
 // share: what a change here moves, both show.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { layouts, litCellsOf, loopedMomentAt, momentAt } from "../src/lib/pixel-glow";
 import type { GlowMoment } from "../src/lib/pixel-glow";
 

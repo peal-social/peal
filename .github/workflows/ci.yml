@@ -157,7 +157,10 @@ jobs:
   # parallel with the heavier jobs, and report EVERY failure instead of
   # stopping on the first one: workflow syntax & security (actionlint, zizmor),
   # Linux CLI installer check, root script tests & PR release/contract guards,
-  # native `bun fmt` across all 4,015 files, typegen + n8n check, and Knip.
+  # native `bun fmt` across all 4,015 files, typegen + n8n check, and Fallow
+  # (dead code, rule packs, boundaries, duplication and complexity against
+  # its baselines; on pull requests, `fallow audit` and `fallow security` on
+  # the change, unless the owner labels it `fallow-accepted` for the audit).
   checks:
     needs: runner
     runs-on: ${{ needs.runner.outputs.linux }}
@@ -220,6 +223,7 @@ jobs:
         env:
           CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
           CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
+          FALLOW_AUDIT_ACCEPTED: ${{ contains(github.event.pull_request.labels.*.name, 'fallow-accepted') }}
           GH_TOKEN: ${{ github.token }}
         run: bun scripts/ci-budget.ts --job="checks" --budget=45 -- bun scripts/ci-checks.ts
 
@@ -963,7 +967,7 @@ jobs:
         run: bun scripts/ci-budget.ts --job="blog" --budget=60 -- bash -euo pipefail -c 'bun nx run peal-stacks-dev:up && bun nx run peal-blog:smoke'
 
   # The n8n node in a real n8n (n8nio/n8n, pinned by digest, in Docker),
-  # against the server's local entry: packages/peal-n8n-e2e/src/n8n.ts.
+  # against the server's local entry: packages/peal-n8n/e2e/n8n.mts.
   # Starts in parallel (no `needs: plan`).
   n8n:
     needs: runner
@@ -997,7 +1001,7 @@ jobs:
           CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
           CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
       - if: steps.plan.outputs.n8n == 'true'
-        run: bun scripts/ci-budget.ts --job="n8n" --budget=90 -- bun nx run peal-n8n-e2e:e2e
+        run: bun scripts/ci-budget.ts --job="n8n" --budget=90 -- bun nx run peal-n8n:e2e
 
   # The one check the main branch's ruleset requires: it passes when every
   # job above passed or was not needed, so a job can be split, skipped or

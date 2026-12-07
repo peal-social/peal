@@ -1,5 +1,5 @@
+import { describe, expect, it } from "@effect/vitest";
 import { retentionPeriods } from "peal-contract/data-processing";
-import { describe, expect, it } from "vitest";
 import {
   answerOf,
   consentDays,

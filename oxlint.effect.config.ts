@@ -41,7 +41,7 @@ const replaced: readonly (readonly [
   ],
   [
     ["axios", "node-fetch", "got", "ky", "undici", "superagent", "cross-fetch"],
-    "Use HttpClient from effect/unstable/http.",
+    "Use HttpClient from effect/http.",
   ],
   [
     ["pg", "postgres", "mysql2", "better-sqlite3"],
@@ -608,11 +608,6 @@ export default defineConfig({
             paths: [
               ...effectFirstPaths,
               {
-                name: "effect/unstable/http",
-                message:
-                  "Use distilled SDK clients instead of raw HttpClient in stack providers.",
-              },
-              {
                 name: "effect/http/HttpClient",
                 message:
                   "Use distilled SDK clients instead of raw HttpClient in stack providers.",
@@ -634,11 +629,6 @@ export default defineConfig({
           {
             paths: [
               ...effectFirstPaths,
-              {
-                name: "effect/unstable/http",
-                message:
-                  "Use distilled SDK clients instead of raw HttpClient in stack providers.",
-              },
               {
                 name: "effect/http/HttpClient",
                 message:

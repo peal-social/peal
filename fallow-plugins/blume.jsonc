@@ -1,0 +1,23 @@
+// Blume, the docs site generator (packages/peal-docs): it loads its config,
+// the components that config names, and every page and folder meta under
+// docs/, each through its default export.
+{
+  "name": "blume",
+  "enablers": ["blume"],
+  "entryPointRole": "runtime",
+  "entryPoints": [
+    "packages/peal-docs/components.ts",
+    "packages/peal-docs/components/*.astro",
+    "packages/peal-docs/theme.css",
+    "packages/peal-docs/docs/**/*.{mdx,ts}",
+  ],
+  "configPatterns": ["packages/peal-docs/blume.config.ts"],
+  "toolingDependencies": ["blume"],
+  "usedExports": [
+    { "pattern": "packages/peal-docs/components.ts", "exports": ["default"] },
+    {
+      "pattern": "packages/peal-docs/docs/**/meta{,.$}.ts",
+      "exports": ["default"],
+    },
+  ],
+}

@@ -1,4 +1,3 @@
-import * as Postgres from "@alchemy.run/sql/Postgres";
 import {
   and,
   arrayOverlaps,
@@ -19,7 +18,6 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import {
   cursorOf,
   type PageEnd,
@@ -222,11 +220,8 @@ export const DrizzleClaimLedger = <E, R>(url: Effect.Effect<Redacted.Redacted<st
   Layer.effect(
     ClaimLedger,
     Effect.gen(function* () {
-      const { db, run } = yield* sharedDrizzle(url);
-      const scope = yield* Effect.scope;
-      // A small pool of its own for per-claim advisory locks, held across a claim/decision/rollback
-      // or fenced release so concurrent callers on the same (post, month) take turns.
-      const locks = yield* Postgres.Postgres({ url, maxConnections: 4 });
+      const { db, run, lockGroup } = yield* sharedDrizzle(url);
+      const exclusive = lockGroup(4);
       return {
         get: (claimId) =>
           run(db.select().from(claims).where(eq(claims.claimId, claimId)).limit(1)).pipe(
@@ -268,23 +263,10 @@ export const DrizzleClaimLedger = <E, R>(url: Effect.Effect<Redacted.Redacted<st
               )
               .returning({ round: claims.round }),
           ).pipe(Effect.map((rows) => rows.length > 0)),
+        // A per-claim advisory lock, held across a claim/decision/rollback or fenced release so
+        // concurrent callers on the same (post, month) take turns.
         exclusive: <A, E2>(claimId: string, effect: Effect.Effect<A, E2>) =>
-          locks
-            .withTransaction(
-              locks`SELECT pg_advisory_xact_lock(hashtextextended(${`peal/post-claim/${claimId}`}, 0))`.pipe(
-                Effect.orDie,
-                Effect.andThen(Effect.result(effect)),
-              ),
-            )
-            .pipe(
-              Scope.provide(scope),
-              Effect.orDie,
-              Effect.flatMap((result) =>
-                result._tag === "Success"
-                  ? Effect.succeed(result.success)
-                  : Effect.fail(result.failure),
-              ),
-            ),
+          exclusive(sql`hashtextextended(${`peal/post-claim/${claimId}`}, 0)`, effect),
       };
     }),
   );

@@ -1,13 +1,11 @@
 import core from "ultracite/oxlint/core";
 
 // Generated files and the reference clones in .local stay as their tools wrote
-// them. Trail-code writes .trail/ (its hook shim and the learnings) and
-// rewrites it on upgrade.
+// them.
 export const generated = [
   "packages/peal-site/changelog.json",
   "packages/peal-blog/emdash-env.d.ts",
   ".local/**",
-  ".trail/**",
   // Vendored upstream reference repositories (git subtrees).
   ".repos",
   ".repos/**",

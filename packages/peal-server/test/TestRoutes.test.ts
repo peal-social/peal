@@ -50,6 +50,14 @@ describe("the test routes", () => {
   it.live("answer nothing while they are off", () =>
     Effect.gen(function* () {
       assert.strictEqual(
+        (yield* post("/test/workspace", {
+          name: "n8n",
+          slug: "n8n-test",
+          workspaceId: "ws_00000000000000000000000000000000",
+        })).status,
+        404,
+      );
+      assert.strictEqual(
         (yield* post("/test/staff", { email: "someone@example.test", role: "admin" })).status,
         404,
       );

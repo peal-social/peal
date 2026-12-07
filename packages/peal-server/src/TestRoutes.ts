@@ -8,6 +8,8 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { Platform } from "peal-domain-social-accounts/Platform";
@@ -18,6 +20,38 @@ import { requiredScopesOf } from "./Platforms/RequiredScopes.ts";
 import { atSurface } from "./Public/Domain.ts";
 import { connectReached } from "./SocialAccounts/Connect.ts";
 import { FakeMode, FakePlatform } from "./SocialAccounts/FakePlatform.ts";
+
+const NewWorkspace = Schema.Struct({
+  workspaceId: WorkspaceId,
+  name: Schema.NonEmptyString,
+  slug: Slug,
+});
+
+const postJson = <A, I, Out, E, R>(
+  on: boolean,
+  route: `/${string}`,
+  schema: Schema.Codec<A, I>,
+  handle: (body: A, request: HttpServerRequest) => Effect.Effect<Out, E, R>,
+) =>
+  HttpRouter.add(
+    "POST",
+    route,
+    on
+      ? Effect.gen(function* () {
+          const request = yield* HttpServerRequest;
+          const body = yield* Schema.decodeUnknownEffect(schema)(yield* request.json);
+          const payload = yield* handle(body, request);
+          return yield* HttpServerResponse.json(payload);
+        }).pipe(
+          Effect.catchTag(["SchemaError", "HttpServerError"], () =>
+            Effect.succeed(HttpServerResponse.empty({ status: 400 })),
+          ),
+          Effect.catch((error) =>
+            HttpServerResponse.json(error, { status: 422 }).pipe(Effect.orDie),
+          ),
+        )
+      : Effect.succeed(notFound),
+  );
 
 const SignIn = Schema.Struct({
   workspaceId: WorkspaceId,
@@ -73,10 +107,22 @@ const userIdOf = (email: string) =>
 /** `PEAL_TEST_ROUTES=on`: the routes below answer; otherwise every one is 404. */
 const testRoutesOn = Config.String("PEAL_TEST_ROUTES").pipe(Config.withDefault("off"));
 
+/** Wraps a test-route handler so it returns 404 unless `PEAL_TEST_ROUTES=on`. */
+export const guardTestRoutes = Effect.map(testRoutesOn, (value) => {
+  const on = value === "on";
+  return {
+    on,
+    guarded: <E, R>(handler: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>) =>
+      on ? handler : Effect.succeed(notFound),
+  };
+});
+
 /**
  * What a test, or the drive script against a local entry, does in place of
  * the outside world, off unless `PEAL_TEST_ROUTES=on`:
  *
+ * - `POST /test/workspace`: creates a workspace for the member whose
+ *   headers it carries, as the setup page does through the access model;
  * - `POST /test/connect`: a platform's sign-in answered for the member
  *   whose headers it carries (the fake platform's, with a made-up token),
  *   and the social account is connected as the sign-in routes will;
@@ -93,52 +139,47 @@ const testRoutesOn = Config.String("PEAL_TEST_ROUTES").pipe(Config.withDefault("
  */
 export const TestRoutes = Layer.unwrap(
   Effect.gen(function* () {
-    const on = (yield* testRoutesOn) === "on";
-    const guarded = <E, R>(handler: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>) =>
-      on ? handler : Effect.succeed(notFound);
+    const { on, guarded } = yield* guardTestRoutes;
     return Layer.mergeAll(
-      HttpRouter.add(
-        "POST",
-        "/test/connect",
-        guarded(
-          Effect.gen(function* () {
-            const request = yield* HttpServerRequest;
-            const body = yield* Schema.decodeUnknownEffect(SignIn)(yield* request.json);
-            const socialAccountId = yield* connectReached(
-              yield* SocialAccountsInternalApi.Client,
-              atSurface("api", request.headers),
-              {
-                workspaceId: body.workspaceId,
-                platform: body.platform,
-                login: null,
-                accountId: null,
+      postJson(on, "/test/workspace", NewWorkspace, (body, request) =>
+        Effect.gen(function* () {
+          const access = yield* AccessApi.Client;
+          yield* access.CreateWorkspace(body, {
+            consistency: "strong",
+            headers: atSurface("api", request.headers),
+          });
+          return { workspaceId: body.workspaceId };
+        }),
+      ),
+      postJson(on, "/test/connect", SignIn, (body, request) =>
+        Effect.gen(function* () {
+          const socialAccountId = yield* connectReached(
+            yield* SocialAccountsInternalApi.Client,
+            atSurface("api", request.headers),
+            {
+              workspaceId: body.workspaceId,
+              platform: body.platform,
+              login: null,
+              accountId: null,
+            },
+            {
+              platformAccountId: body.platformAccountId,
+              handle: body.handle,
+              displayName: null,
+              avatarUrl: null,
+              secret: {
+                accessToken: `synthetic-fake-token-${body.platformAccountId}`,
+                refreshToken: null,
               },
-              {
-                platformAccountId: body.platformAccountId,
-                handle: body.handle,
-                displayName: null,
-                avatarUrl: null,
-                secret: {
-                  accessToken: `synthetic-fake-token-${body.platformAccountId}`,
-                  refreshToken: null,
-                },
-                lifetime: { _tag: "Lasting" },
-                scopes:
-                  body.scopes === undefined
-                    ? [...requiredScopesOf(body.platform, null)]
-                    : [...body.scopes],
-              },
-            );
-            return yield* HttpServerResponse.json({ socialAccountId });
-          }).pipe(
-            Effect.catchTag(["SchemaError", "HttpServerError"], () =>
-              Effect.succeed(HttpServerResponse.empty({ status: 400 })),
-            ),
-            Effect.catch((error) =>
-              HttpServerResponse.json(error, { status: 422 }).pipe(Effect.orDie),
-            ),
-          ),
-        ),
+              lifetime: { _tag: "Lasting" },
+              scopes:
+                body.scopes === undefined
+                  ? [...requiredScopesOf(body.platform, null)]
+                  : [...body.scopes],
+            },
+          );
+          return { socialAccountId };
+        }),
       ),
       HttpRouter.add(
         "POST",

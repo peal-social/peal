@@ -5,6 +5,13 @@ import path from "node:path";
 const repoRoot = path.join(import.meta.dirname, "..");
 const toolsDir = path.join(process.env["HOME"] ?? "", ".cache", "ci-tools");
 
+// The pull request's base commit (empty on merge queue, main and schedules).
+const auditBase = process.env["CI_PLAN_BASE"] ?? "";
+
+// The owner's `fallow-accepted` label: this pull request adds a dependency or
+// loosens .fallowrc.jsonc on purpose, which `fallow audit` would refuse.
+const auditAccepted = process.env["FALLOW_AUDIT_ACCEPTED"] === "true";
+
 interface CheckSpec {
   readonly command: readonly string[];
   readonly label: string;
@@ -48,9 +55,38 @@ const checks: readonly CheckSpec[] = [
     label: "typegen & package checks",
   },
   {
-    command: ["./node_modules/.bin/knip", "--files", "--dependencies"],
-    label: "knip (unused files & deps)",
+    command: ["./node_modules/.bin/fallow", "--fail-on-stale-baseline"],
+    label: "fallow (dead code, rules, duplication, complexity)",
   },
+  // On pull requests, the changed-code check: what the change introduces or
+  // makes worse, as annotations on the diff.
+  ...(auditBase === "" || auditAccepted
+    ? []
+    : [
+        {
+          command: [
+            "./node_modules/.bin/fallow",
+            "audit",
+            `--base=${auditBase}`,
+            "--format=github-annotations",
+          ],
+          label: "fallow audit (changed code)",
+        },
+      ]),
+  ...(auditBase === ""
+    ? []
+    : [
+        {
+          command: [
+            "./node_modules/.bin/fallow",
+            "security",
+            `--changed-since=${auditBase}`,
+            "--gate=new",
+            "--format=github-annotations",
+          ],
+          label: "fallow security (changed lines)",
+        },
+      ]),
 ];
 
 const main = (): void => {

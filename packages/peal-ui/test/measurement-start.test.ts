@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "@effect/vitest";
+import { vi } from "vitest";
 import { dayOf } from "../src/lib/site/consent/answer";
 import { cookieDomainsOf } from "../src/lib/site/consent/cookies";
 import type { SiteEvent } from "../src/lib/site/measurement/sanitize";

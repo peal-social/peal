@@ -1,6 +1,6 @@
 // The header's GitHub star count, which the site reads once a build and the
 // blog once an hour, is hidden when GitHub does not answer with one.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { fetchStars, starsFrom } from "../src/lib/site/stars";
 
 // What GitHub's API answers, or a refusal with its message.

@@ -1,7 +1,7 @@
+import { describe, expect, it } from "@effect/vitest";
 // The footer's status icon reads the status page's checks: their last
 // results say whether Peal is up, and anything else says nothing.
 import { Option, Schema } from "effect";
-import { describe, expect, it } from "vitest";
 import { StatusChecksSchema, statusApiOf, statusOf } from "../src/lib/site/status.ts";
 
 const check = (...results: boolean[]) => ({

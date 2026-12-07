@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { smokeSettings } from "../scripts/smoke-settings.ts";
 
 const at = 1_796_000_000_000;

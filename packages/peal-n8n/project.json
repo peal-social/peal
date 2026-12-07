@@ -14,7 +14,7 @@
       "inputs": ["default"]
     },
     "typecheck": {
-      "command": "bun check --no-script && bun check --no-script -p test",
+      "command": "bun check --no-script && bun check --no-script -p test && ../../node_modules/.bin/tsc --noEmit -p e2e",
       "options": {
         "cwd": "{projectRoot}"
       }
@@ -31,6 +31,13 @@
         "cwd": "{projectRoot}"
       },
       "outputs": ["{projectRoot}/dist"]
+    },
+    "e2e": {
+      "command": "bun e2e/n8n.mts",
+      "options": {
+        "cwd": "{projectRoot}"
+      },
+      "dependsOn": ["build"]
     }
   }
 }

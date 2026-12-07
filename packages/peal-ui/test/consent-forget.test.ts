@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "@effect/vitest";
+import { vi } from "vitest";
 import { holdsVisitor } from "../src/lib/site/consent/forget";
 
 const key = "phc_synthetic";

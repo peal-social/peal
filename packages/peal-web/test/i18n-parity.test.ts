@@ -2,7 +2,7 @@
 // argument parity so translations never drift silently.
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 
 const messagesDir = path.join(import.meta.dirname, "../messages");
 

@@ -30,9 +30,9 @@ export type Plan = Readonly<Record<Job, boolean>>;
 /**
  * Inputs outside workspace projects that force a full rerun on pull requests
  * (every non-`.md` file outside `packages/` and `.repos/`): root manifests and
- * lockfile (`package.json`, `bun.lock`), build/TS/lint/format/Knip/test configs
- * (`nx.json`, `tsconfig*.json`, `oxlint*.ts`, `oxfmt*.ts`, `knip.config.ts`,
- * `bunfig.toml`), toolchain pins & hooks (`.bun*-version`, `hk.pkl`), patches
+ * lockfile (`package.json`, `bun.lock`), build/TS/lint/format/Fallow/test configs
+ * (`nx.json`, `tsconfig*.json`, `oxlint*.ts`, `oxfmt*.ts`, `.fallowrc.jsonc`,
+ * `fallow-baselines/**`, `fallow-plugins/**`, `rule-packs/**`, `bunfig.toml`), toolchain pins & hooks (`.bun*-version`, `hk.pkl`), patches
  * (`patches/**`), CI workflows/actions (`.github/**`), and workspace scripts
  * (`scripts/**`). Merge queue, main pushes, nightly schedules, and manual runs
  * always run 100% of every job regardless of changed files.
@@ -47,7 +47,10 @@ export const globalRerunInputs = [
   "oxlint.effect.config.ts",
   "oxfmt.config.ts",
   "oxfmt.effect.config.ts",
-  "knip.config.ts",
+  ".fallowrc.jsonc",
+  "fallow-baselines/**",
+  "fallow-plugins/**",
+  "rule-packs/**",
   "bunfig.toml",
   ".bun-version",
   ".bun-canary-version",
@@ -103,11 +106,10 @@ export const rules: Readonly<Record<Job, Rule>> = {
   // memory) and serves the web app's and the site's builds itself, which
   // peal-e2e names as implicit dependencies: Nx finds it affected by each.
   e2e: { paths: [], project: named("peal-e2e") },
-  // The n8n node's run in a real n8n (peal-n8n-e2e), against the server's
-  // local entry. It names peal-n8n and peal-server as implicit
-  // dependencies, and peal-n8n names the contract: Nx finds it affected by
-  // each.
-  n8n: { paths: [], project: named("peal-n8n-e2e") },
+  // The n8n node's run in a real n8n (packages/peal-n8n/e2e/n8n.mts), against
+  // the server's local entry. peal-n8n names the contract as an implicit
+  // dependency, and this rule also runs it when the server changes.
+  n8n: { paths: [], project: named("peal-n8n", "peal-server") },
 };
 
 export interface Change {
@@ -165,7 +167,6 @@ const noUnitTestProjects = new Set([
   "peal-docs",
   "peal-e2e",
   "peal-load",
-  "peal-n8n-e2e",
   "peal-server",
 ]);
 

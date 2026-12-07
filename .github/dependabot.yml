@@ -218,8 +218,8 @@ updates:
         patterns:
           - ultracite
           - "@shadcn/lint"
-          # Unused files, dependencies and exports (knip.config.ts).
-          - knip
+          # Dead code, cycles, duplication and complexity (.fallowrc.jsonc).
+          - fallow
       dev-tooling:
         patterns:
           - nx

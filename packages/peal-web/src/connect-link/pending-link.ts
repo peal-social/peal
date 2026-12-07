@@ -19,6 +19,7 @@ const PendingSchema = Schema.Struct({
 export type PendingLink = typeof PendingSchema.Type;
 
 const decodePending = Schema.decodeUnknownOption(Schema.fromJsonString(PendingSchema));
+const encodePending = Schema.encodeEffect(Schema.fromJsonString(PendingSchema));
 
 /** Remembers the link whose sign-in is about to leave for the platform. */
 export const rememberLink = (pending: PendingLink): void => {
@@ -34,7 +35,10 @@ export const rememberLinkEffect = (
   Effect.gen(function* remember() {
     const { session } = yield* BrowserStorage;
 
-    yield* session.set(storageKey, JSON.stringify(pending)).pipe(Effect.ignore);
+    yield* encodePending(pending).pipe(
+      Effect.flatMap((encoded) => session.set(storageKey, encoded)),
+      Effect.ignore,
+    );
   });
 
 /**
