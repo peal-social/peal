@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.3
+
+- Pointed the Peal node, Peal Trigger node, and Peal API credential
+  documentation URLs to `https://docs.peal.social/developers/n8n`. No
+  functional changes to the nodes.
+
 ## 0.3.2
 
 - Updated package homepage (`https://peal.social/n8n/`), npm keywords, and
