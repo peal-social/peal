@@ -69,7 +69,27 @@ The stage is named after the checkout, adds Mailpit, an S3 store and the payment
 bun nx run peal-stacks-app:destroy
 ```
 
-## Deploy on a server [#deploy]
+## Deploy with Docker Compose [#docker-compose]
+
+The quickest way to self-host Peal on any Linux (`amd64` or `arm64`) server, homelab, Coolify, Dokploy, or Portainer instance is [`packages/peal-docker/compose/docker-compose.yml`](https://github.com/peal-social/peal/blob/main/packages/peal-docker/compose/docker-compose.yml) using the prebuilt multi-arch images on GHCR (`ghcr.io/peal-social/peal-api`, `peal-runner`, and `peal-web`). It runs the exact same API and Effect Cluster runner bundles as the Alchemy stack, plus Postgres 18 and a bundled SeaweedFS S3 store:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/peal-social/peal/main/packages/peal-docker/compose/docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/peal-social/peal/main/packages/peal-docker/compose/.env.example -o .env
+# Fill in PEAL_SECRET_KEY (openssl rand -hex 32) and PEAL_POSTGRES_PASSWORD (openssl rand -hex 24)
+docker compose up -d
+```
+
+Peal listens on port `3001` (`PEAL_PORT`) so you can place it behind your existing Traefik, Caddy, Nginx Proxy Manager, or Cloudflare Tunnel without claiming ports 80 or 443. Set `PUBLIC_URL` and `SHORT_LINK_BASE` to your HTTPS address, configure `SMTP_URL` or `RESEND_API_KEY` (and `AUTH_REQUIRE_EMAIL_VERIFICATION=true`) for multi-user deployments, and optionally point `PEAL_S3_*` at Cloudflare R2, AWS S3, or Backblaze B2 instead of the bundled SeaweedFS container.
+
+<Callout type="warning" title="Back up PEAL_SECRET_KEY">
+  The prebuilt `peal-api` and `peal-runner` images derive Peal's internal
+  signing and encryption keys from `PEAL_SECRET_KEY` (unless you set individual
+  keys explicitly). Back up `PEAL_SECRET_KEY` alongside your Postgres database:
+  losing it makes connected account tokens and sealed keys unrecoverable.
+</Callout>
+
+## Deploy on a server with Alchemy [#deploy]
 
 A server's stage runs on a machine whose Docker engine your machine reaches over SSH. Deploy it from your machine:
 
