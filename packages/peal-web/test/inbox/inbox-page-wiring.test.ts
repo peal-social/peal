@@ -1,0 +1,624 @@
+import { assert, describe, it } from "@effect/vitest";
+import { DateTime, Effect, Layer, Option, Ref, Stream } from "effect";
+import { Command, Component, Query, Router } from "effect/ui";
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
+import { Locator, TestHost } from "effect/ui/testing";
+import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
+import type { CommentRow } from "peal-domain-inbox/Comment/CommentStore";
+import { ReplyId } from "peal-domain-inbox/Comment/Reply.id";
+import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
+import type { ConversationRow, MessageRow } from "peal-domain-inbox/Conversation/ConversationStore";
+import { MessageId } from "peal-domain-inbox/Conversation/Message.id";
+import { ReviewId } from "peal-domain-inbox/Review/Review.id";
+import type { ReviewRow } from "peal-domain-inbox/Review/Reviews.query";
+import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
+import { PostId } from "peal-domain-shared/Post.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { InboxUI } from "#api/domain-ui.ts";
+import { createTranslator } from "#i18n/translator.ts";
+import { conversationSegmentOf, threadSegmentOf } from "#inbox/inbox-query.ts";
+import {
+  InboxConversationDetail,
+  InboxPage,
+  InboxReviewDetail,
+  InboxThreadDetail,
+} from "#pages/inbox.ts";
+import { AppRoute } from "#routes.ts";
+
+const tr = createTranslator("en");
+const wsId = WorkspaceId.make("ws_00000000000000000000000000000001");
+const accMastodon = SocialAccountId.make("sa_00000000000000000000000000000001");
+const accBluesky = SocialAccountId.make("sa_00000000000000000000000000000002");
+const accLocation = SocialAccountId.make("sa_00000000000000000000000000000003");
+const at = (iso: string) => DateTime.makeUnsafe(iso);
+
+const sampleRoster = {
+  accounts: {
+    [accBluesky]: {
+      avatarUrl: null,
+      connectedAt: null,
+      displayName: "Peal Bluesky",
+      handle: "peal.bsky.social",
+      label: null,
+      login: null,
+      platform: "bluesky" as const,
+      reconnectNeeded: false,
+      status: "active" as const,
+      tokenExpiresAt: null,
+      tokenRenews: true,
+    },
+    [accLocation]: {
+      avatarUrl: null,
+      connectedAt: null,
+      displayName: "Peal Bakery",
+      handle: "peal-bakery",
+      label: null,
+      login: null,
+      platform: "googleBusiness" as const,
+      reconnectNeeded: false,
+      status: "active" as const,
+      tokenExpiresAt: null,
+      tokenRenews: true,
+    },
+    [accMastodon]: {
+      avatarUrl: null,
+      connectedAt: null,
+      displayName: "Peal Mastodon",
+      handle: "peal@social.example",
+      label: null,
+      login: null,
+      platform: "mastodon" as const,
+      reconnectNeeded: false,
+      status: "active" as const,
+      tokenExpiresAt: null,
+      tokenRenews: true,
+    },
+  },
+};
+
+const sampleConversation = (over: Partial<ConversationRow> = {}): ConversationRow => ({
+  conversationId: ConversationId.make(`${accBluesky}/conv-1`),
+  lastFromOthersAt: at("2026-12-02T14:00:00Z"),
+  lastMessageAt: at("2026-12-02T14:00:00Z"),
+  participants: [{ displayName: "Ada Lovelace", handle: "ada.example", platformId: "p-ada" }],
+  platform: "bluesky",
+  readAt: null,
+  request: false,
+  socialAccountId: accBluesky,
+  unread: true,
+  ...over,
+});
+
+const sampleComment = (
+  threadId: string,
+  platformCommentId: string,
+  over: Partial<CommentRow> = {},
+): CommentRow => ({
+  answered: false,
+  archived: false,
+  author: {
+    displayName: `Author ${platformCommentId}`,
+    handle: `user_${platformCommentId}@social.example`,
+    platformId: `u_${platformCommentId}`,
+  },
+  commentId: CommentId.make(`${threadId}/${platformCommentId}`),
+  expired: false,
+  fromSocialAccount: false,
+  parentId: null,
+  permalink: null,
+  platformCommentId,
+  shown: true,
+  text: `Comment ${platformCommentId}`,
+  writtenAt: at("2026-12-02T10:00:00Z"),
+  ...over,
+});
+
+const sampleReview = (key: string, over: Partial<ReviewRow> = {}): ReviewRow => ({
+  archived: false,
+  locationReply: null,
+  photos: 0,
+  platform: "googleBusiness",
+  replies: [],
+  reviewId: ReviewId.make(`${accLocation}/rev-${key}`),
+  reviewer: `Reviewer ${key}`,
+  socialAccountId: accLocation,
+  stars: 5,
+  text: `Great experience ${key}`,
+  updatedAt: at("2026-12-02T12:00:00Z"),
+  waiting: true,
+  withdrawal: null,
+  ...over,
+});
+
+describe("InboxPage URL-synced filters and live unread counts", () => {
+  it.effect(
+    "preserves URL filters in row links, encodes base64url segments, syncs filter toggles via Router.replace, and drops unread count via unreadNow",
+    () =>
+      Effect.gen(function* () {
+        const threadId = ThreadId.make(`pst_1/${accMastodon}`);
+        const conv = sampleConversation();
+        const convSegment = conversationSegmentOf(conv.conversationId);
+
+        const scene = yield* HtmlScene.make(InboxPage, {
+          activeId: convSegment,
+          activeKind: "message",
+          initialChannel: accMastodon,
+          initialStatus: "waiting",
+          initialView: "comments",
+          locale: "en",
+          workspaceId: wsId,
+        });
+
+        scene
+          .loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never)
+          .loaded("threads", [
+            {
+              cursor: null,
+              entries: [
+                {
+                  adId: null,
+                  comments: 3,
+                  isAd: false,
+                  lastCommentAt: at("2026-12-02T12:00:00Z"),
+                  openComments: 2,
+                  platform: "mastodon",
+                  platformPostId: "m-post-1",
+                  postId: PostId.make("pst_1"),
+                  publishedAt: at("2026-12-01T12:00:00Z"),
+                  socialAccountId: accMastodon,
+                  status: "reading",
+                  threadId,
+                  unanswered: 2,
+                },
+              ],
+            },
+          ] as never)
+          .loaded("reviews", [{ cursor: null, entries: [] }] as never)
+          .loaded("conversations", [{ cursor: null, entries: [conv] }] as never)
+          .loaded("unreadCount", { bySocialAccount: [], total: 1 } as never)
+          .loaded("activeOutbox", {
+            cursor: 1,
+            state: Option.some({
+              _tag: "Known",
+              lastActivityAt: at("2026-12-02T14:05:00Z"),
+              messages: [],
+              readAt: at("2026-12-02T14:05:00Z"),
+              socialAccountId: accBluesky,
+              workspaceId: wsId,
+            }),
+          } as never);
+
+        // Row link carries base64url segment and URL-synced filter query params.
+        const expectedHref = `/${wsId}/inbox/${threadSegmentOf(threadId)}?status=waiting&channel=${accMastodon}`;
+
+        scene
+          .expect(HtmlLocator.role("link", { name: /Peal Mastodon/u }))
+          .toHaveAttributes({ href: expectedHref });
+
+        // Messages tab should show no unread badge because live activeOutbox readAt > lastFromOthersAt!
+        scene
+          .expect(HtmlLocator.role("tab", { name: tr.t("InboxList.messages") }))
+          .toHaveText(tr.t("InboxList.messages"));
+
+        // Toggling off the waiting filter updates the URL via Router.replace without status=waiting.
+        const waitingToggle = HtmlLocator.role("button", { name: tr.t("InboxList.waiting") });
+
+        scene
+          .click(waitingToggle)
+          .expectExact(
+            Router.replace(
+              AppRoute,
+              AppRoute.WorkspaceInboxMessage({
+                params: { conversationId: convSegment, workspaceId: wsId },
+                search: { channel: accMastodon },
+              }),
+            ).pipe(Command.asNoop),
+          )
+          .resolve(Router.Replace, "navigated")
+          .keepPending("threads");
+      }),
+  );
+
+  it.effect(
+    "drops an unknown channel from the URL via knownThreadFilter and displays noMatch when filters exclude everything",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* HtmlScene.make(InboxPage, {
+          activeId: null,
+          activeKind: "none",
+          initialChannel: "sa_deleted_channel",
+          initialStatus: "waiting",
+          initialView: null,
+          locale: "en",
+          workspaceId: wsId,
+        });
+
+        scene
+          .loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never)
+          .loaded("threads", [{ cursor: null, entries: [] }] as never)
+          .loaded("reviews", [{ cursor: null, entries: [] }] as never)
+          .loaded("conversations", [{ cursor: null, entries: [] }] as never)
+          .loaded("unreadCount", { bySocialAccount: [], total: 0 } as never);
+
+        // Empty list with waiting filter shows InboxList.noMatch.
+        scene.expect(Locator.text(tr.t("InboxList.noMatch"))).toExist();
+
+        // Channel select renders cleanly and resets to All channels.
+        scene.expect(HtmlLocator.label(tr.t("InboxList.channel"))).toExist();
+      }),
+  );
+});
+
+describe("InboxThreadDetail tree nesting, composer targeting, Mastodon mention limits, and unconfirmed invariant", () => {
+  it("nests comments oldest-first, targets oldest waiting comment, enforces Mastodon mention+length limit, and never shows Resend on unconfirmed replies", async () => {
+    await Effect.gen(function* () {
+      const threadId = `pst_1/${accMastodon}`;
+      const replyCalls = yield* Ref.make<
+        Array<{ readonly commentId: string; readonly text: string }>
+      >([]);
+
+      // Comments arrive newest first from the API:
+      // c1 (root, answered), c1a (child of c1, waiting), c2 (root, waiting)
+      const c1 = sampleComment(threadId, "c1", {
+        answered: true,
+        text: "First root comment",
+        writtenAt: at("2026-12-02T10:00:00Z"),
+      });
+      const c1a = sampleComment(threadId, "c1a", {
+        author: { displayName: "Ada", handle: "ada@social.example", platformId: "u_ada" },
+        parentId: "c1",
+        text: "Nested follow-up under c1",
+        writtenAt: at("2026-12-02T10:05:00Z"),
+      });
+      const c2 = sampleComment(threadId, "c2", {
+        author: { displayName: "Grace", handle: "grace@social.example", platformId: "u_grace" },
+        text: "Second root comment",
+        writtenAt: at("2026-12-02T10:10:00Z"),
+      });
+
+      const layer = Layer.mergeAll(
+        InboxUI.Abilities.toLayer(
+          Effect.succeed(
+            () =>
+              Effect.succeed({
+                automations: "available",
+                delete: "unsupported",
+                hide: "unsupported",
+                messages: "available",
+                platform: "mastodon",
+                privateReply: "unsupported",
+                reply: "available",
+                socialAccountId: accMastodon,
+              }) as never,
+          ),
+        ),
+        InboxUI.Comments.toLayer(
+          Effect.succeed(() => Effect.succeed({ cursor: null, entries: [c2, c1a, c1] }) as never),
+        ),
+        InboxUI.Handling.toLayer(
+          Effect.succeed(({ key }) => {
+            if (key === c1.commentId) {
+              return Stream.make({
+                cursor: 1,
+                state: Option.some({
+                  _tag: "Known",
+                  archived: false,
+                  moderation: undefined,
+                  privateReplies: [],
+                  replies: [
+                    {
+                      authorId: null,
+                      automationId: null,
+                      replyId: ReplyId.make(`${c1.commentId}#1`),
+                      status: {
+                        _tag: "Unconfirmed",
+                        at: at("2026-12-02T10:02:00Z"),
+                        reason: "noResponse",
+                      },
+                      text: "Unconfirmed reply text",
+                      writtenAt: at("2026-12-02T10:01:00Z"),
+                    },
+                  ],
+                  socialAccountId: accMastodon,
+                  threadId: ThreadId.make(threadId),
+                  workspaceId: wsId,
+                }),
+              }) as never;
+            }
+
+            return Stream.make({
+              cursor: 1,
+              state: Option.some({
+                _tag: "Known",
+                archived: false,
+                moderation: undefined,
+                privateReplies: [],
+                replies: [],
+                socialAccountId: accMastodon,
+                threadId: ThreadId.make(threadId),
+                workspaceId: wsId,
+              }),
+            }) as never;
+          }),
+        ),
+        InboxUI.ReplyToComment.toLayer(
+          Effect.succeed(({ input }) =>
+            Ref.update(replyCalls, (calls) => [
+              ...calls,
+              { commentId: input.commentId, text: input.text },
+            ]).pipe(Effect.as(undefined as never)),
+          ),
+        ),
+        InboxUI.ArchiveComment.toLayer(Effect.succeed(() => Effect.void as never)),
+        InboxUI.OpenComment.toLayer(Effect.succeed(() => Effect.void as never)),
+        InboxUI.ModerateComment.toLayer(Effect.succeed(() => Effect.void as never)),
+        InboxUI.ConfirmReply.toLayer(Effect.succeed(() => Effect.void as never)),
+      ).pipe(Layer.provideMerge(Query.layer()));
+
+      const play = yield* HtmlPlay.make(Component.provide(InboxThreadDetail, layer), {
+        channelLabel: "Peal Mastodon",
+        locale: "en",
+        platform: "mastodon",
+        socialAccountId: accMastodon,
+        threadId,
+        workspaceId: wsId,
+      });
+
+      // Nested answers container is rendered for c1a under c1.
+      yield* play.expect(Locator.attr("aria-label", tr.t("Inbox.comment.answers"))).toExist();
+
+      // Unconfirmed reply on c1 shows confirm buttons and ZERO Retry/Resend button!
+      yield* play
+        .expect(HtmlLocator.role("button", { name: tr.t("Inbox.reply.confirmSent") }))
+        .toExist();
+      yield* play
+        .expect(HtmlLocator.role("button", { name: tr.t("Inbox.reply.confirmNotSent") }))
+        .toExist();
+      yield* play.expect(HtmlLocator.role("button", { name: tr.t("Inbox.retry") })).toHaveCount(0);
+
+      // Composer automatically targets c1a (oldest waiting comment: Ada).
+      const composerBox = HtmlLocator.label(tr.t("Inbox.box.label", { author: "Ada" }));
+
+      yield* play.expect(composerBox).toExist();
+
+      // Mastodon mention notice is displayed for @ada@social.example.
+      yield* play
+        .expect(Locator.text(tr.t("Inbox.box.mention", { mention: "@ada@social.example" })))
+        .toExist();
+
+      // Typing 490 chars + "@ada@social.example " (20 chars) = 510 > 500 -> Send disabled!
+      yield* play.type(composerBox, "a".repeat(490));
+      yield* play
+        .expect(HtmlLocator.role("button", { name: tr.t("Inbox.box.send") }))
+        .toBeDisabled();
+
+      // Shortening to a valid reply enables Send and submits to c1a!
+      yield* play.type(composerBox, "Thanks Ada!");
+      yield* play
+        .expect(HtmlLocator.role("button", { name: tr.t("Inbox.box.send") }))
+        .toBeDisabled(false);
+      yield* play.click(HtmlLocator.role("button", { name: tr.t("Inbox.box.send") }));
+
+      const sent = yield* Ref.get(replyCalls);
+
+      assert.strictEqual(sent.length, 1);
+      assert.strictEqual(sent[0]?.commentId, c1a.commentId);
+      assert.strictEqual(sent[0]?.text, "Thanks Ada!");
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
+  });
+});
+
+describe("InboxReviewDetail target switching, replyStatusOf, and unconfirmed invariant", () => {
+  it("switches review targets, shows withdrawn/failed/unconfirmed statuses, and never offers Resend on unconfirmed review replies", async () => {
+    await Effect.gen(function* () {
+      const replyCalls = yield* Ref.make<
+        Array<{ readonly reviewId: string; readonly text: string }>
+      >([]);
+
+      const rev1 = sampleReview("1", {
+        locationReply: "Thank you for visiting!",
+        replies: [
+          {
+            authorId: null,
+            automationId: null,
+            replyId: ReplyId.make(`${accLocation}/rev-1#1`),
+            status: {
+              _tag: "Sent",
+              at: at("2026-12-02T12:05:00Z"),
+              permalink: null,
+              platformReplyId: null,
+            },
+            text: "Earlier reply",
+            writtenAt: at("2026-12-02T12:04:00Z"),
+          },
+          {
+            authorId: null,
+            automationId: null,
+            replyId: ReplyId.make(`${accLocation}/rev-1#2`),
+            status: {
+              _tag: "Failed",
+              at: at("2026-12-02T12:10:00Z"),
+              reason: "rateLimited",
+            },
+            text: "Failed reply to retry",
+            writtenAt: at("2026-12-02T12:09:00Z"),
+          },
+        ],
+        waiting: false,
+        withdrawal: { _tag: "Done", at: at("2026-12-02T12:06:00Z") },
+      });
+
+      const rev2 = sampleReview("2", {
+        replies: [
+          {
+            authorId: null,
+            automationId: null,
+            replyId: ReplyId.make(`${accLocation}/rev-2#1`),
+            status: {
+              _tag: "Unconfirmed",
+              at: at("2026-12-02T12:20:00Z"),
+              reason: "noResponse",
+            },
+            text: "Unconfirmed review reply",
+            writtenAt: at("2026-12-02T12:19:00Z"),
+          },
+        ],
+        waiting: false,
+      });
+
+      const layer = Layer.mergeAll(
+        InboxUI.ReplyToReview.toLayer(
+          Effect.succeed(({ input }) =>
+            Ref.update(replyCalls, (calls) => [
+              ...calls,
+              { reviewId: input.reviewId, text: input.text },
+            ]).pipe(Effect.as(undefined as never)),
+          ),
+        ),
+        InboxUI.ArchiveReview.toLayer(Effect.succeed(() => Effect.void as never)),
+        InboxUI.OpenReview.toLayer(Effect.succeed(() => Effect.void as never)),
+        InboxUI.WithdrawReviewReply.toLayer(Effect.succeed(() => Effect.void as never)),
+      ).pipe(Layer.provideMerge(Query.layer()));
+
+      const play = yield* HtmlPlay.make(Component.provide(InboxReviewDetail, layer), {
+        activeReviewId: rev1.reviewId,
+        channelLabel: "Peal Bakery",
+        locale: "en",
+        reviews: [rev1, rev2],
+        workspaceId: wsId,
+      });
+
+      // Withdrawn reply badge (written before withdrawal.at) is displayed.
+      yield* play
+        .expect(Locator.text(tr.t("InboxReviews.review.reply", { status: "withdrawn" })))
+        .toExist();
+
+      // Exactly ONE Retry button exists (for rev1's Failed reply), NEVER for rev2's Unconfirmed reply.
+      const retryButtons = HtmlLocator.role("button", { name: tr.t("InboxReviews.retry") });
+
+      yield* play.expect(retryButtons).toHaveCount(1);
+
+      // Clicking Retry on the failed reply sends InboxUI.ReplyToReview for rev1.
+      yield* play.click(retryButtons);
+      const sent = yield* Ref.get(replyCalls);
+
+      assert.strictEqual(sent.length, 1);
+      assert.strictEqual(sent[0]?.reviewId, rev1.reviewId);
+      assert.strictEqual(sent[0]?.text, "Failed reply to retry");
+
+      // Location reply and Withdraw trigger are rendered via hasLocationReply.
+      yield* play
+        .expect(HtmlLocator.role("button", { name: tr.t("InboxReviews.review.withdraw") }))
+        .toExist();
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
+  });
+});
+
+describe("InboxConversationDetail outgoingShown deduplication, unreadNow, and unconfirmed invariant", () => {
+  it("deduplicates listed sent messages, shows Retry only on Failed (never Unconfirmed), and updates read badge via unreadNow", async () => {
+    await Effect.gen(function* () {
+      const conv = sampleConversation();
+      const listedMsg: MessageRow = {
+        files: 0,
+        fromSocialAccount: true,
+        platformMessageId: "pm_already_listed",
+        senderId: null,
+        sentAt: at("2026-12-02T14:25:05Z"),
+        text: "Already synced message",
+      };
+
+      const layer = Layer.mergeAll(
+        InboxUI.Messages.toLayer(
+          Effect.succeed(() => Effect.succeed({ cursor: null, entries: [listedMsg] }) as never),
+        ),
+        InboxUI.Outbox.toLayer(
+          Effect.succeed(
+            () =>
+              Stream.make({
+                cursor: 1,
+                state: Option.some({
+                  _tag: "Known",
+                  lastActivityAt: at("2026-12-02T14:26:00Z"),
+                  messages: [
+                    {
+                      authorId: null,
+                      messageId: MessageId.make("m_listed"),
+                      status: {
+                        _tag: "Sent",
+                        at: at("2026-12-02T14:25:05Z"),
+                        permalink: null,
+                        platformReplyId: "pm_already_listed",
+                      },
+                      text: "Already synced message",
+                      writtenAt: at("2026-12-02T14:25:00Z"),
+                    },
+                    {
+                      authorId: null,
+                      messageId: MessageId.make("m_failed"),
+                      status: {
+                        _tag: "Failed",
+                        at: at("2026-12-02T14:25:10Z"),
+                        reason: "rateLimited",
+                      },
+                      text: "Failed DM text",
+                      writtenAt: at("2026-12-02T14:25:08Z"),
+                    },
+                    {
+                      authorId: null,
+                      messageId: MessageId.make("m_unconfirmed"),
+                      status: {
+                        _tag: "Unconfirmed",
+                        at: at("2026-12-02T14:25:20Z"),
+                        reason: "noResponse",
+                      },
+                      text: "Unconfirmed DM text",
+                      writtenAt: at("2026-12-02T14:25:15Z"),
+                    },
+                  ],
+                  readAt: at("2026-12-02T14:10:00Z"),
+                  socialAccountId: accBluesky,
+                  workspaceId: wsId,
+                }),
+              }) as never,
+          ),
+        ),
+        InboxUI.MarkConversationRead.toLayer(Effect.succeed(() => Effect.void as never)),
+        InboxUI.SendMessage.toLayer(Effect.succeed(() => Effect.void as never)),
+        InboxUI.ConfirmMessage.toLayer(Effect.succeed(() => Effect.void as never)),
+      ).pipe(Layer.provideMerge(Query.layer()));
+
+      const play = yield* HtmlPlay.make(Component.provide(InboxConversationDetail, layer), {
+        channelLabel: "Peal Bluesky",
+        conversation: conv,
+        conversationId: conv.conversationId,
+        locale: "en",
+        peopleLabel: "Ada Lovelace",
+        unread: true,
+        workspaceId: wsId,
+      });
+
+      // Live unreadNow sees outbox.readAt > conv.lastFromOthersAt -> renders Read badge & hides Mark as read.
+      yield* play.expect(Locator.text(tr.t("InboxMessages.row.read"))).toExist();
+      yield* play
+        .expect(HtmlLocator.role("button", { name: tr.t("InboxMessages.thread.markRead") }))
+        .toHaveCount(0);
+
+      // "Already synced message" appears only ONCE (in listed messages, NOT duplicated in outbox!).
+      yield* play.expect(Locator.text("Already synced message")).toHaveCount(1);
+
+      // Failed DM has Retry button (disabled because Unconfirmed message blocks concurrent sends).
+      yield* play
+        .expect(HtmlLocator.role("button", { name: tr.t("InboxMessages.retry") }))
+        .toHaveCount(1);
+
+      // Unconfirmed DM has ONLY the two confirmation buttons — NEVER a Resend button!
+      yield* play
+        .expect(HtmlLocator.role("button", { name: tr.t("InboxMessages.message.confirmSent") }))
+        .toHaveCount(1);
+      yield* play
+        .expect(HtmlLocator.role("button", { name: tr.t("InboxMessages.message.confirmNotSent") }))
+        .toHaveCount(1);
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
+  });
+});

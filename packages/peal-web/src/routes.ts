@@ -290,17 +290,34 @@ export const AppRoute = Route.union({
   WorkspaceInbox: Route.make("/:workspaceId/inbox", {
     params: { workspaceId: Schema.String },
     search: {
+      channel: optionalString,
+      status: optionalString,
       view: optionalString,
     },
   }),
   WorkspaceInboxThread: Route.make("/:workspaceId/inbox/:threadId", {
     params: { threadId: Schema.String, workspaceId: Schema.String },
+    search: {
+      channel: optionalString,
+      status: optionalString,
+      view: optionalString,
+    },
   }),
   WorkspaceInboxReview: Route.make("/:workspaceId/inbox/reviews/:threadId", {
     params: { threadId: Schema.String, workspaceId: Schema.String },
+    search: {
+      channel: optionalString,
+      status: optionalString,
+      view: optionalString,
+    },
   }),
   WorkspaceInboxMessage: Route.make("/:workspaceId/inbox/messages/:conversationId", {
     params: { conversationId: Schema.String, workspaceId: Schema.String },
+    search: {
+      channel: optionalString,
+      status: optionalString,
+      view: optionalString,
+    },
   }),
   WorkspaceAds: Route.make("/:workspaceId/ads", {
     params: { workspaceId: Schema.String },

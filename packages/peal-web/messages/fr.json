@@ -5825,6 +5825,7 @@
     "status": "Statut",
     "waiting": "En attente d’une réponse",
     "channel": "Canal",
+    "allChannels": "Tous les canaux",
     "loading": "Chargement…",
     "loadFailed": "La liste n’a pas pu être chargée.",
     "retry": "Réessayer",

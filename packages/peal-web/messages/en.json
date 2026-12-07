@@ -5825,6 +5825,7 @@
     "status": "Status",
     "waiting": "Waiting for an answer",
     "channel": "Channel",
+    "allChannels": "All channels",
     "loading": "Loading…",
     "loadFailed": "The list could not be loaded.",
     "retry": "Try again",
