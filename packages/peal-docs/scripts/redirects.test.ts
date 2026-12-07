@@ -82,12 +82,7 @@ describe("the docs' redirects", () => {
     const reference = referencePages();
     const guides = await guidePages();
 
-    // The reference is rendered in both languages.
-    const served = new Set([
-      ...guides,
-      ...reference,
-      ...[...reference].map((page) => `/fr${page}`),
-    ]);
+    const served = new Set([...guides, ...reference]);
 
     // The public API's operations, one page each.
     expect(reference.size).toBeGreaterThan(50);

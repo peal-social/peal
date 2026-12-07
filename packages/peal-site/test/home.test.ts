@@ -22,7 +22,7 @@ import {
   studioBento,
 } from "../src/home.ts";
 import type { HomeSettings } from "../src/home.ts";
-import { defaultLocale, locales } from "../src/i18n/locales.ts";
+import { locales } from "../src/i18n/locales.ts";
 import type { Locale } from "../src/i18n/locales.ts";
 import { messages } from "../src/i18n/messages.ts";
 
@@ -44,15 +44,12 @@ const code = await homeCode();
 // once, as static HTML in the slots. With the code in props, it took 90 KB.
 const propsBudget = 40_000;
 
-const pageExists = (locale: Locale, page: string) => {
-  const folder =
-    locale === defaultLocale ? docsRoot : path.join(docsRoot, locale);
-
+const pageExists = (page: string) => {
   const [file = ""] = page.split("#");
 
   return (
-    existsSync(path.join(folder, `${file}.mdx`)) ||
-    existsSync(path.join(folder, file, "index.mdx"))
+    existsSync(path.join(docsRoot, `${file}.mdx`)) ||
+    existsSync(path.join(docsRoot, file, "index.mdx"))
   );
 };
 
@@ -84,7 +81,7 @@ describe("the home page", () => {
     expect(pages.length).toBeGreaterThan(15);
 
     for (const page of pages) {
-      expect(pageExists(locale, page), page).toBe(true);
+      expect(pageExists(page), page).toBe(true);
     }
   });
 

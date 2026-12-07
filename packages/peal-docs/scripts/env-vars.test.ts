@@ -1,6 +1,6 @@
 // Verifies the AGENTS.md rule that every runtime environment variable read by
 // the server, AI processes, and docs (excluding test-only harnesses and
-// peal-blog) is documented in both EN and FR `environment-variables.mdx`.
+// peal-blog) is documented in `environment-variables.mdx`.
 import { describe, expect, it } from "bun:test";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -47,27 +47,16 @@ const internalTestOnlyVars = new Set([
   "SHORT_LINKS_TEST_ROUTES",
 ]);
 
-const resolveEnvDoc = (locale: "en" | "fr"): string => {
-  const filePath =
-    locale === "en"
-      ? path.join(
-          docsRoot,
-          "peal-api",
-          "self-hosting",
-          "environment-variables.mdx"
-        )
-      : path.join(
-          docsRoot,
-          "fr",
-          "peal-api",
-          "self-hosting",
-          "environment-variables.mdx"
-        );
+const resolveEnvDoc = (): string => {
+  const filePath = path.join(
+    docsRoot,
+    "peal-api",
+    "self-hosting",
+    "environment-variables.mdx"
+  );
 
   if (!existsSync(filePath)) {
-    throw new Error(
-      `Missing ${locale.toUpperCase()} environment-variables.mdx at ${filePath}`
-    );
+    throw new Error(`Missing environment-variables.mdx at ${filePath}`);
   }
 
   return readFileSync(filePath, "utf-8");
@@ -105,10 +94,9 @@ const collectRuntimeEnvVars = (): readonly string[] => {
 };
 
 describe("environment variables documentation coverage", () => {
-  it("documents every server, AI, and docs environment variable in EN and FR", () => {
+  it("documents every server, AI, and docs environment variable", () => {
     const requiredVars = collectRuntimeEnvVars();
-    const enDoc = resolveEnvDoc("en");
-    const frDoc = resolveEnvDoc("fr");
+    const enDoc = resolveEnvDoc();
 
     expect(requiredVars.length).toBeGreaterThan(80);
 
@@ -116,11 +104,6 @@ describe("environment variables documentation coverage", () => {
       (name) => !enDoc.includes(`\`${name}\``)
     );
 
-    const missingFr = requiredVars.filter(
-      (name) => !frDoc.includes(`\`${name}\``)
-    );
-
     expect(missingEn).toEqual([]);
-    expect(missingFr).toEqual([]);
   });
 });

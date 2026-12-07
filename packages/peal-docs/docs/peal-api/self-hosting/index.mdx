@@ -137,7 +137,7 @@ The Api answers two probes:
 
 ## Short links [#short-links]
 
-A post's [short links](/guides/posts/published#short-links) are `SHORT_LINK_BASE` followed by a code, and the Api redirects `/l/<code>`. Each stage sets the base: `PUBLIC_URL/l/` on your machine, `PUBLIC_URL/api/l/` on a self-hosted stage, whose web app forwards it to the Api, or a domain of its own, whose `/<code>` your edge sends to the Api's `/l/<code>`.
+A post's [short links](/peal-creative/posts/published#short-links) are `SHORT_LINK_BASE` followed by a code, and the Api redirects `/l/<code>`. Each stage sets the base: `PUBLIC_URL/l/` on your machine, `PUBLIC_URL/api/l/` on a self-hosted stage, whose web app forwards it to the Api, or a domain of its own, whose `/<code>` your edge sends to the Api's `/l/<code>`.
 
 <Callout type="warning" title="Changing the base breaks the links already sent">
   Change `SHORT_LINK_BASE`, and every short link already sent stops working.

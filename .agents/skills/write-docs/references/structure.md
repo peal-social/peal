@@ -84,7 +84,7 @@ otherwise get wrong.
   4. `API Reference` (`/reference`)
   5. `Changelog` (`/changelog`)
 - Folder-level ordering lives in `meta.$.ts` inside each section directory (and
-  mirrored in `docs/fr/.../meta.$.ts`). Order pages by reader journey:
+  Order pages by reader journey:
   overview/quickstart -> core workflows -> reliability/security -> advanced
   integrations.
 - Keep URLs flat and stable. Reordering a page in `meta.$.ts` changes the
@@ -95,7 +95,7 @@ otherwise get wrong.
 
 Every time a page moves or is deleted:
 
-1. Add **exact** EN and FR redirect entries in `packages/peal-docs/redirects.ts`
+1. Add **exact** redirect entries in `packages/peal-docs/redirects.ts` when public URLs need forwarding
    mapping old path -> closest live destination.
    - **Zero redirect chains:** if `A -> B` existed and `B` moves to `C`, update
      `A -> C` and add `B -> C`.

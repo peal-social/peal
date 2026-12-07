@@ -9,9 +9,9 @@
 //
 // Usage:
 //   bun scripts/generate-references.ts --dry-run
-//   bun scripts/generate-references.ts --write --out-dir <dir> [--locale en|fr|all]
-//   bun scripts/generate-references.ts --check --out-dir <dir> [--locale en|fr|all]
-//   bun scripts/generate-references.ts --stdout --only errors|webhooks|cli|mcp [--locale en|fr]
+//   bun scripts/generate-references.ts --write [--out-dir <dir>]
+//   bun scripts/generate-references.ts --check [--out-dir <dir>]
+//   bun scripts/generate-references.ts --stdout --only errors|webhooks|cli|mcp
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -20,9 +20,7 @@ import { errorCatalogue } from "peal-contract/ErrorCatalogue";
 import type { CatalogueEntry } from "peal-contract/ErrorCatalogue";
 import { webhookEventTypes } from "peal-contract/WebhooksGroup";
 
-import { frenchTypography } from "./french-typography.ts";
-
-export type ReferenceLocale = "en" | "fr";
+export type ReferenceLocale = "en";
 
 export type ReferenceKind = "cli" | "errors" | "mcp" | "webhooks";
 
@@ -57,37 +55,26 @@ export const collectErrorCodes = (): ErrorCodesSummary => {
   return { count: entries.length, entries, statuses };
 };
 
-export const buildErrorCodesReference = (
-  locale: ReferenceLocale = "en"
-): string => {
+export const buildErrorCodesReference = (): string => {
   const { count, entries } = collectErrorCodes();
-  const isFr = locale === "fr";
 
-  const intro = isFr
-    ? `Catalogue complet des ${count} codes d’erreur renvoyés par l’API publique, triés par code.`
-    : `Complete catalog of all ${count} error codes returned by the public API, sorted by code.`;
-
-  const headerRow = isFr
-    ? "| Code | Statut | Tag | Signification |"
-    : "| Code | Status | Tag | Meaning |";
+  const intro = `Complete catalog of all ${count} error codes returned by the public API, sorted by code.`;
 
   const rows = entries.map(
     (entry) =>
       `| \`${entry.code}\` | ${entry.status} | \`${entry.tag}\` | ${escapeTableCell(entry.message)} |`
   );
 
-  const output = [
+  return [
     generatedHeader("peal-contract/src/ErrorCatalogue.ts"),
     "",
     intro,
     "",
-    headerRow,
+    "| Code | Status | Tag | Meaning |",
     "| --- | --- | --- | --- |",
     ...rows,
     "",
   ].join("\n");
-
-  return isFr ? frenchTypography(output) : output;
 };
 
 // ---------------------------------------------------------------------------
@@ -317,31 +304,14 @@ export const collectWebhookEvents = (): readonly WebhookEventRecord[] => {
   return records;
 };
 
-const webhookStatusLabel = (emitted: boolean, isFr: boolean): string => {
-  if (emitted) {
-    return isFr ? "Émis" : "Live";
-  }
-
-  return isFr ? "Réservé" : "Reserved";
-};
-
-export const buildWebhookEventsReference = (
-  locale: ReferenceLocale = "en"
-): string => {
+export const buildWebhookEventsReference = (): string => {
   const events = collectWebhookEvents();
-  const isFr = locale === "fr";
   const emittedCount = events.filter((event) => event.emitted).length;
 
-  const intro = isFr
-    ? `Catalogue des ${events.length} types d’événements webhook (${emittedCount} émis en production par le serveur). Chaque charge utile inclut aussi \`workspaceId\`.`
-    : `Catalog of all ${events.length} webhook event types (${emittedCount} actively emitted by the server). Every event payload also includes \`workspaceId\`.`;
-
-  const headerRow = isFr
-    ? "| Événement | État | Champs de `data` | Description |"
-    : "| Event | Status | `data` fields | Description |";
+  const intro = `Catalog of all ${events.length} webhook event types (${emittedCount} actively emitted by the server). Every event payload also includes \`workspaceId\`.`;
 
   const rows = events.map((event) => {
-    const statusLabel = webhookStatusLabel(event.emitted, isFr);
+    const statusLabel = event.emitted ? "Live" : "Reserved";
 
     const fieldList =
       event.fields.length === 0
@@ -351,20 +321,18 @@ export const buildWebhookEventsReference = (
     return `| \`${event.type}\` | ${statusLabel} | ${fieldList} | ${escapeTableCell(event.description)} |`;
   });
 
-  const output = [
+  return [
     generatedHeader(
       "peal-contract/src/WebhooksGroup.ts + peal-domain/webhooks/src/Event/Catalogue.ts + peal-server emitters"
     ),
     "",
     intro,
     "",
-    headerRow,
+    "| Event | Status | `data` fields | Description |",
     "| --- | --- | --- | --- |",
     ...rows,
     "",
   ].join("\n");
-
-  return isFr ? frenchTypography(output) : output;
 };
 
 // ---------------------------------------------------------------------------
@@ -450,9 +418,8 @@ export const collectCliCommands = (): readonly CliCommandDoc[] => {
   });
 };
 
-export const buildCliReference = (locale: ReferenceLocale = "en"): string => {
+export const buildCliReference = (): string => {
   const commands = collectCliCommands();
-  const isFr = locale === "fr";
   const topLevel = commands.find((cmd) => cmd.command === "peal");
 
   const leafCommands = commands.filter(
@@ -471,19 +438,15 @@ export const buildCliReference = (locale: ReferenceLocale = "en"): string => {
   const lines: string[] = [
     generatedHeader("packages/peal-cli/out/help.txt"),
     "",
-    isFr
-      ? `Référence complète de la CLI \`peal\` : ${topLevel?.subcommands.length ?? grouped.size} groupes et ${leafCommands.length} commandes.`
-      : `Complete \`peal\` CLI reference: ${topLevel?.subcommands.length ?? grouped.size} command groups and ${leafCommands.length} commands.`,
+    `Complete \`peal\` CLI reference: ${topLevel?.subcommands.length ?? grouped.size} command groups and ${leafCommands.length} commands.`,
     "",
   ];
 
   if (topLevel !== undefined && topLevel.subcommands.length > 0) {
     lines.push(
-      isFr
-        ? "## Groupes de commandes [#cli-groups]"
-        : "## Command groups [#cli-groups]",
+      "## Command groups [#cli-groups]",
       "",
-      isFr ? "| Groupe | Description |" : "| Group | Description |",
+      "| Group | Description |",
       "| --- | --- |",
       ...topLevel.subcommands.map(
         (sub) =>
@@ -497,9 +460,7 @@ export const buildCliReference = (locale: ReferenceLocale = "en"): string => {
     lines.push(
       `## \`peal ${group}\` [#cli-${group}]`,
       "",
-      isFr
-        ? "| Commande | Options principales | Description |"
-        : "| Command | Key flags | Description |",
+      "| Command | Key flags | Description |",
       "| --- | --- | --- |",
       ...items.map((item) => {
         const flagsText =
@@ -519,9 +480,7 @@ export const buildCliReference = (locale: ReferenceLocale = "en"): string => {
     );
   }
 
-  const output = lines.join("\n");
-
-  return isFr ? frenchTypography(output) : output;
+  return lines.join("\n");
 };
 
 // ---------------------------------------------------------------------------
@@ -674,12 +633,9 @@ export const collectMcpTools = (): readonly McpToolRecord[] => {
   });
 };
 
-export const buildMcpToolsReference = (
-  locale: ReferenceLocale = "en"
-): string => {
+export const buildMcpToolsReference = (): string => {
   const tools = collectMcpTools();
   const policies = collectMcpProviderPolicies();
-  const isFr = locale === "fr";
   const coreCount = tools.filter((tool) => tool.tier === "core").length;
 
   const grouped = new Map<string, McpToolRecord[]>();
@@ -694,17 +650,11 @@ export const buildMcpToolsReference = (
   const lines: string[] = [
     generatedHeader("packages/peal-mcp/out/tools.json + ProviderPolicy.ts"),
     "",
-    isFr
-      ? `Le serveur MCP expose ${tools.length} outils sûrs au total (${coreCount} outils \`core\` dans le profil répertoire strict, plus les outils \`extended\` sur \`?provider=full\`).`
-      : `The MCP server exposes ${tools.length} safe tools in total (${coreCount} \`core\` tools in the strict directory profile, plus \`extended\` tools on \`?provider=full\`).`,
+    `The MCP server exposes ${tools.length} safe tools in total (${coreCount} \`core\` tools in the strict directory profile, plus \`extended\` tools on \`?provider=full\`).`,
     "",
-    isFr
-      ? "## Profils de visibilité par client [#mcp-profiles]"
-      : "## Client visibility profiles [#mcp-profiles]",
+    "## Client visibility profiles [#mcp-profiles]",
     "",
-    isFr
-      ? "| Profil (`?provider=`) | Paliers | Plafond | Catégories masquées |"
-      : "| Profile (`?provider=`) | Tiers | Tool cap | Hidden categories |",
+    "| Profile (`?provider=`) | Tiers | Tool cap | Hidden categories |",
     "| --- | --- | --- | --- |",
     ...policies.map((policy) => {
       const denied =
@@ -721,12 +671,10 @@ export const buildMcpToolsReference = (
     lines.push(
       `## \`${category}\` [#mcp-${category}]`,
       "",
-      isFr
-        ? "| Outil | Palier | Mode | Description |"
-        : "| Tool | Tier | Mode | Description |",
+      "| Tool | Tier | Mode | Description |",
       "| --- | --- | --- | --- |",
       ...items.map((tool) => {
-        const mode = toolModeLabel(tool, isFr);
+        const mode = toolModeLabel(tool);
 
         return `| \`${tool.name}\` | \`${tool.tier}\` | ${mode} | ${escapeTableCell(tool.description)} |`;
       }),
@@ -734,38 +682,22 @@ export const buildMcpToolsReference = (
     );
   }
 
-  const output = lines.join("\n");
-
-  return isFr ? frenchTypography(output) : output;
+  return lines.join("\n");
 };
 
-const toolModeLabel = (tool: McpToolRecord, isFr: boolean): string => {
+const toolModeLabel = (tool: McpToolRecord): string => {
   if (tool.readOnly) {
-    return isFr ? "Lecture" : "Read-only";
+    return "Read-only";
   }
 
   if (tool.destructive) {
-    return isFr ? "Destructif" : "Destructive";
+    return "Destructive";
   }
 
-  return isFr ? "Écriture" : "Write";
+  return "Write";
 };
 
-const resolveLocales = (flag: string): readonly ReferenceLocale[] => {
-  if (flag === "en") {
-    return ["en"];
-  }
-
-  if (flag === "fr") {
-    return ["fr"];
-  }
-
-  return ["en", "fr"];
-};
-
-const builders: Readonly<
-  Record<ReferenceKind, (locale: ReferenceLocale) => string>
-> = {
+const builders: Readonly<Record<ReferenceKind, () => string>> = {
   cli: buildCliReference,
   errors: buildErrorCodesReference,
   mcp: buildMcpToolsReference,
@@ -807,18 +739,8 @@ export const normalizeGeneratedMarkdown = (source: string): string =>
     )
     .join("\n");
 
-export const embeddedReferencePath = (
-  kind: ReferenceKind,
-  locale: ReferenceLocale
-): string =>
-  path.resolve(
-    import.meta.dirname,
-    "..",
-    "docs",
-    locale === "en"
-      ? embeddedDocPath[kind]
-      : path.join("fr", embeddedDocPath[kind])
-  );
+export const embeddedReferencePath = (kind: ReferenceKind): string =>
+  path.resolve(import.meta.dirname, "..", "docs", embeddedDocPath[kind]);
 
 const parseFlagValue = (
   args: readonly string[],
@@ -841,7 +763,6 @@ const isReferenceKind = (value: string): value is ReferenceKind =>
 
 export const generateAllReferences = (options: {
   readonly kinds?: readonly ReferenceKind[];
-  readonly locales?: readonly ReferenceLocale[];
 }): readonly {
   readonly kind: ReferenceKind;
   readonly locale: ReferenceLocale;
@@ -851,19 +772,12 @@ export const generateAllReferences = (options: {
   const kinds =
     options.kinds ?? (["errors", "webhooks", "cli", "mcp"] as const);
 
-  const locales = options.locales ?? (["en", "fr"] as const);
-
-  return locales.flatMap((locale) =>
-    kinds.map((kind) => ({
-      content: builders[kind](locale),
-      kind,
-      locale,
-      relativePath:
-        locale === "en"
-          ? defaultFilename[kind]
-          : path.join("fr", defaultFilename[kind]),
-    }))
-  );
+  return kinds.map((kind) => ({
+    content: builders[kind](),
+    kind,
+    locale: "en" as const,
+    relativePath: defaultFilename[kind],
+  }));
 };
 
 interface GeneratedReferenceItem {
@@ -880,7 +794,7 @@ const syncEmbeddedReferences = (
   const stale: string[] = [];
 
   for (const item of outputs) {
-    const targetPath = embeddedReferencePath(item.kind, item.locale);
+    const targetPath = embeddedReferencePath(item.kind);
 
     const current = existsSync(targetPath)
       ? readFileSync(targetPath, "utf-8")
@@ -956,15 +870,13 @@ const main = () => {
   const modeStdout = args.includes("--stdout");
   const outDirFlag = parseFlagValue(args, "--out-dir");
   const onlyFlag = parseFlagValue(args, "--only");
-  const localeFlag = parseFlagValue(args, "--locale") ?? "all";
 
   const kinds: readonly ReferenceKind[] =
     onlyFlag !== undefined && isReferenceKind(onlyFlag)
       ? [onlyFlag]
       : ["errors", "webhooks", "cli", "mcp"];
 
-  const locales = resolveLocales(localeFlag);
-  const outputs = generateAllReferences({ kinds, locales });
+  const outputs = generateAllReferences({ kinds });
 
   if (modeStdout) {
     for (const item of outputs) {

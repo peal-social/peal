@@ -1,6 +1,6 @@
-// Syncs canonical release notes from `packages/peal-site/src/content/changelog/{en,fr}`
-// into Blume `type: changelog` MDX pages plus `changelog/index.mdx` and
-// `fr/changelog/index.mdx` (`<Changelog />` + `/changelog/rss.xml` link).
+// Syncs canonical English release notes from `packages/peal-site/src/content/changelog/en`
+// into Blume `type: changelog` MDX pages plus `changelog/index.mdx`
+// (`<Changelog />` + `/changelog/rss.xml` link).
 //
 // Usage:
 //   bun scripts/sync-changelog.ts --dry-run
@@ -15,11 +15,9 @@ import {
 } from "node:fs";
 import path from "node:path";
 
-import { frenchTypography } from "./french-typography.ts";
-
 export interface SourceChangelogEntry {
   readonly slug: string;
-  readonly locale: "en" | "fr";
+  readonly locale: "en";
   readonly title: string;
   readonly date: string;
   readonly summary: string;
@@ -93,48 +91,37 @@ const parseFrontmatter = (source: string): ParsedFrontmatter => {
 export const readSourceChangelog = (
   sourceRoot: string = defaultSourceRoot
 ): readonly SourceChangelogEntry[] => {
-  const locales = ["en", "fr"] as const;
+  const locale = "en" as const;
   const entries: SourceChangelogEntry[] = [];
+  const dir = path.join(sourceRoot, locale);
 
-  for (const locale of locales) {
-    const dir = path.join(sourceRoot, locale);
+  if (!existsSync(dir)) {
+    return entries;
+  }
 
-    if (!existsSync(dir)) {
-      continue;
-    }
+  const files = readdirSync(dir)
+    .filter((name) => name.endsWith(".md") || name.endsWith(".mdx"))
+    .toSorted();
 
-    const files = readdirSync(dir)
-      .filter((name) => name.endsWith(".md") || name.endsWith(".mdx"))
-      .toSorted();
+  for (const file of files) {
+    const slug = file.replace(/\.mdx?$/u, "");
+    const raw = readFileSync(path.join(dir, file), "utf-8");
+    const { body, fields } = parseFrontmatter(raw);
+    const title = fields.get("title") ?? slug;
+    const date = fields.get("date") ?? slug.slice(0, 10);
 
-    for (const file of files) {
-      const slug = file.replace(/\.mdx?$/u, "");
-      const raw = readFileSync(path.join(dir, file), "utf-8");
-      const { body, fields } = parseFrontmatter(raw);
-      const title = fields.get("title") ?? slug;
-      const date = fields.get("date") ?? slug.slice(0, 10);
+    const summary = fields.get("summary") ?? fields.get("description") ?? title;
 
-      const summary =
-        fields.get("summary") ?? fields.get("description") ?? title;
+    const category = fields.get("category") ?? "Product";
 
-      const category =
-        fields.get("category") ?? (locale === "fr" ? "Produit" : "Product");
-
-      entries.push({ body, category, date, locale, slug, summary, title });
-    }
+    entries.push({ body, category, date, locale, slug, summary, title });
   }
 
   return entries;
 };
 
-const renderEntryMdx = (entry: SourceChangelogEntry): string => {
-  // Blume serves one unified changelog RSS feed at `/changelog/rss.xml`.
-  const body = entry.body.replaceAll(
-    "(/fr/changelog/rss.xml)",
-    "(/changelog/rss.xml)"
-  );
-
-  const raw = [
+const renderEntryMdx = (entry: SourceChangelogEntry): string =>
+  [
     "---",
     `title: ${quoteYaml(entry.title)}`,
     `description: ${quoteYaml(entry.summary)}`,
@@ -144,32 +131,12 @@ const renderEntryMdx = (entry: SourceChangelogEntry): string => {
     `  category: ${quoteYaml(entry.category)}`,
     "---",
     "",
-    body,
+    entry.body,
     "",
   ].join("\n");
 
-  return entry.locale === "fr" ? frenchTypography(raw) : raw;
-};
-
-const renderIndexMdx = (locale: "en" | "fr"): string => {
-  if (locale === "fr") {
-    return frenchTypography(
-      [
-        "---",
-        'title: "Journal des modifications"',
-        'description: "Toutes les mises à jour produit et API de Peal, de la plus récente à la plus ancienne."',
-        "mode: center",
-        "---",
-        "",
-        "Suivez chaque mise à jour de PealCreative et PealAPI. Abonnez-vous au [flux RSS](/changelog/rss.xml) pour recevoir les nouvelles versions dès leur publication.",
-        "",
-        "<Changelog />",
-        "",
-      ].join("\n")
-    );
-  }
-
-  return [
+const renderIndexMdx = (): string =>
+  [
     "---",
     'title: "Changelog"',
     'description: "Every PealCreative and PealAPI product and API release, newest first."',
@@ -181,7 +148,6 @@ const renderIndexMdx = (locale: "en" | "fr"): string => {
     "<Changelog />",
     "",
   ].join("\n");
-};
 
 export const buildChangelogFiles = (
   sourceRoot: string = defaultSourceRoot
@@ -189,16 +155,13 @@ export const buildChangelogFiles = (
   const entries = readSourceChangelog(sourceRoot);
 
   const files: RenderedChangelogFile[] = [
-    { content: renderIndexMdx("en"), relativePath: "changelog/index.mdx" },
-    { content: renderIndexMdx("fr"), relativePath: "fr/changelog/index.mdx" },
+    { content: renderIndexMdx(), relativePath: "changelog/index.mdx" },
   ];
 
   for (const entry of entries) {
-    const prefix = entry.locale === "en" ? "changelog" : "fr/changelog";
-
     files.push({
       content: renderEntryMdx(entry),
-      relativePath: `${prefix}/${entry.slug}.mdx`,
+      relativePath: `changelog/${entry.slug}.mdx`,
     });
   }
 

@@ -24,7 +24,7 @@ The server calls the provider directly. It doesn't go through the guard that kee
 
 ### A workspace's own provider [#workspace-provider]
 
-A workspace may also [connect its own providers](/guides/workspace#providers), the same ones or any OpenAI-compatible endpoint, each with its own key, and [choose one and a model for each use](/guides/workspace#models): text, images. That works whether or not your instance sets one. A use the workspace leaves unset falls back to your instance's model, within the workspace's allowance.
+A workspace may also [connect its own providers](/peal-creative/studio), the same ones or any OpenAI-compatible endpoint, each with its own key, and [choose one and a model for each use](/peal-creative/studio): text, images. That works whether or not your instance sets one. A use the workspace leaves unset falls back to your instance's model, within the workspace's allowance.
 
 Its requests then go there, never to the instance's provider, and through the guard, so only to public HTTPS. They count against none of the workspace's daily requests, and are capped at 500 a day. The server keeps each of the workspace's keys encrypted with `PEAL_TOKEN_KEYS`, bound to the workspace, the provider and its address, and keeps none without it. A server upgraded from a release that kept one text and one image provider per workspace moves them to connections when it starts, once.
 
@@ -49,7 +49,7 @@ The server never logs or traces the text or the answer, and saves neither. It se
 
 ## Turn on images [#images]
 
-Images the assistant makes into the media library ([Generate an image](/guides/media#generate)) need an image model of their own, because a writing model may make none. Until you set these, images are off:
+Images the assistant makes into the media library ([Generate an image](/peal-creative/studio)) need an image model of their own, because a writing model may make none. Until you set these, images are off:
 
 | Setting                  | What it is                                                                                                           |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------- |

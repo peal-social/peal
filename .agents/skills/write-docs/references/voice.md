@@ -77,28 +77,12 @@ Every snippet in `packages/peal-docs/docs/` is checked by
   clean (`npm install @peal-social/sdk` or multi-manager tabs where helpful)
   without assuming a single runtime unless the command genuinely requires Bun.
 
-## French locale parity (`docs/fr/`)
+## English-only & environment variables (`AGENTS.md`)
 
-Peal ships full bilingual English (`docs/`) and French (`docs/fr/`)
-documentation enforced by `packages/peal-docs/scripts/parity.test.ts`.
+Peal documentation under `packages/peal-docs/docs/` is English-only.
 
-1. **1:1 file mirror.** Every page added, moved, or deleted under `docs/` must
-   have the exact same relative path under `docs/fr/` (including `meta.$.ts`).
-2. **Pin English anchor IDs on every heading.** Write `## Créer une file [#create]`
-   matching the English `## Create a queue [#create]`. This keeps deep links,
-   OpenAPI `docsLink()` targets, and cross-locale switches working identically.
-3. **Follow French typography automatically.** Run
-   `bun scripts/french-typography.ts` from `packages/peal-docs/` after editing
-   French pages. It inserts narrow no-break spaces (`U+202F`) before `; ! ?`,
-   inside `« »`, and in grouped numbers/units (`5 000`, `20 %`, `10 €`), and a
-   no-break space (`U+00A0`) before `:`. Never touch code blocks, URLs, or
-   `[#anchor]` spans by hand.
-4. **Never translate identifiers.** Keep HTTP paths, JSON keys, header names,
-   error codes, CLI commands/flags, MCP tool names, SDK function names, and env
-   var names in their exact source spelling.
-5. **Translate naturally, not word-for-word.** Use direct French second person
-   (_vous_), present tense, and consistent Peal terminology matching
-   `docs/fr/glossary.mdx`.
-6. **Environment variables rule (`AGENTS.md`).** Every new environment variable
-   (outside `peal-blog`) must be documented in both EN and FR
-   `environment-variables.mdx` in the same change.
+1. **Pin anchor IDs on referenced headings.** Write `## Create a queue [#create]`
+   for headings targeted by cross-links or OpenAPI `docsLink()` pointers.
+2. **Environment variables rule (`AGENTS.md`).** Every new environment variable
+   (outside `peal-blog`) must be documented in
+   `docs/peal-api/self-hosting/environment-variables.mdx` in the same change.

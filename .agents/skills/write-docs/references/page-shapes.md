@@ -22,7 +22,7 @@ into OpenAPI schemas.
 ## Section hubs
 
 Used for `docs/index.mdx`, `docs/peal-creative/index.mdx`, and
-`docs/peal-api/index.mdx` (plus French mirrors under `docs/fr/`).
+`docs/peal-api/index.mdx`.
 
 A hub answers two questions: **what this area covers** and **where to go next**.
 It never repeats conceptual chapters and never narrates its own outline ("This
@@ -336,7 +336,7 @@ your replay window.
 
 Changelog entries are authored once in `packages/peal-site/src/content/changelog/{en,fr}/`
 and synced into `packages/peal-docs/docs/changelog/index.mdx` and
-`packages/peal-docs/docs/fr/changelog/index.mdx` via `scripts/sync-changelog.ts`.
+`packages/peal-docs/docs/changelog/index.mdx` via `scripts/sync-changelog.ts`.
 
 ### Rules
 

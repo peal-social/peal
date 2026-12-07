@@ -21,7 +21,7 @@ file first:
 | Supported social, messaging, website & ad platforms                  | `packages/peal-contract/src/platform.ts`, `packages/peal-contract/src/ad-network.ts`, `packages/peal-server/src/Ads/NetworkCapabilities.ts`                                       |
 | Platform limits, pricing, and retention template vars                | `packages/peal-docs/platform-variables.ts`, `pricing-variables.ts`, `retention-variables.ts`                                                                                      |
 | Auth (OIDC SSO, Google Sign-In, TOTP 2FA, OAuth 2.1, Partner API)    | `packages/peal-server/src/Auth/AuthOptions.ts`, `AuthSettings.ts`, `packages/peal-server/src/Access/PartnerRoutes.ts`                                                             |
-| Environment variables & defaults                                     | `Config.*` declarations in `packages/peal-server/src/**`, `packages/peal-docs/blume.config.ts`, verified against EN & FR `environment-variables.mdx`                              |
+| Environment variables & defaults                                     | `Config.*` declarations in `packages/peal-server/src/**`, `packages/peal-docs/blume.config.ts`, verified against `environment-variables.mdx`                                      |
 | Peal Studio & web app capabilities                                   | `packages/peal-web/src/studio/`, `packages/peal-domain/assistant/src/Generation/Studio.aggregate.ts`                                                                              |
 
 ## Contract & generator commands
@@ -54,15 +54,13 @@ It runs:
 
 1. `blume validate --strict` (broken internal links, anchors, frontmatter, `public/` links)
 2. `blume check --strict --isolated` (Astro/MDX/TS type checking)
-3. `bun scripts/french-typography.ts --check` (French spacing and punctuation)
-4. `bun test scripts` inside `packages/peal-docs/`:
-   - `parity.test.ts` (1:1 EN/FR `.mdx` and `meta.$.ts` mirror)
+3. `bun test scripts` inside `packages/peal-docs/` (redirects, samples, external-docs, seo-guardrails, env-vars, rss-and-llms)
    - `redirects.test.ts` (exact destinations, zero chains, zero wildcards)
    - `samples.test.ts` (TypeScript SDK symbols, `curl` `/api/v1/*`, CLI flags, MCP tools)
    - `external-docs.test.ts` (`peal-contract` `docsLink()` targets exist)
    - `seo-guardrails.test.ts` (titles, descriptions, metadata)
    - `env-vars.test.ts` & `rss-and-llms.test.ts` (when present)
-5. Rejected meta-prose sweep over `packages/peal-docs/docs/`.
+4. Rejected meta-prose sweep over `packages/peal-docs/docs/`.
 
 Then build with an explicit `DOCS_SITE_URL` so Blume emits `/changelog/rss.xml`
 and absolute `llms.txt` URLs, and validate the build output:

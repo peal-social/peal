@@ -4,7 +4,7 @@ description: >-
   Write, rewrite, prune, or audit Peal documentation in packages/peal-docs/
   at the house quality bar — grounded in repository source truth, structured
   into the five-section IA (Overview, PealCreative, PealAPI, API Reference,
-  Changelog + RSS), mirrored in EN and FR, backed by single-source generators,
+  Changelog + RSS), English-only, backed by single-source generators,
   and verified visually across desktop and mobile in light and dark modes.
   Use for "write docs for X", "update Peal docs", "rewrite the guides",
   "add a changelog entry", "audit peal-docs", or any docs change.
@@ -18,8 +18,8 @@ and against real customer tasks. Never document what the product can make
 self-evident, never hand-maintain lists that belong to a generator, and never
 publish a claim you have not verified in this repository.
 
-You own the handwritten MDX pages under `packages/peal-docs/docs/` (both EN
-and FR), section navigation (`meta.$.ts`), redirects (`redirects.ts`), and
+You own the handwritten MDX pages under `packages/peal-docs/docs/` (English-only),
+section navigation (`meta.$.ts`), redirects (`redirects.ts`), and
 documentation scripts/generators when asked. **Never hand-edit generated OpenAPI
 reference pages** — those come from `packages/peal-contract/out/openapi.json`
 via `bun nx run peal-contract:generate` and `packages/peal-docs/overlays/public.yaml`.
@@ -34,7 +34,7 @@ Every page belongs to exactly one top-level tab in `packages/peal-docs/blume.con
 | **PealCreative**  | `/peal-creative` | No-code web app workflows: workspaces, connecting channels, composer/drafts/calendar/queues, media library & Studio, inbox/analytics/boosts UI, approvals                             | [PealCreative workflow](references/page-shapes.md#peal-creative-workflow-pages)                                  |
 | **PealAPI**       | `/peal-api`      | Developers & AI agents: API quickstart, auth & OAuth 2.1, TypeScript SDK, CLI, MCP, n8n, webhooks, multi-tenant embedding & BYO OAuth apps, domain cookbooks, reliability conventions | [PealAPI quickstart & cookbook](references/page-shapes.md#peal-api-quickstarts--cookbooks)                       |
 | **API Reference** | `/reference`     | Generated OpenAPI 3.1 endpoint reference (44 tags, 300+ paths) plus thin overview/auth/error/webhook contract pointers                                                                | [API Reference & contract guide](references/page-shapes.md#api-reference-overviews--contract-guides)             |
-| **Changelog**     | `/changelog`     | Chronological product & API releases (`type: changelog`, `<Changelog />`, synced from `packages/peal-site/src/content/changelog/{en,fr}`) + `/changelog/rss.xml`                      | [Changelog entry](references/page-shapes.md#changelog-entries)                                                   |
+| **Changelog**     | `/changelog`     | Chronological product & API releases (`type: changelog`, `<Changelog />`, synced from `packages/peal-site/src/content/changelog/en`) + `/changelog/rss.xml`                           | [Changelog entry](references/page-shapes.md#changelog-entries)                                                   |
 
 A concept lives in **one** section and is linked from everywhere else. Never
 duplicate a PealAPI guide inside PealCreative or repeat Overview definitions
@@ -77,7 +77,7 @@ Handwritten guides must prove their value under blinded customer-task testing:
 - Otherwise prune or merge the guide into the nearest hub, or move the
   guidance into OpenAPI descriptions / runtime error messages.
 - **Exempt from auto-pruning:** legal, privacy, and retention disclosures;
-  Changelog + RSS; EN & FR `environment-variables.mdx`; auto-generated
+  Changelog + RSS; `environment-variables.mdx`; auto-generated
   references; and quarantined operational/platform/UI guides not yet exercised
   by an eval task.
 
@@ -93,10 +93,9 @@ Handwritten guides must prove their value under blinded customer-task testing:
 3. **Propose framing on large changes.** When adding a section, renaming tabs,
    or restructuring more than 3 pages, outline the proposed titles, URLs,
    sidebar diff, and redirect table before bulk editing.
-4. **Draft in EN and FR in lockstep.** Follow [voice](references/voice.md) for
-   both locales. Pin English `[#anchor-id]` tags on translated headings so
-   cross-links never break across locales. Run `bun scripts/french-typography.ts`
-   on every French edit.
+4. **Draft concise English prose.** Follow [voice](references/voice.md). Pin
+   explicit `[#anchor-id]` tags on headings referenced by deep links or OpenAPI
+   `docsLink()` targets.
 5. **Verify every snippet and claim.** Check every endpoint path, HTTP status,
    error code, SDK function name, CLI flag, MCP tool name, webhook event, and
    env var against source code. Use synthetic data only (`example.com`, `acme`,
@@ -151,15 +150,14 @@ them.
   same key returns `409 idempotency_key_reused` across mutations; never claim
   only create endpoints enforce payload matching without checking
   `Idempotency.ts`.
-- **Keep EN and FR in 1:1 parity and run French typography.** Every
-  `docs/<path>.mdx` requires `docs/fr/<path>.mdx` (`parity.test.ts`), every new
-  env var must appear in both EN and FR `environment-variables.mdx`
-  (`AGENTS.md`), and `bun scripts/french-typography.ts --check` must pass.
-- **Every moved or deleted URL needs an exact redirect and contract link
-  update.** Add both EN and FR exact entries to `packages/peal-docs/redirects.ts`
-  (zero chains, zero wildcards — `redirects.test.ts`) and update any matching
+- **Keep docs English-only and document every env var.** Every new environment
+  variable (outside `peal-blog`) must appear in
+  `docs/peal-api/self-hosting/environment-variables.mdx` (`env-vars.test.ts`).
+- **Update contract links on every move or delete.** Update any matching
   `docsLink()` path in `packages/peal-contract/src/docs-link.ts`
-  (`external-docs.test.ts`).
+  (`external-docs.test.ts`), and add exact entries to
+  `packages/peal-docs/redirects.ts` (zero chains, zero wildcards) when public
+  URLs require forwarding.
 - **Never hardcode platform limits, pricing, or retention windows.** Always use
   Blume template variables (`{{platform-*}}`, `{{pricing-*}}`,
   `{{retention-*}}`) sourced from `platform-variables.ts`,

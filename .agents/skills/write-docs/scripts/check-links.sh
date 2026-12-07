@@ -3,8 +3,7 @@
 #   - peal-contract OpenAPI generation (unless --skip-generate)
 #   - blume validate --strict (internal links, anchors, frontmatter)
 #   - blume check --strict --isolated (MDX / Astro / TS typecheck)
-#   - french-typography.ts --check (French spacing & punctuation)
-#   - bun test scripts (parity, redirects, samples, external-docs, seo-guardrails,
+#   - bun test scripts (redirects, samples, external-docs, seo-guardrails,
 #     plus env-vars / rss-and-llms tests when present)
 #   - single-source generator drift checks (--check) when present
 #   - rejected meta-prose sweep
@@ -74,10 +73,7 @@ run_step "Blume strict validation (links, anchors, frontmatter)" \
 run_step "Blume strict typecheck (isolated)" \
   bash -c "cd \"$docs_dir\" && bunx blume check --strict --isolated"
 
-run_step "French typography check" \
-  bash -c "cd \"$docs_dir\" && bun scripts/french-typography.ts --check"
-
-run_step "Docs test suite (parity, redirects, samples, external-docs, seo-guardrails)" \
+run_step "Docs test suite (redirects, samples, external-docs, seo-guardrails, env-vars, rss-and-llms)" \
   bash -c "cd \"$docs_dir\" && bun test scripts"
 
 for gen_script in \

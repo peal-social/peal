@@ -8,9 +8,8 @@ import NavTree from "blume/components/layout/NavTree.astro";
 import Icon from "blume/components/Icon.astro";
 
 const appUrl = process.env.DOCS_APP_URL?.trim().replace(/\/+$/u, "");
-const french = Astro.url.pathname === "/fr" || Astro.url.pathname.startsWith("/fr/");
-const label = french ? "Tableau de bord" : "Dashboard";
-const href = appUrl === undefined || appUrl === "" ? undefined : `${appUrl}${french ? "/fr" : ""}`;
+const label = "Dashboard";
+const href = appUrl === undefined || appUrl === "" ? undefined : appUrl;
 ---
 
 <NavTree {...Astro.props} />
@@ -68,7 +67,7 @@ const href = appUrl === undefined || appUrl === "" ? undefined : `${appUrl}${fre
       tab.textContent?.trim() ?? ""
     );
 
-    return labels.some((text) => text === "Web app" || text === "Application web");
+    return labels.some((text) => text === "Web app");
   };
 
   const read = (): string | undefined => {

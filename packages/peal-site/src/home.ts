@@ -828,7 +828,7 @@ export const connectMenu = (
   settings: Pick<HomeSettings, "docs">,
   skill: string | undefined
 ): Omit<ConnectMenuProps, "place"> | undefined => {
-  const mcp = settings.docs("developers/mcp");
+  const mcp = settings.docs("peal-api/mcp");
 
   return mcp === undefined
     ? undefined

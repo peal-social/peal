@@ -109,13 +109,6 @@ export default defineConfig({
   // The public repository, which the footer links to, and each page's
   // "Edit this page" link (dir is where the docs sit in it).
   github: { dir: "packages/peal-docs", owner: "peal-social", repo: "peal" },
-  i18n: {
-    defaultLocale: "en",
-    locales: [
-      { code: "en", label: "English" },
-      { code: "fr", label: "Français" },
-    ],
-  },
   // Peal's dual-theme Shiki syntax palette driven by `--code-*` variables.
   markdown: {
     code: {
@@ -143,27 +136,27 @@ export default defineConfig({
     sidebar: { display: "page" },
     tabs: [
       {
-        label: { en: "Overview", fr: "Vue d’ensemble" },
+        label: "Overview",
         path: "/",
         icon: "house",
       },
       {
-        label: { en: "PealCreative", fr: "PealCreative" },
+        label: "PealCreative",
         path: "/peal-creative",
         icon: "square-pen",
       },
       {
-        label: { en: "PealAPI", fr: "PealAPI" },
+        label: "PealAPI",
         path: "/peal-api",
         icon: "code-xml",
       },
       {
-        label: { en: "API Reference", fr: "Référence de l’API" },
+        label: "API Reference",
         path: "/reference",
         icon: "braces",
       },
       {
-        label: { en: "Changelog", fr: "Journal des modifications" },
+        label: "Changelog",
         path: "/changelog",
         icon: "history",
       },

@@ -612,7 +612,7 @@ jobs:
           path: .ci-timings
           key: test-timings-${{ runner.os }}-server-${{ matrix.shard }}-${{ github.sha }}
 
-  # Documentation validation, French typography, and docs script tests.
+  # Documentation validation and docs script tests.
   test-docs:
     needs: runner
     runs-on: ${{ needs.runner.outputs.linux }}

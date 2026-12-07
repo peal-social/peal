@@ -49,13 +49,13 @@ Each action asks why, and keeps the reason in the audit log with the staff membe
 
 The actions on an account are these:
 
-| Action                          | What it does                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Ban**                         | For a day, a week, 30 days or until lifted. The account is signed out everywhere, including the sessions it opened as staff to act as someone else, and can't sign in or use its API keys meanwhile. **Lift the ban** undoes it.                                                                                                                                                                                |
-| **Sign out everywhere**         | Ends every session of the account, on every device. That includes those staff opened to act as it, and those it opened as staff to act as someone else. Its API keys keep working.                                                                                                                                                                                                                              |
-| **Send the confirmation again** | Emails a new link to confirm the address, in the account's language, while the address isn't confirmed.                                                                                                                                                                                                                                                                                                         |
-| **Reset two-step verification** | For a person who lost their phone and their recovery codes, while it's on. It turns [two-step verification](/guides/workspace/account#two-step) off, deletes the authenticator and the recovery codes, forgets the browsers it trusted, signs the account out everywhere, and emails it. The person then signs in with their password, and may turn it on again. Owners can't reset a member's, only staff can. |
-| **Act as this account**         | Signs the staff member's browser in as the account for an hour. A banner at the top of every page says whose account it is, with **Stop acting as them**, which brings back the staff member's own session.                                                                                                                                                                                                     |
+| Action                          | What it does                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Ban**                         | For a day, a week, 30 days or until lifted. The account is signed out everywhere, including the sessions it opened as staff to act as someone else, and can't sign in or use its API keys meanwhile. **Lift the ban** undoes it.                                                                                                                                                                                       |
+| **Sign out everywhere**         | Ends every session of the account, on every device. That includes those staff opened to act as it, and those it opened as staff to act as someone else. Its API keys keep working.                                                                                                                                                                                                                                     |
+| **Send the confirmation again** | Emails a new link to confirm the address, in the account's language, while the address isn't confirmed.                                                                                                                                                                                                                                                                                                                |
+| **Reset two-step verification** | For a person who lost their phone and their recovery codes, while it's on. It turns [two-step verification](/peal-creative/workspace/account#two-step) off, deletes the authenticator and the recovery codes, forgets the browsers it trusted, signs the account out everywhere, and emails it. The person then signs in with their password, and may turn it on again. Owners can't reset a member's, only staff can. |
+| **Act as this account**         | Signs the staff member's browser in as the account for an hour. A banner at the top of every page says whose account it is, with **Stop acting as them**, which brings back the staff member's own session.                                                                                                                                                                                                            |
 
 <Callout
   type="warning"
@@ -80,7 +80,7 @@ They can't do any of this:
 
 They're never asked the second step, because the session is theirs, opened from the console. Whether a workspace that requires two-step verification opens follows the account's own setting. The app keeps the language of its address and of the staff member's browser, never the account's.
 
-Staff never ban, sign out, reset the two-step verification of or act as themselves, and never act as other staff. No one deletes an account but its owner, from [their account settings](/guides/workspace/account#delete-account).
+Staff never ban, sign out, reset the two-step verification of or act as themselves, and never act as other staff. No one deletes an account but its owner, from [their account settings](/peal-creative/workspace/account#delete-account).
 
 Better Auth's own admin endpoints under `/api/auth/admin/` are off, so nothing staff do bypasses the audit log. Only `POST /api/auth/admin/stop-impersonating` stays, which the banner calls.
 
@@ -110,7 +110,7 @@ A workspace a partner owns has no members. Staff read it as any other workspace,
 
 ## Handle contract requests [#contract-requests]
 
-On a server that bills, anyone can cancel a contract or withdraw from one without signing in ([Plans and billing](/guides/workspace/billing#cancelling)). Two kinds of request are applied without anyone's help: one that gives its contract number, and one whose sender follows the link emailed to an address that manages a contract.
+On a server that bills, anyone can cancel a contract or withdraw from one without signing in ([Plans and billing](/peal-creative/workspace/billing)). Two kinds of request are applied without anyone's help: one that gives its contract number, and one whose sender follows the link emailed to an address that manages a contract.
 
 **Contract requests** lists the others, those no contract was found for and those whose sender hasn't followed their link yet. Each shows what its sender wrote and nothing else: their name, the address their acknowledgement went to, the contract as they named it, the day wanted, and the account that address signs in to, if any.
 
@@ -133,7 +133,7 @@ Both actions ask why. They're in the audit log with the request's id and the wor
 
 ## Turn off a short link [#short-links]
 
-**Short links** finds a [short link](/guides/posts/published#short-links) by its code, or by its whole address pasted as reported. It shows where the link leads, the workspace and post that hold it, and whether it's on.
+**Short links** finds a [short link](/peal-creative/posts/published#short-links) by its code, or by its whole address pasted as reported. It shows where the link leads, the workspace and post that hold it, and whether it's on.
 
 When a link is reported as leading somewhere it shouldn't, click **Turn it off** and give a reason. Whoever follows it then gets `410 Gone`, and nothing is counted. The post on the platform keeps its text, and **Turn it back on** makes the link redirect again.
 

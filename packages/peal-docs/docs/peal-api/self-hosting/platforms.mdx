@@ -193,7 +193,7 @@ Pages are the only LinkedIn channels whose posts Peal reads counts on, and finds
 <Accordion>
 <AccordionItem title="Comments in the inbox">
 
-To read and answer pages' comments in the [inbox](/guides/engage/inbox#linkedin), add `linkedin` to `PEAL_INBOX_PLATFORMS`. Do it once the app's **Products** tab lists `r_organization_social_feed` and `w_organization_social_feed` among the Community Management API's scopes. The pages' sign-in then asks for them, and LinkedIn refuses the whole sign-in to an app that doesn't hold them.
+To read and answer pages' comments in the [inbox](/peal-creative/engage/inbox), add `linkedin` to `PEAL_INBOX_PLATFORMS`. Do it once the app's **Products** tab lists `r_organization_social_feed` and `w_organization_social_feed` among the Community Management API's scopes. The pages' sign-in then asks for them, and LinkedIn refuses the whole sign-in to an app that doesn't hold them.
 
 On the Development tier, LinkedIn allows the app 500 calls a day and each member 100, posting included. Comment reads take at most 200 of the app's calls and 40 of each member's (`LINKEDIN_DAILY_COMMENT_CALLS`, `LINKEDIN_DAILY_COMMENT_CALLS_PER_MEMBER`), then stop for the day so posting keeps the rest. The member is whoever connected the page. Raise both on the Standard tier.
 
@@ -337,7 +337,7 @@ Instagram accounts must be professional ones (business or creator). Through Unif
 <Accordion>
 <AccordionItem title="Comments in the inbox">
 
-To read and answer comments on Facebook Pages and Instagram in the [inbox](/guides/engage/inbox#meta), set `PEAL_INBOX_PLATFORMS` to `facebook`, `instagram` or both. Then add the comment permissions to the use cases:
+To read and answer comments on Facebook Pages and Instagram in the [inbox](/peal-creative/engage/inbox), set `PEAL_INBOX_PLATFORMS` to `facebook`, `instagram` or both. Then add the comment permissions to the use cases:
 
 - `pages_read_user_content` and `pages_manage_engagement` to Facebook Login, for Pages
 - `instagram_manage_comments` to Facebook Login, for Instagram (the Unified login configuration holds it already)
@@ -348,7 +348,7 @@ The sign-ins then ask for them, and a member may decline them. Meta grants them 
 </AccordionItem>
 <AccordionItem title="Direct messages in the inbox">
 
-To read and answer Messenger's and Instagram's direct messages in the [inbox](/guides/engage/inbox#meta-messages), add `facebook`, `instagram` or both to `PEAL_INBOX_MESSAGES`, and set `META_WEBHOOK_VERIFY_TOKEN`. Then add the messaging permissions to the use cases:
+To read and answer Messenger's and Instagram's direct messages in the [inbox](/peal-creative/engage/inbox), add `facebook`, `instagram` or both to `PEAL_INBOX_MESSAGES`, and set `META_WEBHOOK_VERIFY_TOKEN`. Then add the messaging permissions to the use cases:
 
 - `pages_messaging` and `pages_manage_metadata` to Facebook Login, for Pages
 - `instagram_manage_messages`, `pages_manage_metadata` and `pages_messaging` to Facebook Login, for Instagram
@@ -445,7 +445,7 @@ Until November 2026, Google kept the videos of API projects it hadn't audited pr
 <Accordion>
 <AccordionItem title="Comments in the inbox">
 
-To read and answer YouTube comments in the [inbox](/guides/engage/inbox#youtube), add `youtube` to `PEAL_INBOX_PLATFORMS`, and add the scope `https://www.googleapis.com/auth/youtube.force-ssl` to the consent screen. The sign-in then asks for it, as optional, so an owner can untick it and still connect.
+To read and answer YouTube comments in the [inbox](/peal-creative/engage/inbox), add `youtube` to `PEAL_INBOX_PLATFORMS`, and add the scope `https://www.googleapis.com/auth/youtube.force-ssl` to the consent screen. The sign-in then asks for it, as optional, so an owner can untick it and still connect.
 
 It's a sensitive scope. Google verifies an app that asks for it before anyone but its test users can grant it. The verification asks you to show what the app does with comments, which you can record with the setting on.
 
@@ -557,7 +557,7 @@ Members sign in with Google and choose among the verified locations of the accou
 
 Peal lists accounts and locations when a member connects, makes posts, and reads a location's posts back when Google's answer to one was lost. It changes nothing else on a profile.
 
-Where `PEAL_INBOX_PLATFORMS` names `googleBusiness`, Peal also reads each location's [reviews](/guides/engage/inbox#reviews) hourly or every six hours. It answers a review, or deletes the location's reply, when a member asks. Otherwise it reads no reviews. Before turning that on, read, answer and delete the reply of one review on a test location.
+Where `PEAL_INBOX_PLATFORMS` names `googleBusiness`, Peal also reads each location's [reviews](/peal-creative/engage/inbox) hourly or every six hours. It answers a review, or deletes the location's reply, when a member asks. Otherwise it reads no reviews. Before turning that on, read, answer and delete the reply of one review on a test location.
 
 Peal's access lasts an hour. It renews it whenever it posts, and at least once a month for a location it posts nothing to, so Google never drops it. Disconnecting a location revokes that access at Google, unless another workspace still connects the same location.
 
@@ -652,7 +652,7 @@ Members sign in on Snapchat and allow Peal to reach their Public Profile. Peal a
 
 ## WordPress websites [#wordpress]
 
-A WordPress site needs no app. A member connects it with its address, a user and an application password made on that user's profile page ([Websites and articles](/guides/channels/websites)). The server keeps the password encrypted with `PEAL_TOKEN_KEYS`.
+A WordPress site needs no app. A member connects it with its address, a user and an application password made on that user's profile page ([Websites and articles](/peal-creative/channels/websites)). The server keeps the password encrypted with `PEAL_TOKEN_KEYS`.
 
 Peal reaches the site's REST API over HTTPS on the default port, at public addresses only, redirects included. A site on your own network needs its host name, or address, in `PEAL_OUTBOUND_ALLOWED_HOSTS` ([Environment variables](/peal-api/self-hosting/environment-variables#channels)). List only hosts you'd trust every member with, because this is how a request could reach a service inside your network.
 
