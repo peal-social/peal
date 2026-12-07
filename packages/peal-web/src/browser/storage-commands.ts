@@ -29,7 +29,13 @@ import {
   rememberConnectionEffect,
 } from "#channels/pending-connection.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { clearDraftEffect, draftKeyOf, readDraftEffect } from "#studio/draft.ts";
+import {
+  clearDraftEffect,
+  draftOf,
+  readDraftEffect,
+  storedDraftOf,
+  writeDraftEffect,
+} from "#studio/draft.ts";
 
 const LocaleSchema = Schema.Literals(["en", "fr"]);
 const decodeNetwork = Schema.decodeUnknownOption(Network);
@@ -85,7 +91,7 @@ export class SaveAnalyticsWidgetsCommand extends Command.Service<SaveAnalyticsWi
   );
 }
 
-/** Loads whether the current person has a saved Studio draft in `BrowserStorage`. */
+/** Loads the current person's saved Studio draft JSON from `BrowserStorage`, or null. */
 export class LoadStudioDraftCommand extends Command.Service<LoadStudioDraftCommand>()(
   "peal/Studio/LoadDraft",
   {
@@ -93,7 +99,7 @@ export class LoadStudioDraftCommand extends Command.Service<LoadStudioDraftComma
       userId: Schema.String,
       workspaceId: Schema.String,
     }),
-    success: Schema.Boolean,
+    success: Schema.NullOr(Schema.String),
   },
 ) {
   static readonly layer = this.toLayer(
@@ -102,7 +108,12 @@ export class LoadStudioDraftCommand extends Command.Service<LoadStudioDraftComma
 
       return ({ userId, workspaceId }) =>
         readDraftEffect({ userId, workspaceId }).pipe(
-          Effect.map(Option.isSome),
+          Effect.map(
+            Option.match({
+              onNone: () => null,
+              onSome: storedDraftOf,
+            }),
+          ),
           Effect.provideService(BrowserStorage, storage),
         );
     }),
@@ -125,11 +136,15 @@ export class SaveStudioDraftCommand extends Command.Service<SaveStudioDraftComma
     Effect.gen(function* layer() {
       const storage = yield* BrowserStorage;
 
-      return ({ payload, userId, workspaceId }) =>
-        (payload === null
-          ? clearDraftEffect({ userId, workspaceId })
-          : storage.local.set(draftKeyOf({ userId, workspaceId }), payload).pipe(Effect.ignore)
-        ).pipe(Effect.provideService(BrowserStorage, storage));
+      return ({ payload, userId, workspaceId }) => {
+        const owner = { userId, workspaceId };
+        const parsed = draftOf(payload);
+
+        return Option.match(parsed, {
+          onNone: () => clearDraftEffect(owner),
+          onSome: (edit) => writeDraftEffect(owner, edit),
+        }).pipe(Effect.provideService(BrowserStorage, storage));
+      };
     }),
   );
 }

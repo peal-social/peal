@@ -193,6 +193,14 @@ const formatIcu = (template: string, values: MessageValues | undefined, locale: 
           const formattedNum = new Intl.NumberFormat(locale).format(num);
 
           out += formatIcu(chosen.replaceAll("#", formattedNum), values, locale);
+        } else if (kind === "selectordinal") {
+          const num = Number(rawVal ?? 0);
+          const exact = branches[`=${String(num)}`];
+          const category = new Intl.PluralRules(locale, { type: "ordinal" }).select(num);
+          const chosen = exact ?? branches[category] ?? branches["other"] ?? "";
+          const formattedNum = new Intl.NumberFormat(locale).format(num);
+
+          out += formatIcu(chosen.replaceAll("#", formattedNum), values, locale);
         } else if (kind === "select") {
           const str = String(rawVal ?? "");
           const chosen = branches[str] ?? branches["other"] ?? "";

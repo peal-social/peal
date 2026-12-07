@@ -1333,7 +1333,7 @@ const WorkspaceArea = Html.component({
         return wrap(
           StudioEditorPage(h, {
             key: `studio-${wsId}`,
-            props: { locale, userId: user.id, workspaceId: wsId },
+            props: { locale, origin, userId: user.id, workspaceId: wsId },
           }),
         );
       }
