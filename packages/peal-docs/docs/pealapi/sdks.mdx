@@ -1,0 +1,125 @@
+---
+title: TypeScript SDK
+description: Install @peal-social/sdk on Node.js, Bun, Deno, or bundlers, upload media with waitForMedia, paginate with numeric limit, and handle typed errors.
+sidebar:
+  icon: package
+---
+
+`@peal-social/sdk` is Peal's official zero-dependency TypeScript client generated from `/api/v1/openapi.json` (Apache-2.0). It ships ESM JavaScript with `.d.ts` declarations and runs on Node.js, Bun, Deno, and bundlers.
+
+TypeScript is the only official SDK. For other languages, call `/api/v1` directly over HTTP or generate a client from [`/api/v1/openapi.json`](/reference).
+
+## Install and configure [#install]
+
+```sh
+npm install @peal-social/sdk
+```
+
+Create one client with `createPeal` and pass it to every operation function:
+
+```ts
+import { createPeal, workspaceGet } from "@peal-social/sdk";
+
+const client = createPeal({
+  apiKey: process.env.PEAL_API_KEY ?? "",
+  // Optional: point at a self-hosted instance or pass Peal-Workspace for partner/OAuth tokens
+  baseUrl: "https://app.peal.social",
+  workspace: "0190f3a0-0000-7000-8000-00000000a001",
+});
+
+const { data: workspace, error } = await workspaceGet({ client });
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+console.log(workspace.name);
+```
+
+## Upload media with `waitForMedia` [#media]
+
+`waitForMedia` polls `GET /api/v1/media/{mediaId}` until `status === "ready"` and throws a typed `MediaWaitError` (`media_rejected`, `media_failed`, `probe_failed`, `timeout`, or `api_error`) on failure or cancellation via `AbortSignal`.
+
+```ts
+import {
+  createPeal,
+  mediaImport,
+  postsCreate,
+  socialAccountsList,
+  waitForMedia,
+} from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+
+const { data: accounts } = await socialAccountsList({
+  client,
+  throwOnError: true,
+  query: { limit: 20 },
+});
+const account = accounts.items.find(({ status }) => status === "active");
+
+if (account === undefined) {
+  throw new Error("Connect an active social account first.");
+}
+
+const { data: imported } = await mediaImport({
+  client,
+  throwOnError: true,
+  headers: { "idempotency-key": crypto.randomUUID() },
+  body: {
+    url: "https://example.com/spring.png",
+    altText: "Three ceramic vases on a shelf",
+  },
+});
+
+const ready = await waitForMedia({
+  client,
+  mediaId: imported.id,
+  intervalMs: 1000,
+  timeoutMs: 60_000,
+});
+
+const { data: post } = await postsCreate({
+  client,
+  throwOnError: true,
+  headers: { "idempotency-key": crypto.randomUUID() },
+  body: {
+    content: {
+      parts: [{ text: "Spring catalogue is live.", media: [ready.id] }],
+    },
+    targets: [{ socialAccountId: account.id }],
+    schedule: { type: "now" },
+  },
+});
+
+console.log(post.id, post.status);
+```
+
+## Error handling and pagination [#errors]
+
+Every function returns `{ data, error, request, response }`. Pass `throwOnError: true` to throw on non-2xx responses and narrow `data` as defined. Always branch on `error.code`, and inspect `response.headers` for `X-Request-Id`, `RateLimit-Remaining`, and `Retry-After`.
+
+All paginated endpoints accept numeric `limit` and `cursor`:
+
+```ts
+import { createPeal, postsList } from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+let cursor: string | undefined;
+
+do {
+  const { data: page } = await postsList({
+    client,
+    throwOnError: true,
+    query: { status: "scheduled", limit: 100, cursor },
+  });
+
+  for (const post of page.items) {
+    console.log(post.id, post.scheduledAt);
+  }
+
+  cursor = page.nextCursor ?? undefined;
+} while (cursor !== undefined);
+```
+
+The SDK does not retry automatically: retry `429 rate_limited` after `retryAfterSeconds` (`Retry-After`) and `500`/`503` with backoff under the same `Idempotency-Key`.

@@ -1,0 +1,118 @@
+---
+title: Embedding & multi-tenant
+description: Provision isolated customer workspaces with partner keys, register BYO OAuth apps, launch hosted or headless social account connect flows, and operate per tenant.
+sidebar:
+  icon: users
+---
+
+Embed Peal inside your own product by giving each customer an isolated workspace, connecting their social accounts with hosted links or headless OAuth flows, and operating on their behalf with a partner key (`peal_partner_*`) plus `Peal-Workspace`.
+
+<Diagram
+  variant="partner-multitenant"
+  caption="Partner backend, Peal control plane, and isolated customer workspaces with per-tenant accounts, webhooks, and usage."
+/>
+
+## Partner account and keys [#account]
+
+A partner account lives inside one home workspace (**Settings -> Partner** when `PEAL_PARTNER_SELF_SERVICE` is enabled, or provisioned by support on Peal Cloud). Configure your customer-facing **Name** (<= 80 chars), **Logo URL**, **Accent colour** (3:1 contrast against white), and up to 20 HTTPS **Return origins**. All customer workspaces are billed under the home workspace's plan.
+
+Create partner keys (`peal_partner_*`, shown once) with two permission sets:
+
+- **Partner scopes:** `workspaces:read`, `workspaces:write`, `workspaces:delete`.
+- **Workspace permissions:** `post:*`, `media:*`, `social-accounts:*`, `inbox:*`, `analytics:read`, `webhooks:manage`, `billing:read`, `audit-logs:read`. (Member management, workspace settings, billing changes, and ads remain human-only.)
+
+A partner key acts only inside customer workspaces owned by its partner account — never in the home workspace or another partner's workspaces.
+
+## Provision customer workspaces [#workspaces]
+
+<Callout type="info" title="/api/partner/* vs /api/v1/* routes">
+  Workspace lifecycle routes live under `/api/partner/workspaces` (outside
+  `/api/v1` OpenAPI/SDK) and do not take `Idempotency-Key`. Every workspace
+  operation inside a customer workspace uses standard `/api/v1/*` routes and
+  `@peal-social/sdk` with `Peal-Workspace: <workspaceId>`.
+</Callout>
+
+Create or list customer workspaces with your own `externalId`:
+
+```bash
+curl -X POST https://app.peal.social/api/partner/workspaces \
+  -H "Authorization: Bearer $PEAL_PARTNER_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "name": "Example Bakery", "externalId": "customer-4821" }'
+
+curl https://app.peal.social/api/partner/workspaces \
+  -H "Authorization: Bearer $PEAL_PARTNER_KEY"
+```
+
+If a creation request times out, list `/api/partner/workspaces` and check for `externalId` before retrying.
+
+## Bring-your-own OAuth apps [#oauth-apps]
+
+Register white-label platform OAuth credentials per workspace under `/api/v1/oauth-apps` (`social-accounts:connect`). Client secrets are encrypted at rest and never returned by any endpoint.
+
+<CodeGroup>
+
+```ts TypeScript SDK
+import { createPeal, oauthAppsCreate } from "@peal-social/sdk";
+
+const client = createPeal({
+  apiKey: process.env.PEAL_PARTNER_KEY ?? "",
+  workspace: "0190f3a0-0000-7000-8000-00000000a002",
+});
+
+const { data: app, error } = await oauthAppsCreate({
+  client,
+  headers: { "idempotency-key": crypto.randomUUID() },
+  body: {
+    platform: "linkedin",
+    name: "Example Studio LinkedIn App",
+    clientId: "example_client_id",
+    clientSecret: process.env.LINKEDIN_CLIENT_SECRET ?? "",
+    redirectUri: "https://app.example.com/oauth/callback",
+  },
+});
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+console.log(app.id);
+```
+
+```bash cURL
+curl -X POST https://app.peal.social/api/v1/oauth-apps \
+  -H "Authorization: Bearer $PEAL_PARTNER_KEY" \
+  -H "Peal-Workspace: 0190f3a0-0000-7000-8000-00000000a002" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 6e8a0c2e-4b6d-4f8a-9c0e-2a4c6e8a0c2e" \
+  -d '{
+    "platform": "linkedin",
+    "name": "Example Studio LinkedIn App",
+    "clientId": "example_client_id",
+    "clientSecret": "replace_with_secret",
+    "redirectUri": "https://app.example.com/oauth/callback"
+  }'
+```
+
+</CodeGroup>
+
+## Connect customer accounts [#connect]
+
+Choose between two connection flows (both require `social-accounts:connect`):
+
+1. **Hosted connect links (`/api/v1/connect-links`):** Create a one-time branded link (`platforms`, `hours` `1–720`, `returnUrl` on an allowed return origin, or `socialAccountId` to reconnect). Poll `GET /api/v1/connect-links/{connectLinkId}` when the customer returns.
+2. **Headless programmatic connect (`/api/v1/connect`):** Call `GET /api/v1/connect/platforms`, start OAuth with `POST /api/v1/connect/{platform}` (optionally passing `oauthAppId`, custom `redirectUrl`, `scopes`, or `reconnectAccountId`), exchange `state` and `code` at `POST /api/v1/connect/{platform}/callback`, and submit `POST /api/v1/connect/{platform}/accounts` when multiple pages are returned. For secret-based platforms (Bluesky app password, Telegram bot token, Discord webhook), call `POST /api/v1/connect/{platform}/secret`.
+
+## Operate, route webhooks, and offboard [#operate]
+
+Pass `workspace: "<customerWorkspaceId>"` to `createPeal()` (or `Peal-Workspace` in HTTP) for every `/api/v1/*` call: posting, media, inbox, analytics, and per-tenant webhooks (`POST /api/v1/webhooks`).
+
+<Callout type="info" title="Route webhooks using data.workspaceId">
+  Every webhook event includes `data.workspaceId`. The top-level
+  `workspaceExternalId` envelope field is currently `null`, so map
+  `data.workspaceId` to your customer record in your receiver.
+</Callout>
+
+- **Usage:** Call `GET /api/v1/usage` against your home workspace with `billing:read`.
+- **Offboarding (`#offboard`):** Delete a customer workspace and disconnect all of its accounts with `DELETE /api/partner/workspaces/{workspaceId}` (`workspaces:delete`). Deletion is permanent. Offboard every customer workspace before closing the partner account.
+- **Agencies:** Smaller agencies managing a handful of clients do not need a partner account — create one workspace per client in [PealCreative](/pealcreative/workspace) and use a workspace API key per client.

@@ -1,0 +1,157 @@
+---
+title: Webhooks
+description: Recevez des requêtes HTTPS signées, vérifiez les signatures HMAC-SHA256 Standard Webhooks, faites tourner vos secrets et gérez les reprises.
+sidebar:
+  icon: webhook
+---
+
+Peal envoie des requêtes HTTPS `POST` signées vers votre serveur dès qu'un événement survient dans un espace de travail. Répondez par un statut `2xx` en moins de 15 secondes, vérifiez la signature Standard Webhooks sur le corps brut et dédupliquez sur `webhook-id`.
+
+| Règle du contrat     | Valeur                                                                                                                       |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Méthode et corps     | `POST`, charge JSON légère (identifiants, états et horodatages uniquement — jamais le texte des publications ou messages)    |
+| URL cible            | HTTPS public sur le port 443 ; redirections `3xx` et IP privées refusées (`PEAL_OUTBOUND_ALLOWED_HOSTS` en auto-hébergement) |
+| Délai et reprises    | 15 secondes pour la réponse complète ; 8 tentatives sur ~24 h (`0s`, `5s`, `5m`, `30m`, `2h`, `5h`, `8h`, `8h`)              |
+| Désactivation auto   | Désactivé automatiquement sur `410 Gone` ou après 5 jours consécutifs d'échec                                                |
+| Déduplication        | En-tête `webhook-id` (identique à `id` dans le corps) ; arrivées possibles dans le désordre ou en double                     |
+| Signature et limites | HMAC-SHA256 (`v1,<base64>`) ; fenêtre double secret de 24 h en rotation ; max. 10 points de terminaison et 5 en-têtes/point  |
+
+<Diagram
+  variant="webhook-flow"
+  caption="Les événements légers sont signés en HMAC-SHA256, livrés en HTTPS et réessayés avec temporisation exponentielle."
+/>
+
+## Créer et gérer des points de terminaison [#create]
+
+Gérez vos points de terminaison sous `/api/v1/webhooks` (`webhooks:read` en lecture, `webhooks:manage` pour créer, modifier, supprimer, tester ou faire tourner les secrets). Consultez ou renvoyez le journal des livraisons dans l'application web, la CLI (`peal webhooks list`, `peal webhooks resend-delivery`) ou MCP (`webhooks_List_ask`).
+
+<CodeGroup>
+
+```ts TypeScript SDK
+import { createPeal, webhooksCreate, webhooksTest } from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+
+const { data: created, error } = await webhooksCreate({
+  client,
+  headers: { "idempotency-key": crypto.randomUUID() },
+  body: {
+    url: "https://hooks.example.com/peal",
+    description: "Alertes de publication",
+    eventTypes: [
+      "post.published",
+      "post.failed",
+      "social_account.reconnect_needed",
+    ],
+  },
+});
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+// Affiché une seule fois : enregistrez-le aussitôt dans votre coffre à secrets.
+const secret = created.secret;
+
+await webhooksTest({
+  client,
+  path: { webhookId: created.webhook.id },
+  query: { type: "post.published" },
+});
+console.log(secret.slice(0, 6));
+```
+
+```bash cURL
+curl -X POST https://app.peal.social/api/v1/webhooks \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 8b0d2f4a-6c8e-4a0b-9d2f-4a6c8e0b2d4f" \
+  -d '{
+    "url": "https://hooks.example.com/peal",
+    "description": "Alertes de publication",
+    "eventTypes": ["post.published", "post.failed", "social_account.reconnect_needed"]
+  }'
+
+curl -X POST "https://app.peal.social/api/v1/webhooks/0190f3a0-0000-7000-8000-00000000e001/test?type=post.published" \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</CodeGroup>
+
+- **Idempotence à la création :** rejouer `POST /api/v1/webhooks` avec le même `Idempotency-Key` renvoie `409 webhook_already_created` (avec `webhookId`) car le secret ne peut pas être réaffiché. Faites tourner le secret si vous avez perdu la première réponse.
+- **En-têtes personnalisés :** jusqu'à 5 en-têtes statiques par point de terminaison (écriture seule, chiffrés au repos, non signés). En cas de changement d'origine dans `url` via `PATCH`, renvoyez chaque `value` (ou `[]` pour effacer), sinon Peal renvoie `422 webhook_header_values_required`.
+- **Filtres par comptes sociaux :** renseignez `socialAccountIds` (jusqu'à 50) pour limiter les événements liés aux comptes et publications.
+
+## Format du corps et hydratation [#payload]
+
+Chaque corps JSON contient `id`, `type`, `timestamp` (ISO 8601 UTC), `version` (`1`), `data` (incluant toujours `workspaceId`) et `workspaceExternalId` (actuellement `null` — routez les livraisons partenaires via `data.workspaceId`). Les livraisons de test incluent aussi `"sample": true`.
+
+Les charges utiles omettent volontairement les textes de publications, médias et messages afin que les contenus restent protégés derrière vos identifiants API. Hydratez les détails via `GET /api/v1/posts/{postId}` (ou la ressource concernée) avec votre clé API.
+
+## Vérifier les signatures HMAC-SHA256 [#verify]
+
+Peal suit la spécification [Standard Webhooks](https://www.standardwebhooks.com) : `webhook-signature` contient des signatures `v1,<base64>` séparées par des espaces, calculées en HMAC-SHA256 sur `<webhook-id>.<webhook-timestamp>.<rawBody>` avec les octets base64 après `whsec_`.
+
+<Callout
+  type="warning"
+  title="Vérifiez les octets bruts avant d'analyser le JSON"
+>
+  Calculez le HMAC sur les octets bruts reçus. Ré-sérialiser un JSON analysé
+  invalide la signature. Rejetez tout horodatage à plus de 5 minutes de votre
+  horloge.
+</Callout>
+
+```ts
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+const toleranceSeconds = 5 * 60;
+
+export const verifyWebhook = (
+  secret: string,
+  headers: Record<string, string | undefined>,
+  rawBody: string | Buffer
+): boolean => {
+  const id = headers["webhook-id"];
+  const timestamp = headers["webhook-timestamp"];
+  const signatures = headers["webhook-signature"];
+
+  if (!id || !timestamp || !signatures) {
+    return false;
+  }
+
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > toleranceSeconds) {
+    return false;
+  }
+
+  const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
+  const expected = createHmac("sha256", key)
+    .update(`${id}.${timestamp}.`)
+    .update(rawBody)
+    .digest();
+
+  return signatures.split(" ").some((entry) => {
+    const [version, mac = ""] = entry.split(",");
+    const given = Buffer.from(mac, "base64");
+
+    return (
+      version === "v1" &&
+      given.length === expected.length &&
+      timingSafeEqual(given, expected)
+    );
+  });
+};
+```
+
+Vous pouvez aussi utiliser le paquet npm `standardwebhooks` (`new Webhook(secret).verify(rawBody, headers)`).
+
+### Rotation du secret [#secret]
+
+`POST /api/v1/webhooks/{webhookId}/rotate-secret` émet un nouveau secret `whsec_` affiché une seule fois. Pendant 24 heures, chaque livraison porte les signatures de l'ancien et du nouveau secret (séparées par un espace dans `webhook-signature`) afin de basculer sans coupure.
+
+## Livraison, reprises et auto-hébergement [#delivery]
+
+- **Reprises :** 8 tentatives au total sur ~24 h (`5s`, `5m`, `30m`, `2h`, `5h`, `8h`, `8h`). Les tests et renvois unitaires sont limités à 30/heure par espace ; les renvois en masse (`peal webhooks resend-deliveries`) autorisent jusqu'à 1 000/heure.
+- **Désactivation automatique :** réactivez un point de terminaison avec `PATCH /api/v1/webhooks/{webhookId}` (`{ "enabled": true }`). Les événements survenus pendant l'arrêt ne sont pas rejoués.
+- **Auto-hébergement :** secrets et en-têtes personnalisés sont chiffrés via `PEAL_TOKEN_KEYS`. Pour livrer vers un hôte interne en HTTPS sur le port 443, autorisez son nom d'hôte dans `PEAL_OUTBOUND_ALLOWED_HOSTS` (voir [Variables d'environnement](/fr/pealapi/self-hosting/environment-variables)).
+
+Consultez chaque type d'événement et ses champs `data` dans le [Catalogue des événements webhook](/fr/pealapi/webhooks/events).

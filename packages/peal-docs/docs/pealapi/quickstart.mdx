@@ -1,0 +1,332 @@
+---
+title: API quickstart
+description: Authenticate with an API key, upload an image with waitForMedia, schedule a post on a wall clock, and read its status back.
+sidebar:
+  icon: terminal
+  order: 2
+---
+
+Schedule a post with an image on a connected social account and read back its per-account status in four requests.
+
+## Prerequisites [#prerequisites]
+
+- A workspace with at least one `active` social account connected in [PealCreative](/pealcreative/channels).
+- An API key (`PEAL_API_KEY`) created under **Settings -> API keys** with `member:read`, `social-accounts:read`, `media:upload`, `media:read`, `post:create`, `post:schedule`, and `post:read`.
+- Node.js, Bun, Deno, or a bundler for `@peal-social/sdk`, the `peal` CLI, or `curl`.
+- Your server origin (`https://app.peal.social` on Peal Cloud).
+
+<Prompt
+  description="Using a coding agent? Give it this prompt."
+  actions={["copy"]}
+>
+  Integrate Peal using @peal-social/sdk and PEAL_API_KEY from the environment
+  (never hardcode or commit it). Call GET /api/v1/workspace to verify the key,
+  list active accounts with GET /api/v1/social-accounts, upload media with
+  mediaCreate + signed PUT + mediaComplete + waitForMedia, and confirm with me
+  before calling POST /api/v1/posts with an Idempotency-Key header.
+</Prompt>
+
+## 1. Configure and verify credentials [#credential]
+
+An API key acts only inside its own workspace, so you can omit `Peal-Workspace`. Verify the key against `GET /api/v1/workspace`.
+
+<Tabs syncKey="api-client">
+<Tab title="TypeScript SDK">
+
+```ts
+import { createPeal, workspaceGet } from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const { data: workspace, error } = await workspaceGet({ client });
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+console.log(workspace.id, workspace.name);
+```
+
+</Tab>
+<Tab title="CLI">
+
+```sh
+export PEAL_API_KEY="peal_example_key"
+export PEAL_WORKSPACE="0190f3a0-0000-7000-8000-00000000a001"
+
+peal social-accounts roster get --key "$PEAL_WORKSPACE"
+```
+
+</Tab>
+<Tab title="cURL">
+
+```bash
+curl https://app.peal.social/api/v1/workspace \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</Tab>
+</Tabs>
+
+A `401 unauthenticated` means the key is invalid, revoked, or expired. A `403 forbidden` names the missing permission in `permission`.
+
+## 2. List active social accounts [#social-accounts]
+
+Fetch connected accounts and pick the IDs whose `status` is `active`. Numeric `limit` controls page size.
+
+<Tabs syncKey="api-client">
+<Tab title="TypeScript SDK">
+
+```ts
+import { createPeal, socialAccountsList } from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const { data: accounts, error } = await socialAccountsList({
+  client,
+  query: { limit: 20 },
+});
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+const active = accounts.items.filter(({ status }) => status === "active");
+console.log(
+  active.map(({ id, platform, handle }) => ({ id, platform, handle }))
+);
+```
+
+</Tab>
+<Tab title="CLI">
+
+```sh
+peal social-accounts roster get --key "$PEAL_WORKSPACE"
+```
+
+</Tab>
+<Tab title="cURL">
+
+```bash
+curl "https://app.peal.social/api/v1/social-accounts?limit=20" \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</Tab>
+</Tabs>
+
+## 3. Upload media and wait until ready [#media]
+
+Uploads use three steps: declare the file, send bytes to the signed storage URL, and mark the upload complete. Peal probes the file asynchronously; use `waitForMedia` in the SDK so you never write a manual polling loop.
+
+<Tabs syncKey="api-client">
+<Tab title="TypeScript SDK">
+
+```ts
+import { readFile } from "node:fs/promises";
+import {
+  createPeal,
+  mediaComplete,
+  mediaCreate,
+  waitForMedia,
+} from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const bytes = await readFile("spring.png");
+
+const { data: created, error } = await mediaCreate({
+  client,
+  headers: { "idempotency-key": crypto.randomUUID() },
+  body: {
+    contentType: "image/png",
+    byteSize: bytes.byteLength,
+    fileName: "spring.png",
+    altText: "Three ceramic vases on a shelf",
+  },
+});
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+let offset = 0;
+
+for (const { byteSize, request } of created.upload.requests) {
+  await fetch(request.url, {
+    method: request.method,
+    headers: request.headers,
+    body: bytes.subarray(offset, offset + byteSize),
+  });
+  offset += byteSize;
+}
+
+await mediaComplete({ client, path: { mediaId: created.media.id } });
+const readyMedia = await waitForMedia({ client, mediaId: created.media.id });
+console.log(readyMedia.id, readyMedia.status);
+```
+
+</Tab>
+<Tab title="CLI">
+
+```sh
+peal media create-upload \
+  --asset-id "0190f3a0-0000-7000-8000-00000000b001" \
+  --workspace-id "$PEAL_WORKSPACE" \
+  --content-type "image/png" \
+  --byte-size 482113 \
+  --file-name "spring.png"
+
+peal media complete-upload \
+  --asset-id "0190f3a0-0000-7000-8000-00000000b001" \
+  --workspace-id "$PEAL_WORKSPACE"
+
+peal media details get --key "0190f3a0-0000-7000-8000-00000000b001"
+```
+
+</Tab>
+<Tab title="cURL">
+
+```bash
+curl -X POST https://app.peal.social/api/v1/media \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 7d9e4c1a-8b2f-4e6d-9a3c-1f5b7e2d4a60" \
+  -d '{
+    "contentType": "image/png",
+    "byteSize": 482113,
+    "fileName": "spring.png",
+    "altText": "Three ceramic vases on a shelf"
+  }'
+
+# Upload bytes to upload.requests[0].request.url, then complete and check readiness:
+curl -X POST https://app.peal.social/api/v1/media/0190f3a0-0000-7000-8000-00000000b001/complete \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+
+curl https://app.peal.social/api/v1/media/0190f3a0-0000-7000-8000-00000000b001 \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</Tab>
+</Tabs>
+
+Never log the signed upload URL before its `expiresAt`. For files already hosted over public HTTPS, call [`POST /api/v1/media/import`](/reference/media/media-import) instead.
+
+## 4. Schedule the post and read its status [#post]
+
+Always attach a fresh `Idempotency-Key` so retries never publish twice. Use `wallClock` scheduling when a post must follow local daylight saving time.
+
+<Callout type="warning" title="Scheduled posts go out publicly">
+  Once a post reaches a platform, deleting it from Peal does not remove it from
+  that network. Omit `schedule` to save a draft first.
+</Callout>
+
+<Tabs syncKey="api-client">
+<Tab title="TypeScript SDK">
+
+```ts
+import { createPeal, postsCreate, postsGet } from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+
+const { data: post, error } = await postsCreate({
+  client,
+  headers: { "idempotency-key": "5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90" },
+  body: {
+    content: {
+      parts: [
+        {
+          text: "Spring catalogue is live at https://example.com/spring",
+          media: ["0190f3a0-0000-7000-8000-00000000b001"],
+        },
+      ],
+    },
+    targets: [{ socialAccountId: "0190f3a0-0000-7000-8000-00000000c001" }],
+    schedule: {
+      type: "wallClock",
+      date: "2026-12-24",
+      time: "09:30",
+      timeZone: "Europe/Paris",
+    },
+  },
+});
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+const { data: latest } = await postsGet({
+  client,
+  path: { postId: post.id },
+});
+
+console.log(latest?.status, latest?.targets);
+```
+
+</Tab>
+<Tab title="CLI">
+
+```sh
+peal publishing send-post --json '{
+  "postId": "0190f3a0-0000-7000-8000-00000000d001",
+  "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+  "content": {
+    "parts": [
+      {
+        "text": "Spring catalogue is live at https://example.com/spring",
+        "media": ["0190f3a0-0000-7000-8000-00000000b001"],
+        "delaySeconds": 0
+      }
+    ]
+  },
+  "targets": [
+    {
+      "targetId": "0190f3a0-0000-7000-8000-00000000e001",
+      "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001"
+    }
+  ],
+  "when": { "_tag": "WallClock", "date": "2026-12-24", "time": "09:30", "timeZone": "Europe/Paris" },
+  "queueId": null,
+  "allowDuplicate": false
+}'
+
+peal publishing details get --key "0190f3a0-0000-7000-8000-00000000d001"
+```
+
+</Tab>
+<Tab title="cURL">
+
+```bash
+curl -X POST https://app.peal.social/api/v1/posts \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90" \
+  -d '{
+    "content": {
+      "parts": [
+        {
+          "text": "Spring catalogue is live at https://example.com/spring",
+          "media": ["0190f3a0-0000-7000-8000-00000000b001"]
+        }
+      ]
+    },
+    "targets": [{ "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001" }],
+    "schedule": {
+      "type": "wallClock",
+      "date": "2026-12-24",
+      "time": "09:30",
+      "timeZone": "Europe/Paris"
+    }
+  }'
+
+curl https://app.peal.social/api/v1/posts/0190f3a0-0000-7000-8000-00000000d001 \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</Tab>
+</Tabs>
+
+Platform rule failures return `422 content_rejected` with every violation in `violations`. Each target moves from `pending` to `publishing`, then `published`, `failed`, or `unconfirmed`.
+
+## Next steps [#next]
+
+- Configure retries and `unconfirmed` settlement in [Idempotency & reliability](/pealapi/conventions/idempotency).
+- Subscribe to `post.published` and `post.failed` events in [Webhooks](/pealapi/webhooks).
+- Explore threads, polls, queues, and CSV imports in [Posting & queues](/pealapi/posting).

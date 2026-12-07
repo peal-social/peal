@@ -1,0 +1,99 @@
+---
+title: Automations, workflows & n8n
+description: Manage event and scheduled automations, drip sequences, versioned chat workflows, automated ad rules, If-Match concurrency, and n8n nodes.
+sidebar:
+  icon: workflow
+---
+
+Peal runs four built-in automation engines directly on the server — event/scheduled rules (`/api/v1/automations`), drip sequences (`/api/v1/sequences`), chat workflows (`/api/v1/workflows`), and automated ad rules (`/api/v1/ads/rules`) — plus official n8n community nodes.
+
+## Catalog, permissions, and concurrency [#catalog]
+
+Inspect supported triggers, condition operators, facts, and step schemas with `GET /api/v1/automations/catalog` (`automationsCatalog`).
+
+| Permission           | Roles                   | Scope                                                                   |
+| -------------------- | ----------------------- | ----------------------------------------------------------------------- |
+| `automations:read`   | Owners, admins, editors | Read rules, sequences, workflows, ad rules, runs, checks, and templates |
+| `automations:manage` | Owners, admins          | Create, update, activate, pause, delete, test, and install templates    |
+| `ads:spend`          | Owners, admins          | Execute `ads.*` actions (bounded by account ceilings and kill switches) |
+
+All `PATCH` updates enforce optimistic concurrency through the `If-Match` version header so concurrent edits never overwrite each other silently.
+
+## Event and scheduled automations [#rules]
+
+Event automations subscribe to domain events (`post.failed`, `post.published`, `social_account.reconnect_needed`, `comment.received`, `message.received`, `review.received`, `boost.budget_reached`), check conditions, honor cooldowns, and run ordered steps (`notify.send`, `webhook.call`, `ads.boost_post`, `approval.request`). Scheduled automations evaluate matching subjects on an `every` interval with `maxChangesPerDay` caps.
+
+<CodeGroup>
+
+```ts TypeScript SDK
+import { automationsCreate, createPeal } from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+
+const { data, error } = await automationsCreate({
+  client,
+  headers: { "idempotency-key": crypto.randomUUID() },
+  body: {
+    name: "Failed post alert",
+    trigger: { type: "event", event: "post.failed" },
+    steps: [
+      {
+        type: "notify.send",
+        channel: "email",
+        target: "ops@example.com",
+        message: "Post {{post.id}} failed to publish.",
+      },
+    ],
+  },
+});
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+console.log(data);
+```
+
+```bash cURL
+curl -X POST https://app.peal.social/api/v1/automations \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 5d7f9a1c-3e5b-4d7f-9a1c-3e5b7d9f1a3c" \
+  -d '{
+    "name": "Failed post alert",
+    "trigger": { "type": "event", "event": "post.failed" },
+    "steps": [
+      {
+        "type": "notify.send",
+        "channel": "email",
+        "target": "ops@example.com",
+        "message": "Post {{post.id}} failed to publish."
+      }
+    ]
+  }'
+```
+
+</CodeGroup>
+
+Test safely before activating via `GET /api/v1/automations/{automationId}/test/sample`, `POST /api/v1/automations/{automationId}/test`, and `POST /api/v1/automations/preview`. Package reusable rules under `/api/v1/automations/templates`.
+
+## Drip sequences [#sequences]
+
+Deliver timed follow-ups (`0m`, `1d`, `3d`) under `/api/v1/sequences` (10 ops: create, update, activate, pause, enroll, unenroll, list enrollments). Sequences support `stopOn` exit conditions (such as `reply`), enforce platform 24-hour messaging windows with WhatsApp templates, and block `HUMAN_AGENT` tags on automated sends.
+
+## Chat workflows [#workflows]
+
+Build multi-step conversational graphs under `/api/v1/workflows` (15 ops). Workflows validate graph structure statically, lock edits to draft/paused states, keep immutable version history (`/versions` and `/restore`), and support dry-run executions (`/executions`), API triggers (`/trigger`), and per-execution event timelines.
+
+## Automated ad rules & kill switches [#ad-rules]
+
+Manage insight-driven ad rules under `/api/v1/ads/rules` (9 ops) to pause, resume, rebudget, or alert across campaigns, ad sets, and ads. Every spend action respects per-account ceilings, workspace and per-account kill switches (`PATCH /api/v1/automations/controls` and `/controls/ad-accounts`), daily raise caps, historical backtests (`POST /api/v1/automations/backtest`), and single-action undo (`POST /api/v1/ads/rules/activity/{activityId}/undo`).
+
+## n8n integration [#n8n]
+
+Install `@peal-social/n8n-nodes-peal` (MIT-licensed) under **Settings -> Community nodes** in n8n:
+
+- **Peal node:** creates, schedules, sends, tags, and deletes posts, uploads/imports media, lists social accounts, and exports analytics (also usable as an n8n AI agent tool).
+- **Peal Trigger node:** registers a workspace webhook when activated, verifies Standard Webhooks signatures automatically, and deletes the endpoint on deactivation. Self-hosted n8n instances must set `WEBHOOK_URL` to a public HTTPS address on port 443.
+
+For endpoints beyond the community node, use n8n's **HTTP Request** node with `Authorization: Bearer <PEAL_API_KEY>` and set `Idempotency-Key` to `{{ $execution.id }}-{{ $itemIndex }}` so multi-item runs never collide on `409 idempotency_key_reused`.

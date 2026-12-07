@@ -1,0 +1,63 @@
+---
+title: Ads
+description: Enable paid-media integrations across up to 9 ad networks on a self-hosted server, including Meta App Review and Google Ads access setup.
+sidebar:
+  icon: megaphone
+---
+
+Ads stay off until you set `PEAL_ADS`. Enable read-only or spend modes across any combination of Peal's 9 supported ad networks (`meta`, `google`, `linkedin`, `tiktok`, `pinterest`, `x`, `reddit`, `snapchat`, `microsoft`).
+
+## Enable ads [#ads]
+
+Configure [`PEAL_ADS`](/pealapi/self-hosting/environment-variables#ads), `PEAL_ADS_NETWORKS`, and `PEAL_ADS_GOOGLE_WRITE`:
+
+| Variable                | Values                                                                                                                | Behavior                                                                                                                          |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `PEAL_ADS`              | `off` (default), `read`, `spend`                                                                                      | `read` connects ad accounts and syncs campaigns/insights; `spend` also enables boosts, campaign mutations, and automated ad rules |
+| `PEAL_ADS_NETWORKS`     | Comma-separated subset of `meta`, `google`, `linkedin`, `tiktok`, `pinterest`, `x`, `reddit`, `snapchat`, `microsoft` | Defaults to `meta` when unset; enables the listed networks                                                                        |
+| `PEAL_ADS_GOOGLE_WRITE` | `on` or unset                                                                                                         | Lifts the read-only safety guard on Google Ads write mutations when `PEAL_ADS=spend`                                              |
+
+Every enabled network requires its OAuth client credentials (and [`PEAL_TOKEN_KEYS`](/pealapi/self-hosting/environment-variables#channels) to encrypt tokens). If `PEAL_ADS` is `read` or `spend` without required credentials for a listed network, the server stops at startup.
+
+See [Ads, conversions & rules](/pealapi/ads) for the per-network API capability matrix.
+
+## Meta Ads operator setup [#operator]
+
+Meta Ads reuses your main Meta app (`META_APP_ID`, `META_APP_SECRET`). Register the ads OAuth callback printed by the platform-addresses command, start with `PEAL_ADS=read`, and switch to `PEAL_ADS=spend` after Meta grants `ads_management` (existing sign-ins must reconnect). Peal throttles reads per ad account at 75% of Meta's reported rate limit.
+
+| Meta requirement      | Detail                                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Permissions           | `ads_read` for read-only; add `ads_management`, `pages_show_list`, `pages_read_engagement`, and `pages_manage_ads` for spending |
+| App Review            | Advanced access required to manage other businesses' ad accounts (standard access suffices for your own)                        |
+| Business verification | Required for the business owning the Meta app                                                                                   |
+| Marketing API tier    | Starts at limited access; upgrades to full access after App Review and sustained low-error calls                                |
+
+## Google Ads operator setup [#google]
+
+Google Ads requires a dedicated OAuth web application client (`GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET`), separate from YouTube and Google Business Profile:
+
+<Steps>
+<Step title="Enable the Google Ads API">
+Use a Google Cloud project linked to a paid billing account and enable the **Google Ads API**.
+</Step>
+<Step title="Configure consent and client">
+Add scope `https://www.googleapis.com/auth/adwords` under **Google Auth Platform -> Data Access**, create a **Web application** OAuth client with redirect URI `PUBLIC_URL/connect/ads/google/callback`, and set `GOOGLE_ADS_CLIENT_ID` and `GOOGLE_ADS_CLIENT_SECRET`.
+</Step>
+<Step title="Enable read or write mode">
+Add `google` to `PEAL_ADS_NETWORKS`. Set `PEAL_ADS=read` for reporting only, or `PEAL_ADS=spend` plus `PEAL_ADS_GOOGLE_WRITE=on` to enable Google Ads write mutations.
+</Step>
+</Steps>
+
+### Google Ads access levels [#google-access]
+
+Google retired developer tokens on 9 September 2026; access level is tied to the Cloud project owning the client. Peal syncs each account every 6 hours (3 operations per read):
+
+| Access level | Operations/day                       | Approximate accounts (6h sync) |
+| ------------ | ------------------------------------ | ------------------------------ |
+| Test         | 15,000 (test accounts only)          | Test accounts only             |
+| Explorer     | 2,880                                | ~240                           |
+| Basic        | 15,000 (brand verification required) | ~1,250                         |
+
+## Other ad networks [#other-networks]
+
+LinkedIn (`linkedin`), TikTok (`tiktok`), Pinterest (`pinterest`), X (`x`), Reddit (`reddit`), Snapchat (`snapchat`), and Microsoft Advertising (`microsoft`) follow the same pattern: add the network slug to `PEAL_ADS_NETWORKS`, set the network's client credentials from [Environment variables](/pealapi/self-hosting/environment-variables#ads), and register `PUBLIC_URL/connect/ads/<network>/callback` on the network's developer portal.

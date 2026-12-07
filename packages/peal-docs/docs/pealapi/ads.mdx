@@ -1,0 +1,134 @@
+---
+title: Ads, conversions & rules
+description: Manage campaigns, ad sets, creatives, post boosts, targeting, leads, tracking tags, server-side conversions, and ad rules across 9 ad networks via /api/v1.
+sidebar:
+  icon: megaphone
+---
+
+Peal ships 114 paid-media endpoints across **9 ad networks** (`meta`, `google`, `linkedin`, `tiktok`, `pinterest`, `x`, `reddit`, `snapchat`, `microsoft`) covering full hierarchy CRUD, post boosts, creatives, targeting and custom audiences, lead forms, tracking tags, server-side conversion events, ad comments, and automated ad rules.
+
+## Network capabilities matrix [#networks]
+
+Call `GET /api/v1/ads/networks` to inspect which networks and spend modes are enabled on your server (`PEAL_ADS` and `PEAL_ADS_NETWORKS`; Google Ads writes also require `PEAL_ADS_GOOGLE_WRITE=on`).
+
+| Network     | Post boost | Hierarchy CRUD | Creatives |    Audiences     | Lead gen | Tracking & CAPI | Keywords |
+| ----------- | :--------: | :------------: | :-------: | :--------------: | :------: | :-------------: | :------: |
+| `meta`      |    Yes     |      Yes       |    Yes    |      Custom      |   Yes    |       Yes       |    No    |
+| `google`    |     No     |      Yes       |    Yes    |      Custom      |    No    |       Yes       |   Yes    |
+| `linkedin`  |    Yes     |      Yes       |    Yes    | Custom + Company |   Yes    |       Yes       |    No    |
+| `tiktok`    |    Yes     |      Yes       |    Yes    |      Custom      |    No    |       Yes       |    No    |
+| `pinterest` |    Yes     |      Yes       |    No     |      Custom      |   Yes    |       Yes       |    No    |
+| `x`         |    Yes     |      Yes       |    No     |      Custom      |    No    |       Yes       |    No    |
+| `reddit`    |    Yes     |      Yes       |    No     |      Custom      |    No    |       Yes       |    No    |
+| `snapchat`  |    Yes     |      Yes       |    Yes    |      Custom      |    No    |       Yes       |    No    |
+| `microsoft` |     No     |      Yes       |    No     |      Custom      |    No    |       Yes       |   Yes    |
+
+## Spending guardrails & hierarchy CRUD [#api]
+
+<Callout
+  type="warning"
+  title="Real ad spend requires explicit owner authorization"
+>
+  Spending mutations require `ads:spend` (and OAuth scope `workspace:ads` +
+  `workspace:publish`). Every ad account starts read-only until an owner enables
+  spending and sets a monthly ceiling (`PUT /api/v1/ads/accounts/{adAccountId}
+  /spending`). All budgets are integer **minor units** (e.g., `1500` = `15.00
+  EUR`).
+</Callout>
+
+- **Hierarchy CRUD (41 ops):** `/api/v1/ads/campaigns`, `/api/v1/ads/ad-sets`, `/api/v1/ads`, `/api/v1/ads/tree`, bulk campaign status updates, duplicate endpoints, and review status.
+- **Creatives & staged changes (26 ops):** `/api/v1/ads/creatives`, `/api/v1/ads/images`, `/api/v1/ads/videos`, ad previews (`/api/v1/ads/preview`), async reports (`/api/v1/ads/reports`), and staged change confirmation (`/api/v1/ads/changes`).
+- **Post boosts:** `POST /api/v1/ads/boost` (pass `validateOnly: true` for a dry-run quote), `GET /api/v1/ads/boosts`, and `/pause`, `/resume`, `/stop`.
+
+<CodeGroup>
+
+```ts TypeScript SDK
+import {
+  adsListNetworks,
+  adsCreateCampaign,
+  createPeal,
+} from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+
+const { data: networks } = await adsListNetworks({
+  client,
+  throwOnError: true,
+});
+console.log(networks);
+
+const { data: campaign, error } = await adsCreateCampaign({
+  client,
+  headers: { "idempotency-key": crypto.randomUUID() },
+  body: {
+    adAccountId: "0190f3a0-0000-7000-8000-00000000f101",
+    name: "Spring Launch",
+    objective: "TRAFFIC",
+    status: "PAUSED",
+    budget: { type: "daily", amount: 2500 },
+    currency: "EUR",
+  },
+});
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+console.log(campaign);
+```
+
+```bash cURL
+curl https://app.peal.social/api/v1/ads/networks \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+
+curl -X POST https://app.peal.social/api/v1/ads/campaigns \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 4c6e8a0b-2d4f-4a6c-8e0b-2d4f6a8c0e22" \
+  -d '{
+    "adAccountId": "0190f3a0-0000-7000-8000-00000000f101",
+    "name": "Spring Launch",
+    "objective": "TRAFFIC",
+    "status": "PAUSED",
+    "budget": { "type": "daily", "amount": 2500 },
+    "currency": "EUR"
+  }'
+```
+
+</CodeGroup>
+
+## Targeting, custom audiences & leads [#targeting-and-audiences]
+
+- **Targeting & reach (14 ops):** search interests (`GET /api/v1/ads/interests`), search/browse targeting (`/api/v1/ads/targeting/{search,browse}`), estimate reach (`POST /api/v1/ads/targeting/reach-estimate`) and bid pricing (`/bid-pricing`), and manage custom/company/saved audiences under `/api/v1/ads/audiences`.
+- **Lead forms & messaging/call ads (14 ops):** manage lead forms and leads under `/api/v1/ads/lead-forms` and `/api/v1/ads/leads` (plus `lead.received` webhooks), or launch messaging/call ads via `POST /api/v1/ads/messaging` and `POST /api/v1/ads/call`.
+
+## Tracking tags & server-side Conversions API [#pixels-and-conversions]
+
+Manage pixels and tags per social account under `/api/v1/social-accounts/{socialAccountId}/tracking-tags` (create, update, diagnostics, stats, and recent events).
+
+### Send conversion events [#conversions-api]
+
+Stream server-side conversions to any of the 9 ad networks via `POST /api/v1/events` (`conversionEventsSendConversionEvents`):
+
+```bash
+curl -X POST https://app.peal.social/api/v1/events \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 9a1c3e5b-7d9f-4a1c-8e3b-5d7f9a1c3e5b" \
+  -d '{
+    "adAccountId": "0190f3a0-0000-7000-8000-00000000f101",
+    "tagId": "pixel_0190f3a0",
+    "events": [
+      {
+        "eventName": "Purchase",
+        "eventTime": "2026-12-07T12:00:00.000Z",
+        "value": 4900,
+        "currency": "EUR"
+      }
+    ]
+  }'
+```
+
+## Automated ad rules [#boosts]
+
+Automate pause, resume, rebudget, and alert policies under `/api/v1/ads/rules` with activity logs, single-action undo (`POST /api/v1/ads/rules/activity/{activityId}/undo`), kill switches, and historical backtests. See [Automations & n8n](/pealapi/automations#ad-rules) for rule controls.

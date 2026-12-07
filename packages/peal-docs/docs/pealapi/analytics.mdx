@@ -1,0 +1,93 @@
+---
+title: Analytics & reporting
+description: Query cross-platform dashboards, post timelines, best posting times, platform demographics, inbox metrics, and CSV/NDJSON exports via 37 /api/v1 operations.
+sidebar:
+  icon: bar-chart-3
+---
+
+Peal ships 37 analytics endpoints under `/api/v1/analytics` (30 organic/platform endpoints + 7 inbox analytics endpoints), plus short-link click reporting under `/api/v1/links`. All read endpoints require `analytics:read`.
+
+| Group                   | Endpoints                                                                                     | What they return                                                                         |
+| ----------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Cross-platform overview | `/dashboard`, `/daily-metrics`, `/delta`, `/follower-stats`                                   | Aggregate KPIs, daily time series, period-over-period deltas, follower counts            |
+| Post performance        | `/posts`, `/posts/{postId}/timeline`, `/content-decay`, `/posting-frequency`, `/best-time`    | Ranked posts, post history, engagement half-life, cadence correlation, optimal slots     |
+| External posts          | `/external-posts`, `POST /posts/sync-external`                                                | Posts published natively outside Peal and on-demand sync triggers                        |
+| Platform insights       | `/platforms/{instagram,facebook,youtube,google-business,tiktok,linkedin}/{socialAccountId}/*` | Native account insights, demographics, follower history, YouTube retention, GBP keywords |
+| Inbox analytics         | `/inbox/{volume,heatmap,source-breakdown,response-time,top-accounts,conversations}`           | Inbound volume, hourly heatmaps, first-response times, conversation SLA breakdowns       |
+| Exports                 | `GET /api/v1/analytics/export`                                                                | Streaming CSV or NDJSON exports for BI pipelines                                         |
+
+<Callout type="info" title="Keep organic and paid metrics separate">
+  Organic `/api/v1/analytics/*` figures and paid `/api/v1/ads/insights/*`
+  figures use different attribution windows and definitions. Never sum them into
+  one combined metric.
+</Callout>
+
+## Query dashboards and best posting times [#overview]
+
+Filter date windows with `from` and `to` (`YYYY-MM-DD`), or scope by `socialAccountId` and `platform`.
+
+<CodeGroup>
+
+```ts TypeScript SDK
+import {
+  analyticsBestTime,
+  analyticsDashboard,
+  createPeal,
+} from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+
+const { data: dashboard, error } = await analyticsDashboard({
+  client,
+  query: { from: "2026-11-01", to: "2026-11-30" },
+});
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+const { data: bestTime } = await analyticsBestTime({
+  client,
+  throwOnError: true,
+  query: {
+    socialAccountId: "0190f3a0-0000-7000-8000-00000000c001",
+    days: 90,
+    timeZone: "Europe/Paris",
+  },
+});
+
+console.log(dashboard, bestTime);
+```
+
+```bash cURL
+curl "https://app.peal.social/api/v1/analytics/dashboard?from=2026-11-01&to=2026-11-30" \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+
+curl "https://app.peal.social/api/v1/analytics/best-time?socialAccountId=0190f3a0-0000-7000-8000-00000000c001&days=90&timeZone=Europe/Paris" \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</CodeGroup>
+
+## Post performance and native platform breakdowns [#posts]
+
+- Use `GET /api/v1/analytics/posts` with numeric `limit`, `cursor`, `sort`, `order`, `platform`, `source`, and `tags` to paginate post performance.
+- Call `GET /api/v1/analytics/posts/{postId}/timeline` for snapshot history over time, or `POST /api/v1/analytics/posts/sync-external` to ingest posts published outside Peal.
+- Query network-native insights under `/api/v1/analytics/platforms/*`:
+  - **Instagram:** `insights`, `demographics`, `follower-history`, `online-followers`
+  - **Facebook:** `insights`, `demographics`, `posts/{postId}/reactions`
+  - **YouTube:** `insights`, `daily-views`, `videos/{videoId}/retention`, `demographics`
+  - **Google Business Profile:** `performance`, `search-keywords`
+  - **TikTok:** `insights`, `demographics`
+  - **LinkedIn:** `insights`, `demographics`, `posts/{postId}/reactions`
+
+## Inbox metrics and exports [#exports]
+
+Monitor team responsiveness with `/api/v1/analytics/inbox/volume`, `/heatmap`, `/source-breakdown`, `/response-time`, `/top-accounts`, and `/conversations`. Export tabular history with `GET /api/v1/analytics/export` (`format=csv` or `format=ndjson`):
+
+```bash
+curl "https://app.peal.social/api/v1/analytics/export?from=2026-11-01&to=2026-11-30" \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+Subscribe to `analytics.synced` in [Webhooks](/pealapi/webhooks/events) to trigger downstream syncs when fresh platform snapshots arrive.

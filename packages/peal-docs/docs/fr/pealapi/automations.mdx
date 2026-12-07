@@ -1,0 +1,99 @@
+---
+title: Automatisations, workflows et n8n
+description: Gérez règles événementielles et planifiées, séquences, workflows conversationnels versionnés, règles publicitaires, concurrence If-Match et nœuds n8n.
+sidebar:
+  icon: workflow
+---
+
+Peal exécute quatre moteurs d'automatisation natifs côté serveur — règles événementielles et planifiées (`/api/v1/automations`), séquences (`/api/v1/sequences`), workflows conversationnels (`/api/v1/workflows`) et règles publicitaires (`/api/v1/ads/rules`) — complétés par des nœuds communautaires n8n officiels.
+
+## Catalogue, permissions et concurrence [#catalog]
+
+Inspectez les déclencheurs, opérateurs, faits et schémas d'étapes disponibles avec `GET /api/v1/automations/catalog` (`automationsCatalog`).
+
+| Permission           | Rôles                           | Portée                                                                                |
+| -------------------- | ------------------------------- | ------------------------------------------------------------------------------------- |
+| `automations:read`   | Propriétaires, admins, éditeurs | Lire règles, séquences, workflows, règles pub, exécutions, contrôles et modèles       |
+| `automations:manage` | Propriétaires, admins           | Créer, modifier, activer, mettre en pause, supprimer, tester et installer des modèles |
+| `ads:spend`          | Propriétaires, admins           | Exécuter des actions `ads.*` (sous plafond du compte et coupe-circuits)               |
+
+Toutes les mises à jour `PATCH` imposent un contrôle de concurrence optimiste via l'en-tête de version `If-Match` afin qu'aucune modification concurrente n'écrase l'autre silencieusement.
+
+## Règles événementielles et planifiées [#rules]
+
+Les règles événementielles s'abonnent aux événements domaine (`post.failed`, `post.published`, `social_account.reconnect_needed`, `comment.received`, `message.received`, `review.received`, `boost.budget_reached`), évaluent des conditions, respectent les délais de refroidissement et exécutent des étapes ordonnées (`notify.send`, `webhook.call`, `ads.boost_post`, `approval.request`). Les règles planifiées s'exécutent selon un intervalle `every` avec plafond `maxChangesPerDay`.
+
+<CodeGroup>
+
+```ts TypeScript SDK
+import { automationsCreate, createPeal } from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+
+const { data, error } = await automationsCreate({
+  client,
+  headers: { "idempotency-key": crypto.randomUUID() },
+  body: {
+    name: "Alerte publication en échec",
+    trigger: { type: "event", event: "post.failed" },
+    steps: [
+      {
+        type: "notify.send",
+        channel: "email",
+        target: "ops@example.com",
+        message: "La publication {{post.id}} a échoué.",
+      },
+    ],
+  },
+});
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+console.log(data);
+```
+
+```bash cURL
+curl -X POST https://app.peal.social/api/v1/automations \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 5d7f9a1c-3e5b-4d7f-9a1c-3e5b7d9f1a3c" \
+  -d '{
+    "name": "Alerte publication en échec",
+    "trigger": { "type": "event", "event": "post.failed" },
+    "steps": [
+      {
+        "type": "notify.send",
+        "channel": "email",
+        "target": "ops@example.com",
+        "message": "La publication {{post.id}} a échoué."
+      }
+    ]
+  }'
+```
+
+</CodeGroup>
+
+Testez avant activation via `GET /api/v1/automations/{automationId}/test/sample`, `POST /api/v1/automations/{automationId}/test` et `POST /api/v1/automations/preview`. Emballez vos modèles réutilisables sous `/api/v1/automations/templates`.
+
+## Séquences programmées [#sequences]
+
+Envoyez des relances cadencées (`0m`, `1d`, `3d`) via `/api/v1/sequences` (10 opérations : création, mise à jour, activation, pause, inscription, désinscription, liste des inscriptions). Les séquences gèrent les conditions de sortie `stopOn` (comme `reply`), respectent les fenêtres 24 heures avec modèles WhatsApp et refusent le tag `HUMAN_AGENT` sur les envois automatisés.
+
+## Workflows conversationnels [#workflows]
+
+Construisez des graphes conversationnels multi-étapes sous `/api/v1/workflows` (15 opérations). Les workflows valident statiquement le graphe, verrouillent les modifications à l'état brouillon ou en pause, conservent des versions immuables (`/versions` et `/restore`), et fournissent des exécutions à blanc (`/executions`), des déclencheurs API (`/trigger`) et des journaux d'événements détaillés.
+
+## Règles publicitaires et coupe-circuits [#ad-rules]
+
+Pilotez pause, reprise, budget et alertes sur campagnes, ensembles et publicités sous `/api/v1/ads/rules` (9 opérations). Chaque action de dépense respecte le plafond du compte, les coupe-circuits global et par compte (`PATCH /api/v1/automations/controls` et `/controls/ad-accounts`), les limites de hausse quotidienne, les simulations historiques (`POST /api/v1/automations/backtest`) et l'annulation unitaire (`POST /api/v1/ads/rules/activity/{activityId}/undo`).
+
+## Intégration n8n [#n8n]
+
+Installez `@peal-social/n8n-nodes-peal` (licence MIT) sous **Settings -> Community nodes** dans n8n :
+
+- **Nœud Peal :** crée, programme, envoie, étiquette et supprime des publications, téléverse ou importe des médias, liste les comptes sociaux et exporte les statistiques (utilisable aussi comme outil d'agent IA n8n).
+- **Nœud Peal Trigger :** crée automatiquement un webhook à l'activation du workflow, vérifie la signature Standard Webhooks et supprime le point de terminaison à la désactivation. Une instance n8n auto-hébergée doit définir `WEBHOOK_URL` sur une adresse HTTPS publique sur le port 443.
+
+Pour les autres routes `/api/v1/*`, utilisez le nœud **HTTP Request** avec `Authorization: Bearer <PEAL_API_KEY>` et définissez `Idempotency-Key` sur `{{ $execution.id }}-{{ $itemIndex }}` afin que plusieurs éléments d'une même exécution n'entrent pas en conflit (`409 idempotency_key_reused`).

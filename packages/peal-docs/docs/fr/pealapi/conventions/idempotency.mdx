@@ -1,0 +1,82 @@
+---
+title: Idempotence et fiabilité
+description: Réessayez vos mutations en toute sécurité avec Idempotency-Key, évitez les doublons sur 23 heures et réglez les livraisons unconfirmed.
+sidebar:
+  icon: repeat
+---
+
+Une connexion peut couper entre la requête et sa réponse. Peal associe l'empreinte de requête `Idempotency-Key`, une garde anti-doublon de 23 heures et un état explicite `unconfirmed` afin que vos reprises ne publient jamais en double.
+
+<Diagram
+  variant="post-lifecycle"
+  caption="États d'une publication et de ses cibles, du brouillon jusqu'à published, failed ou unconfirmed."
+/>
+
+## Contrat `Idempotency-Key` [#idempotency]
+
+Envoyez `Idempotency-Key` (1 à 255 caractères, par exemple un UUID) sur chaque requête modificatrice `/api/v1/*` (`POST`, `PUT`, `PATCH`, `DELETE`). Générez une clé par mutation prévue et réutilisez exactement cette clé en cas de reprise.
+
+| Requête envoyée                                                      | Sous 30 jours | Comportement de l'API                                      |
+| -------------------------------------------------------------------- | ------------- | ---------------------------------------------------------- |
+| Même clé + même charge utile et opération                            | Oui           | Appliquée une seule fois ; rejoue le premier résultat      |
+| Même clé + charge utile différente sur **toute** route modificatrice | Oui           | Renvoie `409 idempotency_key_reused` ; rien n'est appliqué |
+| Aucun en-tête `Idempotency-Key`                                      | —             | Appliquée à chaque réception                               |
+
+Une requête en cours détient un bail de 60 secondes ; les clés terminées sont conservées 30 jours par espace de travail et par opération.
+
+### Exceptions par route [#exceptions]
+
+- **`POST /api/v1/webhooks` :** comme le secret de signature n'est affiché qu'une fois, rejouer une clé ayant déjà créé un webhook renvoie `409 webhook_already_created` (avec `webhookId`), et la clé n'expire jamais. Si ce point de terminaison est supprimé, la réutilisation renvoie `409 idempotency_key_reused`.
+- **`POST /api/v1/posts/bulk-import` :** déduplique grâce au champ `importKey` du corps (`409 import_key_reused` si le CSV diffère).
+- **Appels à blanc** (`validateOnly: true` sur les routes publicitaires) et **rotation de secret webhook** (`POST /api/v1/webhooks/{webhookId}/rotate-secret`) s'exécutent toujours à neuf.
+
+```ts
+import { createPeal, postsCreate } from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const key = crypto.randomUUID();
+
+const { data: post, error } = await postsCreate({
+  client,
+  headers: { "idempotency-key": key },
+  body: {
+    content: { parts: [{ text: "Ouverture des portes demain à 9 h." }] },
+    targets: [{ socialAccountId: "0190f3a0-0000-7000-8000-00000000c001" }],
+    schedule: { type: "now" },
+  },
+});
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+console.log(post.id);
+```
+
+## Quand réessayer [#retry]
+
+- **Expiration réseau, `500`, `502`, `503` :** réessayez avec temporisation sous le **même** `Idempotency-Key`.
+- **`429 rate_limited` :** attendez `Retry-After` (`retryAfterSeconds`), puis réessayez sous le **même** `Idempotency-Key`.
+- **`400`, `401`, `403`, `404`, `422` :** corrigez d'abord la requête ou les identifiants ; la renvoyer telle quelle reproduit la même erreur.
+
+## Garde anti-doublon sur 23 heures [#duplicates]
+
+Envoyer un texte et des médias identiques au même compte social en moins de 23 heures (avec un autre `Idempotency-Key`) renvoie `409 duplicate_post` en nommant l'ancien `postId`. Une publication quotidienne à heure locale fixe passe même lors d'un changement d'heure car la journée la plus courte dure 23 heures. Passez `allowDuplicate: true` pour répéter un contenu volontairement.
+
+## Livraisons non confirmées (`unconfirmed`) [#unconfirmed]
+
+Si une plateforme sociale reçoit l'appel mais expire avant de répondre, Peal marque la cible `unconfirmed` (avec `unconfirmedReason`) et **ne la renvoie jamais automatiquement**.
+
+<Callout
+  type="warning"
+  title="Ne réessayez jamais une cible unconfirmed à l'aveugle"
+>
+  Vérifiez d'abord le compte social de destination. Réessayer alors que le
+  premier appel a réussi publie un doublon.
+</Callout>
+
+Après vérification sur la plateforme :
+
+- **Publication en ligne :** appelez [`POST /api/v1/posts/{postId}/targets/{targetId}/confirm`](/fr/reference/posts/posts-confirm-target) avec `{ "found": true, "permalink": "..." }`.
+- **Absente et vous souhaitez publier :** appelez [`POST /api/v1/posts/{postId}/targets/{targetId}/retry`](/fr/reference/posts/posts-retry-target) pour reprendre à la première partie non publiée.
+- **Absente et vous souhaitez arrêter :** confirmez avec `{ "found": false }`.

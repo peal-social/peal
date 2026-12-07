@@ -1,0 +1,152 @@
+---
+title: Self-hosting
+description: How a self-hosted Peal runs, what it needs, and how to deploy it with the App stack on a Docker swarm.
+sidebar:
+  icon: server
+---
+
+Peal's server runs as the App stack, an [Alchemy](https://alchemy.run) stack that deploys it on a one-node Docker swarm with its Postgres and its telemetry. You bring an S3-compatible store and a way to send email, and every other outside service stays off until you give Peal its settings.
+
+## Pick the services [#services]
+
+The stack brings Postgres and an OpenTelemetry collector itself. You need an object store and email, and the rest is optional:
+
+| Service        | Needed   | What Peal uses it for                                                              | Options                                                                                                                                   |
+| -------------- | -------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Postgres       | Yes      | Every model's events and stores, and Effect Cluster's tables. Peal needs no Redis. | Deployed by the stack, with pgBackRest ([Database](/pealapi/self-hosting/database))                                                       |
+| Object storage | Yes      | Uploaded media                                                                     | Any S3-compatible API ([Media storage](/pealapi/self-hosting/storage))                                                                    |
+| Email          | Yes      | Confirming addresses, resetting passwords, invitations and notifications           | Resend, or any SMTP server ([Email](/pealapi/self-hosting/email))                                                                         |
+| Billing        | Optional | Plans and usage                                                                    | Stripe. Without a key, billing is off and no plan limits apply.                                                                           |
+| Captcha        | Optional | Bot protection on sign-up, sign-in and password resets                             | Cloudflare Turnstile. Without its keys, the captcha is off.                                                                               |
+| AI             | Optional | The writing assistant and the images it makes                                      | Anthropic's API, or any OpenAI-compatible endpoint ([Writing assistant](/pealapi/self-hosting/assistant)). Without one, each is off.      |
+| Telemetry      | Optional | Logs, metrics and traces, and the alerts on them                                   | Any OTLP/HTTP endpoint, through the stack's collector ([Monitoring](/pealapi/self-hosting/monitoring)). Without one, nothing is exported. |
+
+## What the stack runs [#run]
+
+One deploy declares every process, from the same code on your machine and on a server:
+
+| Process                 | What it does                                                                                                                                                                                                                                             |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The Api service         | The HTTP API under `/api/v1`, sign-in under `/api/auth`, the domain models' Apis under `/rpc/<model>` and `/api/rpc/<model>` (the web app and the command line call them), MCP at `/mcp` and `/api/mcp`, the staff routes under `/staff`, and the probes |
+| Two runners             | Host every domain model on Effect Cluster: commands, events, the jobs that publish posts, and the scheduled sweeps                                                                                                                                       |
+| Postgres                | One database, `peal`, for everything, archived and backed up by pgBackRest                                                                                                                                                                               |
+| The telemetry collector | An OpenTelemetry collector, when the stage has an OTLP endpoint to send to                                                                                                                                                                               |
+| The web app, site, docs | On a server's stage only, each where the stage's record asks for it                                                                                                                                                                                      |
+
+On a server, nothing is published to the world: a Cloudflare Tunnel's connector reaches each process by its name on a network of its own. People, the command line and MCP clients use one address, `PUBLIC_URL`. The web app forwards `/api/*` and the OAuth discovery documents (`/.well-known/oauth-*`) to the Api:
+
+```mermaid
+flowchart LR
+  client[Browsers, CLI, MCP clients] -->|HTTPS| edge[Tunnel or proxy]
+  edge --> web[Web app]
+  web -->|"/api/* and /.well-known/oauth-*"| api[Api service]
+  api --> runners[Runners]
+  api --> postgres[(Postgres)]
+  runners --> postgres
+  runners --> s3[(S3 store)]
+```
+
+## Try it on your machine [#local]
+
+You can run the server in one process, with every model in memory and nothing kept when it stops:
+
+```sh
+bun nx run peal-server:dev
+```
+
+It answers on `http://localhost:8787` (`PORT` changes it) and needs no setting. Platforms, sites and ad networks are fakes there.
+
+To run the stack itself, turn on Docker's swarm mode once, then deploy your checkout's own stage:
+
+```sh
+docker swarm init
+bun nx run peal-stacks-app:deploy
+```
+
+The stage is named after the checkout, adds Mailpit, an S3 store and the payment provider's mock, and prints the Api's address (`url`). Destroy it before you delete the checkout, since its state is in `packages/peal-stacks/app/.alchemy/`:
+
+```sh
+bun nx run peal-stacks-app:destroy
+```
+
+## Deploy on a server [#deploy]
+
+A server's stage runs on a machine whose Docker engine your machine reaches over SSH. Deploy it from your machine:
+
+<Steps>
+<Step title="Prepare the server">
+
+Install Docker, turn on swarm mode, and let your machine sign in over SSH. The stack's images must match the server's architecture, `amd64`.
+
+</Step>
+<Step title="Describe the stage">
+
+Mark the stage as yours with `PEAL_STAGE_KIND=self-host`, and give it the address people reach Peal at, `PUBLIC_URL` (`https://peal.example.com`), and who its mail comes from, `MAIL_FROM`. `SHORT_LINK_BASE` (by default `PUBLIC_URL/api/l/`), `SITE_URL` and `DOCS_URL` are optional. Name the stage as you like, but not `sandbox` or `production`, which are Peal's own.
+
+</Step>
+<Step title="Export the outside services' settings">
+
+Export `PEAL_DOCKER_HOST` (`ssh://<user>@<host>`, or nothing to deploy to this machine's Docker), the media store's `PEAL_S3_*`, the mail transport and any optional service's settings in the shell you deploy from, or put them in a `.env` file kept out of Git. [Environment variables](/pealapi/self-hosting/environment-variables) lists them.
+
+</Step>
+<Step title="Deploy">
+
+From `packages/peal-stacks/app`, run `alchemy plan --stage <stage>`, read what it would change, then `alchemy deploy --stage <stage>`.
+
+</Step>
+</Steps>
+
+A self-hosted stage runs the server, Postgres, an OpenTelemetry collector where you give it somewhere to send, and the web app, with [Caddy in front](#reverse-proxy). The first deploy of a server's stage makes Peal's own secrets (`BETTER_AUTH_SECRET`, `PEAL_TOKEN_KEYS` and the root keys) from random bytes, keeps them in the stack's encrypted state, and gives the same values to the Api and every runner. A value you export wins over the generated one.
+
+<Callout type="warning" title="Keep the stack's state">
+  Losing the stack's state loses the secrets it made, and with them every
+  connected account's tokens and the keys that sealed personal data. A
+  self-hosted stage keeps its state in `packages/peal-stacks/app/.alchemy/`:
+  back that folder up, and keep a copy of `PEAL_BACKUP_CIPHER_PASS` apart from
+  it.
+</Callout>
+
+## Put a proxy in front [#reverse-proxy]
+
+A self-hosted stage runs Caddy in front of the web app. It's the one service that publishes ports, 80 and 443 on the server itself, and Docker opens them whatever the host's firewall says. With an `https` `PUBLIC_URL`, Caddy gets its certificate from Let's Encrypt, so the host name must point at the server first. Caddy sends every request to the web app, which forwards the server's paths, and passes on the client's address in `X-Forwarded-For`, replacing whatever the client sent.
+
+Behind a proxy of your own as well, route every request to Caddy, or to the web app, and expose only the proxy.
+
+### Pass on the client's address [#client-address]
+
+Sign-in is rate limited by the client's address, which the server reads from the header `AUTH_IP_HEADERS` names (`x-forwarded-for` by default). Name only a header your edge sets and that replaces whatever the client sent:
+
+| Behind                                   | `AUTH_IP_HEADERS`  | Also set                                                                       |
+| ---------------------------------------- | ------------------ | ------------------------------------------------------------------------------ |
+| Cloudflare                               | `cf-connecting-ip` | Nothing: a server's stage behind the tunnel sets it                            |
+| A proxy that replaces `X-Forwarded-For`  | `x-forwarded-for`  | Nothing                                                                        |
+| Proxies that append to `X-Forwarded-For` | `x-forwarded-for`  | `AUTH_TRUSTED_PROXIES` with their addresses, so the client's is read past them |
+
+### Don't pass on the proxy's own token [#proxy-token]
+
+Peal reads a token in the `Authorization` header as the request's credential, and answers 401 when it refuses it, even with a valid session cookie beside it. Remove a proxy's own `Authorization: Bearer` header before the request reaches Peal.
+
+### Probes [#probes]
+
+The Api answers two probes:
+
+| Probe             | Answers                                                   | Suits                                                 |
+| ----------------- | --------------------------------------------------------- | ----------------------------------------------------- |
+| `GET /api/health` | As soon as the Api is up                                  | A container health check: the swarm's checks this one |
+| `GET /api/ready`  | Once the server can serve requests, its database included | A load balancer holding traffic back until then       |
+
+## Short links [#short-links]
+
+A post's [short links](/guides/posts/published#short-links) are `SHORT_LINK_BASE` followed by a code, and the Api redirects `/l/<code>`. Each stage sets the base: `PUBLIC_URL/l/` on your machine, `PUBLIC_URL/api/l/` on a self-hosted stage, whose web app forwards it to the Api, or a domain of its own, whose `/<code>` your edge sends to the Api's `/l/<code>`.
+
+<Callout type="warning" title="Changing the base breaks the links already sent">
+  Change `SHORT_LINK_BASE`, and every short link already sent stops working.
+</Callout>
+
+## Connect the command line and MCP clients [#mcp]
+
+The [command line](/pealapi/cli) signs in with a code that people enter at `PUBLIC_URL/device`, or sends an API key. [MCP clients](/pealapi/mcp) sign in with OAuth or an API key. Most register themselves first, which the server allows only with `MCP_DYNAMIC_REGISTRATION=true`: then anyone may register a client, under any name.
+
+## Make an account staff [#staff]
+
+Staff run the server from the [staff console](/pealapi/self-hosting/staff) at `/admin`. The [staff page](/pealapi/self-hosting/staff#make-staff) says how to give an account the role.

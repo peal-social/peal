@@ -1,0 +1,64 @@
+---
+title: Base de données
+description: La base Postgres que la stack App déploie pour Peal, comment elle est sauvegardée, et comment la restaurer.
+sidebar:
+  icon: database
+---
+
+La stack App déploie Postgres pour vous, avec l’image de production et pgBackRest, et chaque processus de Peal lit et écrit dans une seule base. Vous n’avez pas à lancer les migrations vous-même : le serveur s’en charge.
+
+## Ce que contient la base [#database]
+
+La base s’appelle `peal`, et le rôle `peal` en est propriétaire. Elle contient les événements et les stores de chaque modèle du domaine, et les tables d’Effect Cluster, qui gardent les commandes et les tâches en cours. Chaque modèle garde ses tables dans un schéma Postgres à lui, comme `publishing`, `media`, `social_accounts` ou `auth` pour la connexion.
+
+Au démarrage, l’Api applique les migrations qu’elle n’a pas encore appliquées, puis construit les stores une fois qu’elles sont faites.
+
+La stack donne aux processus deux adresses de la même base :
+
+| Réglage                | Ce que c’est                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------ |
+| `CLUSTER_DATABASE_URL` | La base où les runners gardent les tables d’Effect Cluster                                 |
+| `INDEX_DATABASE_URL`   | La base que lisent les stores et les requêtes de l’Api. Non défini, `CLUSTER_DATABASE_URL` |
+
+Sans l’une ni l’autre, comme dans l’entrée locale (`bun nx run peal-server:dev`), tout reste en mémoire.
+
+### Connexions [#connections]
+
+Chaque runner tient deux pools de 5 connexions, l’un pour le cluster et l’autre pour les stores des modèles, et les deux runners tiennent les leurs pendant un déploiement progressif. La connexion des personnes tient un pool de 5 de plus. Reliez les processus à Postgres directement : la stack le fait.
+
+### Le cluster sur lequel elle tourne [#cluster-identity]
+
+Le balayage des médias lit le cluster Postgres et la timeline sur lesquels tourne la base, pour distinguer une base restaurée de celle qu’elle était ([À quelle base appartient le dossier](/fr/pealapi/self-hosting/storage#media-owner)). Il appelle `pg_control_system()` et `pg_walfile_name(pg_current_wal_lsn())`, que PostgreSQL laisse appeler à tout rôle.
+
+## Sauvegardes [#backups]
+
+Postgres archive chaque segment du journal d’écriture quand il est plein, ou au bout de 5 minutes, avec pgBackRest. Un planificateur à côté fait une sauvegarde complète chaque semaine et une différentielle chaque jour, et garde quatre sauvegardes complètes avec le journal entre elles. Vous pouvez restaurer n’importe quel instant des trois à quatre dernières semaines.
+
+Les sauvegardes sont chiffrées avec `PEAL_BACKUP_CIPHER_PASS`, que la stack crée au premier déploiement. Gardez-en une copie à part de l’état de la stack : sans elle, une sauvegarde est illisible.
+
+| Stage             | Où vont les sauvegardes                                                   |
+| ----------------- | ------------------------------------------------------------------------- |
+| Sur un serveur    | Le bucket de sauvegardes que crée la stack Environment, sous `/app-stack` |
+| Sur votre machine | Un volume propre au stage                                                 |
+
+Toutes les 10 minutes, le planificateur indique quand la dernière sauvegarde a réussi et quand l’une a échoué, au collecteur de la stack, et le service qui reçoit la télémétrie peut alerter quand la plus récente a plus de 25 heures ou que la dernière a échoué ([Surveillance](/fr/pealapi/self-hosting/monitoring#alerts)).
+
+## Vérifier une restauration [#restore-drill]
+
+L’exercice de restauration restaure la dernière sauvegarde dans un conteneur jetable sur le moteur du stage, rejoue le journal archivé jusqu’au bout, et compare les migrations appliquées et les messages du cluster avec la base en service. Il ne change rien au stage. Depuis `packages/peal-stacks/app`, lancez :
+
+```sh
+bun scripts/restore-drill.ts <stage>
+```
+
+Lancez-le après le premier déploiement d’un stage, puis une fois par mois.
+
+<Callout
+  type="warning"
+  title="Désactivez le balayage des médias avant de démarrer sur une base restaurée"
+>
+  Une base restaurée ne connaît pas les fichiers envoyés depuis la sauvegarde.
+  Réglez `PEAL_MEDIA_SWEEPS=off` jusqu’à ce que vous lui ayez remis le dossier
+  des médias ([Remettre le
+  dossier](/fr/pealapi/self-hosting/storage#claim-media-folder)).
+</Callout>

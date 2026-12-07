@@ -1,0 +1,146 @@
+---
+title: Posting through the API
+description: Validate, create, schedule, bulk-import CSVs, manage threads and polls, and edit or unpublish live posts under /api/v1/posts.
+sidebar:
+  icon: square-pen
+---
+
+Manage posts across up to 50 connected social accounts per post under `/api/v1/posts`, `/api/v1/validate`, `/api/v1/media`, and `/api/v1/links`.
+
+| Action                                | Route                                                             | Permission                                     |
+| ------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------- |
+| Validate before saving                | `POST /api/v1/validate/post`                                      | `post:read`                                    |
+| Create draft or scheduled post        | `POST /api/v1/posts`                                              | `post:create` (+ `post:schedule` if scheduled) |
+| List or read posts                    | `GET /api/v1/posts`, `GET /api/v1/posts/{postId}`                 | `post:read`                                    |
+| Bulk CSV import (dry-run or live)     | `POST /api/v1/posts/bulk-import`                                  | `post:create`, `post:schedule`                 |
+| Edit live or unpublish target         | `POST /api/v1/posts/{postId}/targets/{targetId}/{edit,unpublish}` | `post:publish`                                 |
+| Confirm or retry `unconfirmed` target | `POST /api/v1/posts/{postId}/targets/{targetId}/{confirm,retry}`  | `post:schedule`                                |
+
+## Pre-flight validation [#validate]
+
+Check text lengths, media attachments, and per-platform rules without creating a post using `POST /api/v1/validate/post` (`validatePost`), `POST /api/v1/validate/post-length` (`validatePostLength`), or `POST /api/v1/validate/media` (`validateMedia`).
+
+<CodeGroup>
+
+```ts TypeScript SDK
+import { createPeal, validatePost } from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+
+const { data, error } = await validatePost({
+  client,
+  body: {
+    content: { parts: [{ text: "Spring catalogue is live." }] },
+    targets: [{ socialAccountId: "0190f3a0-0000-7000-8000-00000000c001" }],
+  },
+});
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+console.log(data);
+```
+
+```bash cURL
+curl -X POST https://app.peal.social/api/v1/validate/post \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "content": { "parts": [{ "text": "Spring catalogue is live." }] },
+    "targets": [{ "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001" }]
+  }'
+```
+
+</CodeGroup>
+
+## Create, attach media, and schedule [#create]
+
+Upload media via `POST /api/v1/media`, upload bytes to the signed URLs, call `POST /api/v1/media/{mediaId}/complete`, and await `waitForMedia({ client, mediaId })` (or import a public HTTPS URL with `POST /api/v1/media/import`). Attach ready media IDs (up to 20 per part) in `content.parts[].media`.
+
+Pass `schedule` on `POST /api/v1/posts` (or later on `POST /api/v1/posts/{postId}/schedule`):
+
+- **`now`:** publish immediately (`{ "type": "now" }`).
+- **`at`:** exact UTC instant (`{ "type": "at", "at": "2026-12-24T08:30:00Z" }`).
+- **`wallClock`:** local date/time + IANA zone (`{ "type": "wallClock", "date": "2026-12-24", "time": "09:30", "timeZone": "Europe/Paris" }`).
+- **`nextSlot`:** next free slot in a [queue](/pealapi/posting/queues) (`{ "type": "nextSlot", "queueId": "..." }`).
+
+Omit `schedule` to create a `draft`. Always pass `Idempotency-Key` on writes; identical content sent to the same account within 23 hours returns `409 duplicate_post` unless `allowDuplicate: true` is set.
+
+### Threads, per-account overrides, and polls [#schedule]
+
+- **Threads & first comments:** put up to 25 items in `content.parts` with optional `delaySeconds` (`0–86400`).
+- **Channel overrides:** pass `overrides: [{ socialAccountId, text, media }]` on a part and platform-specific `options` on each target.
+- **Polls:** add `content.poll` (`choices`, `durationMinutes` `1–43829`, `multipleChoice`) on supported platforms.
+
+## Bulk CSV import [#bulk-import]
+
+Import up to 100 single-part posts in one HTTP call with `POST /api/v1/posts/bulk-import`. Run with `dryRun: true` first to inspect per-row validation errors, then submit the same CSV with `dryRun: false` and a stable `importKey` (idempotency on this route is keyed on `importKey`).
+
+<CodeGroup>
+
+```ts TypeScript SDK
+import {
+  createPeal,
+  postsBulkImport,
+  postsGetBulkImport,
+} from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const csv = [
+  "text,social_accounts,at,time_zone",
+  '"Monday launch.",0190f3a0-0000-7000-8000-00000000c001,2026-12-07 09:30,Europe/Paris',
+].join("\n");
+
+const { data: preview } = await postsBulkImport({
+  client,
+  throwOnError: true,
+  body: { csv, dryRun: true, importKey: "spring-2026-batch-1" },
+});
+
+const { data: live } = await postsBulkImport({
+  client,
+  throwOnError: true,
+  body: { csv, dryRun: false, importKey: "spring-2026-batch-1" },
+});
+
+if (live.importId !== undefined) {
+  const { data: progress } = await postsGetBulkImport({
+    client,
+    path: { importId: live.importId },
+  });
+  console.log(preview, progress);
+}
+```
+
+```bash cURL
+curl -X POST https://app.peal.social/api/v1/posts/bulk-import \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "csv": "text,social_accounts,at,time_zone\n\"Monday launch.\",0190f3a0-0000-7000-8000-00000000c001,2026-12-07 09:30,Europe/Paris",
+    "dryRun": true,
+    "importKey": "spring-2026-batch-1"
+  }'
+```
+
+</CodeGroup>
+
+Supported CSV columns: `text`, `social_accounts`, `at` (`now`, ISO instant, or `YYYY-MM-DD HH:MM`), plus optional `media`, `time_zone`, `allow_duplicate`, and `idempotency_key`. For multi-part threads or per-account overrides, loop `POST /api/v1/posts` with a distinct `Idempotency-Key` per post.
+
+## List, edit, approve, and settle live posts [#after-publishing]
+
+### List and filter [#list]
+
+Use `GET /api/v1/posts` with numeric `limit`, `cursor`, `status`, `result`, `socialAccountId`, `tagId`, `queueId`, `from`, `before`, and `sort`. See [`GET /api/v1/posts`](/reference/posts/posts-list) for every filter.
+
+### Approvals [#approvals]
+
+Configure workspace approval policy (`never`, `contributorsAndApplications`, `always`) via `GET`/`PUT /api/v1/approval-settings`. List pending posts with `GET /api/v1/approvals` and resolve them with `POST /api/v1/posts/{postId}/approve` or `/reject`, passing the post's `approval.requestId` and `approval.subjectHash` (stale hashes return `409 approval_changed`).
+
+### After publishing [#published]
+
+- **Unpublish:** `POST /api/v1/posts/{postId}/targets/{targetId}/unpublish` removes the live post on that platform (setting `removedAt` when done). `DELETE /api/v1/posts/{postId}` deletes only from Peal.
+- **Edit live:** `POST /api/v1/posts/{postId}/targets/{targetId}/edit` updates `part` (`0`-indexed) text on platforms that allow edits.
+- **Settle `unconfirmed`:** check the platform first, then call `POST /api/v1/posts/{postId}/targets/{targetId}/confirm` (`{ "found": true, "permalink": "..." }` or `{ "found": false }`) or `/retry`.
+- **Short links:** toggle workspace default shortening with `PUT /api/v1/links/settings` and read click counts via `GET /api/v1/links` and `GET /api/v1/links/{code}`.

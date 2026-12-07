@@ -1,0 +1,173 @@
+---
+title: Billing, captcha and sign-up
+description: Turn on billing with Stripe and a captcha with Turnstile, and choose who may sign up.
+sidebar:
+  icon: sliders-horizontal
+---
+
+A new server has billing and the captcha turned off, and lets anyone sign up. Each section below says what to set to change that.
+
+## Billing [#billing]
+
+Billing is off until you set `STRIPE_SECRET_KEY`. Until then there are no plans, nothing is limited, and the workspaces' billing page says so.
+
+With a key, every workspace starts on the free tier, with {{free-accounts}} connected accounts across its billing account. A monthly Stripe subscription to per-account pricing gives it any number of accounts, billed by the account and by use. The plans priced by channels are no longer sold. [Plans and billing](/guides/workspace/billing) explains both, with what each one limits, and how ordering, cancelling and withdrawing work.
+
+Billing takes these settings, on the server and the web app:
+
+| Setting                       | Where   | What it does                                                           |
+| ----------------------------- | ------- | ---------------------------------------------------------------------- |
+| `STRIPE_SECRET_KEY`           | Server  | Turns billing on                                                       |
+| `STRIPE_WEBHOOK_SECRET`       | Server  | The signing secret of the webhook endpoint                             |
+| `STRIPE_LOOKUP_KEY_PREFIX`    | Server  | The prefix of the catalogue's lookup keys                              |
+| `STRIPE_METER_WEBHOOK_SECRET` | Server  | The signing secret of the meter errors' destination                    |
+| `PEAL_TERMS_URL`              | Web app | Your terms of service, which the billing page links to before an order |
+| `PEAL_CONTACT_URL`            | Web app | Where people write for more than the largest plan                      |
+
+[Environment variables](/pealapi/self-hosting/environment-variables#billing) has the server's settings with their defaults, and also the [web app's](/pealapi/self-hosting/environment-variables#web-app).
+
+### What counts toward the limits [#limits]
+
+Each limit counts in its own way:
+
+- Posts count in the calendar month (UTC) they go out in, once they're scheduled. Drafts and cancelled posts don't count.
+- A post taken back to draft gives its place back, and a post sent again on a channel counts once.
+- Members count together with the invitations still pending when you invite someone.
+- Pages or Instagram accounts ticked together need room for all of them, or none is connected.
+- Media count by the bytes stored, uploads in progress included.
+
+A limit applies when something is added. A workspace on a smaller plan than it needs keeps what it has, but schedules nothing while it has more channels than its plan allows.
+
+### Set up Stripe [#stripe-setup]
+
+<Steps>
+<Step title="Give Stripe Peal's catalogue">
+
+Make a meter, a product and a monthly metered price for each line of the rate card ([The catalogue](#catalogue)), under the lookup keys the server reads.
+
+</Step>
+<Step title="Add the webhook endpoint">
+
+Add a webhook endpoint for `PUBLIC_URL/api/stripe/events` with the `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.paused`, `customer.subscription.resumed`, `invoice.paid` and `refund.failed` events. Set `STRIPE_WEBHOOK_SECRET` to its signing secret. Without it, the server refuses every delivery.
+
+</Step>
+<Step title="Add the meter errors destination">
+
+Add an event destination for `PUBLIC_URL/api/stripe/events/thin`, with thin events as its payload and the `v1.billing.meter.error_report_triggered` and `v1.billing.meter.no_meter_found` events. Set `STRIPE_METER_WEBHOOK_SECRET` to its signing secret. Stripe sends these events when it took meter events it couldn't count, and that usage then isn't billed.
+
+</Step>
+<Step title="Turn on Stripe Tax and the customer portal">
+
+Checkout always has Stripe Tax add the VAT, because the prices are tax-exclusive. Turn on the customer portal, where members update their payment method and download invoices, with plan switching and cancellation off. Set `STRIPE_PORTAL_CONFIGURATION` to its configuration's id, or the server uses the account's default.
+
+</Step>
+<Step title="Match your tax and invoicing duties">
+
+Peal leaves these to Stripe:
+
+- In Stripe Tax: your origin address, a registration for each place you collect tax in (for an EU seller, the home country and the One-Stop Shop), and each product's tax code.
+- In the invoice settings: your legal mentions (company identifiers, VAT number, footer), a numbering scheme, and emailing customers their invoices and receipts.
+- In the customer portal: the invoice history, so members can download their invoices from **Billing**.
+
+The tax code is software as a service: `txcd_10103001` for business use, or `txcd_10103000` for personal use. The split matters for US sales tax, which is a question for your accountant.
+
+</Step>
+</Steps>
+
+### The catalogue [#catalogue]
+
+Per-account pricing is a meter, a product and a metered price for each line of the rate card, in US dollars, tax-exclusive and billed monthly. Their lookup keys are also the meters' event names. They're these, or they start with the prefix set in `STRIPE_LOOKUP_KEY_PREFIX` instead of `peal`:
+
+| Lookup key                | Line of the rate card                                 |
+| ------------------------- | ----------------------------------------------------- |
+| `peal_accounts`           | Connected accounts, on graduated tiers by account-day |
+| `peal_assistant_requests` | Writing assistant requests                            |
+| `peal_assistant_images`   | Writing assistant images                              |
+| `peal_outbound_messages`  | Inbox messages sent                                   |
+| `peal_managed_ads`        | Managed ads                                           |
+| `peal_x_api`              | X API usage                                           |
+
+Peal's own catalogue, with its webhook endpoint, its event destination and its portal configuration, is declared from the rate card in the Environment stack (`packages/peal-stacks/environment/src/Catalogue.ts`), so the prices there and on the site can't differ. That file isn't part of the stack's program yet, so on your own account you make the catalogue by hand, from the rate card's amounts.
+
+### How subscriptions behave [#subscriptions]
+
+Subscriptions follow these rules:
+
+- Owners and admins order, cancel and withdraw from the workspace's billing page, in their own session. Staff impersonating them, API keys and OAuth clients can't.
+- A checkout starts only for an order placed there in the last 30 minutes, which records the request to start at once.
+- A subscription's state comes only from its webhook events, checked against the signing secret.
+- An event sent twice is recorded once, and an older event never replaces a newer one.
+- A subscription stays paid for while Stripe retries a failed payment. Unpaid, paused or cancelled, the workspace is back on the free tier.
+
+Peal offers no new trials. A trial that already started is set to end, cancelled with its trial, even if a payment method is added, so it never turns into a charge. Its workspace is then on the free tier. A paid plan ordered during the trial ends the trial once it's paid for.
+
+Every hour, the `billing.reminders` job sends reminders for the trials that end within three days, and for the yearly plans priced by channels that renew within 45 days. A renewal is always reminded more than a month ahead.
+
+<Callout type="warning" title="A workspace that pays can't be deleted">
+
+A workspace with a subscription Stripe may still bill, unpaid and paused ones included, can't be deleted until the subscription is cancelled. Neither can the account of its only member.
+
+</Callout>
+
+### Cancelling and withdrawing [#cancel-withdraw]
+
+Members who manage billing cancel a contract or withdraw from one on the workspace's **Billing** page, with **Cancel your contract** and **Withdraw from contract here**: contracts are made in the web app, so the web app is where they end. The web app also serves both as forms that need no signing in, at `/cancel` and `/withdraw`. Peal links to them from nowhere: link to them from your own pages if you want them public.
+
+`POST /api/contract-requests` records each request with the moment it came in, which is the moment that counts whenever the request is applied. It acknowledges the request by email. It takes 5 requests an hour from an address (read from `AUTH_IP_HEADERS`), and a Turnstile token when Turnstile is on. It writes to one email address 5 times a day at most.
+
+When a request is applied depends on what it gives:
+
+| Request                                                  | Applied                                                                                     |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Gives the contract number                                | At once                                                                                     |
+| Comes from an address that manages a workspace's billing | From the link in its acknowledgement                                                        |
+| Any other                                                | Waits in the staff console ([Staff console](/pealapi/self-hosting/staff#contract-requests)) |
+
+Every five minutes, the `billing.contract-requests` job takes up what the mail or Stripe couldn't take. Requests are kept with their workspace, then for 5 years after it's deleted. Those that no contract was found for are kept 5 years from their receipt.
+
+## Captcha [#captcha]
+
+With `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` set ([Environment variables](/pealapi/self-hosting/environment-variables#captcha)), signing up and asking for a password reset need a Cloudflare Turnstile token. The forms show the widget, and the server checks each token with Cloudflare before going on. Signing in relies on its rate limits instead.
+
+Add your public address to the widget's hostnames in Cloudflare. You can try it without a real widget, with Cloudflare's test keys.
+
+## Who may sign up [#sign-up]
+
+Anyone who reaches your instance can make an account, then a workspace, and that workspace uses your platform apps and your writing assistant's requests. To run Peal for your own people only, set `PEAL_SIGN_UP=invitation` ([Environment variables](/pealapi/self-hosting/environment-variables#sign-in)).
+
+An account can then be made only from an invitation's link, while the invitation is pending, with the address it went to. The link is the one its email carries, or the one **Copy link** gives. Knowing an invited address isn't enough.
+
+Anyone else sees a sign-up page that says accounts are made by invitation. The server refuses every other sign-up the same way, so its answer never tells whether an address was invited.
+
+Each person you let in can make a workspace of their own and invite anyone to it, and those people can do the same. Invitation mode trusts everyone it lets in to invite others.
+
+Signing up through a [sign-in provider](/pealapi/self-hosting/single-sign-on) needs the invitation's link too, and the address the provider confirmed must be the one the invitation went to.
+
+Signing in, password resets, accepting an invitation, the [staff console](/pealapi/self-hosting/staff), [partner accounts](/pealapi/embedding) and connect links work as before.
+
+### The first account [#first-account]
+
+While the server has no account, the first one can be made without an invitation, so you can set up a new server. The sign-up page shows its form until then. An account counts as the first even before its address is confirmed. The first address to sign up holds the place for ten minutes: a sign-up from another address in that time is refused, and the same address can try again.
+
+<Callout
+  type="warning"
+  title="Make the first account before the address is public"
+>
+
+Make it, then your workspace, before the address is public. The rule opens again if every account is deleted.
+
+</Callout>
+
+<Accordion>
+<AccordionItem title="If the first account can't be confirmed">
+
+The address may be mistyped, email may not work yet, or a stranger may have taken the slot first. Then nobody can sign in to invite anyone. As long as no account is confirmed, delete the unconfirmed ones in the database, then sign up again. Another address waits until ten minutes after the first sign-up. On the App stack, open `psql` in the stage's Postgres container (`docker exec -it <container> psql -U peal -d peal` on its engine) and run:
+
+```sql
+DELETE FROM auth."user" WHERE NOT email_verified AND NOT EXISTS (SELECT 1 FROM auth."user" WHERE email_verified);
+```
+
+The statement deletes nothing once an account is confirmed.
+
+</AccordionItem>
+</Accordion>

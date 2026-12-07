@@ -1,0 +1,173 @@
+---
+title: Facturation, captcha et inscription
+description: Activer la facturation avec Stripe et un captcha avec Turnstile, et choisir qui peut s’inscrire.
+sidebar:
+  icon: sliders-horizontal
+---
+
+Sur un nouveau serveur, la facturation et le captcha sont désactivés, et tout le monde peut s’inscrire. Chaque section ci-dessous dit quoi définir pour changer cela.
+
+## Facturation [#billing]
+
+La facturation est désactivée tant que vous n’avez pas défini `STRIPE_SECRET_KEY`. D’ici là, il n’y a pas d’abonnement, rien n’est limité, et la page de facturation des espaces de travail le dit.
+
+Avec une clé, chaque espace de travail commence avec l’offre gratuite, soit {{free-accounts}} comptes connectés sur tout son compte de facturation. Un abonnement Stripe mensuel au tarif par compte lui en donne autant qu’il veut, facturés au compte et à l’usage. Les abonnements par paliers de canaux ne sont plus vendus. [Abonnements et facturation](/guides/workspace/billing) présente les deux, avec ce que chacun limite, et explique la commande, la résiliation et la rétractation.
+
+La facturation prend ces réglages, sur le serveur et l’application web :
+
+| Réglage                       | Où              | Ce qu’il fait                                                                                   |
+| ----------------------------- | --------------- | ----------------------------------------------------------------------------------------------- |
+| `STRIPE_SECRET_KEY`           | Serveur         | Active la facturation                                                                           |
+| `STRIPE_WEBHOOK_SECRET`       | Serveur         | Le secret de signature du webhook                                                               |
+| `STRIPE_LOOKUP_KEY_PREFIX`    | Serveur         | Le préfixe des clés de recherche du catalogue                                                   |
+| `STRIPE_METER_WEBHOOK_SECRET` | Serveur         | Le secret de signature de la destination des erreurs des compteurs                              |
+| `PEAL_TERMS_URL`              | Application web | Vos conditions d’utilisation, vers lesquelles la page de facturation renvoie avant une commande |
+| `PEAL_CONTACT_URL`            | Application web | L’adresse où écrire pour davantage que le plus grand abonnement                                 |
+
+[Variables d’environnement](/fr/pealapi/self-hosting/environment-variables#billing) donne les réglages du serveur avec leurs valeurs par défaut, ainsi que ceux de l’[application web](/fr/pealapi/self-hosting/environment-variables#web-app).
+
+### Ce qui compte dans les limites [#limits]
+
+Chaque limite compte à sa façon :
+
+- Les publications comptent dans le mois civil (UTC) où elles partent, une fois programmées. Les brouillons et les publications annulées ne comptent pas.
+- Une publication repassée en brouillon libère sa place, et une publication renvoyée sur un canal ne compte qu’une fois.
+- Les membres comptent avec les invitations encore en attente au moment où vous invitez quelqu’un.
+- Les Pages ou les comptes Instagram cochés ensemble doivent tous avoir de la place, sinon aucun n’est connecté.
+- Les médias comptent par les octets stockés, envois en cours compris.
+
+Une limite s’applique quand quelque chose est ajouté. Un espace de travail passé à un abonnement inférieur à ses besoins garde ce qu’il a, mais ne programme rien tant qu’il a plus de canaux que son abonnement n’en permet.
+
+### Configurer Stripe [#stripe-setup]
+
+<Steps>
+<Step title="Donnez à Stripe le catalogue de Peal">
+
+Créez un compteur, un produit et un prix mensuel au compteur pour chaque ligne de la grille tarifaire ([Le catalogue](#catalogue)), sous les clés de recherche que lit le serveur.
+
+</Step>
+<Step title="Ajoutez le webhook">
+
+Ajoutez un webhook vers `PUBLIC_URL/api/stripe/events` avec les événements `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.paused`, `customer.subscription.resumed`, `invoice.paid` et `refund.failed`. Mettez son secret de signature dans `STRIPE_WEBHOOK_SECRET`. Sans lui, le serveur refuse chaque envoi.
+
+</Step>
+<Step title="Ajoutez la destination des erreurs des compteurs">
+
+Ajoutez une destination d’événements vers `PUBLIC_URL/api/stripe/events/thin`, avec des événements légers et les événements `v1.billing.meter.error_report_triggered` et `v1.billing.meter.no_meter_found`. Mettez son secret de signature dans `STRIPE_METER_WEBHOOK_SECRET`. Stripe envoie ces événements quand il a reçu des événements de compteur qu’il n’a pas pu compter, et cet usage n’est alors pas facturé.
+
+</Step>
+<Step title="Activez Stripe Tax et le portail client">
+
+Le paiement fait toujours ajouter la TVA par Stripe Tax, car les prix sont hors taxes. Activez le portail client, où les membres mettent à jour leur moyen de paiement et téléchargent leurs factures, avec le changement d’abonnement et la résiliation désactivés. Mettez l’identifiant de sa configuration dans `STRIPE_PORTAL_CONFIGURATION`, sinon le serveur utilise celle du compte par défaut.
+
+</Step>
+<Step title="Respectez vos obligations fiscales et de facturation">
+
+Peal laisse ceci à Stripe :
+
+- Dans Stripe Tax : votre adresse d’origine, un enregistrement pour chaque lieu où vous collectez la taxe (pour un vendeur de l’UE, le pays d’origine et le guichet unique OSS), et le code de taxe de chaque produit.
+- Dans les réglages des factures : vos mentions légales (identifiants de la société, numéro de TVA, pied de page), une numérotation, et l’envoi par e-mail des factures et des reçus aux clients.
+- Dans le portail client : l’historique des factures, pour que les membres téléchargent leurs factures depuis **Facturation**.
+
+Le code de taxe est celui du logiciel en tant que service : `txcd_10103001` pour un usage professionnel, ou `txcd_10103000` pour un usage personnel. La distinction compte pour la taxe sur les ventes américaine, une question pour votre expert-comptable.
+
+</Step>
+</Steps>
+
+### Le catalogue [#catalogue]
+
+La tarification par compte est un compteur, un produit et un prix au compteur pour chaque ligne de la grille tarifaire, en dollars américains, hors taxes et facturé chaque mois. Leurs clés de recherche sont aussi les noms d’événements des compteurs. Ce sont celles-ci, ou elles commencent par le préfixe défini dans `STRIPE_LOOKUP_KEY_PREFIX` au lieu de `peal` :
+
+| Clé de recherche          | Ligne de la grille tarifaire                               |
+| ------------------------- | ---------------------------------------------------------- |
+| `peal_accounts`           | Comptes connectés, par paliers progressifs de jours-compte |
+| `peal_assistant_requests` | Requêtes à l’assistant de rédaction                        |
+| `peal_assistant_images`   | Images de l’assistant de rédaction                         |
+| `peal_outbound_messages`  | Messages envoyés depuis la boîte de réception              |
+| `peal_managed_ads`        | Publicités gérées                                          |
+| `peal_x_api`              | Usage de l’API de X                                        |
+
+Le catalogue de Peal, avec son webhook, sa destination d’événements et la configuration de son portail, est déclaré à partir de la grille tarifaire dans la stack Environment (`packages/peal-stacks/environment/src/Catalogue.ts`), pour que les prix y soient ceux du site. Ce fichier ne fait pas encore partie du programme de la stack, alors sur votre propre compte, vous créez le catalogue à la main, à partir des montants de la grille.
+
+### Le comportement des abonnements [#subscriptions]
+
+Les abonnements suivent ces règles :
+
+- Les propriétaires et les administrateurs commandent, résilient et se rétractent depuis la page de facturation de l’espace de travail, dans leur propre session. L’équipe qui se fait passer pour eux, les clés d’API et les clients OAuth ne le peuvent pas.
+- Un paiement ne commence que pour une commande passée là dans les 30 dernières minutes, qui enregistre la demande de commencer immédiatement.
+- L’état d’un abonnement ne vient que de ses événements de webhook, vérifiés avec le secret de signature.
+- Un événement envoyé deux fois n’est enregistré qu’une fois, et un événement plus ancien ne remplace jamais un plus récent.
+- Un abonnement reste payé tant que Stripe retente un paiement échoué. Impayé, suspendu ou résilié, l’espace de travail revient à l’offre gratuite.
+
+Peal ne propose plus de nouvel essai. Un essai déjà commencé est programmé pour prendre fin, résilié avec son essai, même si un moyen de paiement est ajouté, si bien qu’il ne devient jamais payant. Son espace de travail revient alors à l’offre gratuite. Un abonnement payant commandé pendant l’essai y met fin une fois payé.
+
+Chaque heure, la tâche `billing.reminders` envoie un rappel pour les essais qui se terminent dans les trois jours, et pour les abonnements annuels par paliers de canaux qui se renouvellent dans les 45 jours. Un renouvellement est toujours rappelé plus d’un mois à l’avance.
+
+<Callout type="warning" title="Un espace de travail qui paie ne peut pas être supprimé">
+
+Un espace de travail dont un abonnement peut encore être facturé par Stripe, impayé ou suspendu compris, ne peut pas être supprimé tant que l’abonnement n’est pas résilié. Le compte de son seul membre non plus.
+
+</Callout>
+
+### Résilier et se rétracter [#cancel-withdraw]
+
+Les membres qui gèrent la facturation résilient un contrat ou s’en rétractent sur la page **Facturation** de l’espace de travail, avec **Résilier votre contrat** et **Renoncer au contrat ici** : les contrats se concluent dans l’application web, c’est donc là qu’ils prennent fin. L’application web sert aussi ces deux fonctions sous forme de formulaires qui ne demandent pas de connexion, à `/fr/cancel` et `/fr/withdraw`. Peal n’y renvoie nulle part : ajoutez des liens depuis vos propres pages si vous voulez les rendre publics.
+
+`POST /api/contract-requests` enregistre chaque demande avec le moment de sa réception, qui fait foi quel que soit le moment où elle est appliquée. Il en accuse réception par e-mail. Il accepte 5 demandes par heure d’une même adresse (lue dans `AUTH_IP_HEADERS`), et un jeton Turnstile quand Turnstile est activé. Il n’écrit à une même adresse e-mail que 5 fois par jour au plus.
+
+Le moment où une demande est appliquée dépend de ce qu’elle donne :
+
+| Demande                                                            | Appliquée                                                                                              |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| Indique le numéro de contrat                                       | Immédiatement                                                                                          |
+| Vient d’une adresse qui gère la facturation d’un espace de travail | Depuis le lien de son accusé de réception                                                              |
+| Toute autre                                                        | Attend dans la console d’équipe ([Console d’équipe](/fr/pealapi/self-hosting/staff#contract-requests)) |
+
+Toutes les cinq minutes, la tâche `billing.contract-requests` reprend ce que la messagerie ou Stripe n’ont pas pu traiter. Les demandes sont conservées avec leur espace de travail, puis 5 ans après sa suppression. Celles pour lesquelles aucun contrat n’a été trouvé sont conservées 5 ans à compter de leur réception.
+
+## Captcha [#captcha]
+
+Avec `TURNSTILE_SITE_KEY` et `TURNSTILE_SECRET_KEY` définies ([Variables d’environnement](/fr/pealapi/self-hosting/environment-variables#captcha)), l’inscription et la demande de réinitialisation du mot de passe demandent un jeton Cloudflare Turnstile. Les formulaires montrent le widget, et le serveur vérifie chaque jeton auprès de Cloudflare avant de continuer. La connexion s’appuie plutôt sur ses limites de débit.
+
+Ajoutez votre adresse publique aux noms d’hôte du widget dans Cloudflare. Vous pouvez essayer sans vrai widget, avec les clés de test de Cloudflare.
+
+## Qui peut s’inscrire [#sign-up]
+
+Quiconque atteint votre instance peut créer un compte, puis un espace de travail, et cet espace utilise vos applications de plateformes et les demandes de votre assistant de rédaction. Pour faire tourner Peal pour vos seules équipes, définissez `PEAL_SIGN_UP=invitation` ([Variables d’environnement](/fr/pealapi/self-hosting/environment-variables#sign-in)).
+
+Un compte ne peut alors être créé que depuis le lien d’une invitation, tant qu’elle est en attente, avec l’adresse à laquelle elle a été envoyée. Ce lien est celui de son e-mail, ou celui que donne **Copier le lien**. Connaître une adresse invitée ne suffit pas.
+
+Toute autre personne voit une page d’inscription qui dit que les comptes sont créés sur invitation. Le serveur refuse toute autre inscription de la même façon, si bien que sa réponse ne dit jamais si une adresse a été invitée.
+
+Chaque personne que vous laissez entrer peut créer son propre espace de travail et y inviter qui elle veut, et ces personnes peuvent en faire autant. Le mode sur invitation fait confiance à chacun de ceux qu’il laisse entrer pour en inviter d’autres.
+
+L’inscription par un [fournisseur de connexion](/fr/pealapi/self-hosting/single-sign-on) demande aussi le lien de l’invitation, et l’adresse confirmée par le fournisseur doit être celle à laquelle l’invitation a été envoyée.
+
+La connexion, la réinitialisation du mot de passe, l’acceptation d’une invitation, la [console de l’équipe](/fr/pealapi/self-hosting/staff), les [comptes partenaires](/fr/pealapi/embedding) et les liens de connexion fonctionnent comme avant.
+
+### Le premier compte [#first-account]
+
+Tant que le serveur n’a aucun compte, le premier peut être créé sans invitation, pour que vous puissiez mettre en place un nouveau serveur. La page d’inscription montre son formulaire jusque-là. Un compte compte comme le premier avant même que son adresse soit confirmée. La première adresse qui s’inscrit garde la place dix minutes : une inscription depuis une autre adresse pendant ce temps est refusée, et la même adresse peut réessayer.
+
+<Callout
+  type="warning"
+  title="Le premier compte se crée avant que l’adresse soit publique"
+>
+
+Créez-le, puis votre espace de travail, avant que l’adresse soit publique. La règle s’ouvre à nouveau si tous les comptes sont supprimés.
+
+</Callout>
+
+<Accordion>
+<AccordionItem title="Si le premier compte ne peut pas être confirmé">
+
+L’adresse est peut-être mal tapée, l’e-mail ne fonctionne peut-être pas encore, ou quelqu’un d’autre a pu prendre la place le premier. Personne ne peut alors se connecter pour inviter qui que ce soit. Tant qu’aucun compte n’est confirmé, supprimez les comptes non confirmés dans la base, puis inscrivez-vous à nouveau. Une autre adresse attend dix minutes après la première inscription. Sur la stack App, ouvrez `psql` dans le conteneur Postgres du stage (`docker exec -it <container> psql -U peal -d peal` sur son moteur) et lancez :
+
+```sql
+DELETE FROM auth."user" WHERE NOT email_verified AND NOT EXISTS (SELECT 1 FROM auth."user" WHERE email_verified);
+```
+
+L’instruction ne supprime rien dès qu’un compte est confirmé.
+
+</AccordionItem>
+</Accordion>
