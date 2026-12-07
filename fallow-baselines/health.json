@@ -5640,11 +5640,6 @@
         "count": 1
       }
     },
-    "scripts/ci-checks.ts": {
-      "crap_moderate": {
-        "count": 1
-      }
-    },
     "scripts/ci-plan.test.ts": {
       "file_lines_moderate": {
         "count": 1
@@ -13610,11 +13605,6 @@
     },
     "scripts/app-release.ts\u0000<file>": {
       "file_lines_moderate": {
-        "count": 1
-      }
-    },
-    "scripts/ci-checks.ts\u0000main": {
-      "crap_moderate": {
         "count": 1
       }
     },
