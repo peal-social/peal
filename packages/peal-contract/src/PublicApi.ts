@@ -30,6 +30,7 @@ import { MediaGroup } from "./MediaGroup.ts";
 import { MentionsGroup } from "./MentionsGroup.ts";
 import { MessagesGroup } from "./MessagesGroup.ts";
 import { OAuthAppsGroup } from "./OAuthAppsGroup.ts";
+import { applyNumericLimitSchemas } from "./Page.ts";
 import { ApprovalsGroup, PendingApprovalsGroup, PostsGroup } from "./PostsGroup.ts";
 import { RecyclingGroup } from "./RecyclingGroup.ts";
 import { ReviewsGroup } from "./ReviewsGroup.ts";
@@ -52,7 +53,7 @@ import { UsageGroup, WorkspaceGroup } from "./WorkspaceGroups.ts";
  * audited where they reach their model (`Audited`), as the CLI's and MCP's
  * are.
  */
-export class PublicApi extends HttpApi.make("PealPublic")
+const PublicApiBase = HttpApi.make("PealPublic")
   .add(WorkspaceGroup)
   .add(SocialAccountsGroup)
   .add(LookupsGroup)
@@ -110,4 +111,8 @@ export class PublicApi extends HttpApi.make("PealPublic")
       externalDocs: docsLink("/developers", "Peal's developer docs"),
       servers: [{ url: "https://app.peal.social", description: "Peal Cloud" }],
     }),
-  ) {}
+  );
+
+export class PublicApi extends PublicApiBase.annotate(OpenApi.Transform, (spec) =>
+  applyNumericLimitSchemas(PublicApiBase, spec),
+) {}

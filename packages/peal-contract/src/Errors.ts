@@ -53,6 +53,17 @@ export class Forbidden extends Schema.TaggedError<Forbidden>()(
   },
 ) {}
 
+/** The credential is not bound to a single workspace, and no `Peal-Workspace` header was sent. */
+export class WorkspaceHeaderRequired extends Schema.TaggedError<WorkspaceHeaderRequired>()(
+  "WorkspaceHeaderRequired",
+  { ...errorEnvelope },
+  {
+    httpApiStatus: 400,
+    description:
+      "This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in.",
+  },
+) {}
+
 /** The workspace the request names does not exist, or the caller is not one of its members. */
 export class WorkspaceNotFound extends Schema.TaggedError<WorkspaceNotFound>()(
   "WorkspaceNotFound",
@@ -111,7 +122,7 @@ export class IdempotencyKeyReused extends Schema.TaggedError<IdempotencyKeyReuse
   {
     httpApiStatus: 409,
     description:
-      "The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.",
+      "This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.",
   },
 ) {}
 
@@ -128,7 +139,7 @@ export class RateLimited extends Schema.TaggedError<RateLimited>()(
   {
     httpApiStatus: 429,
     description:
-      "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+      "Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.",
   },
 ) {}
 
@@ -323,7 +334,7 @@ export class ContentRejected extends Schema.TaggedError<ContentRejected>()(
   {
     httpApiStatus: 422,
     description:
-      "What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.",
+      "Post content violates one or more target platform rules: inspect `violations` (each entry names the rule, part, and social account) and adjust the post before retrying.",
   },
 ) {}
 
@@ -420,7 +431,7 @@ export class DuplicatePost extends Schema.TaggedError<DuplicatePost>()(
   {
     httpApiStatus: 409,
     description:
-      "Another post (`postId`) sends the same content to this social account within 23 hours. Send `allowDuplicate: true` to send it anyway.",
+      "Another post (`postId`) already sends the same content to this social account within 23 hours. Retry with `allowDuplicate: true` in the request body to publish it anyway.",
   },
 ) {}
 
@@ -617,13 +628,18 @@ export const commandHeaders = {
   "idempotency-key": Schema.optionalKey(
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255)).annotate({
       description:
-        "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.",
+        "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.",
     }),
   ),
 };
 
 /** The errors every endpoint of a workspace answers, beside its own. */
-export const workspaceErrors = [Unauthenticated, Forbidden, WorkspaceNotFound] as const;
+export const workspaceErrors = [
+  Unauthenticated,
+  Forbidden,
+  WorkspaceHeaderRequired,
+  WorkspaceNotFound,
+] as const;
 
 /** A file to import could not be fetched from its address: nothing was stored. */
 export class ImportFailed extends Schema.TaggedError<ImportFailed>()(
