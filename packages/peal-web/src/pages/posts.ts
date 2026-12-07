@@ -446,10 +446,39 @@ export const PostsPage = Html.component({
       tab: initialTab,
     };
   },
-  subscriptions: ({ model, queries }) => {
+  subscriptions: ({ model, props, queries }) => {
     if (model.layout !== "list" || model.bulkConfirm !== null) {
       return [];
     }
+
+    const normalizedSearch = model.search.trim().toLowerCase();
+    const accountsById = Option.match(AsyncResult.value(queries.roster), {
+      onNone: () =>
+        new Map<
+          string,
+          {
+            readonly displayName: string | null;
+            readonly handle: string;
+            readonly label: string | null;
+            readonly platform: string;
+          }
+        >(),
+      onSome: ({ state }) =>
+        Option.match(state, {
+          onNone: () =>
+            new Map<
+              string,
+              {
+                readonly displayName: string | null;
+                readonly handle: string;
+                readonly label: string | null;
+                readonly platform: string;
+              }
+            >(),
+          onSome: (s) => new Map(Object.entries(s.accounts)),
+        }),
+    });
+    const tr = createTranslator(props.locale);
 
     const keys = Option.match(AsyncResult.value(queries.posts), {
       onNone: () => [],
@@ -468,8 +497,31 @@ export const PostsPage = Html.component({
           model.outcomeFilter === ""
             ? byTab
             : byTab.filter((p) => p.result === model.outcomeFilter);
+        const bySearch =
+          normalizedSearch === ""
+            ? byOutcome
+            : byOutcome.filter((post) => {
+                const names = post.socialAccountIds
+                  .map((id) => {
+                    const acc = accountsById.get(id);
 
-        return byOutcome.map((p) => p.postId);
+                    return acc !== undefined ? channelTitle(acc) : null;
+                  })
+                  .filter((name): name is string => name !== null);
+                const label = (
+                  names.length > 0
+                    ? names.join(" · ")
+                    : `${tr.t("WorkspaceShell.pages.post")} ${post.postId.slice(-6)}`
+                ).toLowerCase();
+
+                return (
+                  label.includes(normalizedSearch) ||
+                  post.postId.toLowerCase().includes(normalizedSearch) ||
+                  post.status.toLowerCase().includes(normalizedSearch)
+                );
+              });
+
+        return bySearch.map((p) => p.postId);
       },
     });
 
@@ -1794,6 +1846,11 @@ export const PostComposerPage = Html.component({
       query: SocialAccountsUI.Roster,
     },
   },
+  restore: (model) => ({
+    ...model,
+    attachments: model.attachments.filter((att) => att.status !== "uploading"),
+    submitting: false,
+  }),
 }).make({
   init: ($) => {
     const initChannel = $.props.initialChannel?.trim() ?? "";
@@ -3476,7 +3533,7 @@ const downloadSampleCsvCmd = Command.make(
         new File([csv], tr.t("Posts.Import.help.sampleName"), {
           type: "text/csv;charset=utf-8",
         }),
-      );
+      ).pipe(Effect.ignore);
     }),
 );
 

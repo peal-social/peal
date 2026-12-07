@@ -219,7 +219,10 @@ export const ChannelsPage = Html.component({
 
       const trimmed = $.model.renameLabel.trim();
 
-      if (trimmed.length > maxLabelLength) {
+      if (
+        trimmed.length > maxLabelLength ||
+        (trimmed !== "" && Option.isNone(decodeLabel(trimmed)))
+      ) {
         return $.model;
       }
 

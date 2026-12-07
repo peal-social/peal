@@ -2012,22 +2012,6 @@ export const ConnectLinkPage = Html.component({
                 value: model.handle,
               }),
             ),
-          model.input === "instance" &&
-            h.div.class("flex flex-col gap-1.5").children(
-              h.label
-                .attr("for", "connect-server")
-                .class(labelClasses)
-                .children(tr.t("ConnectLink.input.handle.label")),
-              uiInput(h, {
-                id: "connect-server",
-                name: "server",
-                onUpdate: (value) => ConnectLinkMsg.ChangedServer({ value }),
-                placeholder: "https://mastodon.social",
-                required: true,
-                type: "url",
-                value: model.server,
-              }),
-            ),
           model.input === "secret" &&
             h.div.class("flex flex-col gap-1.5").children(
               h.label
@@ -2462,7 +2446,6 @@ const ReviewVisitView = Html.component({
 const ReviewShellMsg = UiSchema.TaggedEnum({
   ResolvedFragment: {
     linkId: Schema.NullOr(LinkId),
-    token: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
   },
 });
 
@@ -2472,10 +2455,9 @@ const readReviewFragmentCmd = Command.make("Review/ReadFragment", {}, () =>
     const token = tokenOfFragment(hash).trim();
 
     return token === ""
-      ? ReviewShellMsg.ResolvedFragment({ linkId: null, token: null })
+      ? ReviewShellMsg.ResolvedFragment({ linkId: null })
       : ReviewShellMsg.ResolvedFragment({
           linkId: linkOfToken(token),
-          token: Redacted.make(token),
         });
   }),
 );
@@ -2485,7 +2467,6 @@ export const ReviewPage = Html.component({
   model: Schema.Struct({
     linkId: Schema.NullOr(LinkId),
     ready: Schema.Boolean,
-    token: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
   }),
   name: "ReviewPage",
   props: Schema.Struct({
@@ -2495,10 +2476,10 @@ export const ReviewPage = Html.component({
 }).make({
   init: ($) =>
     $.props.initialLinkId !== null
-      ? $.set({ linkId: $.props.initialLinkId, ready: true, token: null })
-      : $.set({ linkId: null, ready: false, token: null }).run(readReviewFragmentCmd.make()),
+      ? $.set({ linkId: $.props.initialLinkId, ready: true })
+      : $.set({ linkId: null, ready: false }).run(readReviewFragmentCmd.make()),
   update: {
-    ResolvedFragment: ($, { linkId, token }) => $.evolve({ linkId, ready: true, token }),
+    ResolvedFragment: ($, { linkId }) => $.evolve({ linkId, ready: true }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);

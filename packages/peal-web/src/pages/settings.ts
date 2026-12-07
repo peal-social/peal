@@ -2787,7 +2787,7 @@ export const renderAccountProfilePage = <Msg>(
 
 const AccountSecuritySession = Schema.Struct({
   id: Schema.String,
-  token: Schema.NullOr(Schema.String),
+  token: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
   userAgent: Schema.NullOr(Schema.String),
 });
 
@@ -2830,15 +2830,15 @@ const AccountTwoFactorMsg = UiSchema.TaggedEnum({
   TwoFactorVerified: {},
 });
 
-const AccountSecurityMsg = UiSchema.TaggedEnum({
-  ClickedRevokeOne: { token: Schema.String },
+const AccountSessionsMsg = UiSchema.TaggedEnum({
+  ClickedRevokeOne: { id: Schema.String, token: Schema.Redacted(Schema.String) },
   ClickedRevokeOthers: {},
   ClickedSignInAgain: {},
   Loaded: {
     fresh: Schema.Boolean,
     sessions: Schema.Array(AccountSecuritySession),
   },
-  RevokedOne: { token: Schema.String },
+  RevokedOne: { id: Schema.String },
   RevokedOthers: {},
   RevokeFailed: { message: Schema.String },
 });
@@ -2863,20 +2863,20 @@ const loadSessionsCmd = Command.make("AccountSecurity/Load", {}, () =>
             .includes("fresh")
         );
 
-        return AccountSecurityMsg.Loaded({ fresh, sessions: [] });
+        return AccountSessionsMsg.Loaded({ fresh, sessions: [] });
       }
 
       const list = Array.isArray(res.data)
         ? res.data.map((s) => ({
             id: String(s.id ?? ""),
-            token: typeof s.token === "string" ? s.token : null,
+            token: typeof s.token === "string" ? Redacted.make(s.token) : null,
             userAgent: typeof s.userAgent === "string" ? s.userAgent : null,
           }))
         : [];
 
-      return AccountSecurityMsg.Loaded({ fresh: true, sessions: list });
+      return AccountSessionsMsg.Loaded({ fresh: true, sessions: list });
     },
-  }).pipe(Effect.orElseSucceed(() => AccountSecurityMsg.Loaded({ fresh: true, sessions: [] }))),
+  }).pipe(Effect.orElseSucceed(() => AccountSessionsMsg.Loaded({ fresh: true, sessions: [] }))),
 );
 
 const revokeOtherSessionsCmd = Command.make("AccountSecurity/RevokeOthers", {}, () =>
@@ -2886,31 +2886,31 @@ const revokeOtherSessionsCmd = Command.make("AccountSecurity/RevokeOthers", {}, 
       const res = await authClient.revokeOtherSessions();
 
       return res.error
-        ? AccountSecurityMsg.RevokeFailed({
+        ? AccountSessionsMsg.RevokeFailed({
             message: res.error.message ?? "Failed",
           })
-        : AccountSecurityMsg.RevokedOthers();
+        : AccountSessionsMsg.RevokedOthers();
     },
-  }).pipe(Effect.catch((message) => Effect.succeed(AccountSecurityMsg.RevokeFailed({ message })))),
+  }).pipe(Effect.catch((message) => Effect.succeed(AccountSessionsMsg.RevokeFailed({ message })))),
 );
 
 const revokeOneSessionCmd = Command.make(
   "AccountSecurity/RevokeOne",
-  { args: Schema.Struct({ token: Schema.String }) },
-  ({ token }) =>
+  { args: Schema.Struct({ id: Schema.String, token: Schema.Redacted(Schema.String) }) },
+  ({ id, token }) =>
     Effect.tryPromise({
       catch: (cause) => (cause instanceof Error ? cause.message : "Failed"),
       try: async () => {
-        const res = await authClient.revokeSession({ token });
+        const res = await authClient.revokeSession({ token: Redacted.value(token) });
 
         return res.error
-          ? AccountSecurityMsg.RevokeFailed({
+          ? AccountSessionsMsg.RevokeFailed({
               message: res.error.message ?? "Failed",
             })
-          : AccountSecurityMsg.RevokedOne({ token });
+          : AccountSessionsMsg.RevokedOne({ id });
       },
     }).pipe(
-      Effect.catch((message) => Effect.succeed(AccountSecurityMsg.RevokeFailed({ message }))),
+      Effect.catch((message) => Effect.succeed(AccountSessionsMsg.RevokeFailed({ message }))),
     ),
 );
 
@@ -3371,8 +3371,10 @@ const AccountTwoFactorCard = Html.component({
   },
 });
 
-export const AccountSecurityPage = Html.component({
-  message: AccountSecurityMsg,
+// Secret-holding leaf for active device sessions so bearer tokens stay Redacted out of
+// browser history and DevTools logs while AccountSecurityPage hydrates cleanly on SSR.
+const AccountSessionsCard = Html.component({
+  message: AccountSessionsMsg,
   model: Schema.Struct({
     error: Schema.NullOr(Schema.String),
     fresh: Schema.Boolean,
@@ -3380,17 +3382,11 @@ export const AccountSecurityPage = Html.component({
     revoking: Schema.Boolean,
     sessions: Schema.Array(AccountSecuritySession),
   }),
-  name: "AccountSecurityPage",
+  name: "AccountSessionsCard",
   props: Schema.Struct({
     locale: LocaleSchema,
     pathname: Schema.String,
   }),
-  queries: {
-    session: {
-      args: () => ({}),
-      query: CurrentSessionQuery,
-    },
-  },
 }).make({
   init: ($) =>
     $.set({
@@ -3401,10 +3397,10 @@ export const AccountSecurityPage = Html.component({
       sessions: [],
     }).run(loadSessionsCmd.make()),
   update: {
-    ClickedRevokeOne: ($, { token }) =>
+    ClickedRevokeOne: ($, { id, token }) =>
       $.model.revoking
         ? $.model
-        : $.evolve({ error: null, revoking: true }).run(revokeOneSessionCmd.make({ token })),
+        : $.evolve({ error: null, revoking: true }).run(revokeOneSessionCmd.make({ id, token })),
     ClickedRevokeOthers: ($) =>
       $.model.revoking
         ? $.model
@@ -3412,12 +3408,12 @@ export const AccountSecurityPage = Html.component({
     ClickedSignInAgain: ($) =>
       $.run(signInAgainCmd.make({ next: $.props.pathname }).pipe(Command.asNoop)),
     Loaded: ($, { fresh, sessions }) => $.evolve({ fresh, loaded: true, sessions }),
-    RevokedOne: ($, { token }) => {
+    RevokedOne: ($, { id }) => {
       const tr = createTranslator($.props.locale);
 
       return $.evolve({
         revoking: false,
-        sessions: $.model.sessions.filter((s) => s.token !== token),
+        sessions: $.model.sessions.filter((s) => s.id !== id),
       }).run(
         ShowToastCommand.make({
           id: "session-revoked",
@@ -3442,6 +3438,93 @@ export const AccountSecurityPage = Html.component({
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
+
+    return h.div.class("flex flex-col gap-3").children(
+      model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
+      uiSettingsCard(
+        h,
+        !model.loaded
+          ? uiSettingsCardBody(h, uiSkeleton(h, "h-16 w-full"))
+          : !model.fresh
+            ? uiSettingsCardBody(
+                h,
+                h.div.class("flex flex-col gap-3").children(
+                  h.p
+                    .class("text-ui text-ink-tertiary")
+                    .children(tr.t("AccountSettings.sessions.notFresh")),
+                  h.div.class("flex flex-wrap items-center gap-2").children(
+                    uiButton(h, {
+                      onPress: AccountSessionsMsg.ClickedSignInAgain(),
+                      size: "sm",
+                      variant: "brand",
+                    }).children(tr.t("AccountSettings.sessions.signInAgain")),
+                    uiButton(h, {
+                      disabled: model.revoking,
+                      onPress: AccountSessionsMsg.ClickedRevokeOthers(),
+                      size: "sm",
+                      variant: "outline",
+                    }).children(tr.t("AccountSettings.sessions.revokeOthers")),
+                  ),
+                ),
+              )
+            : h.div.class("flex flex-col").children(
+                uiSettingsRow(
+                  h,
+                  { label: tr.t("AccountSettings.sessions.current") },
+                  uiButton(h, {
+                    disabled: model.revoking,
+                    onPress: AccountSessionsMsg.ClickedRevokeOthers(),
+                    size: "sm",
+                    variant: "outline",
+                  }).children(tr.t("AccountSettings.sessions.revokeOthers")),
+                ),
+                ...model.sessions.map((s) => {
+                  const deviceLabel = s.userAgent ?? tr.t("AccountSettings.sessions.unknownDevice");
+
+                  return uiSettingsRow(
+                    h,
+                    { label: deviceLabel },
+                    s.token !== null
+                      ? uiButton(h, {
+                          ariaLabel: tr.t("AccountSettings.sessions.revokeSession", {
+                            device: deviceLabel,
+                          }),
+                          disabled: model.revoking,
+                          onPress: AccountSessionsMsg.ClickedRevokeOne({
+                            id: s.id,
+                            token: s.token,
+                          }),
+                          size: "xs",
+                          variant: "outline",
+                        }).children(tr.t("AccountSettings.sessions.revoke"))
+                      : uiBadge(h, tr.t("AccountSettings.sessions.current"), "secondary"),
+                  ).key(s.id);
+                }),
+              ),
+      ),
+    );
+  },
+});
+
+export const AccountSecurityPage = Html.component({
+  message: Schema.Never,
+  model: Schema.Null,
+  name: "AccountSecurityPage",
+  props: Schema.Struct({
+    locale: LocaleSchema,
+    pathname: Schema.String,
+  }),
+  queries: {
+    session: {
+      args: () => ({}),
+      query: CurrentSessionQuery,
+    },
+  },
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) => {
+    const tr = createTranslator(h.props.locale);
     const sessionUser = Option.match(AsyncResult.value(h.queries.session), {
       onNone: () => null,
       onSome: (s) => s.user,
@@ -3450,7 +3533,6 @@ export const AccountSecurityPage = Html.component({
 
     return uiSettingsPage(
       h,
-      model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
       uiSettingsGroup(
         h,
         {
@@ -3471,65 +3553,13 @@ export const AccountSecurityPage = Html.component({
           description: tr.t("AccountSettings.sessions.description"),
           title: tr.t("AccountSettings.sessions.title"),
         },
-        uiSettingsCard(
-          h,
-          !model.loaded
-            ? uiSettingsCardBody(h, uiSkeleton(h, "h-16 w-full"))
-            : !model.fresh
-              ? uiSettingsCardBody(
-                  h,
-                  h.div.class("flex flex-col gap-3").children(
-                    h.p
-                      .class("text-ui text-ink-tertiary")
-                      .children(tr.t("AccountSettings.sessions.notFresh")),
-                    h.div.class("flex flex-wrap items-center gap-2").children(
-                      uiButton(h, {
-                        onPress: AccountSecurityMsg.ClickedSignInAgain(),
-                        size: "sm",
-                        variant: "brand",
-                      }).children(tr.t("AccountSettings.sessions.signInAgain")),
-                      uiButton(h, {
-                        disabled: model.revoking,
-                        onPress: AccountSecurityMsg.ClickedRevokeOthers(),
-                        size: "sm",
-                        variant: "outline",
-                      }).children(tr.t("AccountSettings.sessions.revokeOthers")),
-                    ),
-                  ),
-                )
-              : h.div.class("flex flex-col").children(
-                  uiSettingsRow(
-                    h,
-                    { label: tr.t("AccountSettings.sessions.current") },
-                    uiButton(h, {
-                      disabled: model.revoking,
-                      onPress: AccountSecurityMsg.ClickedRevokeOthers(),
-                      size: "sm",
-                      variant: "outline",
-                    }).children(tr.t("AccountSettings.sessions.revokeOthers")),
-                  ),
-                  ...model.sessions.map((s) => {
-                    const deviceLabel =
-                      s.userAgent ?? tr.t("AccountSettings.sessions.unknownDevice");
-
-                    return uiSettingsRow(
-                      h,
-                      { label: deviceLabel },
-                      s.token !== null
-                        ? uiButton(h, {
-                            ariaLabel: tr.t("AccountSettings.sessions.revokeSession", {
-                              device: deviceLabel,
-                            }),
-                            disabled: model.revoking,
-                            onPress: AccountSecurityMsg.ClickedRevokeOne({ token: s.token }),
-                            size: "xs",
-                            variant: "outline",
-                          }).children(tr.t("AccountSettings.sessions.revoke"))
-                        : uiBadge(h, tr.t("AccountSettings.sessions.current"), "secondary"),
-                    );
-                  }),
-                ),
-        ),
+        AccountSessionsCard(h, {
+          key: "account-sessions-card",
+          props: {
+            locale: h.props.locale,
+            pathname: h.props.pathname,
+          },
+        }),
       ),
     );
   },
