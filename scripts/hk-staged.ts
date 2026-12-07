@@ -83,34 +83,53 @@ interface PartitionedFiles {
   readonly ultraciteLint: readonly string[];
 }
 
+interface MutableBuckets {
+  readonly effectFormat: string[];
+  readonly effectLint: string[];
+  readonly ultraciteFormat: string[];
+  readonly ultraciteLint: string[];
+}
+
+const routeFile = (file: string, buckets: MutableBuckets): void => {
+  const ext = path.extname(file).toLowerCase();
+
+  if (isAlchemyFile(file)) {
+    if (lintableExts.has(ext)) {
+      buckets.effectFormat.push(file);
+      buckets.effectLint.push(file);
+    }
+
+    return;
+  }
+
+  if (formattableExts.has(ext)) {
+    buckets.ultraciteFormat.push(file);
+  }
+
+  if (lintableExts.has(ext)) {
+    buckets.ultraciteLint.push(file);
+  }
+};
+
 export const partitionStagedFiles = (
   rawFiles: readonly string[]
 ): PartitionedFiles => {
-  const effectFormat: string[] = [];
-  const effectLint: string[] = [];
-  const ultraciteFormat: string[] = [];
-  const ultraciteLint: string[] = [];
+  const buckets: MutableBuckets = {
+    effectFormat: [],
+    effectLint: [],
+    ultraciteFormat: [],
+    ultraciteLint: [],
+  };
 
   for (const raw of rawFiles) {
     const file = normalizePath(raw);
 
-    if (isIgnored(file) || !existsSync(path.join(repoRoot, file))) {
-      continue;
-    }
-
-    const ext = path.extname(file).toLowerCase();
-    const isEffect = isAlchemyFile(file);
-
-    if (formattableExts.has(ext)) {
-      (isEffect ? effectFormat : ultraciteFormat).push(file);
-    }
-
-    if (lintableExts.has(ext)) {
-      (isEffect ? effectLint : ultraciteLint).push(file);
+    if (!isIgnored(file) && existsSync(path.join(repoRoot, file))) {
+      routeFile(file, buckets);
     }
   }
 
-  return { effectFormat, effectLint, ultraciteFormat, ultraciteLint };
+  return buckets;
 };
 
 const runStep = (cmd: readonly string[]): number =>

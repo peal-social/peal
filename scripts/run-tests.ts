@@ -20,6 +20,7 @@ import {
   decodeTimings,
   discoverTestFiles,
   testGroups,
+  verifyShardCoverage,
 } from "./test-shards.ts";
 
 interface ShardSpec {
@@ -223,6 +224,24 @@ const loadTimings = async (
   return Object.fromEntries(merged);
 };
 
+const assertExactPartition = (
+  candidates: readonly string[],
+  shards: readonly (readonly string[])[]
+): void => {
+  const coverage = verifyShardCoverage(candidates, shards);
+
+  if (
+    coverage.missing.length +
+      coverage.duplicates.length +
+      coverage.extra.length >
+    0
+  ) {
+    throw new Error(
+      `Shard partition invalid: missing=${coverage.missing.length} duplicates=${coverage.duplicates.length} extra=${coverage.extra.length}`
+    );
+  }
+};
+
 const main = async (): Promise<void> => {
   const timingsPath =
     flagValue("--timings=") ??
@@ -245,10 +264,12 @@ const main = async (): Promise<void> => {
   if (shardArg !== undefined) {
     const { index, total } = parseShard(shardArg);
     const shards = balanceShards(candidates, total, timings);
+    assertExactPartition(candidates, shards);
+
     assigned = shards[index - 1] ?? [];
 
     process.stderr.write(
-      `Shard ${index}/${total}: running ${assigned.length} of ${candidates.length} test files\n`
+      `Shard ${index}/${total}: running ${assigned.length} of ${candidates.length} test files (partition verified)\n`
     );
   }
 

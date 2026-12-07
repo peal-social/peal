@@ -395,6 +395,7 @@ describe("the CI plan", () => {
 
     expect(designChange.affected).toContain("peal-emails");
     expect(designChange.affected).toContain("peal-ui");
+    expect(designChange.lint_ui).toBe(true);
     expect(designChange.test_unit).toBe(true);
     expect(designChange.e2e).toBe(false);
 

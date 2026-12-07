@@ -77,6 +77,7 @@ export interface SelectionPlan {
   readonly lint_domain: boolean;
   readonly lint_server: boolean;
   readonly lint_stacks: boolean;
+  readonly lint_ui: boolean;
   readonly lint_ultracite: boolean;
   readonly lint_web: boolean;
   readonly n8n: boolean;
@@ -178,6 +179,7 @@ const noUnitTestProjects = new Set([
 
 const isAlchemyProject = (name: string): boolean =>
   name === "peal-server" ||
+  name === "peal-ui" ||
   name === "peal-web" ||
   name.startsWith("peal-domain-") ||
   name.startsWith("peal-stacks-") ||
@@ -236,6 +238,7 @@ export const fullSelection: SelectionPlan = {
   lint_domain: true,
   lint_server: true,
   lint_stacks: true,
+  lint_ui: true,
   lint_ultracite: true,
   lint_web: true,
   n8n: true,
@@ -285,6 +288,7 @@ export const selectionFor = (change: Change): SelectionPlan => {
     ),
     lint_server: affected.includes("peal-server"),
     lint_stacks: has((name) => name.startsWith("peal-stacks-")),
+    lint_ui: affected.includes("peal-ui"),
     lint_ultracite: has((name) => !isAlchemyProject(name)),
     lint_web: affected.includes("peal-web"),
     n8n: longJobs.n8n,
@@ -809,6 +813,7 @@ const main = async (): Promise<void> => {
     `build_apps=${selection.build_apps}`,
     `lint_ultracite=${selection.lint_ultracite}`,
     `lint_server=${selection.lint_server}`,
+    `lint_ui=${selection.lint_ui}`,
     `lint_web=${selection.lint_web}`,
     `lint_domain=${selection.lint_domain}`,
     `lint_stacks=${selection.lint_stacks}`,

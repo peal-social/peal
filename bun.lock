@@ -426,7 +426,7 @@
     },
     "packages/peal-n8n": {
       "name": "@peal-social/n8n-nodes-peal",
-      "version": "0.3.4",
+      "version": "0.3.5",
       "devDependencies": {
         "@distilled.cloud/n8n": "1.0.0-rc.23",
         "@n8n/node-cli": "0.59.6",
@@ -676,7 +676,7 @@
     "packages/peal-stacks/providers": {
       "name": "peal-stacks-providers",
       "dependencies": {
-        "@distilled.cloud/gcp": "1.0.0-rc.23",
+        "@distilled.cloud/gcp": "https://pkg.distilled.cloud/@distilled.cloud/gcp/pr:2026:f2f3dae",
         "@distilled.cloud/posthog": "1.0.0-rc.23",
         "@distilled.cloud/resend": "1.0.0-rc.23",
         "alchemy": "2.0.0-beta.88",
@@ -5319,8 +5319,6 @@
     "p-locate/p-limit": ["p-limit@3.1.0", "", { "dependencies": { "yocto-queue": "^0.1.0" } }, "sha512-TYOanM3wGwNGsZN2cVTYPArw454xnXj5qmWF1bEoAc4+cU/ol7GVh7odevjp1FNHduHc3KZMcFduxU5Xc6uJRQ=="],
 
     "parse5/entities": ["entities@6.0.1", "", {}, "sha512-aN97NXWF6AWBTahfVOIrB/NShkzi5H7F9r1s9mD3cDj4Ko5f2qhhVoYMibXF7GlLveb/D2ioWay8lxI97Ven3g=="],
-
-    "peal-stacks-providers/@distilled.cloud/gcp": ["@distilled.cloud/gcp@1.0.0-rc.23", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.23" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-Ze56apTi/srRdXy6MiAU9aDUjWf9jjsAvEuRKJLaugkAq4eZuaShpJZr5RV+Yaf15CVuTuMtrHrOe75jue/gpQ=="],
 
     "pixelmatch/pngjs": ["pngjs@7.0.0", "", {}, "sha512-LKWqWJRhstyYo9pGvgor/ivk2w94eSjE3RGVuzLGlr3NmD8bf7RcYGze1mNdEHRP6TRP6rMuDHk5t44hnTRyow=="],
 

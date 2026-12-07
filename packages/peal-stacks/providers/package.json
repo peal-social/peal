@@ -16,7 +16,7 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@distilled.cloud/gcp": "1.0.0-rc.23",
+    "@distilled.cloud/gcp": "https://pkg.distilled.cloud/@distilled.cloud/gcp/pr:2026:f2f3dae",
     "@distilled.cloud/posthog": "1.0.0-rc.23",
     "@distilled.cloud/resend": "1.0.0-rc.23",
     "alchemy": "2.0.0-beta.88",
