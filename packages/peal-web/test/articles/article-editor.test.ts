@@ -6,6 +6,8 @@ import { Toaster } from "effect/ui/kit";
 import { Locator, TestHost } from "effect/ui/testing";
 import { ArticleId } from "peal-domain-blogs/Article/Article.id";
 import type { Content } from "peal-domain-blogs/Article/Content";
+import type { When } from "peal-domain-blogs/Schedule/Schedule";
+import { TimeZone } from "peal-domain-blogs/Schedule/TimeZone";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -63,10 +65,11 @@ const unexpectedCommand = () => Effect.die(new Error("unexpected command call in
 const makeEditorLayer = (options: {
   readonly detailsStream: Stream.Stream<{
     readonly cursor: number;
-    readonly state: Option.Option<typeof existingCreatedState>;
+    readonly state: Option.Option<unknown>;
   }>;
   readonly onCreate?: (content: Content) => Effect.Effect<void>;
   readonly onEdit?: (content: Content) => Effect.Effect<void>;
+  readonly onSchedule?: (when: When) => Effect.Effect<unknown, unknown>;
 }) =>
   Layer.mergeAll(
     BlogsUI.Details.toLayer(Effect.succeed(() => options.detailsStream as never)),
@@ -86,7 +89,11 @@ const makeEditorLayer = (options: {
     ),
     BlogsUI.DeleteArticle.toLayer(Effect.succeed(unexpectedCommand)),
     BlogsUI.RetryArticle.toLayer(Effect.succeed(unexpectedCommand)),
-    BlogsUI.ScheduleArticle.toLayer(Effect.succeed(unexpectedCommand)),
+    BlogsUI.ScheduleArticle.toLayer(
+      Effect.succeed(({ input }) =>
+        options.onSchedule ? (options.onSchedule(input.when) as never) : unexpectedCommand(),
+      ),
+    ),
     BlogsUI.UnpublishArticle.toLayer(Effect.succeed(unexpectedCommand)),
     BlogsUI.UnscheduleArticle.toLayer(Effect.succeed(unexpectedCommand)),
     BlogsUI.UpdateArticle.toLayer(Effect.succeed(unexpectedCommand)),
@@ -238,6 +245,89 @@ describe("ArticleEditorPage", () => {
         ],
         type: "doc",
       });
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
+  });
+
+  it("allows removing an existing cover image via draftOf/contentOf", async () => {
+    await Effect.gen(function* () {
+      const saved = yield* Ref.make<readonly Content[]>([]);
+
+      const layer = makeEditorLayer({
+        detailsStream: Stream.make({
+          cursor: 1,
+          state: Option.some(existingCreatedState),
+        }),
+        onEdit: (content) => Ref.update(saved, (all) => [...all, content]),
+      });
+
+      const play = yield* HtmlPlay.make(Component.provide(Editor, layer), {
+        articleId: existingArticleId,
+        channelId,
+        locale: "en",
+        workspaceId: wsId,
+      });
+
+      yield* play.click(HtmlLocator.role("button", { name: "Remove" }));
+      yield* play.click(HtmlLocator.role("button", { name: "Save" }));
+
+      const edits = yield* Ref.get(saved);
+
+      assert.strictEqual(edits.length, 1);
+      assert.strictEqual(edits[0]?.coverId, null);
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
+  });
+
+  it("hydrates scheduled wall-clock time via draftOf and renders structured site violations", async () => {
+    await Effect.gen(function* () {
+      const scheduledWhen = yield* Ref.make<readonly When[]>([]);
+      const scheduledState = {
+        ...existingCreatedState,
+        status: {
+          _tag: "Scheduled" as const,
+          schedule: {
+            at: DateTime.makeUnsafe("2026-11-20T08:30:00Z"),
+            timeZone: TimeZone.make("UTC"),
+          },
+          sendAt: DateTime.makeUnsafe("2026-11-20T08:30:00Z"),
+        },
+      };
+
+      const layer = makeEditorLayer({
+        detailsStream: Stream.make({
+          cursor: 1,
+          state: Option.some(scheduledState),
+        }),
+        onSchedule: (when) =>
+          Ref.update(scheduledWhen, (all) => [...all, when]).pipe(
+            Effect.flatMap(() =>
+              Effect.fail({
+                _tag: "Rejected" as const,
+                commandId: "cmd_sched_1",
+                rejection: {
+                  _tag: "ArticleRejected" as const,
+                  violations: [{ _tag: "titleMissing" as const }, { _tag: "timeInPast" as const }],
+                },
+              }),
+            ),
+          ),
+      });
+
+      const play = yield* HtmlPlay.make(Component.provide(Editor, layer), {
+        articleId: existingArticleId,
+        channelId,
+        locale: "en",
+        workspaceId: wsId,
+      });
+
+      yield* play.click(HtmlLocator.role("button", { name: "Schedule" }));
+
+      const calls = yield* Ref.get(scheduledWhen);
+
+      assert.strictEqual(calls.length, 1);
+      assert.strictEqual(calls[0]?._tag, "Instant");
+      yield* play
+        .expect(HtmlLocator.role("alert"))
+        .toHaveText("Give it a title. That time has passed.");
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
   });
 });
