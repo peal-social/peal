@@ -18,7 +18,7 @@ export const processingLocales = ["en", "fr"] as const;
 export type ProcessingLocale = (typeof processingLocales)[number];
 
 /** A sentence in each language. */
-export type ProcessingText = Readonly<Record<ProcessingLocale, string>>;
+type ProcessingText = Readonly<Record<ProcessingLocale, string>>;
 
 /**
  * How long each kind of record is kept. Each is the figure a rule or a
@@ -159,10 +159,10 @@ const years = (count: number): ProcessingText => ({
  * set), or on one that keeps what French law has a host keep
  * (`PEAL_LEGAL_RETENTION`).
  */
-export type ProcessingCondition = "always" | "billing" | "legalRetention";
+type ProcessingCondition = "always" | "billing" | "legalRetention";
 
 /** A category of personal data, and what GDPR Article 15(1) says of it. */
-export interface ProcessingCategory {
+interface ProcessingCategory {
   /** When the server processes it at all. */
   readonly applies: ProcessingCondition;
   /** What it holds. */
@@ -195,7 +195,7 @@ const contract: ProcessingText = {
  * policy's retention table has one row for each, `name` then `retention`,
  * in this order.
  */
-export const processingRegister: readonly ProcessingCategory[] = [
+const processingRegister: readonly ProcessingCategory[] = [
   {
     applies: "always",
     data: {
@@ -1145,183 +1145,6 @@ export const processingRegister: readonly ProcessingCategory[] = [
     },
   },
 ];
-
-/** Who receives personal data because of how the service works. */
-export interface RecipientCategory {
-  readonly applies: ProcessingCondition;
-  readonly recipient: ProcessingText;
-}
-
-/**
- * The recipients the service has by design. The providers the operator
- * uses to run it (its sub-processors) are the operator's to declare.
- */
-export const recipientCategories: readonly RecipientCategory[] = [
-  {
-    applies: "always",
-    recipient: {
-      en: "The other members of your workspaces, who see your name, email address and role",
-      fr: "Les autres membres de vos espaces de travail, qui voient vos nom, adresse e-mail et rôle",
-    },
-  },
-  {
-    applies: "always",
-    recipient: {
-      en: "The platforms you publish to, which receive what you publish there and process it as controllers, under their own privacy policies",
-      fr: "Les plateformes sur lesquelles vous publiez, qui reçoivent ce que vous y publiez et le traitent en tant que responsables de traitement, selon leurs propres politiques de confidentialité",
-    },
-  },
-  {
-    // On a server where ads are on, for the workspaces that boost a post.
-    applies: "always",
-    recipient: {
-      en: "On a server where ads are on, the ad network a boost runs on (Meta Platforms, for ads on Facebook and Instagram), which receives what the ad needs: the post’s id, the budget, the dates, the audience asked for, and who benefits from the ad and who pays for it; it processes them as a controller, under its own terms and privacy policy. Google Ads, which Peal only reads, receives nothing from the service but its requests to read the accounts a member connected",
-      fr: "Sur un serveur où les publicités sont activées, le réseau publicitaire sur lequel une mise en avant est diffusée (Meta Platforms, pour les publicités sur Facebook et Instagram), qui reçoit ce que la publicité demande : l’identifiant de la publication, le budget, les dates, l’audience demandée, et qui bénéficie de la publicité et qui la paie ; il les traite en tant que responsable de traitement, selon ses propres conditions et sa politique de confidentialité. Google Ads, que Peal ne fait que lire, ne reçoit du service que ses requêtes de lecture des comptes qu’un membre a connectés",
-    },
-  },
-  {
-    // On a server whose inbox reads Meta's direct messages.
-    applies: "always",
-    recipient: {
-      en: "On a server whose inbox reads Messenger’s and Instagram’s direct messages, Meta Platforms, which receives the messages a member sends from Peal to a conversation on its service, and processes them as a controller, under its own terms and privacy policy",
-      fr: "Sur un serveur dont la boîte de réception lit les messages privés de Messenger et d’Instagram, Meta Platforms, qui reçoit les messages qu’un membre envoie depuis Peal dans une conversation de son service, et les traite en tant que responsable de traitement, selon ses propres conditions et sa politique de confidentialité",
-    },
-  },
-  {
-    // On a server where a sign-in provider is set, for those who use it.
-    applies: "always",
-    recipient: {
-      en: "When you sign in with a sign-in provider (Google, or the provider your server’s operator set), that provider, which learns that you sign in to this service; it processes this as a controller, under its own terms and privacy policy",
-      fr: "Quand vous vous connectez avec un fournisseur de connexion (Google, ou celui que l’exploitant de votre serveur a choisi), ce fournisseur, qui apprend que vous vous connectez à ce service ; il le traite en tant que responsable de traitement, selon ses propres conditions et sa politique de confidentialité",
-    },
-  },
-  {
-    applies: "always",
-    recipient: {
-      en: "The people a member sends a review link to, who see without an account the post it shows, its images and videos, and, when the link lets them comment, the comments on it with the names of those who wrote them",
-      fr: "Les personnes à qui un membre envoie un lien de relecture, qui voient sans compte la publication qu’il montre, ses images et vidéos, et, quand le lien permet de commenter, ses commentaires avec le nom de leurs auteurs",
-    },
-  },
-  {
-    applies: "always",
-    recipient: {
-      en: "The applications you or another member connect, such as an AI assistant through MCP, which read what that member can see in a workspace, under their provider’s terms",
-      fr: "Les applications que vous ou un autre membre connectez, comme un assistant d’IA par MCP, qui lisent ce que ce membre peut voir dans un espace de travail, selon les conditions de leur fournisseur",
-    },
-  },
-  {
-    applies: "always",
-    recipient: {
-      en: "The operator’s staff, when they help you or enforce the terms: each action is recorded",
-      fr: "L’équipe de l’exploitant, lorsqu’elle vous aide ou fait respecter les conditions : chaque action est consignée",
-    },
-  },
-  {
-    applies: "legalRetention",
-    recipient: {
-      en: "Judicial authorities, and the other authorities French law empowers, on their written request, for the identification data only: each answer is recorded",
-      fr: "L’autorité judiciaire, et les autres autorités que la loi française habilite, sur leur demande écrite, pour les seules données d’identification : chaque réponse est consignée",
-    },
-  },
-  {
-    applies: "always",
-    recipient: {
-      en: "The providers the operator uses to run the service (its sub-processors), which the operator lists",
-      fr: "Les prestataires auxquels l’exploitant recourt pour faire fonctionner le service (ses sous-traitants), dont l’exploitant donne la liste",
-    },
-  },
-];
-
-/** A right over personal data, and how to exercise it here. */
-export interface DataRight {
-  /** The GDPR article that gives it. */
-  readonly article: string;
-  readonly how: ProcessingText;
-  readonly id: string;
-  readonly right: ProcessingText;
-}
-
-/** The rights the GDPR gives, and what exercises each in the service. */
-export const dataRights: readonly DataRight[] = [
-  {
-    article: "15",
-    how: {
-      en: "Download this copy at any time from your account settings, or with the command line",
-      fr: "Téléchargez cette copie à tout moment depuis les paramètres de votre compte, ou avec la ligne de commande",
-    },
-    id: "access",
-    right: {
-      en: "Access the personal data held about you",
-      fr: "Accéder aux données personnelles qui vous concernent",
-    },
-  },
-  {
-    article: "16",
-    how: {
-      en: "Change your name, language and password in your account settings; for anything else, write to the contact",
-      fr: "Modifiez vos nom, langue et mot de passe dans les paramètres de votre compte ; pour le reste, écrivez au contact",
-    },
-    id: "rectification",
-    right: {
-      en: "Have it corrected",
-      fr: "Les faire rectifier",
-    },
-  },
-  {
-    article: "17",
-    how: {
-      en: "Delete your account in your account settings, and a workspace in its settings: both take effect at once",
-      fr: "Supprimez votre compte dans ses paramètres, et un espace de travail dans les siens : l’effet est immédiat",
-    },
-    id: "erasure",
-    right: {
-      en: "Have it erased",
-      fr: "Les faire effacer",
-    },
-  },
-  {
-    article: "18",
-    how: {
-      en: "Write to the contact",
-      fr: "Écrivez au contact",
-    },
-    id: "restriction",
-    right: {
-      en: "Restrict its processing",
-      fr: "En limiter le traitement",
-    },
-  },
-  {
-    article: "20",
-    how: {
-      en: `This copy is JSON, a structured, machine-readable format; each media file comes with a link that downloads it for ${p.exportLinks.days} days`,
-      fr: `Cette copie est en JSON, un format structuré et lisible par machine ; chaque fichier média est accompagné d’un lien qui le télécharge pendant ${p.exportLinks.days} jours`,
-    },
-    id: "portability",
-    right: {
-      en: "Receive it in a structured, machine-readable format",
-      fr: "Les recevoir dans un format structuré et lisible par machine",
-    },
-  },
-  {
-    article: "21",
-    how: {
-      en: "Write to the contact, saying which processing based on legitimate interests you object to",
-      fr: "Écrivez au contact, en indiquant le traitement fondé sur des intérêts légitimes auquel vous vous opposez",
-    },
-    id: "objection",
-    right: {
-      en: "Object to processing based on legitimate interests",
-      fr: "Vous opposer à un traitement fondé sur des intérêts légitimes",
-    },
-  },
-];
-
-/** The right to complain to a supervisory authority (GDPR Article 77). */
-export const complaintRight: ProcessingText = {
-  en: "You can lodge a complaint with a data protection supervisory authority, in particular in the EU country where you live, where you work or where you think the infringement took place (GDPR Article 77)",
-  fr: "Vous pouvez introduire une réclamation auprès d’une autorité de contrôle de la protection des données, notamment dans le pays de l’UE où vous résidez, où vous travaillez ou où vous estimez que la violation a eu lieu (RGPD, article 77)",
-};
 
 /**
  * The privacy policy's retention table in `locale`: a row for each

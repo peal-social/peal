@@ -31,16 +31,16 @@ export const AuditLogActorSchema = Schema.Struct({
 }).annotate({ identifier: "AuditLogActor" });
 
 // One thing a command acted on: its type (`workspace`, `post`, `link`…) and its id.
-export const AuditLogTargetSchema = Schema.Struct({
+const AuditLogTargetSchema = Schema.Struct({
   type: Schema.String,
   id: Schema.String,
 }).annotate({ identifier: "AuditLogTarget" });
 
-export const AuditLogResultSchema = Schema.Literals(["success", "failure"]).annotate({
+const AuditLogResultSchema = Schema.Literals(["success", "failure"]).annotate({
   identifier: "AuditLogResult",
 });
 
-export const AuditLogSchema = Schema.Struct({
+const AuditLogSchema = Schema.Struct({
   // Opaque: the audit log's place in its workspace's record.
   id: Schema.String,
   occurredAt: Schema.DateTimeUtc,
@@ -59,7 +59,7 @@ export const AuditLogSchema = Schema.Struct({
   requestId: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "AuditLog" });
 
-export const AuditLogPageSchema = Schema.Struct({
+const AuditLogPageSchema = Schema.Struct({
   items: Schema.Array(AuditLogSchema),
   // Opaque: pass it as `cursor` for the next page; null on the last one.
   nextCursor: Schema.NullOr(Schema.String),

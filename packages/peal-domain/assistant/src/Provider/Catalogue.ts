@@ -108,4 +108,4 @@ export const compositionModel = "edit";
 
 /** A model's name as a provider takes it: one line, bounded. */
 export const ModelName = Schema.String.check(Schema.isPattern(/^[^\s][^\n\r]{0,199}$/));
-export type ModelName = typeof ModelName.Type;
+type ModelName = typeof ModelName.Type;

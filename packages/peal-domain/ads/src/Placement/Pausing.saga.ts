@@ -11,7 +11,7 @@ import { Network } from "./Network.external.ts";
 
 /** One pause a member asked: `<boost>@<the position of its PauseAsked>`. */
 export const PauseId = Schema.String.pipe(Schema.brand("PauseId"));
-export type PauseId = typeof PauseId.Type;
+type PauseId = typeof PauseId.Type;
 
 /**
  * Tells the network to hold a running boost's campaign, once a member asked

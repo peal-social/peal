@@ -7,11 +7,11 @@ import { Thread } from "./Thread.aggregate.ts";
 import { ThreadId } from "./Thread.id.ts";
 
 /** What a sweep asks about: a thread's comments, or a social account's messages. */
-export const KeptAsk = Schema.Union([
+const KeptAsk = Schema.Union([
   Schema.TaggedStruct("Thread", { threadId: ThreadId }),
   Schema.TaggedStruct("Messages", { socialAccountId: SocialAccountId }),
 ]);
-export type KeptAsk = typeof KeptAsk.Type;
+type KeptAsk = typeof KeptAsk.Type;
 
 /**
  * Whether what a sweep read is still kept, as `RecordRead` and

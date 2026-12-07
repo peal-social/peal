@@ -83,7 +83,7 @@ export class Busy extends Domain.Rejection(
 ) {}
 
 /** A slot a request holds while its provider works. */
-export const HeldSlot = Schema.Struct({ slotsId: SlotsId, lane: Lane });
+const HeldSlot = Schema.Struct({ slotsId: SlotsId, lane: Lane });
 
 /** What a request holds once opened. */
 export const opened = {

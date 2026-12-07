@@ -28,7 +28,7 @@ export class NameInUse extends Domain.Rejection(
   },
 ) {}
 
-export const NameState = Schema.Union([
+const NameState = Schema.Union([
   Schema.TaggedStruct("Free", {}),
   Schema.TaggedStruct("Taken", { itemId: Schema.String }),
 ]);

@@ -7,7 +7,7 @@ import { RecordWelcome, type WelcomeOutcome } from "./RecordWelcome.command.ts";
 import { Welcome } from "./Welcome.aggregate.ts";
 
 /** The key the transport keeps for an account's welcome, the same at every check. */
-export const welcomeKeyOf = (userId: string): string => `welcome:${userId}`;
+const welcomeKeyOf = (userId: string): string => `welcome:${userId}`;
 
 /**
  * Whenever a check of a new account is due, look at the account now: gone,

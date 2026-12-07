@@ -23,7 +23,7 @@ export type MentionKind = typeof MentionKind.Type;
  * A public mention or tag of a connected social account (Instagram, Facebook
  * Page, or LinkedIn Organization Page), kept outside the event log.
  */
-export const MentionFact = Schema.Struct({
+const MentionFact = Schema.Struct({
   mentionId: MentionId,
   workspaceId: WorkspaceId,
   socialAccountId: SocialAccountId,
@@ -43,7 +43,7 @@ export const MentionFact = Schema.Struct({
 export type MentionFact = typeof MentionFact.Type;
 
 /** Filter for listing a workspace's mentions. */
-export interface MentionFilter {
+interface MentionFilter {
   readonly socialAccountId?: SocialAccountId;
   readonly mentionId?: MentionId;
   readonly platform?: MentionPlatform;

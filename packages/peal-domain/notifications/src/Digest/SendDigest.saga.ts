@@ -15,7 +15,7 @@ import { Week } from "./Week.ts";
  * The waits before each new try while the transport refuses the digest
  * for now: it may still go on Monday evening, as the old hourly runs did.
  */
-export const retries: ReadonlyArray<Duration.Duration> = [
+const retries: ReadonlyArray<Duration.Duration> = [
   Duration.minutes(5),
   Duration.minutes(15),
   Duration.hours(1),
@@ -26,8 +26,7 @@ export const retries: ReadonlyArray<Duration.Duration> = [
 const Attempt = Schema.Literals(["sent", "empty", "deferred", "refused"]);
 
 /** The key the transport keeps for a digest, the same on every try. */
-export const digestKeyOf = (userId: UserId, week: Week): string =>
-  `weekly-digest:${userId}:${week}`;
+const digestKeyOf = (userId: UserId, week: Week): string => `weekly-digest:${userId}:${week}`;
 
 /**
  * Sends one person's digest of one week:

@@ -21,7 +21,7 @@ import type { Listing } from "../src/Endpoint/Listing.ts";
 import { Roster } from "../src/Endpoint/Roster.aggregate.ts";
 import { SecretId } from "../src/Endpoint/Secret.ts";
 import { Url } from "../src/Endpoint/Url.ts";
-import type { SubscribableType, Told } from "../src/Event/Catalogue.ts";
+import type { Told } from "../src/Event/Catalogue.ts";
 import { Event } from "../src/Event/Event.aggregate.ts";
 import { EventId } from "../src/Event/Event.id.ts";
 import { PublishEvent } from "../src/Event/PublishEvent.command.ts";
@@ -54,7 +54,6 @@ export const roster = Roster.ref(ws);
 export const ep1 = EndpointId.make("ep-1");
 export const ep2 = EndpointId.make("ep-2");
 export const endpoint1 = Endpoint.ref(ep1);
-export const endpoint2 = Endpoint.ref(ep2);
 
 export const url1 = Url.make("https://receiver.example/hooks?token=synthetic");
 export const url2 = Url.make("https://other.example/hooks");
@@ -140,5 +139,3 @@ export const publish = (
     socialAccountIds,
     payload,
   });
-
-export const types = (...list: ReadonlyArray<SubscribableType>) => list;

@@ -16,7 +16,7 @@ export const HoldRow = Schema.Struct({
   email: Schema.String,
   closedAt: Schema.DateTimeUtc,
 });
-export type HoldRow = typeof HoldRow.Type;
+type HoldRow = typeof HoldRow.Type;
 
 /** An email address as the index compares it. */
 export const normalizedEmail = (email: string): string => email.trim().toLowerCase();
@@ -43,7 +43,7 @@ export class HoldIndex extends Context.Service<
 >()("Peal/Legal/HoldIndex") {}
 
 /** An index in memory, for stories and tests. */
-export const memoryHoldIndex = () => {
+const memoryHoldIndex = () => {
   const rows = new Map<string, HoldRow>();
   return Layer.succeed(HoldIndex, {
     put: (row) =>

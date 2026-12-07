@@ -9,4 +9,4 @@ import * as Schema from "effect/Schema";
 export const AttemptId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)).pipe(
   Schema.brand("AttemptId"),
 );
-export type AttemptId = typeof AttemptId.Type;
+type AttemptId = typeof AttemptId.Type;

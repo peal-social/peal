@@ -9,15 +9,6 @@ import { memberActing } from "../Acting.ts";
 import { readInbox } from "../Permissions.ts";
 import { Workspace } from "../Workspace/Workspace.aggregate.ts";
 import {
-  AudienceFilter,
-  AutomationSideEffect,
-  AutomationTrigger,
-  CommentReplyAction,
-  DmAction,
-  PublicReplyPolicy,
-  RepeatPolicy,
-} from "./Actions.ts";
-import {
   actionsOf,
   alsoMatchInDmsOf,
   audienceOf,
@@ -31,24 +22,16 @@ import {
   triggersOf,
 } from "./Automation.aggregate.ts";
 import { AutomationId } from "./Automation.id.ts";
-import { MatchMode } from "./Keywords.ts";
+import { automationActionFields } from "./Fields.ts";
 import { Scope } from "./Trigger.ts";
 
 /** An automation on its workspace's list: where it answers, its keywords and actions, whether it is paused, and today's replies. */
-export const AutomationRow = Schema.Struct({
+const AutomationRow = Schema.Struct({
   automationId: AutomationId,
   scope: Scope,
   keywords: Schema.Array(Schema.String),
   reply: Schema.String,
-  dm: Schema.NullOr(DmAction).pipe(Schema.optionalKey),
-  commentReply: Schema.NullOr(CommentReplyAction).pipe(Schema.optionalKey),
-  publicReplyPolicy: Schema.optionalKey(PublicReplyPolicy),
-  matchMode: Schema.optionalKey(MatchMode),
-  repeatPolicy: Schema.optionalKey(RepeatPolicy),
-  audience: Schema.optionalKey(AudienceFilter),
-  actions: AutomationSideEffect.pipe(Schema.Array, Schema.optionalKey),
-  alsoMatchInDms: Schema.optionalKey(Schema.Boolean),
-  triggers: AutomationTrigger.pipe(Schema.Array, Schema.optionalKey),
+  ...automationActionFields,
   paused: Schema.Boolean,
   /** It answers the comments written from then: when it started, or was last resumed. */
   answersFrom: Schema.DateTimeUtc,

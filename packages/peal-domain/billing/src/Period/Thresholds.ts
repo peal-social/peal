@@ -6,7 +6,7 @@ import { includedOf } from "./Bound.ts";
 import type { PeriodState } from "./PeriodState.ts";
 
 /** The shares of a spend cap that are told when crossed. */
-export const capShares = [80, 100] as const;
+const capShares = [80, 100] as const;
 export type CapShare = (typeof capShares)[number];
 
 /**

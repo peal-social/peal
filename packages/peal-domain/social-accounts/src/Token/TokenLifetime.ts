@@ -32,7 +32,7 @@ export const TokenLifetime = Schema.Union([
 export type TokenLifetime = typeof TokenLifetime.Type;
 
 /** The longest warning before a token that cannot be renewed expires: a week. */
-export const warningLead = 7 * 24 * 60 * 60 * 1000;
+const warningLead = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * When to warn the workspace that a token which cannot be renewed expires:

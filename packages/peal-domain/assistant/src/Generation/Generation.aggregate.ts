@@ -12,13 +12,13 @@ import { Caller, GenerationStarted } from "./StartGeneration.command.ts";
 
 const asked = { workspaceId: WorkspaceId, requestedBy: UserId, kind: Kind, brief: Brief };
 
-export const GenerationState = Schema.Union([
+const GenerationState = Schema.Union([
   Schema.TaggedStruct("Unrequested", {}),
   Schema.TaggedStruct("Queued", asked),
   Schema.TaggedStruct("Running", { ...asked, caller: Caller }),
   Schema.TaggedStruct("Ended", { ...asked, ending: Ending }),
 ]);
-export type GenerationState = typeof GenerationState.Type;
+type GenerationState = typeof GenerationState.Type;
 
 export const failed = (reason: FailureReason) =>
   GenerationEnded.make({ ending: { _tag: "Failed", reason } });

@@ -43,7 +43,7 @@ export const maxWebhookUrlLength = 2048;
 export const maxWebhookHeaderValueLength = 4096;
 /** How many test events and resends a workspace may send in an hour: the model's `manualSendsPerHour`. */
 export const webhookTestsPerHour = 30;
-export const maxWebhookPageSize = 100;
+const maxWebhookPageSize = 100;
 export const defaultWebhookPageSize = 50;
 
 /**
@@ -167,20 +167,20 @@ export const webhookEventTypes = [
   },
 ] as const satisfies ReadonlyArray<{ readonly type: string; readonly description: string }>;
 
-export const WebhookEventTypeSchema = Schema.Struct({
+const WebhookEventTypeSchema = Schema.Struct({
   /** The type, as an endpoint's `eventTypes` and a delivery's `type` name it. */
   type: Schema.String,
   /** When Peal sends it, in one sentence of English. */
   description: Schema.String,
 }).annotate({ identifier: "WebhookEventType" });
 
-export const WebhookEventTypeListSchema = Schema.Struct({
+const WebhookEventTypeListSchema = Schema.Struct({
   items: Schema.Array(WebhookEventTypeSchema),
 }).annotate({
   identifier: "WebhookEventTypeList",
 });
 
-export const WebhookStatusSchema = Schema.Literals(["enabled", "disabled"]).annotate({
+const WebhookStatusSchema = Schema.Literals(["enabled", "disabled"]).annotate({
   identifier: "WebhookStatus",
   description:
     "`enabled` while Peal sends it events, `disabled` while it sends it nothing (`disabledReason` says why).",
@@ -192,7 +192,7 @@ export const WebhookDisabledReasonSchema = Schema.Literals(["manual", "failing",
     "Why the endpoint is disabled: a member turned it off (`manual`), every attempt failed for five days (`failing`), or the receiver answered 410 Gone (`gone`).",
 });
 
-export const WebhookSchema = Schema.Struct({
+const WebhookSchema = Schema.Struct({
   id: Schema.String,
   /** Where deliveries go: an HTTPS address on the default port. Its path and query may hold a token of the receiver's. */
   url: Schema.String,
@@ -213,9 +213,9 @@ export const WebhookSchema = Schema.Struct({
   updatedAt: Schema.DateTimeUtc,
 }).annotate({ identifier: "Webhook" });
 
-export const WebhookPageSchema = pageOf(WebhookSchema, "WebhookPage");
+const WebhookPageSchema = pageOf(WebhookSchema, "WebhookPage");
 
-export const WebhookWithSecretSchema = Schema.Struct({
+const WebhookWithSecretSchema = Schema.Struct({
   webhook: WebhookSchema,
   secret: Schema.String.annotate({
     description:
@@ -245,7 +245,7 @@ const descriptionField = Schema.String.check(
 // What a header's value may be, which the server checks and answers `WebhookHeadersRefused` for.
 const headerValueRule = `Each value is 1 to ${maxWebhookHeaderValueLength} characters of visible ASCII, spaces and tabs, with no space or tab at either end (an HTTP field value, RFC 9110).`;
 
-export const NewWebhookSchema = Schema.Struct({
+const NewWebhookSchema = Schema.Struct({
   url: Schema.String.annotate({
     description: `Where Peal sends deliveries: an HTTPS URL on the default port (443), on a public host, without a user name or a password, ${maxWebhookUrlLength.toLocaleString("en-US")} characters at most. A \`#fragment\` is dropped.`,
   }),
@@ -262,7 +262,7 @@ export const NewWebhookSchema = Schema.Struct({
   ),
 }).annotate({ identifier: "NewWebhook" });
 
-export const WebhookChangeSchema = Schema.Struct({
+const WebhookChangeSchema = Schema.Struct({
   url: Schema.optionalKey(Schema.String),
   eventTypes: Schema.optionalKey(eventTypesField),
   socialAccountIds: Schema.optionalKey(socialAccountIdsField),
@@ -291,7 +291,7 @@ const webhookTestQuery = {
   ),
 };
 
-export const SentWebhookTestSchema = Schema.Struct({
+const SentWebhookTestSchema = Schema.Struct({
   /** The test event's id, as its delivery's `webhook-id` header and its body's `id` give it. */
   eventId: Schema.String,
 }).annotate({ identifier: "SentWebhookTest" });

@@ -9,11 +9,11 @@ export class SourceTaken extends Domain.Event("SourceTaken", { ruleId: Recycling
 /** The rule that repeated the post ended. */
 export class SourceFreed extends Domain.Event("SourceFreed", { ruleId: RecyclingRuleId }) {}
 
-export const SourceState = Schema.Union([
+const SourceState = Schema.Union([
   Schema.TaggedStruct("Free", {}),
   Schema.TaggedStruct("Repeated", { ruleId: RecyclingRuleId }),
 ]);
-export type SourceState = typeof SourceState.Type;
+type SourceState = typeof SourceState.Type;
 
 /**
  * A post as a rule's source, and the rule that repeats it: the value kept

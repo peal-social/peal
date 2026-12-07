@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
  * that still hold one.
  */
 export const LegacyPlan = Schema.Literals(["starter", "pro", "business", "agency"]);
-export type LegacyPlan = typeof LegacyPlan.Type;
+type LegacyPlan = typeof LegacyPlan.Type;
 
 /**
  * What a subscription pays for: a legacy plan, or `payAsYouGo`, per-social-account

@@ -15,8 +15,8 @@ export const SecretId = Schema.NonEmptyString.pipe(Schema.brand("SecretId"));
 export type SecretId = typeof SecretId.Type;
 
 /** A secret an endpoint no longer signs with first, which still signs beside the current one until `until`. */
-export const Retiring = Schema.Struct({ secretId: SecretId, until: Schema.DateTimeUtc });
-export type Retiring = typeof Retiring.Type;
+const Retiring = Schema.Struct({ secretId: SecretId, until: Schema.DateTimeUtc });
+type Retiring = typeof Retiring.Type;
 
 /**
  * How many secrets sign a delivery at most: the current one and the

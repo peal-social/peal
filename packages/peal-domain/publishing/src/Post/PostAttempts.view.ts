@@ -18,7 +18,7 @@ import { Outcome } from "./Target.ts";
  * and which try, when it started, and how it ended (`outcome`, null while
  * it is under way).
  */
-export const Attempt = Schema.Struct({
+const Attempt = Schema.Struct({
   targetId: PostTargetId,
   socialAccountId: Schema.NullOr(SocialAccountId),
   round: Schema.Int,
@@ -28,9 +28,9 @@ export const Attempt = Schema.Struct({
   endedAt: Schema.NullOr(Schema.DateTimeUtc),
   outcome: Schema.NullOr(Outcome),
 });
-export type Attempt = typeof Attempt.Type;
+type Attempt = typeof Attempt.Type;
 
-export const PostAttemptsState = Schema.Struct({
+const PostAttemptsState = Schema.Struct({
   workspaceId: Schema.NullOr(WorkspaceId),
   // Each target's social account, as the post last named them.
   accounts: Schema.Array(
@@ -38,7 +38,7 @@ export const PostAttemptsState = Schema.Struct({
   ),
   attempts: Schema.Array(Attempt),
 });
-export type PostAttemptsState = typeof PostAttemptsState.Type;
+type PostAttemptsState = typeof PostAttemptsState.Type;
 
 const accountsOf = (
   targets: ReadonlyArray<{

@@ -4,7 +4,7 @@ import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
 import { AdObjectLevelSchema, AdRuleSpecInputSchema } from "./AdRulesGroup.ts";
-import { docsLink } from "./docs-link.ts";
+import { endpointDocs, groupDocs } from "./docs-link.ts";
 import {
   AutomationApprovalAlreadyDecided,
   AutomationApprovalExpired,
@@ -22,6 +22,19 @@ import {
   workspaceHeaders,
 } from "./Errors.ts";
 import { pageQuery } from "./Page.ts";
+import {
+  AutomationStepOutcomeSchema,
+  boundedInt,
+  nonEmptyBoundedArray,
+  nonEmptyString,
+  nullableOptional,
+  nullableOptionalString,
+  nullableString,
+  optionalBoundedArray,
+  optionalMaxString,
+  optionalNonEmptyString,
+  stepIndexField,
+} from "./SchemaFields.ts";
 
 // Unified Automations API (`/api/v1/automations`): catalog, event & scheduled rules,
 // optimistic concurrency (`If-Match`), lifecycle, runs, checks, actions, tests & previews.
@@ -29,7 +42,7 @@ import { pageQuery } from "./Page.ts";
 export const defaultAutomationsPageSize = 30;
 export const maxAutomationsPageSize = 100;
 
-export const AutomationKindSchema = Schema.Literals([
+const AutomationKindSchema = Schema.Literals([
   "event",
   "schedule",
   "sequence",
@@ -40,12 +53,12 @@ export const AutomationKindSchema = Schema.Literals([
   description: "Automation kind surfaced in `/api/v1/automations`.",
 });
 
-export const AutomationStatusSchema = Schema.Literals(["draft", "active", "paused"]).annotate({
+const AutomationStatusSchema = Schema.Literals(["draft", "active", "paused"]).annotate({
   identifier: "AutomationStatus",
   description: "Lifecycle status of an automation.",
 });
 
-export const AutomationEventTriggerNameSchema = Schema.Literals([
+const AutomationEventTriggerNameSchema = Schema.Literals([
   "post.failed",
   "post.published",
   "social_account.reconnect_needed",
@@ -58,7 +71,7 @@ export const AutomationEventTriggerNameSchema = Schema.Literals([
   description: "Announcement event type that can trigger an event automation.",
 });
 
-export const AutomationScheduleIntervalSchema = Schema.Literals([
+const AutomationScheduleIntervalSchema = Schema.Literals([
   "5m",
   "15m",
   "30m",
@@ -71,7 +84,7 @@ export const AutomationScheduleIntervalSchema = Schema.Literals([
   description: "Fixed polling interval for scheduled automations.",
 });
 
-export const AutomationConditionOperatorSchema = Schema.Literals([
+const AutomationConditionOperatorSchema = Schema.Literals([
   "eq",
   "neq",
   "gt",
@@ -93,7 +106,7 @@ export const AutomationConditionOperatorSchema = Schema.Literals([
   description: "Comparison operator evaluated against a fact path.",
 });
 
-export const AutomationConditionValueSchema = Schema.Union([
+const AutomationConditionValueSchema = Schema.Union([
   Schema.String,
   Schema.Number,
   Schema.Boolean,
@@ -101,44 +114,42 @@ export const AutomationConditionValueSchema = Schema.Union([
   Schema.Array(Schema.Union([Schema.String, Schema.Number, Schema.Boolean])),
 ]).annotate({ identifier: "AutomationConditionValue" });
 
-export const AutomationConditionSchema = Schema.Struct({
+const AutomationConditionSchema = Schema.Struct({
   fact: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)),
   operator: AutomationConditionOperatorSchema,
   value: Schema.optionalKey(AutomationConditionValueSchema),
 }).annotate({ identifier: "AutomationCondition" });
 
-export const AutomationEventTriggerSchema = Schema.Struct({
+const AutomationEventTriggerSchema = Schema.Struct({
   type: Schema.Literal("event"),
   event: AutomationEventTriggerNameSchema,
   filter: Schema.optionalKey(Schema.Array(AutomationConditionSchema).check(Schema.isMaxLength(20))),
 }).annotate({ identifier: "AutomationEventTrigger" });
 
-export const AutomationSchedulePostSubjectSchema = Schema.Struct({
+const AutomationSchedulePostSubjectSchema = Schema.Struct({
   each: Schema.Literal("post"),
   publishedWithin: Schema.String.check(Schema.isPattern(/^\d+[mhd]$/u), Schema.isMaxLength(16)),
   socialAccountIds: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(50))),
   platforms: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(20))),
 }).annotate({ identifier: "AutomationSchedulePostSubject" });
 
-export const AutomationScheduleTriggerSchema = Schema.Struct({
+const AutomationScheduleTriggerSchema = Schema.Struct({
   type: Schema.Literal("schedule"),
   every: AutomationScheduleIntervalSchema,
   subjects: AutomationSchedulePostSubjectSchema,
   filter: Schema.optionalKey(Schema.Array(AutomationConditionSchema).check(Schema.isMaxLength(20))),
 }).annotate({ identifier: "AutomationScheduleTrigger" });
 
-export const AutomationTriggerSchema = Schema.Union([
+const AutomationTriggerSchema = Schema.Union([
   AutomationEventTriggerSchema,
   AutomationScheduleTriggerSchema,
 ]).annotate({ identifier: "AutomationTrigger" });
 
-export const AutomationNotifyChannelSchema = Schema.Literals([
-  "slack",
-  "email",
-  "webhook",
-]).annotate({ identifier: "AutomationNotifyChannel" });
+const AutomationNotifyChannelSchema = Schema.Literals(["slack", "email", "webhook"]).annotate({
+  identifier: "AutomationNotifyChannel",
+});
 
-export const AutomationNotifyStepSchema = Schema.Struct({
+const AutomationNotifyStepSchema = Schema.Struct({
   type: Schema.Literal("notify.send"),
   channel: AutomationNotifyChannelSchema,
   target: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)),
@@ -146,7 +157,7 @@ export const AutomationNotifyStepSchema = Schema.Struct({
   message: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2000)),
 }).annotate({ identifier: "AutomationNotifyStep" });
 
-export const AutomationWebhookStepSchema = Schema.Struct({
+const AutomationWebhookStepSchema = Schema.Struct({
   type: Schema.Literal("webhook.call"),
   url: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048)),
   method: Schema.optionalKey(Schema.Literals(["POST", "PUT"])),
@@ -154,7 +165,7 @@ export const AutomationWebhookStepSchema = Schema.Struct({
   body: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
 }).annotate({ identifier: "AutomationWebhookStep" });
 
-export const AutomationBoostPostStepSchema = Schema.Struct({
+const AutomationBoostPostStepSchema = Schema.Struct({
   type: Schema.Literal("ads.boost_post"),
   adAccountId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
   budgetAmount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
@@ -163,24 +174,22 @@ export const AutomationBoostPostStepSchema = Schema.Struct({
   durationDays: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 90 })),
 }).annotate({ identifier: "AutomationBoostPostStep" });
 
-export const AutomationEnrollSequenceStepSchema = Schema.Struct({
+const AutomationEnrollSequenceStepSchema = Schema.Struct({
   type: Schema.Literal("enroll_sequence"),
-  sequenceId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
-  contactIdPath: Schema.optionalKey(
-    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)),
-  ),
+  sequenceId: nonEmptyString(160),
+  contactIdPath: optionalNonEmptyString(120),
 }).annotate({ identifier: "AutomationEnrollSequenceStep" });
 
-export const AutomationApprovalRequestStepSchema = Schema.Struct({
+const AutomationApprovalRequestStepSchema = Schema.Struct({
   type: Schema.Literal("approval.request"),
-  title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
-  summary: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1000))),
+  title: nonEmptyString(200),
+  summary: optionalMaxString(1000),
   expiresIn: Schema.optionalKey(
     Schema.String.check(Schema.isPattern(/^\d+[mhd]$/u), Schema.isMaxLength(16)),
   ),
 }).annotate({ identifier: "AutomationApprovalRequestStep" });
 
-export const AutomationStepSchema = Schema.Union([
+const AutomationStepSchema = Schema.Union([
   AutomationNotifyStepSchema,
   AutomationWebhookStepSchema,
   AutomationBoostPostStepSchema,
@@ -188,25 +197,18 @@ export const AutomationStepSchema = Schema.Union([
   AutomationApprovalRequestStepSchema,
 ]).annotate({ identifier: "AutomationStep" });
 
-export const AutomationSpecInputSchema = Schema.Struct({
-  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
-  description: Schema.String.check(Schema.isMaxLength(500)).pipe(Schema.NullOr, Schema.optionalKey),
+const AutomationSpecInputSchema = Schema.Struct({
+  name: nonEmptyString(160),
+  description: nullableOptionalString(500),
   kind: Schema.Literals(["event", "schedule"]),
   trigger: AutomationTriggerSchema,
-  conditions: Schema.optionalKey(
-    Schema.Array(AutomationConditionSchema).check(Schema.isMaxLength(20)),
-  ),
-  steps: Schema.Array(AutomationStepSchema).check(Schema.isMinLength(1), Schema.isMaxLength(20)),
-  cooldownSeconds: Schema.optionalKey(
-    Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 86_400 * 30 })),
-  ),
-  maxChangesPerDay: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000 })).pipe(
-    Schema.NullOr,
-    Schema.optionalKey,
-  ),
+  conditions: optionalBoundedArray(AutomationConditionSchema, 20),
+  steps: nonEmptyBoundedArray(AutomationStepSchema, 20),
+  cooldownSeconds: Schema.optionalKey(boundedInt(0, 86_400 * 30)),
+  maxChangesPerDay: nullableOptional(boundedInt(1, 10_000)),
 }).annotate({ identifier: "AutomationSpecInput" });
 
-export const CreateAutomationBodySchema = Schema.Struct({
+const CreateAutomationBodySchema = Schema.Struct({
   ...AutomationSpecInputSchema.fields,
   activate: Schema.optionalKey(Schema.Boolean),
 }).annotate({ identifier: "CreateAutomationBody" });
@@ -225,18 +227,10 @@ export const AutomationSummarySchema = Schema.Struct({
   updatedAt: Schema.DateTimeUtc,
 }).annotate({ identifier: "AutomationSummary" });
 
-export const AutomationListResponseSchema = Schema.Struct({
+const AutomationListResponseSchema = Schema.Struct({
   items: Schema.Array(AutomationSummarySchema),
-  nextCursor: Schema.NullOr(Schema.String),
+  nextCursor: nullableString,
 }).annotate({ identifier: "AutomationListResponse" });
-
-export const AutomationStepOutcomeSchema = Schema.Struct({
-  stepIndex: Schema.Int,
-  stepType: Schema.String,
-  status: Schema.Literals(["succeeded", "failed", "skipped", "waiting_approval"]),
-  actionId: Schema.NullOr(Schema.String),
-  errorCode: Schema.NullOr(Schema.String),
-}).annotate({ identifier: "AutomationStepOutcome" });
 
 export const AutomationRunSchema = Schema.Struct({
   id: Schema.String,
@@ -260,7 +254,7 @@ export const AutomationRunSchema = Schema.Struct({
   finishedAt: Schema.NullOr(Schema.DateTimeUtc),
 }).annotate({ identifier: "AutomationRun" });
 
-export const AutomationRunsListSchema = Schema.Struct({
+const AutomationRunsListSchema = Schema.Struct({
   items: Schema.Array(AutomationRunSchema),
   nextCursor: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "AutomationRunsList" });
@@ -274,7 +268,7 @@ export const AutomationCheckSchema = Schema.Struct({
   checkedAt: Schema.DateTimeUtc,
 }).annotate({ identifier: "AutomationCheck" });
 
-export const AutomationChecksListSchema = Schema.Struct({
+const AutomationChecksListSchema = Schema.Struct({
   items: Schema.Array(AutomationCheckSchema),
   nextCursor: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "AutomationChecksList" });
@@ -290,12 +284,12 @@ export const AutomationActionLogSchema = Schema.Struct({
   executedAt: Schema.DateTimeUtc,
 }).annotate({ identifier: "AutomationActionLog" });
 
-export const AutomationActionsListSchema = Schema.Struct({
+const AutomationActionsListSchema = Schema.Struct({
   items: Schema.Array(AutomationActionLogSchema),
   nextCursor: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "AutomationActionsList" });
 
-export const AutomationCatalogSchema = Schema.Struct({
+const AutomationCatalogSchema = Schema.Struct({
   triggers: Schema.Array(
     Schema.Struct({
       id: Schema.String,
@@ -333,14 +327,14 @@ export const AutomationCatalogSchema = Schema.Struct({
   ),
 }).annotate({ identifier: "AutomationCatalog" });
 
-export const AutomationTestSampleSchema = Schema.Struct({
+const AutomationTestSampleSchema = Schema.Struct({
   automationId: Schema.String,
   triggerType: Schema.String,
   source: Schema.Literals(["recent", "synthetic"]),
   sample: Schema.Record(Schema.String, Schema.Unknown),
 }).annotate({ identifier: "AutomationTestSample" });
 
-export const AutomationSimulationResultSchema = Schema.Struct({
+const AutomationSimulationResultSchema = Schema.Struct({
   matched: Schema.Boolean,
   conditions: Schema.Array(
     Schema.Struct({
@@ -354,11 +348,11 @@ export const AutomationSimulationResultSchema = Schema.Struct({
   sample: Schema.Record(Schema.String, Schema.Unknown),
 }).annotate({ identifier: "AutomationSimulationResult" });
 
-export const AutomationTestBodySchema = Schema.Struct({
+const AutomationTestBodySchema = Schema.Struct({
   sample: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
 }).annotate({ identifier: "AutomationTestBody" });
 
-export const AutomationPreviewSpecBodySchema = Schema.Struct({
+const AutomationPreviewSpecBodySchema = Schema.Struct({
   spec: AutomationSpecInputSchema,
   sample: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
 }).annotate({ identifier: "AutomationPreviewSpecBody" });
@@ -373,13 +367,13 @@ const updateHeaders = {
   ),
 };
 
-export const AdAccountControlSchema = Schema.Struct({
+const AdAccountControlSchema = Schema.Struct({
   paused: Schema.Boolean,
   dailyRaiseLimitPercent: Schema.NullOr(Schema.Number),
   dailyRaiseLimitAmount: Schema.NullOr(Schema.Int),
 }).annotate({ identifier: "AdAccountControl" });
 
-export const AutomationControlsSchema = Schema.Struct({
+const AutomationControlsSchema = Schema.Struct({
   paused: Schema.Boolean,
   allowancePaused: Schema.Boolean,
   allowancePauseReason: Schema.NullOr(Schema.String),
@@ -387,36 +381,32 @@ export const AutomationControlsSchema = Schema.Struct({
   adAccounts: Schema.Record(Schema.String, AdAccountControlSchema),
 }).annotate({ identifier: "AutomationControls" });
 
-export const UpdateControlsBodySchema = Schema.Struct({
+const UpdateControlsBodySchema = Schema.Struct({
   paused: Schema.optionalKey(Schema.Boolean),
-  defaultDailyRaiseLimitPercent: Schema.Number.check(
-    Schema.isBetween({ minimum: 0, maximum: 1000 }),
-  ).pipe(Schema.NullOr, Schema.optionalKey),
+  defaultDailyRaiseLimitPercent: nullableOptional(
+    Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1000 })),
+  ),
 }).annotate({ identifier: "UpdateControlsBody" });
 
-export const UpdateAdAccountControlsBodySchema = Schema.Struct({
-  adAccountId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
+const UpdateAdAccountControlsBodySchema = Schema.Struct({
+  adAccountId: nonEmptyString(160),
   paused: Schema.optionalKey(Schema.Boolean),
-  dailyRaiseLimitPercent: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1000 })).pipe(
-    Schema.NullOr,
-    Schema.optionalKey,
+  dailyRaiseLimitPercent: nullableOptional(
+    Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1000 })),
   ),
-  dailyRaiseLimitAmount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(
-    Schema.NullOr,
-    Schema.optionalKey,
-  ),
+  dailyRaiseLimitAmount: nullableOptional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
 }).annotate({ identifier: "UpdateAdAccountControlsBody" });
 
-export const BacktestSpecBodySchema = Schema.Struct({
+const BacktestSpecBodySchema = Schema.Struct({
   spec: AdRuleSpecInputSchema,
   days: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 30, maximum: 90 }))),
 }).annotate({ identifier: "BacktestSpecBody" });
 
-export const BacktestExistingBodySchema = Schema.Struct({
+const BacktestExistingBodySchema = Schema.Struct({
   days: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 30, maximum: 90 }))),
 }).annotate({ identifier: "BacktestExistingBody" });
 
-export const BacktestMatchEventSchema = Schema.Struct({
+const BacktestMatchEventSchema = Schema.Struct({
   day: Schema.String,
   objectId: Schema.String,
   objectName: Schema.String,
@@ -428,7 +418,7 @@ export const BacktestMatchEventSchema = Schema.Struct({
   proposedBudget: Schema.NullOr(Schema.Number),
 }).annotate({ identifier: "BacktestMatchEvent" });
 
-export const BacktestReportSchema = Schema.Struct({
+const BacktestReportSchema = Schema.Struct({
   days: Schema.Int,
   adAccountId: Schema.String,
   level: AdObjectLevelSchema,
@@ -441,7 +431,7 @@ export const BacktestReportSchema = Schema.Struct({
   events: Schema.Array(BacktestMatchEventSchema),
 }).annotate({ identifier: "BacktestReport" });
 
-export const AutomationApprovalStatusSchema = Schema.Literals([
+const AutomationApprovalStatusSchema = Schema.Literals([
   "pending",
   "approved",
   "rejected",
@@ -452,32 +442,32 @@ export const AutomationApprovalSummarySchema = Schema.Struct({
   id: Schema.String,
   automationId: Schema.String,
   runId: Schema.String,
-  stepIndex: Schema.Int,
+  ...stepIndexField,
   actionType: Schema.String,
   title: Schema.String,
-  summary: Schema.NullOr(Schema.String),
+  summary: nullableString,
   status: AutomationApprovalStatusSchema,
-  decidedBy: Schema.NullOr(Schema.String),
-  decisionReason: Schema.NullOr(Schema.String),
+  decidedBy: nullableString,
+  decisionReason: nullableString,
   expiresAt: Schema.DateTimeUtc,
   decidedAt: Schema.NullOr(Schema.DateTimeUtc),
   createdAt: Schema.DateTimeUtc,
 }).annotate({ identifier: "AutomationApprovalSummary" });
 
-export const AutomationApprovalPageSchema = Schema.Struct({
+const AutomationApprovalPageSchema = Schema.Struct({
   items: Schema.Array(AutomationApprovalSummarySchema),
-  nextCursor: Schema.NullOr(Schema.String),
+  nextCursor: nullableString,
 }).annotate({ identifier: "AutomationApprovalPage" });
 
-export const ApproveAutomationBodySchema = Schema.Struct({
-  note: Schema.String.check(Schema.isMaxLength(500)).pipe(Schema.NullOr, Schema.optionalKey),
+const ApproveAutomationBodySchema = Schema.Struct({
+  note: nullableOptionalString(500),
 }).annotate({ identifier: "ApproveAutomationBody" });
 
-export const RejectAutomationBodySchema = Schema.Struct({
+const RejectAutomationBodySchema = Schema.Struct({
   reason: Schema.String.check(Schema.isMaxLength(500)).pipe(Schema.NullOr, Schema.optionalKey),
 }).annotate({ identifier: "RejectAutomationBody" });
 
-export const TemplateCategorySchema = Schema.Literals([
+const TemplateCategorySchema = Schema.Literals([
   "alerts",
   "growth",
   "messaging",
@@ -498,50 +488,45 @@ export const AutomationTemplateSummarySchema = Schema.Struct({
   updatedAt: Schema.DateTimeUtc,
 }).annotate({ identifier: "AutomationTemplateSummary" });
 
-export const AutomationTemplatePageSchema = Schema.Struct({
+const AutomationTemplatePageSchema = Schema.Struct({
   items: Schema.Array(AutomationTemplateSummarySchema),
   nextCursor: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "AutomationTemplatePage" });
 
-export const CreateAutomationTemplateBodySchema = Schema.Struct({
-  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
-  description: Schema.String.check(Schema.isMaxLength(500)).pipe(Schema.NullOr, Schema.optionalKey),
+const templateSpecSchema = Schema.Record(Schema.String, Schema.Unknown);
+const templateTagsField = optionalBoundedArray(nonEmptyString(40), 12);
+
+const CreateAutomationTemplateBodySchema = Schema.Struct({
+  name: nonEmptyString(160),
+  description: nullableOptionalString(500),
   category: TemplateCategorySchema,
   kind: AutomationKindSchema,
-  spec: Schema.Record(Schema.String, Schema.Unknown),
-  tags: Schema.optionalKey(
-    Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40))).check(
-      Schema.isMaxLength(12),
-    ),
-  ),
+  spec: templateSpecSchema,
+  tags: templateTagsField,
 }).annotate({ identifier: "CreateAutomationTemplateBody" });
 
-export const UpdateAutomationTemplateBodySchema = Schema.Struct({
-  name: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160))),
-  description: Schema.String.check(Schema.isMaxLength(500)).pipe(Schema.NullOr, Schema.optionalKey),
+const UpdateAutomationTemplateBodySchema = Schema.Struct({
+  name: optionalNonEmptyString(160),
+  description: nullableOptionalString(500),
   category: Schema.optionalKey(TemplateCategorySchema),
-  spec: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
-  tags: Schema.optionalKey(
-    Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40))).check(
-      Schema.isMaxLength(12),
-    ),
-  ),
+  spec: Schema.optionalKey(templateSpecSchema),
+  tags: templateTagsField,
 }).annotate({ identifier: "UpdateAutomationTemplateBody" });
 
-export const TemplateInstallTargetSchema = Schema.Struct({
+const TemplateInstallTargetSchema = Schema.Struct({
   name: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160))),
   activate: Schema.optionalKey(Schema.Boolean),
   overrides: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
 }).annotate({ identifier: "TemplateInstallTarget" });
 
-export const InstallAutomationTemplateBodySchema = Schema.Struct({
+const InstallAutomationTemplateBodySchema = Schema.Struct({
   targets: Schema.Array(TemplateInstallTargetSchema).check(
     Schema.isMinLength(1),
     Schema.isMaxLength(25),
   ),
 }).annotate({ identifier: "InstallAutomationTemplateBody" });
 
-export const TemplateInstallTargetResultSchema = Schema.Struct({
+const TemplateInstallTargetResultSchema = Schema.Struct({
   index: Schema.Int,
   ok: Schema.Boolean,
   id: Schema.NullOr(Schema.String),
@@ -558,12 +543,12 @@ const templateInstallResultFields = {
   results: Schema.Array(TemplateInstallTargetResultSchema),
 };
 
-export const TemplateInstallCreatedSchema = Schema.Struct({
+const TemplateInstallCreatedSchema = Schema.Struct({
   outcome: Schema.Literal("created"),
   ...templateInstallResultFields,
 }).annotate({ identifier: "TemplateInstallCreated" });
 
-export const TemplateInstallPartialSchema = Schema.Struct({
+const TemplateInstallPartialSchema = Schema.Struct({
   outcome: Schema.Literal("partial"),
   ...templateInstallResultFields,
 }).annotate({ identifier: "TemplateInstallPartial" });
@@ -1032,14 +1017,11 @@ export class AutomationsGroup extends HttpApiGroup.make("automations")
         AutomationApprovalAlreadyDecided,
       ],
     }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Reject a pending automation request",
-        description:
-          "Rejects a pending `approval.request` step and marks the paused run as skipped (`approval_rejected`). Needs automations:approve.",
-      }),
+      endpointDocs(
+        "Reject a pending automation request",
+        "Rejects a pending `approval.request` step and marks the paused run as skipped (`approval_rejected`). Needs automations:approve.",
+      ),
     ),
   )
-  .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/peal-api/automations", "Automations") }),
-  )
+  .annotateMerge(groupDocs("/peal-api/automations", "Automations"))
   .prefix("/api/v1/automations") {}

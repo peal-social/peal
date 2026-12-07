@@ -13,8 +13,8 @@ import { Listed, PostIndex, PostRow, parseCursor, Result, Sort } from "./PostInd
 import { PostLedger } from "./PostLedger.projection.ts";
 
 /** How many posts a page holds, unless `take` says otherwise, and at most. */
-export const defaultPageSize = 30;
-export const maxPageSize = 100;
+const defaultPageSize = 30;
+const maxPageSize = 100;
 
 /** The most ids one filter names. */
 export const maxFilterIds = 50;

@@ -11,7 +11,7 @@ import { kindOf } from "./Brief.ts";
 import { Generation } from "./Generation.aggregate.ts";
 
 /** No generation has this id in a workspace the caller may read. */
-export class GenerationNotFound extends Domain.Rejection(
+class GenerationNotFound extends Domain.Rejection(
   "GenerationNotFound",
   {},
   { httpApiStatus: 404, description: "No generation has this id." },

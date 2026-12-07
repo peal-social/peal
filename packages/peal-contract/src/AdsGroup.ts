@@ -65,11 +65,11 @@ import { pageOf, pageQuery } from "./Page.ts";
 // networks this server offers (`/api/v1/ads`). Connecting an ad account goes
 // through the network's sign-in in the web app.
 
-export const maxAdAccountPageSize = 200;
+const maxAdAccountPageSize = 200;
 export const defaultAdAccountPageSize = 50;
-export const maxBoostPageSize = 100;
+const maxBoostPageSize = 100;
 export const defaultBoostPageSize = 30;
-export const maxCampaignPageSize = 200;
+const maxCampaignPageSize = 200;
 export const defaultCampaignPageSize = 50;
 /** The most days an insights read may span (13 months plus 1 month retention). */
 export const maxInsightsRangeDays = 396;
@@ -95,10 +95,9 @@ export const AdNetworkModeSchema = Schema.Literals(["off", "read", "spend"]).ann
   description:
     "`off`: disabled on this server; `read`: accounts connect and campaigns and insights are read without spending; `spend`: boosting is enabled on accounts whose owner allowed spending.",
 });
-export type AdNetworkMode = typeof AdNetworkModeSchema.Type;
 
 /** Structured capability matrix for one ad network. */
-export const AdNetworkCapabilitiesSchema = Schema.Struct({
+const AdNetworkCapabilitiesSchema = Schema.Struct({
   postBoost: Schema.Boolean,
   standaloneCreate: Schema.Boolean,
   hierarchyCrud: Schema.Boolean,
@@ -121,7 +120,7 @@ export const AdNetworkCapabilitiesSchema = Schema.Struct({
 export type AdNetworkCapabilities = typeof AdNetworkCapabilitiesSchema.Type;
 
 /** One ad network and what this server offers of it. */
-export const AdNetworkOfferSchema = Schema.Struct({
+const AdNetworkOfferSchema = Schema.Struct({
   network: AdNetworkSchema,
   mode: AdNetworkModeSchema,
   /** Whether the network can ever spend. */
@@ -132,23 +131,21 @@ export const AdNetworkOfferSchema = Schema.Struct({
   identifier: "AdNetworkOffer",
   description: "One ad network and what this server offers of it.",
 });
-export type AdNetworkOffer = typeof AdNetworkOfferSchema.Type;
 
-export const AdNetworkListSchema = Schema.Struct({
+const AdNetworkListSchema = Schema.Struct({
   items: Schema.Array(AdNetworkOfferSchema),
 }).annotate({
   identifier: "AdNetworkList",
   description: "Every ad network Peal supports and its mode on this server.",
 });
-export type AdNetworkList = typeof AdNetworkListSchema.Type;
 
 /** An ISO 4217 currency code in capitals (`EUR`, `USD`). */
-export const AdCurrencySchema = Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/u)).annotate({
+const AdCurrencySchema = Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/u)).annotate({
   description: "An ISO 4217 currency code in capitals (`EUR`, `USD`).",
 });
 
 /** An integer amount in the currency's minor units (cents for EUR and USD, yen for JPY). */
-export const AdAmountSchema = Schema.Int.check(
+const AdAmountSchema = Schema.Int.check(
   Schema.isBetween({ minimum: 0, maximum: maxAdMoneyAmount }),
 ).annotate({
   description:
@@ -156,7 +153,7 @@ export const AdAmountSchema = Schema.Int.check(
 });
 
 /** Money in minor units of one ISO 4217 currency. */
-export const AdMoneySchema = Schema.Struct({
+const AdMoneySchema = Schema.Struct({
   amount: AdAmountSchema,
   currency: AdCurrencySchema,
 }).annotate({
@@ -164,7 +161,6 @@ export const AdMoneySchema = Schema.Struct({
   description:
     "An integer amount in the minor units of its ISO 4217 currency. Amounts of different currencies are never added, compared or converted.",
 });
-export type AdMoney = typeof AdMoneySchema.Type;
 
 /** Whether the ad network lets an ad account run ads. */
 export const AdAccountStatusSchema = Schema.Literals([
@@ -180,7 +176,6 @@ export const AdAccountStatusSchema = Schema.Literals([
   description:
     "The account's standing at its ad network: only an `active` account can run new boosts.",
 });
-export type AdAccountStatus = typeof AdAccountStatusSchema.Type;
 
 /** Where a boost's ceiling commitment stands. */
 export const AdCommitmentStandingSchema = Schema.Literals(["open", "paused", "closed"]).annotate({
@@ -188,10 +183,9 @@ export const AdCommitmentStandingSchema = Schema.Literals(["open", "paused", "cl
   description:
     "`open` while the boost is requested, active or unconfirmed; `paused` while paused; `closed` once completed, stopped or failed.",
 });
-export type AdCommitmentStanding = typeof AdCommitmentStandingSchema.Type;
 
 /** What one boost commits against the ad account's monthly ceiling. */
-export const AdCommitmentSchema = Schema.Struct({
+const AdCommitmentSchema = Schema.Struct({
   boostId: Schema.String.annotate({ description: "The boost holding this commitment." }),
   months: Schema.Array(
     Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}$/u)).annotate({
@@ -204,10 +198,9 @@ export const AdCommitmentSchema = Schema.Struct({
   identifier: "AdCommitment",
   description: "What one boost commits against an ad account's monthly spending ceiling.",
 });
-export type AdCommitment = typeof AdCommitmentSchema.Type;
 
 /** Spending authorization and commitments on one ad account for this workspace. */
-export const AdAccountSpendingSchema = Schema.Struct({
+const AdAccountSpendingSchema = Schema.Struct({
   enabled: Schema.Boolean.annotate({
     description:
       "Whether an owner of this workspace has allowed the account to spend through Peal.",
@@ -248,7 +241,7 @@ const adAccountBaseFields = {
 };
 
 /** One connected ad account on the list. */
-export const AdAccountSchema = Schema.Struct({
+const AdAccountSchema = Schema.Struct({
   ...adAccountBaseFields,
   spendCap: Schema.NullOr(AdAmountSchema).annotate({
     description:
@@ -265,34 +258,31 @@ export const AdAccountSchema = Schema.Struct({
   identifier: "AdAccount",
   description: "A connected ad account with the network's last reported spend cap and read time.",
 });
-export type AdAccount = typeof AdAccountSchema.Type;
 
-export const AdAccountPageSchema = pageOf(AdAccountSchema, "AdAccountPage");
+const AdAccountPageSchema = pageOf(AdAccountSchema, "AdAccountPage");
 
 /** One connected ad account with its spending ceiling and commitments. */
-export const AdAccountDetailsSchema = Schema.Struct({
+const AdAccountDetailsSchema = Schema.Struct({
   ...adAccountBaseFields,
   spending: AdAccountSpendingSchema,
 }).annotate({
   identifier: "AdAccountDetails",
   description: "A connected ad account with its Peal spending authorization and commitments.",
 });
-export type AdAccountDetails = typeof AdAccountDetailsSchema.Type;
 
 /** Request body to allow spending on an ad account or change its monthly ceiling. */
-export const AllowSpendingSchema = Schema.Struct({
+const AllowSpendingSchema = Schema.Struct({
   ceiling: AdMoneySchema,
 }).annotate({
   identifier: "AllowSpending",
   description:
     "The monthly spending ceiling to authorize on the ad account, in integer minor units of the account's own currency. Must be greater than zero.",
 });
-export type AllowSpendingRequest = typeof AllowSpendingSchema.Type;
 
 // --- Boosts ----------------------------------------------------------------
 
 /** Where a boost stands in its lifecycle. */
-export const BoostStatusSchema = Schema.Literals([
+const BoostStatusSchema = Schema.Literals([
   "requested",
   "active",
   "paused",
@@ -326,7 +316,6 @@ export const BoostFailureReasonSchema = Schema.Literals([
   identifier: "BoostFailureReason",
   description: "The coded reason a boost failed before spending.",
 });
-export type BoostFailureReason = typeof BoostFailureReasonSchema.Type;
 
 /** A rule a boost request broke. */
 export const BoostViolationSchema = Schema.Literals([
@@ -342,7 +331,6 @@ export const BoostViolationSchema = Schema.Literals([
   identifier: "BoostViolation",
   description: "A validation rule a boost request violated.",
 });
-export type BoostViolation = typeof BoostViolationSchema.Type;
 
 /** Special ad category declaration; Peal boosts `none` only. */
 export const SpecialAdCategorySchema = Schema.Literals([
@@ -356,10 +344,9 @@ export const SpecialAdCategorySchema = Schema.Literals([
   description:
     "The legal ad category declaration. Peal only boosts `none` and refuses regulated categories.",
 });
-export type SpecialAdCategory = typeof SpecialAdCategorySchema.Type;
 
 /** A boost's budget in integer minor units of its ad account's currency. */
-export const BoostBudgetSchema = Schema.Union([
+const BoostBudgetSchema = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("daily").annotate({
       description:
@@ -379,10 +366,9 @@ export const BoostBudgetSchema = Schema.Union([
   description:
     "A boost's budget in integer minor units of the account's currency: either `daily` or `lifetime`.",
 });
-export type BoostBudget = typeof BoostBudgetSchema.Type;
 
 /** Audience targeting for a boost. */
-export const BoostTargetingSchema = Schema.Struct({
+const BoostTargetingSchema = Schema.Struct({
   countries: Schema.Array(
     Schema.String.check(Schema.isPattern(/^[A-Z]{2}$/u)).annotate({
       description: "An ISO 3166-1 alpha-2 country code in capitals (`FR`, `US`).",
@@ -400,10 +386,9 @@ export const BoostTargetingSchema = Schema.Struct({
   identifier: "BoostTargeting",
   description: "Countries and age bounds the boosted post is shown to.",
 });
-export type BoostTargeting = typeof BoostTargetingSchema.Type;
 
 /** Objects created at the ad network for a boost. */
-export const BoostObjectsSchema = Schema.Struct({
+const BoostObjectsSchema = Schema.Struct({
   campaignId: Schema.NullOr(Schema.String).annotate({
     description: "The campaign id at the ad network; null until created.",
   }),
@@ -417,10 +402,9 @@ export const BoostObjectsSchema = Schema.Struct({
   identifier: "BoostObjects",
   description: "The network object ids created for this boost.",
 });
-export type BoostObjects = typeof BoostObjectsSchema.Type;
 
 /** Request body to boost a published post (or dry-run with `validateOnly: true`). */
-export const NewBoostSchema = Schema.Struct({
+const NewBoostSchema = Schema.Struct({
   boostId: Schema.optionalKey(
     Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,64}$/u)).annotate({
       description:
@@ -470,10 +454,9 @@ export const NewBoostSchema = Schema.Struct({
   identifier: "NewBoost",
   description: "Parameters to boost one published target of a post on a connected ad account.",
 });
-export type NewBoost = typeof NewBoostSchema.Type;
 
 /** Full details of one boost. */
-export const BoostSchema = Schema.Struct({
+const BoostSchema = Schema.Struct({
   id: Schema.String.annotate({ description: "The boost id." }),
   adAccountId: Schema.String.annotate({ description: "The ad account running this boost." }),
   postId: Schema.String.annotate({ description: "The promoted post id." }),
@@ -525,7 +508,7 @@ export const BoostSchema = Schema.Struct({
 export type Boost = typeof BoostSchema.Type;
 
 /** One boost row on the list. */
-export const BoostItemSchema = Schema.Struct({
+const BoostItemSchema = Schema.Struct({
   id: Schema.String.annotate({ description: "The boost id." }),
   adAccountId: Schema.String.annotate({ description: "The ad account running this boost." }),
   postId: Schema.String.annotate({ description: "The promoted post id." }),
@@ -539,12 +522,11 @@ export const BoostItemSchema = Schema.Struct({
   identifier: "BoostItem",
   description: "Summary of a boost on the workspace list.",
 });
-export type BoostItem = typeof BoostItemSchema.Type;
 
-export const BoostPageSchema = pageOf(BoostItemSchema, "BoostPage");
+const BoostPageSchema = pageOf(BoostItemSchema, "BoostPage");
 
 /** Result of requesting a boost or running a `validateOnly: true` dry-run. */
-export const BoostResultSchema = Schema.Struct({
+const BoostResultSchema = Schema.Struct({
   dryRun: Schema.Boolean.annotate({
     description:
       "True when `validateOnly: true` was sent: no boost was created and no spend was committed.",
@@ -567,7 +549,6 @@ export const BoostResultSchema = Schema.Struct({
   identifier: "BoostResult",
   description: "The created boost and its ceiling commitment, or the dry-run validation result.",
 });
-export type BoostResult = typeof BoostResultSchema.Type;
 
 // --- Campaigns & Insights --------------------------------------------------
 
@@ -592,10 +573,9 @@ export const AdCampaignStatusSchema = Schema.Literals([
   description:
     "A campaign's standing as last read from its ad network (`archived` when a complete sync no longer lists it).",
 });
-export type AdCampaignStatus = typeof AdCampaignStatusSchema.Type;
 
 /** One campaign on a connected ad account. */
-export const AdCampaignSchema = Schema.Struct({
+const AdCampaignSchema = Schema.Struct({
   id: Schema.String.annotate({ description: "The campaign id at the ad network." }),
   name: Schema.String.annotate({ description: "The campaign name as the ad network gave it." }),
   status: AdCampaignStatusSchema,
@@ -603,9 +583,8 @@ export const AdCampaignSchema = Schema.Struct({
   identifier: "AdCampaign",
   description: "A campaign on a connected ad account, as last read from its ad network.",
 });
-export type AdCampaign = typeof AdCampaignSchema.Type;
 
-export const AdCampaignPageSchema = pageOf(AdCampaignSchema, "AdCampaignPage");
+const AdCampaignPageSchema = pageOf(AdCampaignSchema, "AdCampaignPage");
 
 const insightMetricFields = {
   spend: AdAmountSchema,
@@ -618,25 +597,23 @@ const insightMetricFields = {
 };
 
 /** Aggregated ad performance metrics over a range or lifetime. */
-export const AdInsightTotalsSchema = Schema.Struct(insightMetricFields).annotate({
+const AdInsightTotalsSchema = Schema.Struct(insightMetricFields).annotate({
   identifier: "AdInsightTotals",
   description:
     "Aggregated spend (in minor units of the account's currency), impressions, clicks and results. Reach is omitted because unique people do not add across days or ads.",
 });
-export type AdInsightTotals = typeof AdInsightTotalsSchema.Type;
 
 /** One calendar day of account-level ad insights. */
-export const AdInsightDaySchema = Schema.Struct({
+const AdInsightDaySchema = Schema.Struct({
   day: AdCalendarDaySchema,
   ...insightMetricFields,
 }).annotate({
   identifier: "AdInsightDay",
   description: "One day's aggregated campaign numbers in the ad account's calendar.",
 });
-export type AdInsightDay = typeof AdInsightDaySchema.Type;
 
 /** Account-level daily insights and totals over a date range. */
-export const AccountInsightsSchema = Schema.Struct({
+const AccountInsightsSchema = Schema.Struct({
   adAccountId: Schema.String.annotate({ description: "The connected ad account id." }),
   currency: AdCurrencySchema,
   since: AdCalendarDaySchema,
@@ -650,10 +627,9 @@ export const AccountInsightsSchema = Schema.Struct({
   description:
     "Daily campaign spend, impressions, clicks and results for one connected ad account, with range totals.",
 });
-export type AccountInsights = typeof AccountInsightsSchema.Type;
 
 /** One campaign's aggregated insights over a date range. */
-export const CampaignInsightSchema = Schema.Struct({
+const CampaignInsightSchema = Schema.Struct({
   campaignId: Schema.String.annotate({ description: "The campaign id at the ad network." }),
   name: Schema.String.annotate({ description: "The campaign name as last read." }),
   status: AdCampaignStatusSchema,
@@ -662,10 +638,9 @@ export const CampaignInsightSchema = Schema.Struct({
   identifier: "CampaignInsight",
   description: "One campaign's totals over the requested date range.",
 });
-export type CampaignInsight = typeof CampaignInsightSchema.Type;
 
 /** Campaign-level insights over a date range, ordered by spend descending. */
-export const CampaignInsightsSchema = Schema.Struct({
+const CampaignInsightsSchema = Schema.Struct({
   adAccountId: Schema.String.annotate({ description: "The connected ad account id." }),
   currency: AdCurrencySchema,
   since: AdCalendarDaySchema,
@@ -677,10 +652,9 @@ export const CampaignInsightsSchema = Schema.Struct({
   identifier: "CampaignInsights",
   description: "Per-campaign spend, impressions, clicks and results over a date range.",
 });
-export type CampaignInsights = typeof CampaignInsightsSchema.Type;
 
 /** Paid performance totals for one boost of a post. */
-export const PostInsightBoostSchema = Schema.Struct({
+const PostInsightBoostSchema = Schema.Struct({
   boostId: Schema.String.annotate({ description: "The boost id." }),
   adAccountId: Schema.String.annotate({ description: "The ad account that ran this boost." }),
   status: BoostStatusSchema,
@@ -694,10 +668,9 @@ export const PostInsightBoostSchema = Schema.Struct({
   description:
     "One boost of a post with its lifetime campaign spend, impressions, clicks and results.",
 });
-export type PostInsightBoost = typeof PostInsightBoostSchema.Type;
 
 /** Paid performance across all boosts of one post in the workspace. */
-export const PostInsightsSchema = Schema.Struct({
+const PostInsightsSchema = Schema.Struct({
   postId: Schema.String.annotate({ description: "The workspace's post id." }),
   boosts: Schema.Array(PostInsightBoostSchema).annotate({
     description: `Boosts of this post in the workspace, newest first (at most ${maxPostInsightsBoosts}).`,
@@ -706,7 +679,6 @@ export const PostInsightsSchema = Schema.Struct({
   identifier: "PostInsights",
   description: "Paid numbers across every boost of one post in the workspace.",
 });
-export type PostInsights = typeof PostInsightsSchema.Type;
 
 const boostIdParam = {
   boostId: Schema.String.annotate({ description: "The boost id." }),

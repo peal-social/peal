@@ -20,7 +20,7 @@ import { PostUntracked } from "./UntrackPost.command.ts";
  * Every turn but `putOff` waits for the next one on schedule; a put-off
  * one is tried at the social account's next slot.
  */
-export const RefreshResult = Schema.Literals([
+const RefreshResult = Schema.Literals([
   "counted",
   "missing",
   "failed",

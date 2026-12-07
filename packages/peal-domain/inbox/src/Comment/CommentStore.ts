@@ -31,7 +31,7 @@ export type Author = typeof Author.Type;
  * platform, stable per social account, which the model may compare and keep (one
  * person answered once by an automation) without holding who they are.
  */
-export const CommentFact = Schema.Struct({
+const CommentFact = Schema.Struct({
   commentId: CommentId,
   threadId: ThreadId,
   workspaceId: WorkspaceId,
@@ -53,7 +53,7 @@ export const CommentFact = Schema.Struct({
 export type CommentFact = typeof CommentFact.Type;
 
 /** One read of one thread, as the collector writes it. */
-export interface Read {
+interface Read {
   readonly threadId: ThreadId;
   readonly at: DateTime.Utc;
   /** Whether the answer came whole and the platform gave all it has. */
@@ -120,7 +120,7 @@ export class CommentStore extends Context.Service<
 >()("Peal/Inbox/CommentStore") {}
 
 /** How the workspace dealt with a comment: a reply went out or may have (`answered`), or a member set it aside. */
-export const Mark = Schema.Struct({ answered: Schema.Boolean, archived: Schema.Boolean });
+const Mark = Schema.Struct({ answered: Schema.Boolean, archived: Schema.Boolean });
 export type Mark = typeof Mark.Type;
 
 /** A comment on its thread's page: what it says and who wrote it, never the digest of its author. */

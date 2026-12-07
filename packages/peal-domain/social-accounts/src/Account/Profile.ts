@@ -12,8 +12,8 @@ export const Profile = {
   displayName: Schema.NullOr(Schema.NonEmptyString),
   avatarUrl: Schema.NullOr(Schema.String),
 };
-export const ProfileSchema = Schema.Struct(Profile);
-export type Profile = typeof ProfileSchema.Type;
+const ProfileSchema = Schema.Struct(Profile);
+type Profile = typeof ProfileSchema.Type;
 
 /** The longest name a workspace gives one of its accounts. */
 export const maxLabelLength = 60;
@@ -32,4 +32,4 @@ export const Label = Schema.String.check(
     expected: "a name on one line, without control characters",
   }),
 );
-export type Label = typeof Label.Type;
+type Label = typeof Label.Type;

@@ -15,7 +15,7 @@ export const maxAmount = 1_000_000_000_000;
  * ever rounds.
  */
 export const Amount = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: maxAmount }));
-export type Amount = typeof Amount.Type;
+type Amount = typeof Amount.Type;
 
 /**
  * Money: an amount in the minor units of its currency. Amounts of two
@@ -23,4 +23,4 @@ export type Amount = typeof Amount.Type;
  * refuses.
  */
 export const Money = Schema.Struct({ amount: Amount, currency: Currency });
-export type Money = typeof Money.Type;
+type Money = typeof Money.Type;

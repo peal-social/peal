@@ -20,7 +20,7 @@ export interface ClickRange {
 }
 
 /** The day (UTC) an instant counts in, as its first instant. */
-export const clickDayOf = (instant: DateTime.Utc): DateTime.Utc => DateTime.startOf(instant, "day");
+const clickDayOf = (instant: DateTime.Utc): DateTime.Utc => DateTime.startOf(instant, "day");
 
 const dayMillis = 86_400_000;
 

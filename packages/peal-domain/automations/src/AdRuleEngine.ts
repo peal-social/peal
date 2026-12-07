@@ -1,7 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { AdRuleActivityId, type AdRuleId } from "./AdRule/AdRule.id.ts";
+import { AdRuleActivityId } from "./AdRule/AdRule.id.ts";
 import { AdRuleActivityNotFound, AdRuleActivityNotUndoable } from "./AdRule/AdRule.rejections.ts";
 import { type AdRuleSpec, lookbackWindowToDays } from "./AdRule/AdRuleSpec.ts";
 import { type AdRuleActivityRow, type AdRuleRow, AdRuleStore } from "./AdRule/AdRuleStore.ts";
@@ -21,7 +21,7 @@ import { RunId } from "./Run/Run.id.ts";
 import { RunStore } from "./Run/RunStore.ts";
 
 /** Compute the target budget for a `rebudget` action given the current budget in minor units. */
-export const computeNewBudget = (
+const computeNewBudget = (
   currentBudget: number,
   action: AdRuleSpec["action"],
 ): { readonly newBudget: number; readonly raiseAmount: number; readonly raisePercent: number } => {
@@ -64,7 +64,7 @@ const adFactsOf = (obj: AdObjectMetrics): Readonly<Record<string, unknown>> => (
 });
 
 /** Evaluate a single active ad rule once at `now`, honoring kill switches, daily raise limits, cooldowns, and metering. */
-export const evaluateAdRuleOnce = (rule: AdRuleRow, now: DateTime.Utc) =>
+const evaluateAdRuleOnce = (rule: AdRuleRow, now: DateTime.Utc) =>
   Effect.gen(function* () {
     const adRuleStore = yield* AdRuleStore;
     const runStore = yield* RunStore;
@@ -449,7 +449,7 @@ export const undoAdRuleActivity = (args: {
   });
 
 /** One simulated match event produced by a historical backtest replay. */
-export interface BacktestMatchEvent {
+interface BacktestMatchEvent {
   readonly day: string;
   readonly objectId: string;
   readonly objectName: string;
@@ -462,7 +462,7 @@ export interface BacktestMatchEvent {
 }
 
 /** Dry-run backtest report over 30-90 days of historical insights (zero ad account mutations). */
-export interface BacktestReport {
+interface BacktestReport {
   readonly days: number;
   readonly adAccountId: string;
   readonly level: AdRuleSpec["level"];
@@ -652,5 +652,3 @@ export const backtestAdRule = (args: {
       events,
     } satisfies BacktestReport;
   });
-
-export type { AdRuleId };

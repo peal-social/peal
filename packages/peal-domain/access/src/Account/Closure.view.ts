@@ -14,7 +14,7 @@ import { NotYourAccount } from "./CloseAccount.command.ts";
  * they are the only owner of the workspaces in `workspaceIds`, which others
  * use (`Refused`, the account open again), or done (`Closed`).
  */
-export const ClosureState = Schema.Union([
+const ClosureState = Schema.Union([
   Schema.TaggedStruct("Open", {}),
   Schema.TaggedStruct("Closing", { since: Schema.DateTimeUtc }),
   Schema.TaggedStruct("Refused", {

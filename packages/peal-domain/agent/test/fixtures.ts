@@ -19,7 +19,7 @@ import { Shelf } from "../src/Skill/Shelf.aggregate.ts";
 // Synthetic ids only.
 export const ws = WorkspaceId.make("ws-1");
 export const alice = UserId.make("user-alice");
-export const bob = UserId.make("user-bob");
+const bob = UserId.make("user-bob");
 export const c1 = ConversationId.make("conversation-1");
 export const conversation = Conversation.ref(c1);
 export const aliceDesk = deskId(ws, alice);
@@ -40,7 +40,7 @@ export const redelivering = Story.make(Agent, {
   stub: [Sessions, Changes],
 });
 
-export const user = ["assistant:use"];
+const user = ["assistant:use"];
 export const manager = ["assistant:use", "assistant:configure"];
 
 /** Alice in her own session. */

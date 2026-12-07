@@ -24,16 +24,17 @@ import {
 } from "./Errors.ts";
 import { pageOf, pageQuery } from "./Page.ts";
 import { PlatformSchema } from "./platform.ts";
+import { optionalMaxString } from "./SchemaFields.ts";
 
 // A workspace's files, `/api/v1/media`: declared, sent straight to the
 // bucket with signed requests, completed, then probed until ready.
 
-export const maxMediaPageSize = 100;
-export const defaultMediaPageSize = 30;
+const maxMediaPageSize = 100;
+const defaultMediaPageSize = 30;
 /** The longest description a file keeps, in characters. */
-export const maxAltTextLength = 2000;
+const maxAltTextLength = 2000;
 
-export const MediaStatusSchema = Schema.Literals([
+const MediaStatusSchema = Schema.Literals([
   "pending",
   "checking",
   "uploaded",
@@ -50,7 +51,7 @@ export const MediaKindSchema = Schema.Literals(["image", "video", "document", "a
 });
 
 /** What the probe read of a file. */
-export const MediaMetadataSchema = Schema.Struct({
+const MediaMetadataSchema = Schema.Struct({
   width: Schema.NullOr(Schema.Int),
   height: Schema.NullOr(Schema.Int),
   durationMs: Schema.NullOr(Schema.Int),
@@ -81,7 +82,7 @@ export const MediaSchema = Schema.Struct({
 }).annotate({ identifier: "Media" });
 
 /** One file on the list: never its name or its description. */
-export const MediaItemSchema = Schema.Struct({
+const MediaItemSchema = Schema.Struct({
   id: Schema.String,
   status: Schema.Literals(["pending", "uploaded", "ready", "rejected"]),
   contentType: Schema.String,
@@ -89,10 +90,10 @@ export const MediaItemSchema = Schema.Struct({
   createdAt: Schema.DateTimeUtc,
 }).annotate({ identifier: "MediaItem" });
 
-export const MediaPageSchema = pageOf(MediaItemSchema, "MediaPage");
+const MediaPageSchema = pageOf(MediaItemSchema, "MediaPage");
 
 /** A request the client sends as it is, straight to the bucket. Its URL is a credential until `expiresAt`. */
-export const SignedRequestSchema = Schema.Struct({
+const SignedRequestSchema = Schema.Struct({
   method: Schema.Literals(["PUT", "GET"]),
   url: Schema.String,
   headers: Schema.Record(Schema.String, Schema.String),
@@ -114,7 +115,12 @@ export const UploadSchema = Schema.Struct({
   completeBy: Schema.NullOr(Schema.DateTimeUtc),
 }).annotate({ identifier: "Upload" });
 
-export const NewMediaSchema = Schema.Struct({
+const mediaMetadataFields = {
+  fileName: optionalMaxString(4096),
+  altText: optionalMaxString(maxAltTextLength),
+};
+
+const NewMediaSchema = Schema.Struct({
   contentType: Schema.String.check(Schema.isMaxLength(255)).annotate({
     description:
       "The file's content type, as browsers name it: `image/png`, `video/mp4`, `application/pdf`…",
@@ -122,31 +128,29 @@ export const NewMediaSchema = Schema.Struct({
   byteSize: Schema.Int.check(Schema.isGreaterThan(0)).annotate({
     description: "Its exact size in bytes.",
   }),
-  fileName: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(4096))),
-  altText: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxAltTextLength))),
+  ...mediaMetadataFields,
 }).annotate({ identifier: "NewMedia" });
 
-export const ImportMediaSchema = Schema.Struct({
+const ImportMediaSchema = Schema.Struct({
   url: Schema.String.check(Schema.isMaxLength(2048)).annotate({
     description:
       "The file's public HTTPS address. Peal fetches it once, from its own servers, and stores what it answers.",
   }),
-  fileName: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(4096))),
-  altText: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxAltTextLength))),
+  ...mediaMetadataFields,
 }).annotate({ identifier: "ImportMedia" });
 
-export const CreatedMediaSchema = Schema.Struct({
+const CreatedMediaSchema = Schema.Struct({
   media: MediaSchema,
   upload: UploadSchema,
 }).annotate({ identifier: "CreatedMedia" });
 
-export const DescribeMediaSchema = Schema.Struct({
+const DescribeMediaSchema = Schema.Struct({
   altText: Schema.String.check(Schema.isMaxLength(maxAltTextLength)).annotate({
     description: "What the file shows, for people who cannot see it. Empty text clears it.",
   }),
 }).annotate({ identifier: "DescribeMedia" });
 
-export const PrepareMediaSchema = Schema.Struct({
+const PrepareMediaSchema = Schema.Struct({
   /** Target platforms to verify/prepare the asset for; checks all platforms when omitted. */
   platforms: Schema.Array(PlatformSchema)
     .check(Schema.isMinLength(1), Schema.isMaxLength(15))
@@ -157,7 +161,7 @@ export const PrepareMediaSchema = Schema.Struct({
   waitForProbe: Schema.optionalKey(Schema.Boolean),
 }).annotate({ identifier: "PrepareMedia" });
 
-export const PlatformMediaPreparationSchema = Schema.Struct({
+const PlatformMediaPreparationSchema = Schema.Struct({
   platform: PlatformSchema,
   ready: Schema.Boolean,
   transcodeRequired: Schema.Boolean,
@@ -165,7 +169,7 @@ export const PlatformMediaPreparationSchema = Schema.Struct({
   violations: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
 }).annotate({ identifier: "PlatformMediaPreparation" });
 
-export const PreparedMediaSchema = Schema.Struct({
+const PreparedMediaSchema = Schema.Struct({
   media: MediaSchema,
   ready: Schema.Boolean,
   transcodeRequired: Schema.Boolean,

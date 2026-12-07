@@ -15,7 +15,7 @@ export const WorkflowTriggerType = Schema.Literals([
 export type WorkflowTriggerType = typeof WorkflowTriggerType.Type;
 
 /** All 16 supported chat workflow node types. */
-export const WorkflowNodeType = Schema.Literals([
+const WorkflowNodeType = Schema.Literals([
   "trigger",
   "send_message",
   "reply_to_comment",
@@ -33,10 +33,10 @@ export const WorkflowNodeType = Schema.Literals([
   "handoff",
   "end",
 ]);
-export type WorkflowNodeType = typeof WorkflowNodeType.Type;
+type WorkflowNodeType = typeof WorkflowNodeType.Type;
 
 /** Trigger matching configuration on a workflow's entry node. */
-export const WorkflowTriggerConfig = Schema.Struct({
+const WorkflowTriggerConfig = Schema.Struct({
   type: WorkflowTriggerType,
   /** Keywords matched for `inbound_message` or `comment` triggers (case-insensitive). */
   keywords: Schema.optionalKey(
@@ -59,7 +59,7 @@ export const WorkflowTriggerConfig = Schema.Struct({
 export type WorkflowTriggerConfig = typeof WorkflowTriggerConfig.Type;
 
 /** One node in a chat workflow directed graph. */
-export const WorkflowNode = Schema.Struct({
+const WorkflowNode = Schema.Struct({
   id: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
   type: WorkflowNodeType,
   label: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(120))),
@@ -69,7 +69,7 @@ export const WorkflowNode = Schema.Struct({
 export type WorkflowNode = typeof WorkflowNode.Type;
 
 /** Directed edge connecting `source` node to `target` node, optionally on a named branch. */
-export const WorkflowEdge = Schema.Struct({
+const WorkflowEdge = Schema.Struct({
   id: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
   source: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
   target: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
@@ -79,7 +79,7 @@ export const WorkflowEdge = Schema.Struct({
 export type WorkflowEdge = typeof WorkflowEdge.Type;
 
 /** Complete workflow graph definition. */
-export const WorkflowGraph = Schema.Struct({
+const WorkflowGraph = Schema.Struct({
   trigger: WorkflowTriggerConfig,
   nodes: Schema.Array(WorkflowNode).check(Schema.isMinLength(1), Schema.isMaxLength(100)),
   edges: Schema.Array(WorkflowEdge).check(Schema.isMaxLength(200)),
@@ -88,7 +88,7 @@ export const WorkflowGraph = Schema.Struct({
     Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 720 })),
   ),
 });
-export type WorkflowGraph = typeof WorkflowGraph.Type;
+type WorkflowGraph = typeof WorkflowGraph.Type;
 
 /** Full workflow specification (no end-user PII). */
 export const WorkflowSpec = Schema.Struct({

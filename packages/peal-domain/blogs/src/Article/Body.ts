@@ -12,18 +12,18 @@ import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 // and the Markdown a site takes from it, every text and attribute escaped.
 
 /** The longest address a link takes. */
-export const maxLinkLength = 2048;
+const maxLinkLength = 2048;
 
 /** The most text a body holds, in characters, all nodes together. */
-export const maxBodyText = 200_000;
+const maxBodyText = 200_000;
 
 /** The most nodes a body holds, and how deep they nest. */
-export const maxBodyNodes = 20_000;
+const maxBodyNodes = 20_000;
 
 export const maxBodyDepth = 8;
 
 /** The longest description of an image. */
-export const maxAltTextLength = 1000;
+const maxAltTextLength = 1000;
 
 // A link leads to a page, or to an address to write to: never a script
 // (`javascript:`) or a document of its own (`data:`).
@@ -49,7 +49,7 @@ const Link = Schema.Struct({
 });
 
 /** How text is set: bold, italic, struck, code, or a link. */
-export const Mark = Schema.Union([
+const Mark = Schema.Union([
   Schema.Struct({ type: Schema.Literal("bold") }),
   Schema.Struct({ type: Schema.Literal("italic") }),
   Schema.Struct({ type: Schema.Literal("strike") }),
@@ -73,7 +73,7 @@ const Paragraph = Schema.Struct({
   type: Schema.Literal("paragraph"),
   content: Inline.pipe(Schema.Array, Schema.optionalKey),
 });
-export type Paragraph = typeof Paragraph.Type;
+type Paragraph = typeof Paragraph.Type;
 
 // Level 1 is the article's title, which the site writes itself.
 const Heading = Schema.Struct({
@@ -81,10 +81,10 @@ const Heading = Schema.Struct({
   attrs: Schema.Struct({ level: Schema.Literals([2, 3, 4]) }),
   content: Inline.pipe(Schema.Array, Schema.optionalKey),
 });
-export type Heading = typeof Heading.Type;
+type Heading = typeof Heading.Type;
 
 const HorizontalRule = Schema.Struct({ type: Schema.Literal("horizontalRule") });
-export type HorizontalRule = typeof HorizontalRule.Type;
+type HorizontalRule = typeof HorizontalRule.Type;
 
 /** A file of the workspace's library, shown in the body. */
 const Image = Schema.Struct({
@@ -103,7 +103,7 @@ const CodeBlock = Schema.Struct({
     Schema.optionalKey,
   ),
 });
-export type CodeBlock = typeof CodeBlock.Type;
+type CodeBlock = typeof CodeBlock.Type;
 
 // The containers, over the image as decoded or as encoded: the only node
 // whose encoded form differs (its file's id is branded once decoded).
@@ -270,9 +270,6 @@ export const Body = Schema.Struct({
   ),
 );
 export type Body = typeof Body.Type;
-
-/** A body with nothing in it. */
-export const emptyBody: Body = { type: "doc", content: [] };
 
 /** How many characters the body's text holds. */
 export const textLengthOf = (body: Body): number => measure(body.content).text;

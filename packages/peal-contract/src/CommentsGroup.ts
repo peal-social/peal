@@ -2,7 +2,7 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { endpointDocs, groupDocs } from "./docs-link.ts";
 import {
   AttachmentNotSupported,
   commandHeaders,
@@ -46,13 +46,13 @@ export const maxCommentPageSize = 100;
 /** Maximum character length of a comment reply across platforms, paired with `peal-domain-inbox/Comment/Reply`. */
 export const maxCommentReplyLength = 5_000;
 
-export const InboxThreadStatusSchema = Schema.Literals(["open", "archived"]).annotate({
+const InboxThreadStatusSchema = Schema.Literals(["open", "archived"]).annotate({
   identifier: "InboxThreadStatus",
   description:
     "`open` while the thread has unarchived comments (or is still reading with none yet); `archived` once every comment is archived or reading ended with none.",
 });
 
-export const ThreadTrackingStatusSchema = Schema.Literals(["reading", "ended"]).annotate({
+const ThreadTrackingStatusSchema = Schema.Literals(["reading", "ended"]).annotate({
   identifier: "ThreadTrackingStatus",
   description:
     "`reading` while Peal polls this post for new comments; `ended` once polling stopped.",
@@ -93,16 +93,15 @@ export const CommentThreadSchema = Schema.Struct({
   description: "One commented post on one social account, with its comment counts and status.",
 });
 
-export const AccountPartialFailureReasonSchema = Schema.Literals([
-  "reconnectNeeded",
-  "disabled",
-]).annotate({
-  identifier: "AccountPartialFailureReason",
-  description:
-    "Why comments for a social account could not be refreshed: `reconnectNeeded` (expired or revoked token) or `disabled` (account turned off).",
-});
+const AccountPartialFailureReasonSchema = Schema.Literals(["reconnectNeeded", "disabled"]).annotate(
+  {
+    identifier: "AccountPartialFailureReason",
+    description:
+      "Why comments for a social account could not be refreshed: `reconnectNeeded` (expired or revoked token) or `disabled` (account turned off).",
+  },
+);
 
-export const AccountPartialFailureSchema = Schema.Struct({
+const AccountPartialFailureSchema = Schema.Struct({
   /** The social account whose comments may be stale. */
   socialAccountId: Schema.String,
   platform: PlatformSchema.annotateKey({
@@ -117,7 +116,7 @@ export const AccountPartialFailureSchema = Schema.Struct({
     "Metadata for a connected social account that needs attention while listing comments.",
 });
 
-export const CommentThreadPageSchema = Schema.Struct({
+const CommentThreadPageSchema = Schema.Struct({
   /** The commented posts on this page, newest first. */
   items: Schema.Array(CommentThreadSchema),
   nextCursor,
@@ -129,7 +128,7 @@ export const CommentThreadPageSchema = Schema.Struct({
     "One page of commented posts, plus partial-failure metadata for accounts needing reconnect.",
 });
 
-export const CommentAuthorSchema = Schema.Struct({
+const CommentAuthorSchema = Schema.Struct({
   /** The author's platform identifier. */
   platformId: Schema.String,
   /** The author's public handle (may be empty on platforms without handles). */
@@ -141,7 +140,7 @@ export const CommentAuthorSchema = Schema.Struct({
   description: "Public author information as reported by the social platform.",
 });
 
-export const OutgoingReplyStatusSchema = Schema.Literals([
+const OutgoingReplyStatusSchema = Schema.Literals([
   "pending",
   "sent",
   "failed",
@@ -177,7 +176,7 @@ export const OutgoingReplySchema = Schema.Struct({
   description: "A public reply initiated through Peal and its at-most-once delivery status.",
 });
 
-export const YouTubeModerationStatusSchema = Schema.Literals([
+const YouTubeModerationStatusSchema = Schema.Literals([
   "published",
   "heldForReview",
   "rejected",
@@ -253,7 +252,7 @@ export const CommentSchema = Schema.Struct({
   description: "A comment on a post, with nested replies, capabilities, and moderation state.",
 });
 
-export const PostCommentsPageSchema = Schema.Struct({
+const PostCommentsPageSchema = Schema.Struct({
   thread: CommentThreadSchema.annotateKey({
     description: "The resolved comment thread metadata.",
   }),
@@ -267,7 +266,7 @@ export const PostCommentsPageSchema = Schema.Struct({
   description: "One page of comments and nested replies for a post.",
 });
 
-export const CreateCommentReplySchema = Schema.Struct({
+const CreateCommentReplySchema = Schema.Struct({
   /** The text of the reply or top-level comment. */
   text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxCommentReplyLength)),
   /** The comment id to reply to. Omit to post a top-level comment directly under the post. */
@@ -283,7 +282,7 @@ export const CreateCommentReplySchema = Schema.Struct({
   description: "Request body for replying to a comment or posting a top-level comment on a post.",
 });
 
-export const CommentReplyAcceptedSchema = Schema.Struct({
+const CommentReplyAcceptedSchema = Schema.Struct({
   /** Peal's unique reply identifier (use with `/confirm` if status becomes `unconfirmed`). */
   replyId: Schema.String,
   /** The comment id replied to; null when posting a top-level comment on the post. */
@@ -303,23 +302,17 @@ export const CommentReplyAcceptedSchema = Schema.Struct({
     "Receipt for a public comment reply or top-level comment queued for at-most-once delivery.",
 });
 
-export const CommentModerationActionSchema = Schema.Literals(["hide", "unhide", "delete"]).annotate(
-  {
-    identifier: "CommentModerationAction",
-    description: "Moderation action requested on a comment: `hide`, `unhide`, or `delete`.",
-  },
-);
+const CommentModerationActionSchema = Schema.Literals(["hide", "unhide", "delete"]).annotate({
+  identifier: "CommentModerationAction",
+  description: "Moderation action requested on a comment: `hide`, `unhide`, or `delete`.",
+});
 
-export const CommentModerationStatusSchema = Schema.Literals([
-  "pending",
-  "done",
-  "failed",
-]).annotate({
+const CommentModerationStatusSchema = Schema.Literals(["pending", "done", "failed"]).annotate({
   identifier: "CommentModerationStatus",
   description: "Status of the moderation request on the platform.",
 });
 
-export const CommentModerationResultSchema = Schema.Struct({
+const CommentModerationResultSchema = Schema.Struct({
   /** The URL-safe comment identifier. */
   commentId: Schema.String,
   /** The thread identifier. */
@@ -335,7 +328,7 @@ export const CommentModerationResultSchema = Schema.Struct({
   description: "Result of hiding, unhiding, or deleting a comment.",
 });
 
-export const SetCommentModerationStatusSchema = Schema.Struct({
+const SetCommentModerationStatusSchema = Schema.Struct({
   status: YouTubeModerationStatusSchema.annotateKey({
     description: "Target YouTube moderation status: `published`, `heldForReview`, or `rejected`.",
   }),
@@ -348,7 +341,7 @@ export const SetCommentModerationStatusSchema = Schema.Struct({
   description: "Request body for setting a YouTube comment's explicit moderation status.",
 });
 
-export const CommentModerationStatusResultSchema = Schema.Struct({
+const CommentModerationStatusResultSchema = Schema.Struct({
   /** The URL-safe comment identifier. */
   commentId: Schema.String,
   /** The thread identifier. */
@@ -364,12 +357,12 @@ export const CommentModerationStatusResultSchema = Schema.Struct({
   description: "Result of setting a YouTube comment's explicit moderation status.",
 });
 
-export const ReactionActionSchema = Schema.Literals(["like", "unlike"]).annotate({
+const ReactionActionSchema = Schema.Literals(["like", "unlike"]).annotate({
   identifier: "ReactionAction",
   description: "Reaction action requested: `like` or `unlike`.",
 });
 
-export const CommentReactionResultSchema = Schema.Struct({
+const CommentReactionResultSchema = Schema.Struct({
   /** The URL-safe comment identifier. */
   commentId: Schema.String,
   /** The thread identifier. */
@@ -385,7 +378,7 @@ export const CommentReactionResultSchema = Schema.Struct({
   description: "Result of liking or unliking a comment.",
 });
 
-export const PostReactionResultSchema = Schema.Struct({
+const PostReactionResultSchema = Schema.Struct({
   /** The thread identifier. */
   threadId: Schema.String,
   action: ReactionActionSchema.annotateKey({
@@ -399,12 +392,12 @@ export const PostReactionResultSchema = Schema.Struct({
   description: "Result of liking or unliking a post.",
 });
 
-export const PinActionSchema = Schema.Literals(["pin", "unpin"]).annotate({
+const PinActionSchema = Schema.Literals(["pin", "unpin"]).annotate({
   identifier: "PinAction",
   description: "Pin action requested on a comment: `pin` or `unpin`.",
 });
 
-export const CommentPinResultSchema = Schema.Struct({
+const CommentPinResultSchema = Schema.Struct({
   /** The URL-safe comment identifier. */
   commentId: Schema.String,
   /** The thread identifier. */
@@ -420,7 +413,7 @@ export const CommentPinResultSchema = Schema.Struct({
   description: "Result of pinning or unpinning a comment.",
 });
 
-export const CreatePrivateReplySchema = Schema.Struct({
+const CreatePrivateReplySchema = Schema.Struct({
   /** The private message text sent to the comment's author. */
   text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2_000)),
   /** Disambiguates the social account when `{postId}` is a multi-channel Peal post. */
@@ -430,7 +423,7 @@ export const CreatePrivateReplySchema = Schema.Struct({
   description: "Request body for sending a one-time private reply to a comment's author.",
 });
 
-export const PrivateReplyAcceptedSchema = Schema.Struct({
+const PrivateReplyAcceptedSchema = Schema.Struct({
   /** Peal's unique private reply identifier. */
   replyId: Schema.String,
   /** The URL-safe comment identifier. */
@@ -445,7 +438,7 @@ export const PrivateReplyAcceptedSchema = Schema.Struct({
   description: "Receipt for a one-time private reply queued for at-most-once delivery.",
 });
 
-export const CommentArchiveResultSchema = Schema.Struct({
+const CommentArchiveResultSchema = Schema.Struct({
   /** The URL-safe comment identifier. */
   commentId: Schema.String,
   /** The thread identifier. */
@@ -457,7 +450,7 @@ export const CommentArchiveResultSchema = Schema.Struct({
   description: "Result of archiving or reopening a comment.",
 });
 
-export const ConfirmCommentReplySchema = Schema.Struct({
+const ConfirmCommentReplySchema = Schema.Struct({
   /** The unconfirmed reply id to settle. */
   replyId: Schema.String,
   /** `true` if the reply appeared on the platform; `false` if it never went out. */
@@ -471,7 +464,7 @@ export const ConfirmCommentReplySchema = Schema.Struct({
   description: "Request body for settling an unconfirmed public or private reply.",
 });
 
-export const ConfirmReplyResultSchema = Schema.Struct({
+const ConfirmReplyResultSchema = Schema.Struct({
   /** The URL-safe comment identifier (or null for a top-level post comment). */
   commentId: Schema.NullOr(Schema.String),
   /** The thread identifier. */
@@ -869,20 +862,18 @@ export class CommentsGroup extends HttpApiGroup.make("comments")
         IdempotencyKeyReused,
       ],
     }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Confirm an unconfirmed reply",
-        description:
-          'Settles a public or private reply left in `unconfirmed` state after an ambiguous platform response. Set `found: true` if the reply landed on the platform, or `found: false` to mark it failed and refund its allowance. Pass `commentId: "post"` to confirm an unconfirmed top-level post comment. Needs `inbox:reply` (or `messages:send` when `private: true`).',
-      }),
+      endpointDocs(
+        "Confirm an unconfirmed reply",
+        'Settles a public or private reply left in `unconfirmed` state after an ambiguous platform response. Set `found: true` if the reply landed on the platform, or `found: false` to mark it failed and refund its allowance. Pass `commentId: "post"` to confirm an unconfirmed top-level post comment. Needs `inbox:reply` (or `messages:send` when `private: true`).',
+      ),
     ),
   )
   .prefix("/api/v1/inbox/comments")
   .annotateMerge(
-    OpenApi.annotations({
+    groupDocs("/peal-api/inbox#comments", "Comments API", {
       title: "Comments",
       description:
         "Read commented posts (including posts published outside Peal and paid ads), inspect comment threads and nested replies, reply publicly or privately, moderate (hide/unhide/delete), archive, and settle unconfirmed deliveries across connected social networks.",
-      externalDocs: docsLink("/peal-api/inbox#comments", "Comments API"),
     }),
   ) {}
 
@@ -966,20 +957,18 @@ export class AdCommentsGroup extends HttpApiGroup.make("adComments")
         IdempotencyKeyReused,
       ],
     }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Delete an ad comment",
-        description:
-          "Deletes a comment on a paid ad creative where supported by the platform. Needs `inbox:reply`.",
-      }),
+      endpointDocs(
+        "Delete an ad comment",
+        "Deletes a comment on a paid ad creative where supported by the platform. Needs `inbox:reply`.",
+      ),
     ),
   )
   .prefix("/api/v1/ads")
   .annotateMerge(
-    OpenApi.annotations({
+    groupDocs("/peal-api/inbox#comments", "Comments API", {
       title: "Ad comments",
       description:
         "Read, reply to, and delete comments on paid ad creatives (such as Meta ads) connected to the workspace.",
-      externalDocs: docsLink("/peal-api/inbox#comments", "Comments API"),
     }),
   ) {}
 
@@ -1019,18 +1008,16 @@ export class InboxPostsGroup extends HttpApiGroup.make("inboxPosts")
         IdempotencyKeyReused,
       ],
     }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Unlike a post",
-        description:
-          "Removes the connected social account's like from a post. Idempotent if not liked. Needs `inbox:reply`.",
-      }),
+      endpointDocs(
+        "Unlike a post",
+        "Removes the connected social account's like from a post. Idempotent if not liked. Needs `inbox:reply`.",
+      ),
     ),
   )
   .prefix("/api/v1/inbox/posts")
   .annotateMerge(
-    OpenApi.annotations({
+    groupDocs("/peal-api/inbox#comments", "Comments API", {
       title: "Inbox posts",
       description: "React to posts (like / unlike) across connected social networks.",
-      externalDocs: docsLink("/peal-api/inbox#comments", "Comments API"),
     }),
   ) {}

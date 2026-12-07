@@ -47,7 +47,7 @@ export const full = (shelf: SkillList, catalogue: SkillList): boolean =>
  * One instance's state from what a decision's `reply` is given, typed for one
  * instance or several: these decisions read one shelf and one catalogue.
  */
-export const one = (state: SkillList | ReadonlyArray<SkillList>): SkillList =>
+const one = (state: SkillList | ReadonlyArray<SkillList>): SkillList =>
   isList(state) ? (state[0] ?? { skills: [] }) : state;
 
 const isList = (state: SkillList | ReadonlyArray<SkillList>): state is ReadonlyArray<SkillList> =>

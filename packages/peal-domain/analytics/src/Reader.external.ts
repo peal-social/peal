@@ -31,7 +31,7 @@ export class Unreadable extends Domain.Rejection("Unreadable", {
  * decode, an error for this id), so it never holds the social account's others
  * back.
  */
-export const PostFound = Schema.Union([
+const PostFound = Schema.Union([
   Schema.TaggedStruct("Counted", { metrics: PostMetrics }),
   Schema.TaggedStruct("Missing", {}),
   Schema.TaggedStruct("Failed", {}),

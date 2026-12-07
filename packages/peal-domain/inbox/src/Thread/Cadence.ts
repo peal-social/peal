@@ -6,10 +6,10 @@ import * as Duration from "effect/Duration";
 // privacy policy and the docs' Inbox page state these: change them together.
 
 /** How long after a post went live its comments are read. */
-export const windowDays = 30;
+const windowDays = 30;
 
 /** How long a thread, its comments and its replies are kept once its reading ended. */
-export const keptAfterReadingDays = 30;
+const keptAfterReadingDays = 30;
 
 /** How long a read the platform or the database put off waits before the thread is due again. */
 export const putOffFor = Duration.minutes(30);

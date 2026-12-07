@@ -16,7 +16,7 @@ import { ThreadEnded } from "./ThreadEnded.event.ts";
  * - `Missing`: the platform no longer has the post.
  * - `Unsupported`: this server does not read the platform.
  */
-export const ReadResult = Schema.Union([
+const ReadResult = Schema.Union([
   Schema.TaggedStruct("Read", {
     complete: Schema.Boolean,
     seen: Schema.Array(CommentId),
@@ -26,7 +26,7 @@ export const ReadResult = Schema.Union([
   Schema.TaggedStruct("Missing", {}),
   Schema.TaggedStruct("Unsupported", {}),
 ]);
-export type ReadResult = typeof ReadResult.Type;
+type ReadResult = typeof ReadResult.Type;
 
 /**
  * A thread was read, completely or not, at the time of the event. `received`

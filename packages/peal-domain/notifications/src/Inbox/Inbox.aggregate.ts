@@ -10,8 +10,8 @@ import { NoticeRead } from "./MarkRead.command.ts";
 import { Marks } from "./Marks.ts";
 
 /** What the person read, and whether they were forgotten. */
-export const InboxState = Schema.Struct({ ...Marks.fields, forgotten: Schema.Boolean });
-export type InboxState = typeof InboxState.Type;
+const InboxState = Schema.Struct({ ...Marks.fields, forgotten: Schema.Boolean });
+type InboxState = typeof InboxState.Type;
 
 /**
  * One person's notices, across their workspaces, keyed by their user id:

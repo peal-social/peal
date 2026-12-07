@@ -71,15 +71,13 @@ import { Holdings, HoldingsState, noHoldings } from "./Holdings.view.ts";
 import { PostTraces, PostTracesState } from "./PostTraces.view.ts";
 
 /** How long a post whose call is in flight is left before it is looked at again. */
-export const inFlightWait = Duration.seconds(30);
+const inFlightWait = Duration.seconds(30);
 
 /** How long a feed's claimed item is left before it is looked at again, while a run may be making its post. */
-export const makingWait = Duration.minutes(5);
+const makingWait = Duration.minutes(5);
 
 /** How many times a claimed item is looked at: as long as a claim stands, `claimLifetime`. */
-export const makingRounds = Math.ceil(
-  Duration.toMillis(claimLifetime) / Duration.toMillis(makingWait),
-);
+const makingRounds = Math.ceil(Duration.toMillis(claimLifetime) / Duration.toMillis(makingWait));
 
 /**
  * Erases a deleted workspace's publishing, each step named after what it

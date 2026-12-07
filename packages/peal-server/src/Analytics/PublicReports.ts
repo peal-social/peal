@@ -20,7 +20,7 @@ import {
 } from "peal-contract/AnalyticsGroup";
 import { engagementOf, engagementRateOf, type PostMetrics } from "peal-domain-analytics/Metrics";
 import type { Platform } from "peal-domain-analytics/Platform";
-import { checkRange, type Range } from "peal-domain-analytics/Range";
+import { calendarDaysIn, checkRange, type Range } from "peal-domain-analytics/Range";
 import {
   type PostHistory,
   type PostRow,
@@ -30,24 +30,12 @@ import {
   totalsOf,
 } from "peal-domain-analytics/Snapshots";
 import type { Compared } from "peal-domain-analytics/Workspace/Comparison.query";
-import { CalendarDay, calendarDayOf, instantOf } from "peal-domain-shared/CalendarDay";
-
-const dayMillis = 24 * 60 * 60_000;
-
-/** Shifts a UTC calendar day by `by` days. */
-export const shiftDay = (day: CalendarDay, by: number): CalendarDay =>
-  CalendarDay.make(
-    new Date(DateTime.toEpochMillis(instantOf(day)) + by * dayMillis).toISOString().slice(0, 10),
-  );
-
-/** Every UTC calendar day from `from` to `to`, both included. */
-export const calendarDaysOf = (range: Range): ReadonlyArray<CalendarDay> => {
-  const result: Array<CalendarDay> = [];
-  for (let current = range.from; current <= range.to; current = shiftDay(current, 1)) {
-    result.push(current);
-  }
-  return result;
-};
+import {
+  CalendarDay,
+  calendarDayOf,
+  instantOf,
+  shiftCalendarDay,
+} from "peal-domain-shared/CalendarDay";
 
 /**
  * Resolves optional `from` / `to` query parameters against `now`:
@@ -62,7 +50,7 @@ export const resolveRange = (
 ): { readonly range: Range; readonly invalid: ReturnType<typeof checkRange> } => {
   const today = calendarDayOf(now);
   const resolvedTo = to ?? today;
-  const resolvedFrom = from ?? shiftDay(resolvedTo, -(defaultAnalyticsRangeDays - 1));
+  const resolvedFrom = from ?? shiftCalendarDay(resolvedTo, -(defaultAnalyticsRangeDays - 1));
   const range: Range = { from: resolvedFrom, to: resolvedTo };
   return { range, invalid: checkRange(range) };
 };
@@ -263,7 +251,7 @@ export const buildDailyMetrics = (
     list.push(row);
     daysByDate.set(row.day, list);
   }
-  return calendarDaysOf(range).map((date) => {
+  return calendarDaysIn(range).map((date) => {
     const postTotals = toPublicTotals(totalsOf(postsByDay.get(date) ?? []));
     const rows = daysByDate.get(date) ?? [];
     return {
@@ -398,7 +386,7 @@ export const bucketStartOf = (day: CalendarDay, granularity: AnalyticsGranularit
   const utc = instantOf(day);
   const weekDay = DateTime.toParts(utc).weekDay; // 0 = Sunday .. 6 = Saturday
   const daysSinceMonday = (weekDay + 6) % 7;
-  return shiftDay(day, -daysSinceMonday);
+  return shiftCalendarDay(day, -daysSinceMonday);
 };
 
 const roundPercent = (value: number): number => Math.round(value * 10_000) / 10_000;

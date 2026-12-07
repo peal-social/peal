@@ -56,7 +56,7 @@ import type { TargetSettled } from "./TargetSettled.event.ts";
 import type { PostUnscheduled } from "./UnschedulePost.command.ts";
 
 /** Where a post stands. What happened on each social account is its target's status. */
-export const Status = Schema.Union([
+const Status = Schema.Union([
   Schema.TaggedStruct("Draft", {}),
   // Waiting for an approval, for its time: no deadline is armed.
   Schema.TaggedStruct("PendingApproval", {
@@ -684,10 +684,6 @@ export const applyAll = (
       )(state, event, at),
     s,
   );
-
-/** The post's targets, if it exists. */
-export const targetsOf = (s: PostState): ReadonlyArray<Target> =>
-  s._tag === "Created" ? s.targets : [];
 
 const canonicalJson = (value: unknown): string =>
   JSON.stringify(value, (_, inner: unknown) => {

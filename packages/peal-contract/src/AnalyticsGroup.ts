@@ -30,10 +30,10 @@ export const maxAnalyticsRangeDays = maxExportRangeDays;
 export const defaultAnalyticsRangeDays = 30;
 /** Page sizes for `GET /api/v1/analytics/posts`. */
 export const defaultAnalyticsPostsPageSize = 50;
-export const maxAnalyticsPostsPageSize = 100;
+const maxAnalyticsPostsPageSize = 100;
 /** Default and maximum post list lengths on `GET /api/v1/analytics/dashboard`. */
 export const defaultDashboardPostsLimit = 10;
-export const maxDashboardPostsLimit = 50;
+const maxDashboardPostsLimit = 50;
 /** The most tag ids accepted in a single `tags` filter. */
 export const maxAnalyticsTagFilter = 50;
 /** Best-times model bounds repeated for documentation and contract tests. */
@@ -58,7 +58,7 @@ const nullableNumber = (description: string) =>
   Schema.NullOr(Schema.Number).annotate({ description });
 
 /** An export as CSV (RFC 4180), its first line the columns. */
-export const AnalyticsCsvSchema = Schema.String.pipe(
+const AnalyticsCsvSchema = Schema.String.pipe(
   HttpApiSchema.asText({ contentType: "text/csv" }),
 ).annotate({
   identifier: "AnalyticsCsv",
@@ -66,7 +66,7 @@ export const AnalyticsCsvSchema = Schema.String.pipe(
 });
 
 /** An export as one JSON object a line, keyed by the columns. */
-export const AnalyticsNdjsonSchema = Schema.String.pipe(
+const AnalyticsNdjsonSchema = Schema.String.pipe(
   HttpApiSchema.asText({ contentType: "application/x-ndjson" }),
 ).annotate({
   identifier: "AnalyticsNdjson",
@@ -81,7 +81,6 @@ export const AnalyticsPeriodSchema = Schema.Struct({
   identifier: "AnalyticsPeriod",
   description: "UTC calendar day range, both `from` and `to` included.",
 });
-export type AnalyticsPeriod = typeof AnalyticsPeriodSchema.Type;
 
 /** Origin of a tracked post in analytics. */
 export const AnalyticsPostSourceSchema = Schema.Literals(["peal", "external"]).annotate({
@@ -102,10 +101,9 @@ export const AnalyticsUntrackReasonSchema = Schema.Literals([
   description:
     "Why Peal stopped refreshing this post: `window` (past 30-day refresh window), `removed` (deleted), `disconnected` (account left), or `unsupported` (platform gives no post metrics).",
 });
-export type AnalyticsUntrackReason = typeof AnalyticsUntrackReasonSchema.Type;
 
 /** Sortable fields for `GET /api/v1/analytics/posts`. */
-export const AnalyticsPostSortSchema = Schema.Literals([
+const AnalyticsPostSortSchema = Schema.Literals([
   "publishedAt",
   "likes",
   "comments",
@@ -121,7 +119,7 @@ export const AnalyticsPostSortSchema = Schema.Literals([
 export type AnalyticsPostSort = typeof AnalyticsPostSortSchema.Type;
 
 /** Sort direction. */
-export const AnalyticsSortOrderSchema = Schema.Literals(["asc", "desc"]).annotate({
+const AnalyticsSortOrderSchema = Schema.Literals(["asc", "desc"]).annotate({
   identifier: "AnalyticsSortOrder",
   description:
     "Sort direction: `desc` (highest or newest first) or `asc` (lowest or oldest first).",
@@ -129,18 +127,13 @@ export const AnalyticsSortOrderSchema = Schema.Literals(["asc", "desc"]).annotat
 export type AnalyticsSortOrder = typeof AnalyticsSortOrderSchema.Type;
 
 /** Source filter for `GET /api/v1/analytics/posts`. */
-export const AnalyticsPostSourceFilterSchema = Schema.Literals([
-  "all",
-  "peal",
-  "external",
-]).annotate({
+const AnalyticsPostSourceFilterSchema = Schema.Literals(["all", "peal", "external"]).annotate({
   identifier: "AnalyticsPostSourceFilter",
   description: "Filter posts by origin: `all`, `peal` (published via Peal), or `external`.",
 });
-export type AnalyticsPostSourceFilter = typeof AnalyticsPostSourceFilterSchema.Type;
 
 /** Granularity for `GET /api/v1/analytics/follower-stats`. */
-export const AnalyticsGranularitySchema = Schema.Literals(["daily", "weekly", "monthly"]).annotate({
+const AnalyticsGranularitySchema = Schema.Literals(["daily", "weekly", "monthly"]).annotate({
   identifier: "AnalyticsGranularity",
   description: "Time bucket granularity for follower statistics: `daily`, `weekly`, or `monthly`.",
 });
@@ -159,10 +152,9 @@ export const AnalyticsWeekdaySchema = Schema.Literals([
   identifier: "AnalyticsWeekday",
   description: "Day of the week in the requested IANA time zone.",
 });
-export type AnalyticsWeekday = typeof AnalyticsWeekdaySchema.Type;
 
 /** A post's metrics snapshot with derived engagement and engagementRate. */
-export const AnalyticsPostMetricsSchema = Schema.Struct({
+const AnalyticsPostMetricsSchema = Schema.Struct({
   likes: Schema.Int.annotate({
     description: "Likes, reactions, or favourites reported by the platform.",
   }),
@@ -196,7 +188,7 @@ export const AnalyticsPostMetricsSchema = Schema.Struct({
 export type AnalyticsPostMetrics = typeof AnalyticsPostMetricsSchema.Type;
 
 /** A single post row returned by analytics endpoints. */
-export const AnalyticsPostSchema = Schema.Struct({
+const AnalyticsPostSchema = Schema.Struct({
   targetId: Schema.String.annotate({
     description: "Unique tracked post target identifier in Peal analytics.",
   }),
@@ -225,7 +217,7 @@ export const AnalyticsPostSchema = Schema.Struct({
 export type AnalyticsPost = typeof AnalyticsPostSchema.Type;
 
 /** Paginated list of analytics posts. */
-export const AnalyticsPostPageSchema = Schema.Struct({
+const AnalyticsPostPageSchema = Schema.Struct({
   items: Schema.Array(AnalyticsPostSchema).annotate({
     description: "Tracked posts matching the requested filters and sort order.",
   }),
@@ -235,20 +227,18 @@ export const AnalyticsPostPageSchema = Schema.Struct({
   identifier: "AnalyticsPostPage",
   description: "One page of tracked posts with their latest metrics.",
 });
-export type AnalyticsPostPage = typeof AnalyticsPostPageSchema.Type;
 
 /** One historical snapshot in a post's timeline. */
-export const AnalyticsPostSnapshotSchema = Schema.Struct({
+const AnalyticsPostSnapshotSchema = Schema.Struct({
   at: Schema.DateTimeUtc,
   metrics: AnalyticsPostMetricsSchema,
 }).annotate({
   identifier: "AnalyticsPostSnapshot",
   description: "Metrics recorded for a post at a specific refresh timestamp.",
 });
-export type AnalyticsPostSnapshot = typeof AnalyticsPostSnapshotSchema.Type;
 
 /** Full snapshot history for one post. */
-export const AnalyticsPostTimelineSchema = Schema.Struct({
+const AnalyticsPostTimelineSchema = Schema.Struct({
   targetId: Schema.String.annotate({
     description: "Unique tracked post target identifier in Peal analytics.",
   }),
@@ -280,7 +270,7 @@ export const AnalyticsPostTimelineSchema = Schema.Struct({
 export type AnalyticsPostTimeline = typeof AnalyticsPostTimelineSchema.Type;
 
 /** Aggregated totals over a range of posts. */
-export const AnalyticsTotalsSchema = Schema.Struct({
+const AnalyticsTotalsSchema = Schema.Struct({
   posts: Schema.Int.annotate({ description: "Number of counted posts in the range." }),
   likes: Schema.Int.annotate({ description: "Sum of likes across counted posts." }),
   comments: Schema.Int.annotate({ description: "Sum of comments across counted posts." }),
@@ -306,7 +296,7 @@ export const AnalyticsTotalsSchema = Schema.Struct({
 export type AnalyticsTotals = typeof AnalyticsTotalsSchema.Type;
 
 /** Per-account summary row in the dashboard response. */
-export const AnalyticsAccountSummarySchema = Schema.Struct({
+const AnalyticsAccountSummarySchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({ description: "Connected social account id." }),
   platform: PlatformSchema,
   followers: nullableInt("Latest synced follower count for this account, or null when unreported."),
@@ -319,7 +309,7 @@ export const AnalyticsAccountSummarySchema = Schema.Struct({
 export type AnalyticsAccountSummary = typeof AnalyticsAccountSummarySchema.Type;
 
 /** One UTC day in a daily metrics series. */
-export const AnalyticsDailyMetricSchema = Schema.Struct({
+const AnalyticsDailyMetricSchema = Schema.Struct({
   date: CalendarDay,
   posts: Schema.Int.annotate({ description: "Number of counted posts published on this UTC day." }),
   likes: Schema.Int.annotate({ description: "Likes on posts published on this UTC day." }),
@@ -355,7 +345,7 @@ export const AnalyticsDailyMetricSchema = Schema.Struct({
 export type AnalyticsDailyMetric = typeof AnalyticsDailyMetricSchema.Type;
 
 /** Response for `GET /api/v1/analytics/daily-metrics`. */
-export const AnalyticsDailyMetricsSchema = Schema.Struct({
+const AnalyticsDailyMetricsSchema = Schema.Struct({
   period: AnalyticsPeriodSchema,
   days: Schema.Array(AnalyticsDailyMetricSchema).annotate({
     description: "One aggregated entry per UTC day in the requested period, oldest first.",
@@ -364,10 +354,9 @@ export const AnalyticsDailyMetricsSchema = Schema.Struct({
   identifier: "AnalyticsDailyMetrics",
   description: "Daily aggregated metrics across the workspace or filtered account/platform.",
 });
-export type AnalyticsDailyMetrics = typeof AnalyticsDailyMetricsSchema.Type;
 
 /** Response for `GET /api/v1/analytics/dashboard`. */
-export const AnalyticsDashboardSchema = Schema.Struct({
+const AnalyticsDashboardSchema = Schema.Struct({
   period: AnalyticsPeriodSchema,
   previousPeriod: AnalyticsPeriodSchema,
   previousKept: Schema.Boolean.annotate({
@@ -396,7 +385,7 @@ export const AnalyticsDashboardSchema = Schema.Struct({
 export type AnalyticsDashboard = typeof AnalyticsDashboardSchema.Type;
 
 /** One weekday/hour bucket for best posting times. */
-export const AnalyticsBestTimeHourSchema = Schema.Struct({
+const AnalyticsBestTimeHourSchema = Schema.Struct({
   weekday: AnalyticsWeekdaySchema,
   hour: Schema.Int.annotate({
     description: "Hour of the day (0 to 23) in the requested time zone.",
@@ -409,10 +398,9 @@ export const AnalyticsBestTimeHourSchema = Schema.Struct({
   identifier: "AnalyticsBestTimeHour",
   description: "Aggregated performance for one weekday and hour slot.",
 });
-export type AnalyticsBestTimeHour = typeof AnalyticsBestTimeHourSchema.Type;
 
 /** Response for `GET /api/v1/analytics/best-time`. */
-export const AnalyticsBestTimeSchema = Schema.Struct({
+const AnalyticsBestTimeSchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({ description: "Social account id evaluated." }),
   days: Schema.Literals([30, 90, 180]).annotate({
     description: "Lookback window in days (30, 90, or 180).",
@@ -442,10 +430,9 @@ export const AnalyticsBestTimeSchema = Schema.Struct({
   identifier: "AnalyticsBestTime",
   description: "Best posting times for a connected social account based on historical engagement.",
 });
-export type AnalyticsBestTime = typeof AnalyticsBestTimeSchema.Type;
 
 /** One time-bucketed point in a follower statistics series. */
-export const AnalyticsFollowerPointSchema = Schema.Struct({
+const AnalyticsFollowerPointSchema = Schema.Struct({
   date: CalendarDay,
   followers: nullableInt("Follower count at the end of this bucket, or null when unreported."),
   following: nullableInt("Following count at the end of this bucket, or null when unreported."),
@@ -466,7 +453,7 @@ export const AnalyticsFollowerPointSchema = Schema.Struct({
 export type AnalyticsFollowerPoint = typeof AnalyticsFollowerPointSchema.Type;
 
 /** Follower statistics for one social account. */
-export const AnalyticsAccountFollowerStatsSchema = Schema.Struct({
+const AnalyticsAccountFollowerStatsSchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({ description: "Connected social account id." }),
   platform: PlatformSchema,
   refreshedAt: Schema.NullOr(Schema.DateTimeUtc),
@@ -489,7 +476,7 @@ export const AnalyticsAccountFollowerStatsSchema = Schema.Struct({
 export type AnalyticsAccountFollowerStats = typeof AnalyticsAccountFollowerStatsSchema.Type;
 
 /** Response for `GET /api/v1/analytics/follower-stats`. */
-export const AnalyticsFollowerStatsSchema = Schema.Struct({
+const AnalyticsFollowerStatsSchema = Schema.Struct({
   period: AnalyticsPeriodSchema,
   granularity: AnalyticsGranularitySchema,
   currentFollowers: nullableInt(
@@ -515,7 +502,7 @@ export const AnalyticsFollowerStatsSchema = Schema.Struct({
 export type AnalyticsFollowerStats = typeof AnalyticsFollowerStatsSchema.Type;
 
 /** Outcome of syncing external posts for one social account. */
-export const AnalyticsExternalSyncStatusSchema = Schema.Literals([
+const AnalyticsExternalSyncStatusSchema = Schema.Literals([
   "synced",
   "unsupported",
   "paused",
@@ -527,10 +514,9 @@ export const AnalyticsExternalSyncStatusSchema = Schema.Literals([
   description:
     "Outcome of syncing external posts for one social account (`synced`, `unsupported`, `paused`, `rateLimited`, `quotaBlocked`, or `unavailable`).",
 });
-export type AnalyticsExternalSyncStatus = typeof AnalyticsExternalSyncStatusSchema.Type;
 
 /** Request body for `POST /api/v1/analytics/posts/sync-external`. */
-export const AnalyticsSyncExternalRequestSchema = Schema.Struct({
+const AnalyticsSyncExternalRequestSchema = Schema.Struct({
   socialAccountId: Schema.optionalKey(
     Schema.String.annotate({
       description:
@@ -546,46 +532,51 @@ export const AnalyticsSyncExternalRequestSchema = Schema.Struct({
   identifier: "AnalyticsSyncExternalRequest",
   description: "Optional filters for a live external-post sync request.",
 });
-export type AnalyticsSyncExternalRequest = typeof AnalyticsSyncExternalRequestSchema.Type;
+
+const externalSyncCountFields = (descriptions: {
+  readonly imported: string;
+  readonly updated: string;
+  readonly skippedExisting: string;
+  readonly skippedExpired: string;
+}) => ({
+  imported: Schema.Int.annotate({ description: descriptions.imported }),
+  updated: Schema.Int.annotate({ description: descriptions.updated }),
+  skippedExisting: Schema.Int.annotate({ description: descriptions.skippedExisting }),
+  skippedExpired: Schema.Int.annotate({ description: descriptions.skippedExpired }),
+});
 
 /** Per-account summary returned by `POST /api/v1/analytics/posts/sync-external`. */
-export const AnalyticsExternalSyncAccountSchema = Schema.Struct({
+const AnalyticsExternalSyncAccountSchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({ description: "Connected social account id." }),
   platform: PlatformSchema,
   status: AnalyticsExternalSyncStatusSchema,
-  imported: Schema.Int.annotate({ description: "Newly discovered external posts imported." }),
-  updated: Schema.Int.annotate({
-    description: "Previously imported external posts whose inline metrics were refreshed.",
-  }),
-  skippedExisting: Schema.Int.annotate({
-    description:
+  ...externalSyncCountFields({
+    imported: "Newly discovered external posts imported.",
+    updated: "Previously imported external posts whose inline metrics were refreshed.",
+    skippedExisting:
       "Platform posts already tracked (Peal-published posts or external posts without inline metric updates).",
-  }),
-  skippedExpired: Schema.Int.annotate({
-    description: "Platform posts older than the platform's retention period.",
+    skippedExpired: "Platform posts older than the platform's retention period.",
   }),
 }).annotate({
   identifier: "AnalyticsExternalSyncAccount",
   description: "External-post sync outcome for one connected social account.",
 });
-export type AnalyticsExternalSyncAccount = typeof AnalyticsExternalSyncAccountSchema.Type;
 
 /** Aggregate counts returned by `POST /api/v1/analytics/posts/sync-external`. */
-export const AnalyticsExternalSyncTotalsSchema = Schema.Struct({
-  imported: Schema.Int.annotate({ description: "Total newly imported external posts." }),
-  updated: Schema.Int.annotate({ description: "Total existing external posts updated." }),
-  skippedExisting: Schema.Int.annotate({ description: "Total posts skipped as already tracked." }),
-  skippedExpired: Schema.Int.annotate({
-    description: "Total posts skipped as past platform retention.",
+const AnalyticsExternalSyncTotalsSchema = Schema.Struct(
+  externalSyncCountFields({
+    imported: "Total newly imported external posts.",
+    updated: "Total existing external posts updated.",
+    skippedExisting: "Total posts skipped as already tracked.",
+    skippedExpired: "Total posts skipped as past platform retention.",
   }),
-}).annotate({
+).annotate({
   identifier: "AnalyticsExternalSyncTotals",
   description: "Aggregate counts across every account processed by an external-post sync.",
 });
-export type AnalyticsExternalSyncTotals = typeof AnalyticsExternalSyncTotalsSchema.Type;
 
 /** Response for `POST /api/v1/analytics/posts/sync-external`. */
-export const AnalyticsSyncExternalResultSchema = Schema.Struct({
+const AnalyticsSyncExternalResultSchema = Schema.Struct({
   accounts: Schema.Array(AnalyticsExternalSyncAccountSchema).annotate({
     description: "Per-account sync outcomes.",
   }),
@@ -594,10 +585,9 @@ export const AnalyticsSyncExternalResultSchema = Schema.Struct({
   identifier: "AnalyticsSyncExternalResult",
   description: "Summary of a live external-post sync across one or all workspace accounts.",
 });
-export type AnalyticsSyncExternalResult = typeof AnalyticsSyncExternalResultSchema.Type;
 
 /** One social account whose metrics were refreshed since a delta cursor. */
-export const AnalyticsDeltaSocialAccountSchema = Schema.Struct({
+const AnalyticsDeltaSocialAccountSchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({ description: "Connected social account id." }),
   platform: PlatformSchema,
   refreshedAt: Schema.DateTimeUtcFromString.annotate({
@@ -610,10 +600,9 @@ export const AnalyticsDeltaSocialAccountSchema = Schema.Struct({
   identifier: "AnalyticsDeltaSocialAccount",
   description: "A connected social account whose counters changed since the prior delta cursor.",
 });
-export type AnalyticsDeltaSocialAccount = typeof AnalyticsDeltaSocialAccountSchema.Type;
 
 /** Response for `GET /api/v1/analytics/delta`. */
-export const AnalyticsDeltaPageSchema = Schema.Struct({
+const AnalyticsDeltaPageSchema = Schema.Struct({
   posts: Schema.Array(AnalyticsPostSchema).annotate({
     description: "Tracked posts whose metrics were refreshed strictly after the cursor.",
   }),
@@ -631,10 +620,9 @@ export const AnalyticsDeltaPageSchema = Schema.Struct({
   description:
     "Incremental delta page of posts and social accounts whose metrics changed since the prior cursor.",
 });
-export type AnalyticsDeltaPage = typeof AnalyticsDeltaPageSchema.Type;
 
 /** One elapsed-time bucket on a content performance decay curve. */
-export const AnalyticsContentDecayBucketSchema = Schema.Struct({
+const AnalyticsContentDecayBucketSchema = Schema.Struct({
   label: Schema.String.annotate({
     description: "Human label for the elapsed-time bucket (for example `1h`, `24h`, `7d`, `30d`).",
   }),
@@ -663,10 +651,9 @@ export const AnalyticsContentDecayBucketSchema = Schema.Struct({
   identifier: "AnalyticsContentDecayBucket",
   description: "Average performance snapshot at one elapsed-time bucket after publish.",
 });
-export type AnalyticsContentDecayBucket = typeof AnalyticsContentDecayBucketSchema.Type;
 
 /** Response for `GET /api/v1/analytics/content-decay`. */
-export const AnalyticsContentDecaySchema = Schema.Struct({
+const AnalyticsContentDecaySchema = Schema.Struct({
   period: AnalyticsPeriodSchema,
   totalPosts: Schema.Int.annotate({
     description: "Total tracked posts in the range with at least one synced snapshot.",
@@ -678,10 +665,9 @@ export const AnalyticsContentDecaySchema = Schema.Struct({
   identifier: "AnalyticsContentDecay",
   description: "Average content performance decay curve by hours and days elapsed since publish.",
 });
-export type AnalyticsContentDecay = typeof AnalyticsContentDecaySchema.Type;
 
 /** One ISO week in the posting-frequency report. */
-export const AnalyticsPostingFrequencyWeekSchema = Schema.Struct({
+const AnalyticsPostingFrequencyWeekSchema = Schema.Struct({
   weekStart: CalendarDay,
   posts: Schema.Int.annotate({ description: "Number of posts published during this ISO week." }),
   totalEngagement: Schema.Int.annotate({
@@ -701,10 +687,9 @@ export const AnalyticsPostingFrequencyWeekSchema = Schema.Struct({
   identifier: "AnalyticsPostingFrequencyWeek",
   description: "Weekly post volume and engagement statistics for one ISO week (Monday UTC).",
 });
-export type AnalyticsPostingFrequencyWeek = typeof AnalyticsPostingFrequencyWeekSchema.Type;
 
 /** One frequency tier summarizing weeks with similar weekly publishing volume. */
-export const AnalyticsPostingFrequencyBucketSchema = Schema.Struct({
+const AnalyticsPostingFrequencyBucketSchema = Schema.Struct({
   bucket: Schema.String.annotate({
     description: "Weekly cadence label (`1-2/wk`, `3-5/wk`, `6-10/wk`, `11+/wk`).",
   }),
@@ -725,10 +710,9 @@ export const AnalyticsPostingFrequencyBucketSchema = Schema.Struct({
   identifier: "AnalyticsPostingFrequencyBucket",
   description: "Performance rollup for weeks grouped by weekly publishing frequency.",
 });
-export type AnalyticsPostingFrequencyBucket = typeof AnalyticsPostingFrequencyBucketSchema.Type;
 
 /** Response for `GET /api/v1/analytics/posting-frequency`. */
-export const AnalyticsPostingFrequencySchema = Schema.Struct({
+const AnalyticsPostingFrequencySchema = Schema.Struct({
   period: AnalyticsPeriodSchema,
   totalWeeks: Schema.Int.annotate({
     description: "Total ISO weeks overlapping the requested range.",
@@ -753,12 +737,11 @@ export const AnalyticsPostingFrequencySchema = Schema.Struct({
   description:
     "Weekly posting-frequency vs engagement correlation report computed from synced snapshots.",
 });
-export type AnalyticsPostingFrequency = typeof AnalyticsPostingFrequencySchema.Type;
 
 // --- Platform-specific live deep insights & demographics (Meta: Instagram & Facebook) ---
 
 /** Shared audience age+gender bucket. */
-export const AnalyticsAgeGenderBucketSchema = Schema.Struct({
+const AnalyticsAgeGenderBucketSchema = Schema.Struct({
   age: Schema.String.annotate({ description: "Age range bucket (for example `25-34`)." }),
   gender: Schema.String.annotate({
     description: "Gender code reported by the platform (`F`, `M`, `U`).",
@@ -768,30 +751,27 @@ export const AnalyticsAgeGenderBucketSchema = Schema.Struct({
   identifier: "AnalyticsAgeGenderBucket",
   description: "Audience count segmented by age range and gender.",
 });
-export type AnalyticsAgeGenderBucket = typeof AnalyticsAgeGenderBucketSchema.Type;
 
 /** Shared named-entity count (city, industry, seniority, keyword, etc.). */
-export const AnalyticsNamedCountSchema = Schema.Struct({
+const AnalyticsNamedCountSchema = Schema.Struct({
   name: Schema.String.annotate({ description: "Segment name." }),
   count: Schema.Int.annotate({ description: "Count in this segment." }),
 }).annotate({
   identifier: "AnalyticsNamedCount",
   description: "Count for one named demographic or breakdown segment.",
 });
-export type AnalyticsNamedCount = typeof AnalyticsNamedCountSchema.Type;
 
 /** Shared ISO country count. */
-export const AnalyticsCountryCountSchema = Schema.Struct({
+const AnalyticsCountryCountSchema = Schema.Struct({
   code: Schema.String.annotate({ description: "ISO 3166-1 alpha-2 country code." }),
   count: Schema.Int.annotate({ description: "Count in this country." }),
 }).annotate({
   identifier: "AnalyticsCountryCount",
   description: "Audience count for one country code.",
 });
-export type AnalyticsCountryCount = typeof AnalyticsCountryCountSchema.Type;
 
 /** Shared live audience demographics response (Instagram & Facebook). */
-export const AnalyticsAudienceDemographicsSchema = Schema.Struct({
+const AnalyticsAudienceDemographicsSchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({ description: "Connected social account id." }),
   platform: PlatformSchema,
   ageGender: Schema.Array(AnalyticsAgeGenderBucketSchema).annotate({
@@ -807,10 +787,9 @@ export const AnalyticsAudienceDemographicsSchema = Schema.Struct({
   identifier: "AnalyticsAudienceDemographics",
   description: "Live audience demographics (age/gender, cities, countries) from the platform API.",
 });
-export type AnalyticsAudienceDemographics = typeof AnalyticsAudienceDemographicsSchema.Type;
 
 /** Daily row for Instagram account insights. */
-export const InstagramAccountInsightDaySchema = Schema.Struct({
+const InstagramAccountInsightDaySchema = Schema.Struct({
   date: CalendarDay,
   reach: nullableInt("Daily unique accounts reached, or null when omitted."),
   followerCount: nullableInt("Daily new followers reported by Instagram, or null when omitted."),
@@ -818,10 +797,9 @@ export const InstagramAccountInsightDaySchema = Schema.Struct({
   identifier: "InstagramAccountInsightDay",
   description: "One UTC day of Instagram account insights.",
 });
-export type InstagramAccountInsightDay = typeof InstagramAccountInsightDaySchema.Type;
 
 /** Aggregate summary for Instagram account insights. */
-export const InstagramAccountInsightSummarySchema = Schema.Struct({
+const InstagramAccountInsightSummarySchema = Schema.Struct({
   reach: nullableInt("Sum of daily reach across the range, or null when unavailable."),
   views: nullableInt("Total views over the range, or null when unavailable."),
   accountsEngaged: nullableInt("Total accounts engaged over the range, or null when unavailable."),
@@ -836,10 +814,9 @@ export const InstagramAccountInsightSummarySchema = Schema.Struct({
   identifier: "InstagramAccountInsightSummary",
   description: "Aggregated live Instagram account insight totals over the requested range.",
 });
-export type InstagramAccountInsightSummary = typeof InstagramAccountInsightSummarySchema.Type;
 
 /** Response for `GET /api/v1/analytics/platforms/instagram/:socialAccountId/insights`. */
-export const InstagramAccountInsightsSchema = Schema.Struct({
+const InstagramAccountInsightsSchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({ description: "Connected Instagram account id." }),
   period: AnalyticsPeriodSchema,
   followers: nullableInt("Current follower count, or null when omitted."),
@@ -853,20 +830,18 @@ export const InstagramAccountInsightsSchema = Schema.Struct({
   identifier: "InstagramAccountInsights",
   description: "Live Instagram account insights over the requested date range.",
 });
-export type InstagramAccountInsights = typeof InstagramAccountInsightsSchema.Type;
 
 /** Daily new-followers row for Instagram follower history. */
-export const InstagramFollowerHistoryDaySchema = Schema.Struct({
+const InstagramFollowerHistoryDaySchema = Schema.Struct({
   date: CalendarDay,
   newFollowers: nullableInt("New followers gained on this UTC day, or null when omitted."),
 }).annotate({
   identifier: "InstagramFollowerHistoryDay",
   description: "One UTC day of live Instagram new-follower counts.",
 });
-export type InstagramFollowerHistoryDay = typeof InstagramFollowerHistoryDaySchema.Type;
 
 /** Response for `GET /api/v1/analytics/platforms/instagram/:socialAccountId/follower-history`. */
-export const InstagramFollowerHistorySchema = Schema.Struct({
+const InstagramFollowerHistorySchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({ description: "Connected Instagram account id." }),
   period: AnalyticsPeriodSchema,
   currentFollowers: nullableInt("Current total follower count, or null when omitted."),
@@ -877,10 +852,9 @@ export const InstagramFollowerHistorySchema = Schema.Struct({
   identifier: "InstagramFollowerHistory",
   description: "Live Instagram follower history over the requested range.",
 });
-export type InstagramFollowerHistory = typeof InstagramFollowerHistorySchema.Type;
 
 /** One hour bucket of Instagram online followers. */
-export const InstagramOnlineFollowerHourSchema = Schema.Struct({
+const InstagramOnlineFollowerHourSchema = Schema.Struct({
   hour: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 23 })).annotate({
     description: "Hour of day (0–23, Pacific time as reported by Meta).",
   }),
@@ -889,10 +863,9 @@ export const InstagramOnlineFollowerHourSchema = Schema.Struct({
   identifier: "InstagramOnlineFollowerHour",
   description: "Count of Instagram followers active during one hour of the day.",
 });
-export type InstagramOnlineFollowerHour = typeof InstagramOnlineFollowerHourSchema.Type;
 
 /** Response for `GET /api/v1/analytics/platforms/instagram/:socialAccountId/online-followers`. */
-export const InstagramOnlineFollowersSchema = Schema.Struct({
+const InstagramOnlineFollowersSchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({ description: "Connected Instagram account id." }),
   date: Schema.NullOr(CalendarDay).annotate({
     description: "UTC date of the latest online-followers snapshot, or null when unavailable.",
@@ -904,10 +877,9 @@ export const InstagramOnlineFollowersSchema = Schema.Struct({
   identifier: "InstagramOnlineFollowers",
   description: "Live hourly distribution of when an Instagram account's followers are online.",
 });
-export type InstagramOnlineFollowers = typeof InstagramOnlineFollowersSchema.Type;
 
 /** Daily row for Facebook Page insights. */
-export const FacebookPageInsightDaySchema = Schema.Struct({
+const FacebookPageInsightDaySchema = Schema.Struct({
   date: CalendarDay,
   impressions: nullableInt("Daily Page impressions, or null when omitted."),
   reach: nullableInt("Daily unique Page reach, or null when omitted."),
@@ -921,10 +893,9 @@ export const FacebookPageInsightDaySchema = Schema.Struct({
   identifier: "FacebookPageInsightDay",
   description: "One UTC day of live Facebook Page insights.",
 });
-export type FacebookPageInsightDay = typeof FacebookPageInsightDaySchema.Type;
 
 /** Summary totals for Facebook Page insights. */
-export const FacebookPageInsightSummarySchema = Schema.Struct({
+const FacebookPageInsightSummarySchema = Schema.Struct({
   impressions: nullableInt("Total Page impressions over the range, or null when unavailable."),
   reach: nullableInt("Sum of daily unique Page reach over the range, or null when unavailable."),
   postEngagements: nullableInt(
@@ -938,10 +909,9 @@ export const FacebookPageInsightSummarySchema = Schema.Struct({
   identifier: "FacebookPageInsightSummary",
   description: "Aggregated live Facebook Page insight totals over the requested range.",
 });
-export type FacebookPageInsightSummary = typeof FacebookPageInsightSummarySchema.Type;
 
 /** Response for `GET /api/v1/analytics/platforms/facebook/:socialAccountId/insights`. */
-export const FacebookPageInsightsSchema = Schema.Struct({
+const FacebookPageInsightsSchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({ description: "Connected Facebook Page account id." }),
   period: AnalyticsPeriodSchema,
   followers: nullableInt("Current Page follower count, or null when omitted."),
@@ -954,10 +924,9 @@ export const FacebookPageInsightsSchema = Schema.Struct({
   identifier: "FacebookPageInsights",
   description: "Live Facebook Page insights over the requested date range.",
 });
-export type FacebookPageInsights = typeof FacebookPageInsightsSchema.Type;
 
 /** Reaction breakdown counts for one Facebook Page post. */
-export const FacebookReactionsBreakdownSchema = Schema.Struct({
+const FacebookReactionsBreakdownSchema = Schema.Struct({
   like: nullableInt("Count of Like reactions, or null when unavailable."),
   love: nullableInt("Count of Love reactions, or null when unavailable."),
   wow: nullableInt("Count of Wow reactions, or null when unavailable."),
@@ -968,10 +937,9 @@ export const FacebookReactionsBreakdownSchema = Schema.Struct({
   identifier: "FacebookReactionsBreakdown",
   description: "Facebook post reaction counts broken down by reaction type.",
 });
-export type FacebookReactionsBreakdown = typeof FacebookReactionsBreakdownSchema.Type;
 
 /** Response for `GET /api/v1/analytics/platforms/facebook/:socialAccountId/posts/:postId/reactions`. */
-export const FacebookPostReactionsSchema = Schema.Struct({
+const FacebookPostReactionsSchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({ description: "Connected Facebook Page account id." }),
   platformPostId: Schema.String.annotate({ description: "Native Facebook Page post id." }),
   total: nullableInt("Sum of all reactions on this post, or null when unavailable."),
@@ -980,12 +948,11 @@ export const FacebookPostReactionsSchema = Schema.Struct({
   identifier: "FacebookPostReactions",
   description: "Live Facebook Page post reactions broken down by reaction type.",
 });
-export type FacebookPostReactions = typeof FacebookPostReactionsSchema.Type;
 
 // --- Platform-specific live deep insights & demographics (Google: YouTube & Business Profile) ---
 
 /** Response for `GET /api/v1/analytics/platforms/youtube/:socialAccountId/insights`. */
-export const YouTubeChannelInsightsSchema = Schema.Struct({
+const YouTubeChannelInsightsSchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({ description: "Connected YouTube channel account id." }),
   period: AnalyticsPeriodSchema,
   views: nullableInt("Total views over the range, or null when unavailable."),
@@ -1011,10 +978,9 @@ export const YouTubeChannelInsightsSchema = Schema.Struct({
   identifier: "YouTubeChannelInsights",
   description: "Live YouTube Analytics channel-level summary over the requested date range.",
 });
-export type YouTubeChannelInsights = typeof YouTubeChannelInsightsSchema.Type;
 
 /** One UTC day of live YouTube channel views and engagement. */
-export const YouTubeDailyViewRowSchema = Schema.Struct({
+const YouTubeDailyViewRowSchema = Schema.Struct({
   date: CalendarDay,
   views: nullableInt("Daily views, or null when omitted."),
   estimatedMinutesWatched: nullableInt("Daily estimated minutes watched, or null when omitted."),
@@ -1027,10 +993,9 @@ export const YouTubeDailyViewRowSchema = Schema.Struct({
   identifier: "YouTubeDailyViewRow",
   description: "One day of YouTube Analytics channel performance.",
 });
-export type YouTubeDailyViewRow = typeof YouTubeDailyViewRowSchema.Type;
 
 /** Response for `GET /api/v1/analytics/platforms/youtube/:socialAccountId/daily-views`. */
-export const YouTubeDailyViewsSchema = Schema.Struct({
+const YouTubeDailyViewsSchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({ description: "Connected YouTube channel account id." }),
   period: AnalyticsPeriodSchema,
   days: Schema.Array(YouTubeDailyViewRowSchema).annotate({
@@ -1040,10 +1005,9 @@ export const YouTubeDailyViewsSchema = Schema.Struct({
   identifier: "YouTubeDailyViews",
   description: "Live daily YouTube channel views and watch-time time series.",
 });
-export type YouTubeDailyViews = typeof YouTubeDailyViewsSchema.Type;
 
 /** One point on a YouTube video audience retention curve. */
-export const YouTubeRetentionPointSchema = Schema.Struct({
+const YouTubeRetentionPointSchema = Schema.Struct({
   elapsedVideoTimeRatio: Schema.Number.annotate({
     description: "Position through the video from 0.0 (start) to 1.0 (end).",
   }),
@@ -1057,10 +1021,9 @@ export const YouTubeRetentionPointSchema = Schema.Struct({
   identifier: "YouTubeRetentionPoint",
   description: "One retention sample along a YouTube video's elapsed duration.",
 });
-export type YouTubeRetentionPoint = typeof YouTubeRetentionPointSchema.Type;
 
 /** Response for `GET /api/v1/analytics/platforms/youtube/:socialAccountId/videos/:videoId/retention`. */
-export const YouTubeVideoRetentionSchema = Schema.Struct({
+const YouTubeVideoRetentionSchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({ description: "Connected YouTube channel account id." }),
   videoId: Schema.String.annotate({ description: "Native YouTube video id." }),
   period: AnalyticsPeriodSchema,
@@ -1071,10 +1034,9 @@ export const YouTubeVideoRetentionSchema = Schema.Struct({
   identifier: "YouTubeVideoRetention",
   description: "Live YouTube Analytics audience retention curve for one video.",
 });
-export type YouTubeVideoRetention = typeof YouTubeVideoRetentionSchema.Type;
 
 /** One YouTube viewer age-group & gender share row. */
-export const YouTubeAgeGenderShareSchema = Schema.Struct({
+const YouTubeAgeGenderShareSchema = Schema.Struct({
   ageGroup: Schema.String.annotate({
     description: "Age group reported by YouTube (e.g. `age25-34`).",
   }),
@@ -1088,10 +1050,9 @@ export const YouTubeAgeGenderShareSchema = Schema.Struct({
   identifier: "YouTubeAgeGenderShare",
   description: "YouTube viewer percentage share by age group and gender.",
 });
-export type YouTubeAgeGenderShare = typeof YouTubeAgeGenderShareSchema.Type;
 
 /** One YouTube viewer country row. */
-export const YouTubeCountryViewsSchema = Schema.Struct({
+const YouTubeCountryViewsSchema = Schema.Struct({
   code: Schema.String.annotate({ description: "ISO 3166-1 alpha-2 country code." }),
   views: nullableInt("Views from this country over the range, or null when omitted."),
   estimatedMinutesWatched: nullableInt(
@@ -1101,10 +1062,9 @@ export const YouTubeCountryViewsSchema = Schema.Struct({
   identifier: "YouTubeCountryViews",
   description: "YouTube channel views and watch time for one country.",
 });
-export type YouTubeCountryViews = typeof YouTubeCountryViewsSchema.Type;
 
 /** Response for `GET /api/v1/analytics/platforms/youtube/:socialAccountId/demographics`. */
-export const YouTubeDemographicsSchema = Schema.Struct({
+const YouTubeDemographicsSchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({ description: "Connected YouTube channel account id." }),
   period: AnalyticsPeriodSchema,
   ageGender: Schema.Array(YouTubeAgeGenderShareSchema).annotate({
@@ -1118,7 +1078,6 @@ export const YouTubeDemographicsSchema = Schema.Struct({
   description:
     "Live YouTube Analytics audience demographics (age/gender shares and top countries).",
 });
-export type YouTubeDemographics = typeof YouTubeDemographicsSchema.Type;
 
 /** Daily or summary Google Business Profile performance metrics. */
 const gbpPerformanceFields = {
@@ -1145,23 +1104,21 @@ const gbpPerformanceFields = {
   conversations: nullableInt("Customer messaging conversations started, or null when uncounted."),
 };
 
-export const GoogleBusinessPerformanceSummarySchema = Schema.Struct(gbpPerformanceFields).annotate({
+const GoogleBusinessPerformanceSummarySchema = Schema.Struct(gbpPerformanceFields).annotate({
   identifier: "GoogleBusinessPerformanceSummary",
   description: "Aggregated Google Business Profile location performance totals over the range.",
 });
-export type GoogleBusinessPerformanceSummary = typeof GoogleBusinessPerformanceSummarySchema.Type;
 
-export const GoogleBusinessPerformanceDaySchema = Schema.Struct({
+const GoogleBusinessPerformanceDaySchema = Schema.Struct({
   date: CalendarDay,
   ...gbpPerformanceFields,
 }).annotate({
   identifier: "GoogleBusinessPerformanceDay",
   description: "One UTC day of Google Business Profile location performance metrics.",
 });
-export type GoogleBusinessPerformanceDay = typeof GoogleBusinessPerformanceDaySchema.Type;
 
 /** Response for `GET /api/v1/analytics/platforms/google-business/:socialAccountId/performance`. */
-export const GoogleBusinessPerformanceSchema = Schema.Struct({
+const GoogleBusinessPerformanceSchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({
     description: "Connected Google Business Profile account id.",
   }),
@@ -1175,10 +1132,9 @@ export const GoogleBusinessPerformanceSchema = Schema.Struct({
   description:
     "Live Google Business Profile location performance metrics (Search/Maps impressions and actions).",
 });
-export type GoogleBusinessPerformance = typeof GoogleBusinessPerformanceSchema.Type;
 
 /** One Google Business Profile search keyword impression entry. */
-export const GoogleBusinessSearchKeywordSchema = Schema.Struct({
+const GoogleBusinessSearchKeywordSchema = Schema.Struct({
   keyword: Schema.String.annotate({ description: "Search query that surfaced this location." }),
   impressions: nullableInt(
     "Exact unique-user impression count when above Google's privacy threshold, or null when thresholded.",
@@ -1191,10 +1147,9 @@ export const GoogleBusinessSearchKeywordSchema = Schema.Struct({
   description:
     "Monthly search keyword impression count (or privacy threshold) for a Google Business Profile location.",
 });
-export type GoogleBusinessSearchKeyword = typeof GoogleBusinessSearchKeywordSchema.Type;
 
 /** Response for `GET /api/v1/analytics/platforms/google-business/:socialAccountId/search-keywords`. */
-export const GoogleBusinessSearchKeywordsSchema = Schema.Struct({
+const GoogleBusinessSearchKeywordsSchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({
     description: "Connected Google Business Profile account id.",
   }),
@@ -1206,12 +1161,11 @@ export const GoogleBusinessSearchKeywordsSchema = Schema.Struct({
   identifier: "GoogleBusinessSearchKeywords",
   description: "Live Google Business Profile monthly search keywords report.",
 });
-export type GoogleBusinessSearchKeywords = typeof GoogleBusinessSearchKeywordsSchema.Type;
 
 // --- Platform-specific live deep insights & demographics (TikTok & LinkedIn) ---
 
 /** Range video summary inside live TikTok account insights. */
-export const TikTokAccountRangeSummarySchema = Schema.Struct({
+const TikTokAccountRangeSummarySchema = Schema.Struct({
   videosInRange: nullableInt(
     "Number of recent videos published inside the requested date range, or null when unavailable.",
   ),
@@ -1231,10 +1185,9 @@ export const TikTokAccountRangeSummarySchema = Schema.Struct({
   identifier: "TikTokAccountRangeSummary",
   description: "Rollup of recent TikTok videos published inside the requested date range.",
 });
-export type TikTokAccountRangeSummary = typeof TikTokAccountRangeSummarySchema.Type;
 
 /** Response for `GET /api/v1/analytics/platforms/tiktok/:socialAccountId/insights`. */
-export const TikTokAccountInsightsSchema = Schema.Struct({
+const TikTokAccountInsightsSchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({ description: "Connected TikTok account id." }),
   period: AnalyticsPeriodSchema,
   followers: nullableInt("Current follower count, or null when omitted."),
@@ -1246,10 +1199,9 @@ export const TikTokAccountInsightsSchema = Schema.Struct({
   identifier: "TikTokAccountInsights",
   description: "Live TikTok account insights and recent in-range video totals.",
 });
-export type TikTokAccountInsights = typeof TikTokAccountInsightsSchema.Type;
 
 /** One gender share entry in TikTok follower demographics. */
-export const TikTokGenderShareSchema = Schema.Struct({
+const TikTokGenderShareSchema = Schema.Struct({
   gender: Schema.String.annotate({ description: "Gender label reported by TikTok." }),
   percentage: Schema.Number.annotate({
     description: "Share of followers in this gender (0–1 or 0–100 as reported).",
@@ -1258,20 +1210,18 @@ export const TikTokGenderShareSchema = Schema.Struct({
   identifier: "TikTokGenderShare",
   description: "TikTok follower percentage for one gender segment.",
 });
-export type TikTokGenderShare = typeof TikTokGenderShareSchema.Type;
 
 /** One country share entry in TikTok follower demographics. */
-export const TikTokCountryShareSchema = Schema.Struct({
+const TikTokCountryShareSchema = Schema.Struct({
   code: Schema.String.annotate({ description: "ISO 3166-1 alpha-2 country code." }),
   percentage: Schema.Number.annotate({ description: "Share of followers in this country." }),
 }).annotate({
   identifier: "TikTokCountryShare",
   description: "TikTok follower percentage for one country.",
 });
-export type TikTokCountryShare = typeof TikTokCountryShareSchema.Type;
 
 /** One age-bucket share entry in TikTok follower demographics. */
-export const TikTokAgeShareSchema = Schema.Struct({
+const TikTokAgeShareSchema = Schema.Struct({
   age: Schema.String.annotate({
     description: "Age bucket reported by TikTok (for example `25-34`).",
   }),
@@ -1280,10 +1230,9 @@ export const TikTokAgeShareSchema = Schema.Struct({
   identifier: "TikTokAgeShare",
   description: "TikTok follower percentage for one age range.",
 });
-export type TikTokAgeShare = typeof TikTokAgeShareSchema.Type;
 
 /** Response for `GET /api/v1/analytics/platforms/tiktok/:socialAccountId/demographics`. */
-export const TikTokDemographicsSchema = Schema.Struct({
+const TikTokDemographicsSchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({ description: "Connected TikTok account id." }),
   genders: Schema.Array(TikTokGenderShareSchema).annotate({
     description: "Audience gender distribution, highest share first.",
@@ -1298,10 +1247,9 @@ export const TikTokDemographicsSchema = Schema.Struct({
   identifier: "TikTokDemographics",
   description: "Live TikTok Business Account follower demographics (gender, country, age).",
 });
-export type TikTokDemographics = typeof TikTokDemographicsSchema.Type;
 
 /** Response for `GET /api/v1/analytics/platforms/linkedin/:socialAccountId/insights`. */
-export const LinkedInOrganizationInsightsSchema = Schema.Struct({
+const LinkedInOrganizationInsightsSchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({
     description: "Connected LinkedIn Organization Page account id.",
   }),
@@ -1325,10 +1273,9 @@ export const LinkedInOrganizationInsightsSchema = Schema.Struct({
   identifier: "LinkedInOrganizationInsights",
   description: "Live LinkedIn Organization Page aggregate share and page-view analytics.",
 });
-export type LinkedInOrganizationInsights = typeof LinkedInOrganizationInsightsSchema.Type;
 
 /** One demographic segment for a LinkedIn Organization Page's followers. */
-export const LinkedInDemographicSegmentSchema = Schema.Struct({
+const LinkedInDemographicSegmentSchema = Schema.Struct({
   urn: Schema.String.annotate({
     description: "LinkedIn taxonomy URN or enum value identifying this segment.",
   }),
@@ -1339,10 +1286,9 @@ export const LinkedInDemographicSegmentSchema = Schema.Struct({
   identifier: "LinkedInDemographicSegment",
   description: "Organic, paid, and total LinkedIn follower counts for one demographic segment.",
 });
-export type LinkedInDemographicSegment = typeof LinkedInDemographicSegmentSchema.Type;
 
 /** Response for `GET /api/v1/analytics/platforms/linkedin/:socialAccountId/demographics`. */
-export const LinkedInFollowerDemographicsSchema = Schema.Struct({
+const LinkedInFollowerDemographicsSchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({
     description: "Connected LinkedIn Organization Page account id.",
   }),
@@ -1366,10 +1312,9 @@ export const LinkedInFollowerDemographicsSchema = Schema.Struct({
   description:
     "Live LinkedIn Organization Page lifetime follower demographics across seniority, industry, job function, country, and company size.",
 });
-export type LinkedInFollowerDemographics = typeof LinkedInFollowerDemographicsSchema.Type;
 
 /** Reaction breakdown counts for one LinkedIn post. */
-export const LinkedInReactionsBreakdownSchema = Schema.Struct({
+const LinkedInReactionsBreakdownSchema = Schema.Struct({
   like: nullableInt("Count of Like (`LIKE`) reactions, or null when unavailable."),
   celebrate: nullableInt("Count of Celebrate (`PRAISE`) reactions, or null when unavailable."),
   love: nullableInt("Count of Love (`EMPATHY`) reactions, or null when unavailable."),
@@ -1380,10 +1325,9 @@ export const LinkedInReactionsBreakdownSchema = Schema.Struct({
   identifier: "LinkedInReactionsBreakdown",
   description: "LinkedIn post reaction counts broken down by reaction type.",
 });
-export type LinkedInReactionsBreakdown = typeof LinkedInReactionsBreakdownSchema.Type;
 
 /** Response for `GET /api/v1/analytics/platforms/linkedin/:socialAccountId/posts/:postId/reactions`. */
-export const LinkedInPostReactionsSchema = Schema.Struct({
+const LinkedInPostReactionsSchema = Schema.Struct({
   socialAccountId: Schema.String.annotate({
     description: "Connected LinkedIn Organization Page account id.",
   }),
@@ -1397,7 +1341,6 @@ export const LinkedInPostReactionsSchema = Schema.Struct({
   identifier: "LinkedInPostReactions",
   description: "Live LinkedIn Organization post reactions breakdown.",
 });
-export type LinkedInPostReactions = typeof LinkedInPostReactionsSchema.Type;
 
 const liveInsightErrors = [
   ...workspaceErrors,

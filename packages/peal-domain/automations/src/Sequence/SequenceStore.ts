@@ -47,7 +47,7 @@ export type EnrollmentRow = typeof EnrollmentRow.Type;
 export const enrollmentCycleOf = (row: Pick<EnrollmentRow, "cycle">): number => row.cycle ?? 1;
 
 /** Arguments for atomically claiming a due sequence enrollment step before sending. */
-export interface ClaimDueEnrollmentInput {
+interface ClaimDueEnrollmentInput {
   readonly enrollmentId: EnrollmentId;
   readonly expectedCycle: number;
   readonly expectedStepIndex: number;

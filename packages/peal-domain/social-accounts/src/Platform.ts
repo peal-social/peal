@@ -24,16 +24,16 @@ export const SocialPlatform = Schema.Literals([
 export type SocialPlatform = typeof SocialPlatform.Type;
 
 /** Direct-messaging-only platforms (receive & reply to DMs in the inbox, no scheduled posts). */
-export const MessagingPlatform = Schema.Literals(["whatsapp"]);
-export type MessagingPlatform = typeof MessagingPlatform.Type;
+const MessagingPlatform = Schema.Literals(["whatsapp"]);
+type MessagingPlatform = typeof MessagingPlatform.Type;
 
 /**
  * The chats an account posts to, connected with a secret its member pastes
  * rather than a sign-in: a Discord channel by its webhook, a Telegram
  * channel or group by the member's own bot.
  */
-export const ChatPlatform = Schema.Literals(["discord", "telegram"]);
-export type ChatPlatform = typeof ChatPlatform.Type;
+const ChatPlatform = Schema.Literals(["discord", "telegram"]);
+type ChatPlatform = typeof ChatPlatform.Type;
 
 /** Whether a platform is a chat, connected with a secret. */
 export const isChat = Schema.is(ChatPlatform);

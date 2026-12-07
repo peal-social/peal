@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { CalendarDay } from "peal-domain-shared/CalendarDay";
+import { CalendarDay, shiftCalendarDay } from "peal-domain-shared/CalendarDay";
 
 /** The most days a range of a report covers. */
 export const maxRangeDays = 366;
@@ -31,3 +31,10 @@ export const checkRange = (range: Range): InvalidRange | undefined => {
 /** Whether a day falls in the range. */
 export const inRange = (day: CalendarDay, range: Range): boolean =>
   day >= range.from && day <= range.to;
+
+/** Every UTC calendar day from `from` to `to`, both included, oldest first. */
+export const calendarDaysIn = (range: Range): ReadonlyArray<CalendarDay> => {
+  const days: Array<CalendarDay> = [];
+  for (let day = range.from; day <= range.to; day = shiftCalendarDay(day, 1)) days.push(day);
+  return days;
+};

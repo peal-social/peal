@@ -6,8 +6,8 @@ import type { ConversationStatus } from "../Conversation/ConversationStore.ts";
 import type { Platform } from "../Platform.ts";
 import type { ConversationAnalyticsRecord, InboxActivityEvent } from "./InboxAnalyticsStore.ts";
 
-export const defaultInboxAnalyticsDays = 30;
-export const maxInboxAnalyticsDays = 366;
+const defaultInboxAnalyticsDays = 30;
+const maxInboxAnalyticsDays = 366;
 
 const msPerDay = 86_400_000;
 

@@ -7,7 +7,7 @@ import { ClaimKey } from "./Claim.id.ts";
 import { ClaimLeft, LeaveClaim } from "./LeaveClaim.command.ts";
 import { ClaimTaken } from "./TrackSocialAccount.command.ts";
 
-export const ClaimState = Schema.Union([
+const ClaimState = Schema.Union([
   Schema.TaggedStruct("Free", {}),
   Schema.TaggedStruct("Held", { socialAccountId: SocialAccountId }),
   Schema.TaggedStruct("Left", {

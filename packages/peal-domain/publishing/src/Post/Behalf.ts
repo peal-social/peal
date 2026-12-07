@@ -37,7 +37,32 @@ export type Starter = typeof Starter.Type;
  * sends, so a second run answers the first post and makes no other. What
  * a batch, an import, a feed and a recycling rule send through.
  */
-export const sendAsCaller = Effect.fn(function* (
+const claimAllowanceFor = Effect.fn(function* (
+  workspaceId: WorkspaceId,
+  command: SendPost,
+  now: DateTime.Utc,
+) {
+  const allowance = yield* Allowance;
+  const queues = yield* Queue;
+  const queue =
+    command.queueId === null
+      ? undefined
+      : keptIn(yield* queues.get(Queue.ref(command.queueId)), workspaceId);
+  const next = queue === undefined ? undefined : nextSlotOf(queue, command.postId, now);
+  const month = monthClaimed(command.when, now, next?._tag === "Free" ? next.at : undefined);
+  // A time with no month to claim (past, or a queue with no room) is refused by the decision.
+  if (month === undefined) {
+    return {
+      claim: undefined,
+      answer: { _tag: "Granted" as const, month: monthOf(now), fresh: false },
+    };
+  }
+  const claim = { claimId: claimIdOf(command.postId, month), workspaceId, month };
+  const answer = yield* allowance.claim(claim);
+  return { claim, answer };
+});
+
+const sendAsCaller = Effect.fn(function* (
   workspaceId: WorkspaceId,
   command: SendPost,
   commandId: string,
@@ -47,23 +72,8 @@ export const sendAsCaller = Effect.fn(function* (
   const allowance = yield* Allowance;
   const directory = yield* Directory;
   const sending = yield* Sending;
-  const queues = yield* Queue;
   const now = at ?? (yield* DateTime.now);
-  const queue =
-    command.queueId === null
-      ? undefined
-      : keptIn(yield* queues.get(Queue.ref(command.queueId)), workspaceId);
-  const next = queue === undefined ? undefined : nextSlotOf(queue, command.postId, now);
-  const month = monthClaimed(command.when, now, next?._tag === "Free" ? next.at : undefined);
-  // A time with no month to claim (past, or a queue with no room) is refused by the decision.
-  const claim =
-    month === undefined
-      ? undefined
-      : { claimId: claimIdOf(command.postId, month), workspaceId, month };
-  const answer =
-    claim === undefined
-      ? { _tag: "Granted" as const, month: monthOf(now), fresh: false }
-      : yield* allowance.claim(claim);
+  const { claim, answer } = yield* claimAllowanceFor(workspaceId, command, now);
   const facts = yield* directory.lookUp({
     workspaceId,
     ...namedBy(command.content, command.targets),

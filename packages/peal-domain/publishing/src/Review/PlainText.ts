@@ -31,13 +31,13 @@ const withoutControls = (text: string, keepLines: boolean): string => {
 };
 
 /** The longest comment, in characters. */
-export const maxCommentLength = 2000;
+const maxCommentLength = 2000;
 
 /** The longest name a visitor gives. */
-export const maxVisitorNameLength = 80;
+const maxVisitorNameLength = 80;
 
 /** The longest selection a comment quotes. */
-export const maxQuoteLength = 500;
+const maxQuoteLength = 500;
 
 /**
  * A comment's text as it is kept: without control characters, with its

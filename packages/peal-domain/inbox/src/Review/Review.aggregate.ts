@@ -7,7 +7,7 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { memberActing } from "../Acting.ts";
 import { ReplyId, replyIdOf } from "../Comment/Reply.id.ts";
-import { blocks, FailureReason, Reply, type ReplyStatus } from "../Comment/Reply.ts";
+import { ActionStatus, blocks, Reply, type ReplyStatus } from "../Comment/Reply.ts";
 import { ReplyEmpty } from "../Comment/ReplyEmpty.rejection.ts";
 import { ReplyTooLong } from "../Comment/ReplyTooLong.rejection.ts";
 import { replyInInbox } from "../Permissions.ts";
@@ -38,11 +38,7 @@ import { SettleReviewReply } from "./SettleReviewReply.command.ts";
 import { WithdrawalRequested, WithdrawReviewReply } from "./WithdrawReviewReply.command.ts";
 
 /** The last request to take the location's reply off the review: on its way, done, or refused and why. */
-export const Withdrawal = Schema.Union([
-  Schema.TaggedStruct("Pending", {}),
-  Schema.TaggedStruct("Done", { at: Schema.DateTimeUtc }),
-  Schema.TaggedStruct("Failed", { at: Schema.DateTimeUtc, reason: FailureReason }),
-]);
+export const Withdrawal = ActionStatus;
 export type Withdrawal = typeof Withdrawal.Type;
 
 /**
@@ -50,7 +46,7 @@ export type Withdrawal = typeof Withdrawal.Type;
  * in doubt at a time, whether it was set aside, and the last withdrawal of
  * the location's reply.
  */
-export const ReviewState = Schema.Union([
+const ReviewState = Schema.Union([
   Schema.TaggedStruct("Absent", {
     /** Next unused reply sequence number, kept across resets so saga ids never collide. */
     nextReply: Schema.optionalKey(Schema.Int),
@@ -89,7 +85,7 @@ const lastReplyNumber = (s: ReviewState): number => {
  * Continues monotonically across `DropReview` delete rewrites (which reset
  * state to `initial` while preserving `version`).
  */
-export const nextReplyNumber = (s: ReviewState, version: number): number => {
+const nextReplyNumber = (s: ReviewState, version: number): number => {
   if (s._tag === "Known") return lastReplyNumber(s) + 1;
   if (s.nextReply !== undefined) return s.nextReply;
   return version + 1;
@@ -131,7 +127,7 @@ const known = (
 });
 
 /** How the review's own marks change it, shared by the aggregate and the `Reviews` query's reading of it. */
-export const markFold = {
+const markFold = {
   ReviewArchived: (s: ReviewState, e: ReviewArchived, seq?: number): ReviewState =>
     s._tag === "Known"
       ? { ...s, archived: true }
@@ -160,7 +156,7 @@ const ownReview = Effect.fn(function* (s: ReviewState, reviewId: ReviewId) {
 });
 
 /** A text's length in UTF-8 bytes, as Google counts a reply. */
-export const utf8Length = (text: string): number => new TextEncoder().encode(text).length;
+const utf8Length = (text: string): number => new TextEncoder().encode(text).length;
 
 /**
  * One review of a business location, as the workspace dealt with it. What

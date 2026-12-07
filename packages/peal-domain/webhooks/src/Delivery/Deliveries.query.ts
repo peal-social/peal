@@ -16,7 +16,7 @@ import { defaultPageSize, InvalidCursor, maxPageSize } from "./List.query.ts";
  * the receiver answered (each attempt keeps its status code, or why no
  * answer came, never the excerpt), which is the receiver's own text.
  */
-export const withoutExcerpts = (row: Row): Row => ({
+const withoutExcerpts = (row: Row): Row => ({
   ...row,
   attempts: row.attempts.map((attempt) =>
     attempt.outcome._tag === "Answered"

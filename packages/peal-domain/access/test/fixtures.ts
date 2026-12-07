@@ -24,7 +24,7 @@ export const viewer = UserId.make("u-viewer");
 export const at = "2026-11-30T10:00:00Z";
 
 /** This model's permissions by role, as the server's table holds them. */
-export const table = joinGrants(grants);
+const table = joinGrants(grants);
 
 export const inSession = (secondFactor = false): Credential => ({ _tag: "Session", secondFactor });
 

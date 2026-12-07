@@ -7,7 +7,7 @@ import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { DetailsState } from "./Asset/Details.view.ts";
 
 /** A file as a copy of someone's data holds it: as its members read it (`Details`), its name and description included. */
-export const FileCopy = Schema.Struct({ assetId: MediaAssetId, file: DetailsState });
+const FileCopy = Schema.Struct({ assetId: MediaAssetId, file: DetailsState });
 export type FileCopy = typeof FileCopy.Type;
 
 /**

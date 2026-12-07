@@ -13,7 +13,7 @@ import { KeepFingerprint } from "./KeepFingerprint.command.ts";
 const Entry = Schema.Struct({ postId: PostId, digest: Schema.String, at: Schema.DateTimeUtc });
 type Entry = typeof Entry.Type;
 
-export const FingerprintsState = Schema.Struct({ entries: Schema.Array(Entry) });
+const FingerprintsState = Schema.Struct({ entries: Schema.Array(Entry) });
 export type FingerprintsState = typeof FingerprintsState.Type;
 
 // No post made from now on can be closer than the window to an entry whose

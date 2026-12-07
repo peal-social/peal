@@ -4,6 +4,7 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Starter } from "../Post/Behalf.ts";
 import { QueueId } from "../Queue/Slot.id.ts";
+import { ruleStatusOf } from "../RuleStatus.ts";
 import { TimeZone } from "../Schedule/TimeZone.ts";
 import type { RecyclingChanged } from "./ChangeRecycling.command.ts";
 import type { RecyclingEnded } from "./EndRecycling.command.ts";
@@ -50,14 +51,10 @@ export const resumableReasons: ReadonlyArray<EndReason> = [
 ];
 
 /** Where a rule is: making occurrences, paused by a member, or ended. */
-export const RuleStatus = Schema.Union([
-  Schema.TaggedStruct("Active", {}),
-  Schema.TaggedStruct("Paused", { pausedAt: Schema.DateTimeUtc }),
-  Schema.TaggedStruct("Ended", { endedAt: Schema.DateTimeUtc, reason: EndReason }),
-]);
-export type RuleStatus = typeof RuleStatus.Type;
+const RuleStatus = ruleStatusOf(EndReason);
+type RuleStatus = typeof RuleStatus.Type;
 
-export const Kept = Schema.TaggedStruct("Kept", {
+const Kept = Schema.TaggedStruct("Kept", {
   workspaceId: WorkspaceId,
   sourcePostId: PostId,
   // The source's time, which every due instant is counted from, and its zone.

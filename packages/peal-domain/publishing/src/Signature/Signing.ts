@@ -29,52 +29,6 @@ const unsigned = (text: string, signature: string): string =>
     ? settled(text).slice(0, -settled(signature).length).trimEnd()
     : text;
 
-// One part with the signature under its text, or under one social
-// account's own text there, which it gets from the part's text when it had
-// none.
-const signedPart = (
-  part: Part,
-  socialAccountId: SocialAccountId | undefined,
-  signature: string,
-): Part => {
-  if (socialAccountId === undefined) return { ...part, text: signedText(part.text, signature) };
-  const overrides = part.overrides ?? [];
-  const own = overrides.find((each) => each.socialAccountId === socialAccountId);
-  if (own !== undefined) {
-    return {
-      ...part,
-      overrides: overrides.map((each) =>
-        each.socialAccountId === socialAccountId
-          ? {
-              ...each,
-              text: signedText(each.text.trim() === "" ? part.text : each.text, signature),
-            }
-          : each,
-      ),
-    };
-  }
-  return {
-    ...part,
-    overrides: [...overrides, { socialAccountId, text: signedText(part.text, signature) }],
-  };
-};
-
-/**
- * The content with the signature under its last part (a thread is signed
- * at its end): under the text for every social account, or under
- * `socialAccountId`'s own text.
- */
-export const signedContent = (
-  content: Content,
-  socialAccountId: SocialAccountId | undefined,
-  signature: string,
-): Content => ({
-  ...content,
-  parts: content.parts.map((part, index) =>
-    index === content.parts.length - 1 ? signedPart(part, socialAccountId, signature) : part,
-  ),
-});
-
 /** A social account a post goes to, as signing reads it: its platform when known. */
 export interface SignedAccount {
   readonly socialAccountId: SocialAccountId;

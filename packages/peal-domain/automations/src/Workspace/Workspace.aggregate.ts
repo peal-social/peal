@@ -4,10 +4,10 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { EraseWorkspace, WorkspaceErased } from "./EraseWorkspace.command.ts";
 
 /** Workspace erasure marker aggregate for the automations model. */
-export const WorkspaceState = Schema.Struct({
+const WorkspaceState = Schema.Struct({
   erased: Schema.Boolean,
 });
-export type WorkspaceState = typeof WorkspaceState.Type;
+type WorkspaceState = typeof WorkspaceState.Type;
 
 export class Workspace extends Domain.Aggregate(
   "Workspace",

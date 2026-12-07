@@ -9,7 +9,7 @@ import { oldestConnectionAt } from "../Retention.ts";
 import type { Connection } from "./Connection.ts";
 
 /** Which connections an authority's request reaches. */
-export interface JournalFilter {
+interface JournalFilter {
   /** Those of these people, */
   readonly userIds: ReadonlyArray<string>;
   /** or in these workspaces, */

@@ -1,8 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
+import { Refused } from "peal-domain-shared/Send";
 import { ArticleId } from "../Article/Article.id.ts";
-import { Refused, Unknown } from "../Send/Call.ts";
+import { Unknown } from "../Send/Call.ts";
 
 /** How a change of the site's post ended: done, refused, or not known (no answer: asking again is safe). */
 export const ChangeOutcome = Schema.Union([Schema.TaggedStruct("Done", {}), Refused, Unknown]);

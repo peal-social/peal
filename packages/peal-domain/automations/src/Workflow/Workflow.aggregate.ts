@@ -33,12 +33,12 @@ import {
 import { validateWorkflowGraph, WorkflowSpec } from "./WorkflowGraph.ts";
 
 /** Historical version snapshot kept on the `Workflow` aggregate. */
-export const WorkflowVersionSnapshot = Schema.Struct({
+const WorkflowVersionSnapshot = Schema.Struct({
   version: Schema.Int,
   spec: WorkflowSpec,
   createdAt: Schema.DateTimeUtc,
 });
-export type WorkflowVersionSnapshot = typeof WorkflowVersionSnapshot.Type;
+type WorkflowVersionSnapshot = typeof WorkflowVersionSnapshot.Type;
 
 /** Internal state of the `Workflow` aggregate. */
 export const WorkflowState = Schema.Union([

@@ -17,7 +17,7 @@ import { StartWelcome, WelcomeStarted } from "./StartWelcome.command.ts";
  * Where an account's welcome stands: none asked for; waiting for check
  * `check`, which is `due` once its time came; or ended.
  */
-export const WelcomeState = Schema.Union([
+const WelcomeState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Waiting", { check: Schema.Int, due: Schema.Boolean }),
   Schema.TaggedStruct("Ended", {
@@ -28,7 +28,7 @@ export const WelcomeState = Schema.Union([
     ]),
   }),
 ]);
-export type WelcomeState = typeof WelcomeState.Type;
+type WelcomeState = typeof WelcomeState.Type;
 
 /**
  * One account's welcome, keyed by its user id: one email at most, checked

@@ -18,8 +18,7 @@ import { MessageSent, Picked, SendMessage } from "./SendMessage.command.ts";
 import { summaryOf } from "./Summary.ts";
 
 /** The first words of a message, on one line, as a title. */
-export const titleOf = (text: string): string =>
-  text.replace(/\s+/g, " ").trim().slice(0, fallbackTitle);
+const titleOf = (text: string): string => text.replace(/\s+/g, " ").trim().slice(0, fallbackTitle);
 
 /**
  * Write a message, reading the conversation and the skills its person sees:

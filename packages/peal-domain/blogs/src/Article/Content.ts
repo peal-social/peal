@@ -8,7 +8,7 @@ import { assetsOf, Body, bodyWithout } from "./Body.ts";
  * that the site itself publishes at the article's time, sent by Peal as
  * soon as it is scheduled. WordPress's own words, which the sites take.
  */
-export const SiteStatus = Schema.Literals(["publish", "draft", "future"]);
+const SiteStatus = Schema.Literals(["publish", "draft", "future"]);
 export type SiteStatus = typeof SiteStatus.Type;
 
 /** What an article says, and how it lands on its site. Checked against the site's rules only when it is scheduled. */

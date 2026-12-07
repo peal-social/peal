@@ -27,7 +27,7 @@ export class PostRejected extends Domain.Event("PostRejected", {
 }) {}
 
 /** The longest comment a rejection keeps. */
-export const maxRejectionComment = 5000;
+const maxRejectionComment = 5000;
 
 /** Send a post that waits back to draft for changes, as the reviewer was shown it. */
 export class RejectPost extends Domain.Command(

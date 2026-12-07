@@ -5,4 +5,4 @@ export const GenerationId = Schema.String.check(
   Schema.isMinLength(1),
   Schema.isMaxLength(200),
 ).pipe(Schema.brand("GenerationId"));
-export type GenerationId = typeof GenerationId.Type;
+type GenerationId = typeof GenerationId.Type;

@@ -40,7 +40,7 @@ export const maxDescriptionLength = 2000;
  * where the model speaks with its own. A provider absent makes no
  * voice-overs.
  */
-export const takesVoice: { readonly [P in ProviderId]?: boolean } = {
+const takesVoice: { readonly [P in ProviderId]?: boolean } = {
   openai: true,
   google: true,
   mistral: true,
@@ -50,7 +50,7 @@ export const takesVoice: { readonly [P in ProviderId]?: boolean } = {
 };
 
 /** Why an ask is refused before anything is counted or asked. Persisted names. */
-export const AskProblem = Schema.Literals(["prompt", "text", "voice", "voiceNotOffered"]);
+const AskProblem = Schema.Literals(["prompt", "text", "voice", "voiceNotOffered"]);
 export type AskProblem = typeof AskProblem.Type;
 
 /** An image's prompt: 1 to 1,000 characters once trimmed. */

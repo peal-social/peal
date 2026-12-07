@@ -17,7 +17,7 @@ import { PostRemoved, PostUntracked, type UntrackReason } from "./UntrackPost.co
  * again after a crash, finds it removed, and once it is dropped finds its
  * window over (`Tracking`). It is never tracked again either way.
  */
-export const removedKeptFor = "31 days";
+const removedKeptFor = "31 days";
 
 /**
  * How long after a post stops being refreshed it settles and is dropped:
@@ -26,9 +26,7 @@ export const removedKeptFor = "31 days";
  * again within the week (`leftKeptFor`) finds it and tracks it again; a
  * month and a day for a removed one (`removedKeptFor`).
  */
-export const settleAfterOf = (
-  reason: UntrackReason,
-): "1 day" | "8 days" | typeof removedKeptFor => {
+const settleAfterOf = (reason: UntrackReason): "1 day" | "8 days" | typeof removedKeptFor => {
   if (reason === "removed") return removedKeptFor;
   return reason === "disconnected" ? "8 days" : "1 day";
 };

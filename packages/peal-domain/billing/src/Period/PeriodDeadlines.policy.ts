@@ -8,7 +8,7 @@ import { Period } from "./Period.aggregate.ts";
 import { endOf, periodOf } from "./Period.id.ts";
 
 /** How long a book is kept after its month ends, as usage was. */
-export const retentionDays = 400;
+const retentionDays = 400;
 
 /**
  * Whenever a book opens, arm its two deadlines: closing at the end of its

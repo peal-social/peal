@@ -1,6 +1,5 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import type { NotifyChannel } from "../RuleSpec.ts";
@@ -23,7 +22,7 @@ export interface NotifyRequest {
 }
 
 /** Outbound SSRF-guarded webhook request executed by `webhook.call`. */
-export interface WebhookRequest {
+interface WebhookRequest {
   readonly workspaceId: WorkspaceId;
   readonly automationId: string;
   readonly runId: string;
@@ -67,7 +66,7 @@ export interface AutomatedMessageRequest {
 }
 
 /** Outbound automated comment reply request. */
-export interface CommentReplyRequest {
+interface CommentReplyRequest {
   readonly workspaceId: WorkspaceId;
   readonly automationId: string;
   readonly runId: string;
@@ -78,7 +77,7 @@ export interface CommentReplyRequest {
 }
 
 /** Conversation handoff to a human agent. */
-export interface HandoffRequest {
+interface HandoffRequest {
   readonly workspaceId: WorkspaceId;
   readonly conversationId: string;
   readonly assigneeId?: string;
@@ -86,7 +85,7 @@ export interface HandoffRequest {
 }
 
 /** AI generation step request (BYO provider key). */
-export interface AiStepRequest {
+interface AiStepRequest {
   readonly workspaceId: WorkspaceId;
   readonly provider: string;
   readonly model: string;
@@ -121,16 +120,3 @@ export class Actions extends Context.Service<
     ) => Effect.Effect<{ readonly output: string }, ActionFailed>;
   }
 >()("Peal/Automations/Actions") {}
-
-/** In-memory no-op/recording Actions implementation for stories and tests. */
-export const NoopActions = Layer.succeed(
-  Actions,
-  Actions.of({
-    sendNotification: () => Effect.succeed({ delivered: true }),
-    callWebhook: () => Effect.succeed({ status: 200 }),
-    sendMessage: ({ runId }) => Effect.succeed({ messageId: `msg:${runId}` }),
-    replyToComment: ({ runId }) => Effect.succeed({ replyId: `reply:${runId}` }),
-    handoffConversation: () => Effect.succeed({ handedOff: true }),
-    runAiStep: ({ prompt }) => Effect.succeed({ output: `ai:${prompt.slice(0, 64)}` }),
-  }),
-);

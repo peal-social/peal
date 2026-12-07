@@ -1,5 +1,11 @@
 import * as Duration from "effect/Duration";
-import type { FailureReason, Outcome, Refused, UnconfirmedReason } from "./Call.ts";
+import {
+  makeNextAfter,
+  type RefusalPolicy,
+  type RetryContext,
+  type RetryNext,
+} from "peal-domain-shared/Send";
+import type { FailureReason, Outcome, UnconfirmedReason } from "./Call.ts";
 
 // What follows a call, from how it ended: the old server's
 // `articleDecide` (packages/peal-server/src/articles/domain/article-policy.ts),
@@ -39,47 +45,10 @@ export const refusalCodes = {
   siteBusy: "siteBusy",
 } as const;
 
-export const unavailableBackoff: ReadonlyArray<Duration.Duration> = [
-  Duration.minutes(1),
-  Duration.minutes(5),
-  Duration.minutes(15),
-  Duration.hours(1),
-  Duration.hours(1),
-];
-
-export const busy = { delay: Duration.minutes(1), deadline: Duration.days(1) };
-
-export const rateLimit = {
-  deadline: Duration.hours(24),
-  fallbackDelay: Duration.minutes(1),
-  maxAttempts: 8,
-  maximumDelay: Duration.hours(6),
-  minimumDelay: Duration.seconds(1),
-};
+const busy = { delay: Duration.minutes(1), deadline: Duration.days(1) };
 
 /** What follows a call. */
-export type Next =
-  | { readonly _tag: "Live" }
-  | { readonly _tag: "Next" }
-  | { readonly _tag: "Retry"; readonly delay: Duration.Duration }
-  | { readonly _tag: "Failed"; readonly reason: FailureReason; readonly code: string | null }
-  | { readonly _tag: "Unconfirmed"; readonly reason: UnconfirmedReason };
-
-/** Where the attempt stands. */
-export interface Context {
-  /** Earlier calls of the round, rate limited. */
-  readonly rateLimited: number;
-  /** Earlier calls of the round, unavailable (the busy gate's left out). */
-  readonly unavailable: number;
-  /** From the round's due time to the end of the call. */
-  readonly sinceDue: Duration.Duration;
-}
-
-const failed = (reason: FailureReason, code: string | null): Next => ({
-  _tag: "Failed",
-  reason,
-  code,
-});
+export type Next = RetryNext<FailureReason, UnconfirmedReason> | { readonly _tag: "Next" };
 
 const badRequestReason = (code: string | null): FailureReason => {
   switch (code) {
@@ -94,65 +63,25 @@ const badRequestReason = (code: string | null): FailureReason => {
   }
 };
 
-const afterUnavailable = (refused: Refused, context: Context): Next => {
-  if (refused.code === refusalCodes.siteBusy) {
+const policy: RefusalPolicy<FailureReason> = {
+  mediaRemovedCode: refusalCodes.mediaRemoved,
+  unavailableOverride: (refused, context) => {
+    if (refused.code !== refusalCodes.siteBusy) return undefined;
     return Duration.isGreaterThan(Duration.sum(context.sinceDue, busy.delay), busy.deadline)
-      ? failed("unavailable", refused.code)
+      ? { _tag: "Failed", reason: "unavailable", code: refused.code }
       : { _tag: "Retry", delay: busy.delay };
-  }
-  const delay = unavailableBackoff[context.unavailable];
-  return delay === undefined ? failed("unavailable", refused.code) : { _tag: "Retry", delay };
+  },
+  badRequestReason,
 };
 
-const afterRateLimit = (refused: Refused, context: Context): Next => {
-  const asked =
-    refused.retryAfterMillis === null
-      ? rateLimit.fallbackDelay
-      : Duration.millis(refused.retryAfterMillis);
-  const delay = Duration.clamp(asked, {
-    minimum: rateLimit.minimumDelay,
-    maximum: rateLimit.maximumDelay,
-  });
-  return context.rateLimited + 1 >= rateLimit.maxAttempts ||
-    Duration.isGreaterThan(Duration.sum(context.sinceDue, delay), rateLimit.deadline)
-    ? failed("rateLimited", refused.code)
-    : { _tag: "Retry", delay };
-};
+const decideCommon = makeNextAfter<FailureReason, UnconfirmedReason>(policy);
 
 /** What follows a call that ended with `outcome` (see the table above). */
-export const nextAfter = (outcome: Outcome, context: Context): Next => {
-  switch (outcome._tag) {
-    case "Live":
-      return { _tag: "Live" };
-    case "Absent":
-      return { _tag: "Next" };
-    case "Unknown":
-      return { _tag: "Unconfirmed", reason: outcome.reason };
-    case "Refused":
-      switch (outcome.refusal) {
-        case "PlatformUnavailable":
-          return afterUnavailable(outcome, context);
-        case "RateLimited":
-          return afterRateLimit(outcome, context);
-        case "TokenExpired":
-          return failed("tokenExpired", outcome.code);
-        case "MediaRejected":
-          return failed(
-            outcome.code === refusalCodes.mediaRemoved ? "mediaRemoved" : "mediaRejected",
-            outcome.code,
-          );
-        case "BadRequest":
-          return failed(badRequestReason(outcome.code), outcome.code);
-      }
-  }
-};
+export const nextAfter = (outcome: Outcome, context: RetryContext): Next =>
+  outcome._tag === "Absent" ? { _tag: "Next" } : decideCommon(outcome, context);
 
 /** Whether a refused call counts as an outage's attempt (the busy gate's does not). */
 export const countsAsUnavailable = (outcome: Outcome | null): boolean =>
   outcome?._tag === "Refused" &&
   outcome.refusal === "PlatformUnavailable" &&
   outcome.code !== refusalCodes.siteBusy;
-
-/** Whether a refused call counts as a rate limit's attempt. */
-export const countsAsRateLimited = (outcome: Outcome | null): boolean =>
-  outcome?._tag === "Refused" && outcome.refusal === "RateLimited";

@@ -8,7 +8,7 @@ import { Site } from "../Send/Site.external.ts";
 import { ChangeOutcome, EndChange } from "./EndChange.command.ts";
 
 /** One change of an article's post on its site: `<articleId>~<change>`. */
-export const ChangeId = Schema.String.pipe(Schema.brand("ChangeId"));
+const ChangeId = Schema.String.pipe(Schema.brand("ChangeId"));
 export type ChangeId = typeof ChangeId.Type;
 
 export const changeIdOf = (articleId: ArticleId, change: number): ChangeId =>

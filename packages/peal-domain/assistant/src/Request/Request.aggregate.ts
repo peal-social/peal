@@ -6,12 +6,12 @@ import { opened, RequestOpened } from "./OpenRequest.command.ts";
 import { Outcome, Settlement, settlementOf } from "./Regime.ts";
 import { RequestId } from "./Request.id.ts";
 
-export const RequestState = Schema.Union([
+const RequestState = Schema.Union([
   Schema.TaggedStruct("Unopened", {}),
   Schema.TaggedStruct("Open", opened),
   Schema.TaggedStruct("Closed", { ...opened, outcome: Outcome, settlement: Settlement }),
 ]);
-export type RequestState = typeof RequestState.Type;
+type RequestState = typeof RequestState.Type;
 
 const close = (state: RequestState, outcome: Outcome) =>
   state._tag !== "Open"

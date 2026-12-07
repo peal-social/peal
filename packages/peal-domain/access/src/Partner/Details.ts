@@ -5,10 +5,10 @@ import * as Schema from "effect/Schema";
 // logo, an accent line) and where those pages may send them back. Each
 // value is checked here, never adjusted: a partner chooses another.
 
-export const maxNameLength = 80;
+const maxNameLength = 80;
 export const maxLogoUrlLength = 2048;
 export const maxReturnOrigins = 20;
-export const maxExternalIdLength = 255;
+const maxExternalIdLength = 255;
 
 /** A partner account's name, as its customers read it: one line, 1 to 80 characters. */
 export const PartnerName = Schema.Trim.check(
@@ -42,7 +42,7 @@ export type Problem = typeof Problem.Type;
  * on: 3:1, WCAG 2's non-text contrast (1.4.11). Peal is light only: the
  * card and the page around it.
  */
-export const minAccentContrast = 3;
+const minAccentContrast = 3;
 const surfaces = ["#FFFFFF", "#FAFAF9"] as const;
 const hexColour = /^#[0-9A-F]{6}$/u;
 
@@ -57,7 +57,7 @@ const luminanceOf = (colour: string): number => {
 };
 
 /** WCAG 2's contrast ratio of two `#RRGGBB` colours, from 1 to 21. */
-export const contrastRatio = (first: string, second: string): number => {
+const contrastRatio = (first: string, second: string): number => {
   const [lighter = 0, darker = 0] = [luminanceOf(first), luminanceOf(second)].toSorted(
     (a, b) => b - a,
   );

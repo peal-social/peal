@@ -6,6 +6,7 @@ import { Session } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { EnrollmentNotFound } from "./EnrollmentNotFound.rejection.ts";
 import { EnrollmentId, SequenceId } from "./Sequence.id.ts";
+import { optionalBoundedString } from "./SequenceSpec.ts";
 
 /** Lifecycle status of a contact's enrollment in a sequence. */
 export const EnrollmentStatus = Schema.Literals(["active", "completed", "stopped"]);
@@ -53,15 +54,9 @@ export class EnrollContact extends Domain.Command(
       workspaceId: WorkspaceId,
       sequenceId: SequenceId,
       contactId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
-      socialAccountId: Schema.String.check(Schema.isMaxLength(160)).pipe(
-        Schema.NullOr,
-        Schema.optionalKey,
-      ),
-      conversationId: Schema.String.check(Schema.isMaxLength(160)).pipe(
-        Schema.NullOr,
-        Schema.optionalKey,
-      ),
-      platform: Schema.String.check(Schema.isMaxLength(64)).pipe(Schema.NullOr, Schema.optionalKey),
+      socialAccountId: optionalBoundedString(160),
+      conversationId: optionalBoundedString(160),
+      platform: optionalBoundedString(64),
       nextDueAt: Schema.DateTimeUtc,
       totalSteps: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
     },

@@ -25,7 +25,7 @@ export const AdTargetingOptionTypeSchema = Schema.Literals([
 });
 export type AdTargetingOptionType = typeof AdTargetingOptionTypeSchema.Type;
 
-export const AdTargetingOptionSchema = Schema.Struct({
+const AdTargetingOptionSchema = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   type: AdTargetingOptionTypeSchema,
@@ -46,7 +46,6 @@ export const AdTargetingSearchResultSchema = Schema.Struct({
   identifier: "AdTargetingSearchResult",
   description: "Matching targeting options from an ad network.",
 });
-export type AdTargetingSearchResult = typeof AdTargetingSearchResultSchema.Type;
 
 export const EstimateAdReachSchema = Schema.Struct({
   adAccountId: Schema.String,
@@ -56,7 +55,6 @@ export const EstimateAdReachSchema = Schema.Struct({
   identifier: "EstimateAdReach",
   description: "Request an estimated audience size for a targeting specification.",
 });
-export type EstimateAdReach = typeof EstimateAdReachSchema.Type;
 
 export const AdReachEstimateSchema = Schema.Struct({
   adAccountId: Schema.String,
@@ -67,7 +65,6 @@ export const AdReachEstimateSchema = Schema.Struct({
   identifier: "AdReachEstimate",
   description: "Estimated reachable users for a targeting specification.",
 });
-export type AdReachEstimate = typeof AdReachEstimateSchema.Type;
 
 export const EstimateAdBidPricingSchema = Schema.Struct({
   adAccountId: Schema.String,
@@ -78,7 +75,6 @@ export const EstimateAdBidPricingSchema = Schema.Struct({
   identifier: "EstimateAdBidPricing",
   description: "Request suggested bid pricing and estimated monthly active reach for targeting.",
 });
-export type EstimateAdBidPricing = typeof EstimateAdBidPricingSchema.Type;
 
 export const AdBidPricingSchema = Schema.Struct({
   adAccountId: Schema.String,
@@ -93,11 +89,10 @@ export const AdBidPricingSchema = Schema.Struct({
   identifier: "AdBidPricing",
   description: "Suggested bid guidance in integer minor units and estimated reach bounds.",
 });
-export type AdBidPricing = typeof AdBidPricingSchema.Type;
 
 // --- Custom & Saved Audiences ----------------------------------------------
 
-export const AdAudienceSubtypeSchema = Schema.Literals([
+const AdAudienceSubtypeSchema = Schema.Literals([
   "custom",
   "website",
   "app",
@@ -115,7 +110,7 @@ export type AdAudienceSubtype = typeof AdAudienceSubtypeSchema.Type;
  * Mandatory data-sourcing declaration required by ad networks (Meta, Google, LinkedIn, etc.)
  * before uploading customer lists.
  */
-export const AdCustomerFileSourceSchema = Schema.Literals([
+const AdCustomerFileSourceSchema = Schema.Literals([
   "USER_PROVIDED_ONLY",
   "PARTNER_PROVIDED_ONLY",
   "BOTH_USER_AND_PARTNER_PROVIDED",
@@ -167,7 +162,6 @@ export const CreateAdAudienceSchema = Schema.Struct({
   description:
     "Create a custom or lookalike audience. Customer-list audiences (`subtype: 'custom'`) require `customerFileSource` and `consentConfirmed: true`.",
 });
-export type CreateAdAudience = typeof CreateAdAudienceSchema.Type;
 
 export const UpdateAdAudienceSchema = Schema.Struct({
   adAccountId: Schema.String,
@@ -177,14 +171,13 @@ export const UpdateAdAudienceSchema = Schema.Struct({
   identifier: "UpdateAdAudience",
   description: "Update a custom audience's name or description.",
 });
-export type UpdateAdAudience = typeof UpdateAdAudienceSchema.Type;
 
 /**
  * Individual customer record submitted for audience membership.
  * Peal normalizes and SHA-256 hashes every PII field server-side before forwarding to the ad network
  * and never persists or logs the raw values. Pre-hashed 64-char lowercase hex SHA-256 values are accepted as-is.
  */
-export const AdAudienceUserInputSchema = Schema.Struct({
+const AdAudienceUserInputSchema = Schema.Struct({
   email: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(320))),
   phone: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64))),
   firstName: Schema.optionalKey(
@@ -223,7 +216,6 @@ export const ModifyAdAudienceUsersSchema = Schema.Struct({
   description:
     "Add or remove users in a custom audience. All PII is normalized and SHA-256 hashed server-side before leaving Peal.",
 });
-export type ModifyAdAudienceUsers = typeof ModifyAdAudienceUsersSchema.Type;
 
 export const AdAudienceUsersResultSchema = Schema.Struct({
   audienceId: Schema.String,
@@ -237,9 +229,8 @@ export const AdAudienceUsersResultSchema = Schema.Struct({
   description:
     "Summary of a SHA-256 hashed custom audience user upload or removal (contains no PII).",
 });
-export type AdAudienceUsersResult = typeof AdAudienceUsersResultSchema.Type;
 
-export const AdAudienceCompanyInputSchema = Schema.Struct({
+const AdAudienceCompanyInputSchema = Schema.Struct({
   companyName: Schema.optionalKey(
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255)),
   ),
@@ -270,7 +261,6 @@ export const UploadAdAudienceCompaniesSchema = Schema.Struct({
   identifier: "UploadAdAudienceCompanies",
   description: "Upload companies into a B2B matched company audience (LinkedIn).",
 });
-export type UploadAdAudienceCompanies = typeof UploadAdAudienceCompaniesSchema.Type;
 
 export const AdAudienceCompaniesResultSchema = Schema.Struct({
   audienceId: Schema.String,
@@ -280,9 +270,8 @@ export const AdAudienceCompaniesResultSchema = Schema.Struct({
   identifier: "AdAudienceCompaniesResult",
   description: "Summary of a company audience upload.",
 });
-export type AdAudienceCompaniesResult = typeof AdAudienceCompaniesResultSchema.Type;
 
-export const AdSavedAudienceSchema = Schema.Struct({
+const AdSavedAudienceSchema = Schema.Struct({
   id: Schema.String,
   adAccountId: Schema.String,
   name: Schema.String,

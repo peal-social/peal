@@ -41,14 +41,14 @@ export interface ConversationAnalyticsRecord {
   readonly messages: ReadonlyArray<MessageTiming>;
 }
 
-export interface InboxAnalyticsFilter {
+interface InboxAnalyticsFilter {
   readonly fromUtc: DateTime.Utc;
   readonly toUtcExclusive: DateTime.Utc;
   readonly socialAccountId?: SocialAccountId;
   readonly platform?: Platform;
 }
 
-export interface ConversationAnalyticsFilter extends InboxAnalyticsFilter {
+interface ConversationAnalyticsFilter extends InboxAnalyticsFilter {
   readonly status?: ConversationStatus;
 }
 

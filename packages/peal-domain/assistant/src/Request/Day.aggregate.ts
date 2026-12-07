@@ -14,7 +14,7 @@ const Counts = Schema.Record(Schema.String, Schema.Int);
  * unbounded), and what each workspace asked its own providers, by use
  * (`own`).
  */
-export const DayState = Schema.Struct({
+const DayState = Schema.Struct({
   daily: Counts,
   metered: Counts,
   own: Schema.Record(Schema.String, Counts),

@@ -11,7 +11,7 @@ import { ReviewId } from "./Review.id.ts";
 import { SettleReviewReply } from "./SettleReviewReply.command.ts";
 
 /** How long a reply to a review stays in doubt before it is read back alone. */
-export const checkAfter = Duration.hours(1);
+const checkAfter = Duration.hours(1);
 
 /**
  * Settles a reply to a review left in doubt, as the old `CheckReviewReply`

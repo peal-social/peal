@@ -8,11 +8,11 @@ import { CreditProblem } from "./CreditProblem.aggregate.ts";
 import { CreditProblemKind } from "./RecordCreditProblem.command.ts";
 
 /** The one key every open problem is listed under. */
-export const OpenProblems = Schema.Literal("open");
-export type OpenProblems = typeof OpenProblems.Type;
+const OpenProblems = Schema.Literal("open");
+type OpenProblems = typeof OpenProblems.Type;
 
 /** A problem staff still have to settle, as they read it. */
-export const OpenProblem = Schema.Struct({
+const OpenProblem = Schema.Struct({
   kind: CreditProblemKind,
   /** In the currency's minor units. */
   amount: Schema.Int,
@@ -21,7 +21,7 @@ export const OpenProblem = Schema.Struct({
   reference: Schema.NonEmptyString,
   recordedAt: Schema.DateTimeUtc,
 });
-export type OpenProblem = typeof OpenProblem.Type;
+type OpenProblem = typeof OpenProblem.Type;
 
 /**
  * Every credit problem not settled yet, by its key (`refund:<refundId>`):

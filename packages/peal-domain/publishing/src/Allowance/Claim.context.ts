@@ -9,7 +9,7 @@ import { Month } from "../Schedule/Schedule.ts";
  * for). A claim is keyed by the post and the month (`claimIdOf`), so asking
  * again for a post that holds its month's unit is granted and spends nothing.
  */
-export const ClaimAnswer = Schema.Union([
+const ClaimAnswer = Schema.Union([
   Schema.TaggedStruct("Granted", { month: Month }),
   Schema.TaggedStruct("Refused", {
     month: Month,

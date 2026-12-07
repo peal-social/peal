@@ -1,14 +1,11 @@
 import type * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { digestOf, isWithinWindow } from "../Duplicates/Digest.ts";
-import { sendAsCaller } from "../Post/Behalf.ts";
 import type { Content } from "../Post/Content.ts";
 import { SendPost } from "../Post/SendPost.command.ts";
 import { sha256 } from "../Post/Sha256.ts";
@@ -19,14 +16,6 @@ import { type ImportedPost, readImport } from "./Rows.ts";
 
 // From packages/peal-server/src/publishing/application/post-batches.ts on
 // main: several posts in one request, each sent as one post is.
-
-/** The most posts one batch sends. An import of a file sends up to `maxImportRows`. */
-export const maxBatchPosts = 50;
-
-/** More posts than one batch sends. */
-export class BatchTooLarge extends Schema.TaggedError<BatchTooLarge>()("BatchTooLarge", {
-  maximum: Schema.Int,
-}) {}
 
 /** One post of a batch: what `SendPost` takes, but its ids, which the batch derives. */
 export interface BatchItem {
@@ -91,34 +80,6 @@ export const itemOf = (post: ImportedPost): BatchItem => ({
   queueId: null,
   allowDuplicate: post.allowDuplicate,
   key: post.key,
-});
-
-/**
- * Send several posts as the caller, in order, each as one post is sent
- * (`sendAsCaller`): never one decision for them all, so the plan's room goes
- * to the first ones and each is compared with the ones before it for the
- * same content on the same social account. One refused keeps no other from being
- * made, and nothing is undone. Sent again, each item answers the post its
- * key made. `limit` is `maxBatchPosts` for a request, `maxImportRows` for a
- * file.
- */
-export const sendBatch = Effect.fn(function* (
-  workspaceId: WorkspaceId,
-  batchKey: string,
-  items: ReadonlyArray<BatchItem>,
-  limit: number = maxBatchPosts,
-) {
-  if (items.length > limit) return yield* BatchTooLarge.make({ maximum: limit });
-  const outcomes = [];
-  for (const [index, item] of items.entries()) {
-    const key = keyOf(batchKey, index, item);
-    const command = commandOf(workspaceId, key, item);
-    outcomes.push({
-      postId: command.postId,
-      outcome: yield* sendAsCaller(workspaceId, command, commandIdOf(workspaceId, key)),
-    });
-  }
-  return outcomes;
 });
 
 /**

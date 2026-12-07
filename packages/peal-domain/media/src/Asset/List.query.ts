@@ -11,11 +11,11 @@ import { AssetLedger } from "./AssetLedger.projection.ts";
 import { Kind } from "./Format.ts";
 
 /** How many files a page holds, unless `take` says otherwise, and at most. */
-export const defaultPageSize = 30;
-export const maxPageSize = 100;
+const defaultPageSize = 30;
+const maxPageSize = 100;
 
 /** `after` is no cursor this list gave. */
-export class InvalidCursor extends Domain.Rejection(
+class InvalidCursor extends Domain.Rejection(
   "InvalidCursor",
   {},
   {

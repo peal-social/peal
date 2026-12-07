@@ -26,24 +26,22 @@ export const maxClickRangeDays = 92;
 /** The days a request without `from` and `to` counts: those that end today. */
 export const defaultClickRangeDays = 30;
 
-export const ShortLinkStatusSchema = Schema.Struct({
+const ShortLinkStatusSchema = Schema.Struct({
   available: Schema.Boolean,
   base: Schema.NullOr(Schema.String),
   byDefault: Schema.Boolean,
   shortLength: Schema.NullOr(Schema.Int),
 }).annotate({ identifier: "ShortLinkStatus" });
 
-export const ShortLinkSettingsSchema = Schema.Struct({ byDefault: Schema.Boolean }).annotate({
+const ShortLinkSettingsSchema = Schema.Struct({ byDefault: Schema.Boolean }).annotate({
   identifier: "ShortLinkSettings",
 });
 
-export const ShortLinkPeriodSchema = Schema.Struct({ from: CalendarDay, to: CalendarDay }).annotate(
-  {
-    identifier: "ShortLinkPeriod",
-  },
-);
+const ShortLinkPeriodSchema = Schema.Struct({ from: CalendarDay, to: CalendarDay }).annotate({
+  identifier: "ShortLinkPeriod",
+});
 
-export const ShortLinkSchema = Schema.Struct({
+const ShortLinkSchema = Schema.Struct({
   socialAccountId: Schema.String,
   clicks: Schema.Int,
   createdAt: Schema.DateTimeUtc,
@@ -58,7 +56,7 @@ export const ShortLinkSchema = Schema.Struct({
 }).annotate({ identifier: "ShortLink" });
 export type ShortLinkView = typeof ShortLinkSchema.Type;
 
-export const ShortLinkPageSchema = Schema.Struct({
+const ShortLinkPageSchema = Schema.Struct({
   items: Schema.Array(ShortLinkSchema),
   // Opaque: pass it as `cursor` for the next page; null on the last one.
   nextCursor: Schema.NullOr(
@@ -67,11 +65,11 @@ export const ShortLinkPageSchema = Schema.Struct({
   period: ShortLinkPeriodSchema,
 }).annotate({ identifier: "ShortLinkPage" });
 
-export const ShortLinkDaySchema = Schema.Struct({ clicks: Schema.Int, day: CalendarDay }).annotate({
+const ShortLinkDaySchema = Schema.Struct({ clicks: Schema.Int, day: CalendarDay }).annotate({
   identifier: "ShortLinkDay",
 });
 
-export const ShortLinkReportSchema = Schema.Struct({
+const ShortLinkReportSchema = Schema.Struct({
   days: Schema.Array(ShortLinkDaySchema),
   link: ShortLinkSchema,
   period: ShortLinkPeriodSchema,

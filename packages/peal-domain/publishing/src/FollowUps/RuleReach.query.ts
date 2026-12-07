@@ -15,13 +15,13 @@ import { FollowUpRuleNotFound } from "./FollowUpRuleNotFound.rejection.ts";
 import { carries } from "./Terms.ts";
 
 /** What a rule does on one of its social accounts: its comment, its repost, each where the platform carries it. */
-export const Carried = Schema.Struct({
+const Carried = Schema.Struct({
   socialAccountId: SocialAccountId,
   platform: PlatformName,
   comment: Schema.Boolean,
   repost: Schema.Boolean,
 });
-export type Carried = typeof Carried.Type;
+type Carried = typeof Carried.Type;
 
 /**
  * Where a follow-up rule acts: each social account it reaches (its post's,

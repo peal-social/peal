@@ -13,11 +13,11 @@ export class FreeScope extends Domain.Command(
   { description: "Lets a post or social account go once the rule that followed it ended." },
 ) {}
 
-export const FollowedState = Schema.Union([
+const FollowedState = Schema.Union([
   Schema.TaggedStruct("Free", {}),
   Schema.TaggedStruct("Taken", { ruleId: FollowUpRuleId }),
 ]);
-export type FollowedState = typeof FollowedState.Type;
+type FollowedState = typeof FollowedState.Type;
 
 /**
  * One post, or one social account, and the rule that follows it: the value kept to

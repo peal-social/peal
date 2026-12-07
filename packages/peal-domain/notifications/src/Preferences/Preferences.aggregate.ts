@@ -25,14 +25,14 @@ import { changed, defaultEmail, Email } from "./Email.ts";
  * it was turned on, the last week opened, and the last week whose run
  * ended.
  */
-export const PreferencesState = Schema.Struct({
+const PreferencesState = Schema.Struct({
   email: Email,
   everyPost: Schema.Boolean,
   generation: Schema.Int,
   opened: Schema.NullOr(Week),
   recorded: Schema.NullOr(Week),
 });
-export type PreferencesState = typeof PreferencesState.Type;
+type PreferencesState = typeof PreferencesState.Type;
 
 /**
  * One person's notification choices, across every workspace they belong

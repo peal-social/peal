@@ -26,6 +26,7 @@ import {
 } from "./Errors.ts";
 import { nextCursor, pageQuery } from "./Page.ts";
 import { InboxPlatformSchema } from "./platform.ts";
+import { MessageButtonSchema, optionalMaxString } from "./SchemaFields.ts";
 
 // The workspace's direct messaging inbox, `/api/v1/inbox`: list conversations,
 // read conversation details and messages, send messages with at-most-once
@@ -43,17 +44,12 @@ export const maxMessageButtons = 3;
 export const maxMessageQuickReplies = 13;
 export const maxMessageCards = 10;
 
-export const MessageAttachmentTypeSchema = Schema.Literals([
-  "image",
-  "video",
-  "audio",
-  "file",
-]).annotate({
+const MessageAttachmentTypeSchema = Schema.Literals(["image", "video", "audio", "file"]).annotate({
   identifier: "MessageAttachmentType",
   description: "Attachment media type: `image`, `video`, `audio`, or `file`.",
 });
 
-export const MessageAttachmentInputSchema = Schema.Struct({
+const MessageAttachmentInputSchema = Schema.Struct({
   type: MessageAttachmentTypeSchema.annotateKey({
     description: "Attachment type (`image`, `video`, `audio`, or `file`).",
   }),
@@ -69,7 +65,7 @@ export const MessageAttachmentInputSchema = Schema.Struct({
     "An attachment to send in a direct message, referencing either a Peal `mediaId` or a public HTTPS `attachmentUrl`.",
 });
 
-export const MessageAttachmentSummarySchema = Schema.Struct({
+const MessageAttachmentSummarySchema = Schema.Struct({
   /** Zero-based attachment index for resolving via `/attachments/{index}`. */
   index: Schema.Int,
   type: MessageAttachmentTypeSchema.annotateKey({
@@ -86,7 +82,7 @@ export const MessageAttachmentSummarySchema = Schema.Struct({
   description: "Metadata for an attachment on an inbound or outbound direct message.",
 });
 
-export const ResolvedAttachmentSchema = Schema.Struct({
+const ResolvedAttachmentSchema = Schema.Struct({
   /** Zero-based attachment index. */
   index: Schema.Int,
   type: MessageAttachmentTypeSchema.annotateKey({
@@ -105,34 +101,7 @@ export const ResolvedAttachmentSchema = Schema.Struct({
   description: "Resolved download URL and metadata for a direct message attachment.",
 });
 
-export const MessageButtonSchema = Schema.Union([
-  Schema.Struct({
-    type: Schema.Literal("url"),
-    /** Button label (1 to 20 characters). */
-    title: Schema.String,
-    /** Public HTTPS destination URL. */
-    url: Schema.String,
-  }),
-  Schema.Struct({
-    type: Schema.Literal("postback"),
-    /** Button label (1 to 20 characters). */
-    title: Schema.String,
-    /** Developer-defined payload sent back when tapped (1 to 1,000 characters). */
-    payload: Schema.String,
-  }),
-  Schema.Struct({
-    type: Schema.Literal("phone"),
-    /** Button label (1 to 20 characters). */
-    title: Schema.String,
-    /** E.164 phone number (Facebook Messenger only). */
-    phoneNumber: Schema.String,
-  }),
-]).annotate({
-  identifier: "MessageButton",
-  description: "An interactive button (`url`, `postback`, or `phone` on Facebook Messenger).",
-});
-
-export const QuickReplySchema = Schema.Struct({
+const QuickReplySchema = Schema.Struct({
   /** Quick reply chip label (1 to 20 characters). */
   title: Schema.String,
   /** Developer-defined payload returned when tapped (1 to 1,000 characters). */
@@ -145,7 +114,7 @@ export const QuickReplySchema = Schema.Struct({
     "A quick reply suggestion chip shown to the recipient (1–13 on Instagram & Facebook).",
 });
 
-export const MessageCardSchema = Schema.Struct({
+const MessageCardSchema = Schema.Struct({
   /** Card title (1 to 80 characters). */
   title: Schema.String,
   /** Optional card subtitle (up to 80 characters). */
@@ -161,7 +130,7 @@ export const MessageCardSchema = Schema.Struct({
   description: "A generic template card in a carousel (1–10 cards on Instagram & Facebook).",
 });
 
-export const MessageTemplateParameterSchema = Schema.Struct({
+const MessageTemplateParameterSchema = Schema.Struct({
   type: Schema.Literals(["text", "image", "video", "document", "currency", "date_time"]).annotate({
     description: "Template parameter type.",
   }),
@@ -174,7 +143,7 @@ export const MessageTemplateParameterSchema = Schema.Struct({
   description: "One parameter substituted into an approved message template component.",
 });
 
-export const MessageTemplateComponentSchema = Schema.Struct({
+const MessageTemplateComponentSchema = Schema.Struct({
   type: Schema.Literals(["header", "body", "button"]).annotate({
     description: "Template component section: `header`, `body`, or `button`.",
   }),
@@ -210,13 +179,13 @@ export const ConversationStatusSchema = Schema.Literals(["active", "archived"]).
   description: "Lifecycle status of a direct conversation: `active` or `archived`.",
 });
 
-export const ConversationFolderSchema = Schema.Literals(["inbox", "requests"]).annotate({
+const ConversationFolderSchema = Schema.Literals(["inbox", "requests"]).annotate({
   identifier: "ConversationFolder",
   description:
     "`inbox` for accepted conversations, or `requests` for message requests waiting to be accepted.",
 });
 
-export const ConversationParticipantSchema = Schema.Struct({
+const ConversationParticipantSchema = Schema.Struct({
   /** The participant's platform identifier. */
   platformId: Schema.String,
   /** The participant's public handle (may be empty on platforms without handles). */
@@ -228,13 +197,13 @@ export const ConversationParticipantSchema = Schema.Struct({
   description: "Public profile details of another participant in a direct conversation.",
 });
 
-export const ReplyWindowStateSchema = Schema.Literals(["open", "until", "shut"]).annotate({
+const ReplyWindowStateSchema = Schema.Literals(["open", "until", "shut"]).annotate({
   identifier: "ReplyWindowState",
   description:
     "Reply window state for the caller: `open` (no expiry), `until` (open until `closesAt`), or `shut` (cannot send).",
 });
 
-export const ReplyWindowSchema = Schema.Struct({
+const ReplyWindowSchema = Schema.Struct({
   state: ReplyWindowStateSchema.annotateKey({
     description: "Whether the social account may currently reply in this conversation.",
   }),
@@ -246,7 +215,7 @@ export const ReplyWindowSchema = Schema.Struct({
     "Platform reply window for this conversation (for example, Meta's 24-hour customer service window).",
 });
 
-export const OutgoingMessageStatusSchema = Schema.Literals([
+const OutgoingMessageStatusSchema = Schema.Literals([
   "pending",
   "sent",
   "failed",
@@ -320,7 +289,7 @@ export const ConversationSchema = Schema.Struct(conversationFields).annotate({
   description: "A direct message conversation on one connected social account.",
 });
 
-export const ConversationDetailsSchema = Schema.Struct({
+const ConversationDetailsSchema = Schema.Struct({
   ...conversationFields,
   /** Outgoing messages initiated through Peal in this conversation and their delivery status. */
   outgoingMessages: Schema.Array(OutgoingMessageSchema),
@@ -329,7 +298,7 @@ export const ConversationDetailsSchema = Schema.Struct({
   description: "A direct conversation with its reply window and Peal outgoing delivery statuses.",
 });
 
-export const MessageAccountPartialFailureSchema = Schema.Struct({
+const MessageAccountPartialFailureSchema = Schema.Struct({
   socialAccountId: Schema.String,
   platform: InboxPlatformSchema.annotateKey({
     description: "The social or messaging platform of the affected account.",
@@ -342,7 +311,7 @@ export const MessageAccountPartialFailureSchema = Schema.Struct({
   description: "A connected account whose direct conversations could not be refreshed.",
 });
 
-export const ConversationPageSchema = Schema.Struct({
+const ConversationPageSchema = Schema.Struct({
   /** Direct conversations on this page, most recently active first. */
   items: Schema.Array(ConversationSchema),
   nextCursor,
@@ -373,7 +342,7 @@ export const ConversationMessageSchema = Schema.Struct({
   description: "A message inside a direct conversation.",
 });
 
-export const ConversationMessagesPageSchema = Schema.Struct({
+const ConversationMessagesPageSchema = Schema.Struct({
   conversation: ConversationSchema.annotateKey({
     description: "The conversation metadata and current reply window.",
   }),
@@ -387,9 +356,9 @@ export const ConversationMessagesPageSchema = Schema.Struct({
   description: "One page of messages in a direct conversation.",
 });
 
-export const SendMessageRequestSchema = Schema.Struct({
+const messageContentFields = {
   /** The text of the direct message (optional when sending media `attachments`, `cards`, or a `template`). */
-  text: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxMessageLength))),
+  text: optionalMaxString(maxMessageLength),
   /** Media attachments (`image`, `video`, `audio`, or `file` via `mediaId` or public `attachmentUrl`). */
   attachments: MessageAttachmentInputSchema.pipe(Schema.Array, Schema.optionalKey),
   /** Interactive buttons (1–3 `url` / `postback` on Instagram & Facebook, plus `phone` on Facebook). Requires `text`. */
@@ -400,38 +369,29 @@ export const SendMessageRequestSchema = Schema.Struct({
   cards: MessageCardSchema.pipe(Schema.Array, Schema.optionalKey),
   /** Approved platform template (WhatsApp Business outside the 24-hour window). */
   template: Schema.optionalKey(MessageTemplateSchema),
-}).annotate({
+};
+
+const SendMessageRequestSchema = Schema.Struct(messageContentFields).annotate({
   identifier: "SendMessageRequest",
   description:
     "Request body for sending a text, media, interactive, or template direct message in an existing conversation.",
 });
 
-export const CreateConversationRequestSchema = Schema.Struct({
+const CreateConversationRequestSchema = Schema.Struct({
   /** The connected social account that will start the conversation. */
   socialAccountId: Schema.String,
   /** Recipient's platform identifier (specify `participantId` or `participantUsername`). */
   participantId: Schema.optionalKey(Schema.String),
   /** Recipient's handle/username (specify `participantId` or `participantUsername`). */
   participantUsername: Schema.optionalKey(Schema.String),
-  /** Opening message text (optional when sending `attachments`, `cards`, or a `template`). */
-  text: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxMessageLength))),
-  /** Optional media attachments on the opening message. */
-  attachments: MessageAttachmentInputSchema.pipe(Schema.Array, Schema.optionalKey),
-  /** Optional interactive buttons on the opening message. */
-  buttons: MessageButtonSchema.pipe(Schema.Array, Schema.optionalKey),
-  /** Optional quick reply chips on the opening message. */
-  quickReplies: QuickReplySchema.pipe(Schema.Array, Schema.optionalKey),
-  /** Optional generic template cards on the opening message. */
-  cards: MessageCardSchema.pipe(Schema.Array, Schema.optionalKey),
-  /** Approved message template (required for outbound initiation on WhatsApp Business). */
-  template: Schema.optionalKey(MessageTemplateSchema),
+  ...messageContentFields,
 }).annotate({
   identifier: "CreateConversationRequest",
   description:
     "Request body for initiating a new outbound direct conversation on platforms that permit cold-start messaging.",
 });
 
-export const ConversationCreatedSchema = Schema.Struct({
+const ConversationCreatedSchema = Schema.Struct({
   conversation: ConversationSchema.annotateKey({
     description: "The newly created or resolved direct conversation.",
   }),
@@ -451,7 +411,7 @@ export const ConversationCreatedSchema = Schema.Struct({
     "Result of starting a new outbound direct conversation and queueing its opening message.",
 });
 
-export const UpdateConversationRequestSchema = Schema.Struct({
+const UpdateConversationRequestSchema = Schema.Struct({
   status: ConversationStatusSchema.annotateKey({
     description: "Target lifecycle status: `active` or `archived`.",
   }),
@@ -460,7 +420,7 @@ export const UpdateConversationRequestSchema = Schema.Struct({
   description: "Request body for archiving or reopening a direct conversation.",
 });
 
-export const TypingIndicatorRequestSchema = Schema.Struct({
+const TypingIndicatorRequestSchema = Schema.Struct({
   /** `true` to show typing indicator (`TYPING_ON`), `false` to clear it (`TYPING_OFF`). Defaults to `true`. */
   active: Schema.optionalKey(Schema.Boolean),
 }).annotate({
@@ -468,7 +428,7 @@ export const TypingIndicatorRequestSchema = Schema.Struct({
   description: "Request body for sending a live typing indicator in a direct conversation.",
 });
 
-export const TypingIndicatorResultSchema = Schema.Struct({
+const TypingIndicatorResultSchema = Schema.Struct({
   conversationId: Schema.String,
   active: Schema.Boolean,
 }).annotate({
@@ -476,7 +436,7 @@ export const TypingIndicatorResultSchema = Schema.Struct({
   description: "Result of sending a typing indicator.",
 });
 
-export const MessageReactionRequestSchema = Schema.Struct({
+const MessageReactionRequestSchema = Schema.Struct({
   /** Emoji or platform reaction identifier (1 to 32 characters). */
   emoji: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(32)),
 }).annotate({
@@ -484,7 +444,7 @@ export const MessageReactionRequestSchema = Schema.Struct({
   description: "Request body for reacting to a direct message.",
 });
 
-export const MessageReactionResultSchema = Schema.Struct({
+const MessageReactionResultSchema = Schema.Struct({
   conversationId: Schema.String,
   messageId: Schema.String,
   emoji: Schema.String,
@@ -493,7 +453,7 @@ export const MessageReactionResultSchema = Schema.Struct({
   description: "Result of adding a reaction to a direct message.",
 });
 
-export const EditMessageRequestSchema = Schema.Struct({
+const EditMessageRequestSchema = Schema.Struct({
   /** Updated message text (1 to 5,000 characters). */
   text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxMessageLength)),
 }).annotate({
@@ -501,7 +461,7 @@ export const EditMessageRequestSchema = Schema.Struct({
   description: "Request body for editing a sent direct message in place.",
 });
 
-export const EditMessageResultSchema = Schema.Struct({
+const EditMessageResultSchema = Schema.Struct({
   conversationId: Schema.String,
   messageId: Schema.String,
   text: Schema.String,
@@ -511,7 +471,7 @@ export const EditMessageResultSchema = Schema.Struct({
   description: "Result of editing a direct message in place.",
 });
 
-export const ThreadControlRequestSchema = Schema.Struct({
+const ThreadControlRequestSchema = Schema.Struct({
   action: Schema.Literals(["pass", "take"]).annotate({
     description:
       "`pass` hands thread control to `targetAppId`; `take` reclaims control back to Peal's app.",
@@ -525,7 +485,7 @@ export const ThreadControlRequestSchema = Schema.Struct({
   description: "Meta Handover Protocol request to pass or take control of a conversation thread.",
 });
 
-export const ThreadControlResultSchema = Schema.Struct({
+const ThreadControlResultSchema = Schema.Struct({
   conversationId: Schema.String,
   action: Schema.Literals(["pass", "take"]),
   targetAppId: Schema.NullOr(Schema.String),
@@ -534,7 +494,7 @@ export const ThreadControlResultSchema = Schema.Struct({
   description: "Result of a Meta Handover Protocol pass/take thread control action.",
 });
 
-export const MessageAcceptedSchema = Schema.Struct({
+const MessageAcceptedSchema = Schema.Struct({
   /** URL-safe Peal message identifier (use with `/confirm` if delivery becomes `unconfirmed`). */
   messageId: Schema.String,
   /** URL-safe conversation identifier. */
@@ -549,7 +509,7 @@ export const MessageAcceptedSchema = Schema.Struct({
   description: "Receipt for a direct message queued for at-most-once delivery.",
 });
 
-export const ConfirmMessageRequestSchema = Schema.Struct({
+const ConfirmMessageRequestSchema = Schema.Struct({
   /** `true` if the message appeared on the platform; `false` if it never went out. */
   found: Schema.Boolean,
 }).annotate({
@@ -557,7 +517,7 @@ export const ConfirmMessageRequestSchema = Schema.Struct({
   description: "Request body for settling an unconfirmed direct message.",
 });
 
-export const ConfirmMessageResultSchema = Schema.Struct({
+const ConfirmMessageResultSchema = Schema.Struct({
   /** URL-safe conversation identifier. */
   conversationId: Schema.String,
   /** URL-safe message identifier. */
@@ -571,7 +531,7 @@ export const ConfirmMessageResultSchema = Schema.Struct({
   description: "Result of confirming an unconfirmed direct message.",
 });
 
-export const MarkConversationReadResultSchema = Schema.Struct({
+const MarkConversationReadResultSchema = Schema.Struct({
   /** URL-safe conversation identifier. */
   conversationId: Schema.String,
   /** When the conversation was marked read in Peal. */
@@ -583,7 +543,7 @@ export const MarkConversationReadResultSchema = Schema.Struct({
   description: "Result of marking a direct conversation read in Peal.",
 });
 
-export const UnreadCountByAccountSchema = Schema.Struct({
+const UnreadCountByAccountSchema = Schema.Struct({
   /** The connected social account id. */
   socialAccountId: Schema.String,
   platform: InboxPlatformSchema.annotateKey({
@@ -596,7 +556,7 @@ export const UnreadCountByAccountSchema = Schema.Struct({
   description: "Unread conversation count for one connected social account.",
 });
 
-export const UnreadCountSchema = Schema.Struct({
+const UnreadCountSchema = Schema.Struct({
   /** Total unread conversations matching the filter. */
   total: Schema.Int,
   /** Breakdown of unread conversations per social account. */

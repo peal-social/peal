@@ -15,16 +15,16 @@ export const Aspect = Schema.Literals(["16:9", "9:16", "1:1"]);
 export type Aspect = typeof Aspect.Type;
 
 /** A video from a prompt, optionally of a length and started from a ready image of the workspace. */
-export const VideoBrief = Schema.TaggedStruct("Video", {
+const VideoBrief = Schema.TaggedStruct("Video", {
   prompt: Schema.String,
   aspect: Aspect,
   seconds: Schema.NullOr(Schema.Int),
   firstFrame: Schema.NullOr(MediaAssetId),
 });
-export type VideoBrief = typeof VideoBrief.Type;
+type VideoBrief = typeof VideoBrief.Type;
 
 /** One slide: a ready image of the workspace, a caption, and how long it shows (null: fitted). */
-export const Slide = Schema.Struct({
+const Slide = Schema.Struct({
   assetId: MediaAssetId,
   caption: Schema.String,
   seconds: Schema.NullOr(Schema.Int),
@@ -35,7 +35,7 @@ export const Slide = Schema.Struct({
  * whole edit the web app's editor made (checked by the server against the
  * composer's own schema, every file it names one of the workspace's).
  */
-export const SlideshowBrief = Schema.TaggedStruct("Slideshow", {
+const SlideshowBrief = Schema.TaggedStruct("Slideshow", {
   aspect: Aspect,
   plan: Schema.Union([
     Schema.TaggedStruct("Slides", {
@@ -45,7 +45,7 @@ export const SlideshowBrief = Schema.TaggedStruct("Slideshow", {
     Schema.TaggedStruct("Edit", { edit: Schema.Unknown, assetIds: Schema.Array(MediaAssetId) }),
   ]),
 });
-export type SlideshowBrief = typeof SlideshowBrief.Type;
+type SlideshowBrief = typeof SlideshowBrief.Type;
 
 export const Brief = Schema.Union([VideoBrief, SlideshowBrief]);
 export type Brief = typeof Brief.Type;
@@ -74,11 +74,11 @@ export const BriefProblem = Schema.Literals([
 export type BriefProblem = typeof BriefProblem.Type;
 
 /** The longest prompt. */
-export const maxPromptLength = 1000;
+const maxPromptLength = 1000;
 /** A slide shows 2 to 10 seconds, 4 unless asked; a slideshow lasts 90 seconds at most. */
 export const slideSeconds = { min: 2, max: 10, standard: 4 } as const;
-export const maxSlideshowSeconds = 90;
-export const maxSlides = 30;
+const maxSlideshowSeconds = 90;
+const maxSlides = 30;
 
 /** The brief's first problem, if it has one. */
 export const problemOf = (brief: Brief): BriefProblem | undefined => {

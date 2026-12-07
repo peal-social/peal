@@ -41,7 +41,7 @@ export const windowEnd = "2026-11-20T17:00:00Z";
 
 /** The bucket, the probe and the drafts are faked: each story answers their calls. */
 /** The webhooks' port, told nothing in the stories that do not ask what it heard. */
-export const QuietAnnouncements = Layer.succeed(
+const QuietAnnouncements = Layer.succeed(
   Announcements,
   Announcements.of({ announce: () => Effect.void }),
 );
@@ -62,7 +62,7 @@ export const onDay =
   <A, E, R>(run: Effect.Effect<A, E, R>) =>
     TestClock.setTime(Date.parse(time)).pipe(Effect.andThen(run));
 
-export const everything = ["media:read", "media:upload", "media:delete"];
+const everything = ["media:read", "media:upload", "media:delete"];
 
 /** A member of a workspace, with every media permission unless told otherwise. */
 export const as = (

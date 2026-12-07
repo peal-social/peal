@@ -8,4 +8,4 @@ import * as Schema from "effect/Schema";
 export const MessageId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)).pipe(
   Schema.brand("MessageId"),
 );
-export type MessageId = typeof MessageId.Type;
+type MessageId = typeof MessageId.Type;

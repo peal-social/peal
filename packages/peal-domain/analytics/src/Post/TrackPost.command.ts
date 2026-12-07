@@ -8,7 +8,7 @@ import { PostSourceAddedLater } from "../Metrics.ts";
 import { Platform } from "../Platform.ts";
 
 /** Where a post lives and when it went live: what tracking it needs, ids only. */
-export const Live = {
+const Live = {
   postId: Schema.NullOr(PostId),
   workspaceId: WorkspaceId,
   socialAccountId: SocialAccountId,

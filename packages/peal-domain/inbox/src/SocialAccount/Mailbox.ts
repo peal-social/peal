@@ -23,7 +23,7 @@ export const Mailbox = Schema.Union([
     lastMessageAt: Schema.NullOr(Schema.DateTimeUtc),
   }),
 ]);
-export type Mailbox = typeof Mailbox.Type;
+type Mailbox = typeof Mailbox.Type;
 
 /** How long a read the platform put off waits, at least. */
 export const messagesPutOffFor = Duration.minutes(30);

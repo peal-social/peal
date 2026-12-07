@@ -41,7 +41,6 @@ export const post1 = Post.ref(t1);
 export const post2 = Post.ref(t2);
 export const socialAccount1 = SocialAccount.ref(a1);
 export const socialAccount2 = SocialAccount.ref(a2);
-export const socialAccount3 = SocialAccount.ref(a3);
 export const held1 = Claim.ref(claim1);
 export const workspace = Workspace.ref(ws);
 

@@ -7,7 +7,7 @@ import { ModelName, ProviderId, Use } from "./Catalogue.ts";
  * here: the store holds it, sealed for the workspace, the provider and
  * this exact address.
  */
-export const Connection = Schema.Struct({ address: Schema.String, keyGeneration: Schema.Int });
+const Connection = Schema.Struct({ address: Schema.String, keyGeneration: Schema.Int });
 export type Connection = typeof Connection.Type;
 
 /** The provider and the model a workspace chose for one use. */

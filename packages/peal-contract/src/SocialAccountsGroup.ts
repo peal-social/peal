@@ -30,14 +30,14 @@ import { TargetOptionsSchema } from "./PostsGroup.ts";
 // on the platform happens in the web app and on connect links' pages, not
 // here.
 
-export const maxSocialAccountPageSize = 100;
+const maxSocialAccountPageSize = 100;
 export const defaultSocialAccountPageSize = 50;
 /** How long a connect link may be used, in hours: the social accounts model's own bounds. */
-export const minConnectLinkHours = 1;
-export const maxConnectLinkHours = 720;
-export const defaultConnectLinkHours = 168;
+const minConnectLinkHours = 1;
+const maxConnectLinkHours = 720;
+const defaultConnectLinkHours = 168;
 
-export const SocialAccountStatusSchema = Schema.Literals([
+const SocialAccountStatusSchema = Schema.Literals([
   "pending",
   "active",
   "reconnectNeeded",
@@ -62,11 +62,11 @@ const socialAccountFields = {
   status: SocialAccountStatusSchema,
 };
 
-export const SocialAccountSchema = Schema.Struct(socialAccountFields).annotate({
+const SocialAccountSchema = Schema.Struct(socialAccountFields).annotate({
   identifier: "SocialAccount",
 });
 
-export const SocialAccountDetailsSchema = Schema.Struct({
+const SocialAccountDetailsSchema = Schema.Struct({
   ...socialAccountFields,
   /** The permissions the platform granted. */
   scopes: Schema.Array(Schema.String),
@@ -75,9 +75,9 @@ export const SocialAccountDetailsSchema = Schema.Struct({
   connectedAt: Schema.NullOr(Schema.DateTimeUtc),
 }).annotate({ identifier: "SocialAccountDetails" });
 
-export const SocialAccountPageSchema = pageOf(SocialAccountSchema, "SocialAccountPage");
+const SocialAccountPageSchema = pageOf(SocialAccountSchema, "SocialAccountPage");
 
-export const RenameSchema = Schema.Struct({
+const RenameSchema = Schema.Struct({
   label: Schema.NullOr(
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
   ).annotate({
@@ -85,18 +85,18 @@ export const RenameSchema = Schema.Struct({
   }),
 }).annotate({ identifier: "SocialAccountRename" });
 
-export const SocialAccountDefaultsSchema = Schema.Struct({
+const SocialAccountDefaultsSchema = Schema.Struct({
   socialAccountId: Schema.String,
   /** Saved platform-specific default options for new posts on this social account; null when none are kept. */
   options: Schema.NullOr(TargetOptionsSchema),
 }).annotate({ identifier: "SocialAccountDefaults" });
 
-export const SetSocialAccountDefaultsSchema = Schema.Struct({
+const SetSocialAccountDefaultsSchema = Schema.Struct({
   /** Platform-specific options to save as defaults for this social account (must match its platform and name no media library files). */
   options: TargetOptionsSchema,
 }).annotate({ identifier: "SetSocialAccountDefaults" });
 
-export const SetSocialAccountMessagesSchema = Schema.Struct({
+const SetSocialAccountMessagesSchema = Schema.Struct({
   /** `true` to turn direct message ingestion and replies on; `false` to turn them off and forget stored conversations. */
   enabled: Schema.Boolean,
 }).annotate({
@@ -104,7 +104,7 @@ export const SetSocialAccountMessagesSchema = Schema.Struct({
   description: "Request body for turning direct messages on or off for a social account.",
 });
 
-export const SocialAccountMessagesStatusSchema = Schema.Struct({
+const SocialAccountMessagesStatusSchema = Schema.Struct({
   /** The connected social account id. */
   socialAccountId: Schema.String,
   /** Whether direct messages are currently turned on for this social account. */
@@ -116,11 +116,11 @@ export const SocialAccountMessagesStatusSchema = Schema.Struct({
   description: "Direct messaging opt-in state for a connected social account.",
 });
 
-export const ReconnectReasonSchema = Schema.Literals(["tokenRejected", "tokenExpired"]).annotate({
+const ReconnectReasonSchema = Schema.Literals(["tokenRejected", "tokenExpired"]).annotate({
   identifier: "ReconnectReason",
 });
 
-export const SocialAccountHealthSchema = Schema.Struct({
+const SocialAccountHealthSchema = Schema.Struct({
   id: Schema.String,
   platform: Schema.String,
   handle: Schema.String,
@@ -143,7 +143,7 @@ export const SocialAccountHealthSchema = Schema.Struct({
   reconnectReason: Schema.NullOr(ReconnectReasonSchema),
 }).annotate({ identifier: "SocialAccountHealth" });
 
-export const SocialAccountHealthListSchema = Schema.Struct({
+const SocialAccountHealthListSchema = Schema.Struct({
   summary: Schema.Struct({
     total: Schema.Int,
     healthy: Schema.Int,
@@ -155,7 +155,7 @@ export const SocialAccountHealthListSchema = Schema.Struct({
   items: Schema.Array(SocialAccountHealthSchema),
 }).annotate({ identifier: "SocialAccountHealthList" });
 
-export const ExternalPostSchema = Schema.Struct({
+const ExternalPostSchema = Schema.Struct({
   platformPostId: Schema.String,
   permalink: Schema.NullOr(Schema.String),
   text: Schema.String,
@@ -166,13 +166,13 @@ export const ExternalPostSchema = Schema.Struct({
   shares: Schema.NullOr(Schema.Int),
 }).annotate({ identifier: "ExternalPost" });
 
-export const ExternalPostPageSchema = Schema.Struct({
+const ExternalPostPageSchema = Schema.Struct({
   items: Schema.Array(ExternalPostSchema),
   /** Opaque platform cursor for the next page; null when there are no more posts. */
   nextCursor: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "ExternalPostPage" });
 
-export const ExternalPostsQuerySchema = Schema.Struct({
+const ExternalPostsQuerySchema = Schema.Struct({
   /** Maximum number of recent posts to return (1 to 50; 20 by default). */
   limit: Schema.optionalKey(
     Schema.FiniteFromString.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 50 })),
@@ -381,7 +381,7 @@ export class SocialAccountsGroup extends HttpApiGroup.make("socialAccounts")
   .annotateMerge(accountsDocs)
   .prefix("/api/v1/social-accounts") {}
 
-export const ConnectLinkStatusSchema = Schema.Literals([
+const ConnectLinkStatusSchema = Schema.Literals([
   "pending",
   "completed",
   "revoked",
@@ -390,7 +390,7 @@ export const ConnectLinkStatusSchema = Schema.Literals([
   identifier: "ConnectLinkStatus",
 });
 
-export const ConnectLinkSchema = Schema.Struct({
+const ConnectLinkSchema = Schema.Struct({
   /** The link's id: the SHA-256 of the token in its address, which Peal never keeps. */
   id: Schema.String,
   status: ConnectLinkStatusSchema,
@@ -405,7 +405,7 @@ export const ConnectLinkSchema = Schema.Struct({
   expiresAt: Schema.DateTimeUtc,
 }).annotate({ identifier: "ConnectLink" });
 
-export const NewConnectLinkSchema = Schema.Struct({
+const NewConnectLinkSchema = Schema.Struct({
   /** The platforms whose accounts the link connects, one each. */
   platforms: Schema.NonEmptyArray(Schema.String),
   /** A social account to connect again instead, as when its token stopped working. */
@@ -424,7 +424,7 @@ export const NewConnectLinkSchema = Schema.Struct({
   locale: Schema.Literals(["en", "fr"]).pipe(Schema.NullOr, Schema.optionalKey),
 }).annotate({ identifier: "NewConnectLink" });
 
-export const CreatedConnectLinkSchema = Schema.Struct({
+const CreatedConnectLinkSchema = Schema.Struct({
   id: Schema.String,
   /** The address to give the account's owner. It holds the token, shown this once: keep it as a secret. */
   url: Schema.String,

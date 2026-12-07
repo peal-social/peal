@@ -8,7 +8,7 @@ export const readMedia: Permission = "media:read";
 export const uploadMedia: Permission = "media:upload";
 
 /** Delete files. */
-export const deleteMedia: Permission = "media:delete";
+const deleteMedia: Permission = "media:delete";
 
 /** What each role holds of this model's permissions, as the former server's roles gave them. */
 export const grants: Grants = {

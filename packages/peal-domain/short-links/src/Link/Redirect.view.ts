@@ -13,12 +13,12 @@ const linkFields = {
   part: Part,
 };
 
-export const RedirectState = Schema.Union([
+const RedirectState = Schema.Union([
   Schema.TaggedStruct("Unknown", {}),
   Schema.TaggedStruct("Active", linkFields),
   Schema.TaggedStruct("Disabled", linkFields),
 ]);
-export type RedirectState = typeof RedirectState.Type;
+type RedirectState = typeof RedirectState.Type;
 
 /**
  * What the redirect needs to answer a code: whether it leads anywhere, where,

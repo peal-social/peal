@@ -24,7 +24,7 @@ export const computeNextDueAt = (base: DateTime.Utc, after: string): DateTime.Ut
 };
 
 /** Outcome of running one due drip sequence step. */
-export interface SequenceStepResult {
+interface SequenceStepResult {
   readonly enrollmentId: string;
   readonly sequenceId: SequenceId;
   readonly stepIndex: number;

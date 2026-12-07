@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
  * included), managed ads active in the period, and calls to X's API at X's
  * rates. Persisted names: add, never rename.
  */
-export const BilledMeter = Schema.Literals([
+const BilledMeter = Schema.Literals([
   "assistantRequests",
   "assistantImages",
   "outboundMessages",

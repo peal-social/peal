@@ -7,7 +7,7 @@ import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
  * `Clearance` middleware asked for: held, and an image or not; or missing
  * (not of the workspace, deleted, or not ready), and not held.
  */
-export const HeldFile = Schema.Struct({
+const HeldFile = Schema.Struct({
   assetId: MediaAssetId,
   answer: Schema.Literals(["image", "notImage", "missing"]),
 });
@@ -24,7 +24,7 @@ export type HeldFile = typeof HeldFile.Type;
  * - `files`: each file of the content the command sends, held for the
  *   article (`holder: article/<id>`) or missing.
  */
-export const ClearanceAnswer = Schema.Struct({
+const ClearanceAnswer = Schema.Struct({
   approvalRequired: Schema.Boolean,
   overPlan: Schema.Boolean,
   files: Schema.Array(HeldFile),

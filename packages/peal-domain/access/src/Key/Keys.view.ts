@@ -10,7 +10,7 @@ import { readKeys } from "../Grants.ts";
 import { Key } from "./Key.aggregate.ts";
 
 /** What a workspace's list shows of one key: never its secret or its digest. */
-export const Listed = Schema.Struct({
+const Listed = Schema.Struct({
   name: Schema.String,
   start: Schema.String,
   permissions: Schema.Array(Schema.String),
@@ -19,7 +19,7 @@ export const Listed = Schema.Struct({
   expiresAt: Schema.NullOr(Schema.DateTimeUtc),
   revokedAt: Schema.NullOr(Schema.DateTimeUtc),
 });
-export type Listed = typeof Listed.Type;
+type Listed = typeof Listed.Type;
 
 /** A workspace's API keys, by key id, revoked ones included. */
 export class Keys extends Domain.View(

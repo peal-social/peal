@@ -22,7 +22,7 @@ import {
 // DST-safe wall-clock cadence (days, weeks, or months) with optional text
 // variants and optional queue placement.
 
-export const RecyclingUnitSchema = Schema.Literals(["days", "weeks", "months"]).annotate({
+const RecyclingUnitSchema = Schema.Literals(["days", "weeks", "months"]).annotate({
   identifier: "RecyclingUnit",
 });
 
@@ -45,12 +45,12 @@ export const RecyclingEndingInputSchema = Schema.Struct({
   ),
 }).annotate({ identifier: "RecyclingEndingInput" });
 
-export const RecyclingEndingSchema = Schema.Struct({
+const RecyclingEndingSchema = Schema.Struct({
   count: Schema.NullOr(Schema.Int),
   until: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "RecyclingEnding" });
 
-export const RecyclingVariantOverrideSchema = Schema.Struct({
+const RecyclingVariantOverrideSchema = Schema.Struct({
   socialAccountId: Schema.String,
   text: Schema.String,
 }).annotate({ identifier: "RecyclingVariantOverride" });
@@ -62,16 +62,16 @@ export const RecyclingVariantInputSchema = Schema.Struct({
   overrides: RecyclingVariantOverrideSchema.pipe(Schema.Array, Schema.optionalKey),
 }).annotate({ identifier: "RecyclingVariantInput" });
 
-export const RecyclingVariantSchema = Schema.Struct({
+const RecyclingVariantSchema = Schema.Struct({
   text: Schema.String,
   overrides: Schema.Array(RecyclingVariantOverrideSchema),
 }).annotate({ identifier: "RecyclingVariant" });
 
-export const RecyclingStatusSchema = Schema.Literals(["active", "paused", "ended"]).annotate({
+const RecyclingStatusSchema = Schema.Literals(["active", "paused", "ended"]).annotate({
   identifier: "RecyclingStatus",
 });
 
-export const RecyclingEndReasonSchema = Schema.Literals([
+const RecyclingEndReasonSchema = Schema.Literals([
   "completed",
   "stopped",
   "sourceGone",
@@ -84,7 +84,7 @@ export const RecyclingEndReasonSchema = Schema.Literals([
   "sourceWithdrawn",
 ]).annotate({ identifier: "RecyclingEndReason" });
 
-export const RecyclingRuleSchema = Schema.Struct({
+const RecyclingRuleSchema = Schema.Struct({
   id: Schema.String,
   sourcePostId: Schema.String,
   status: RecyclingStatusSchema,
@@ -110,7 +110,7 @@ export const RecyclingRuleSchema = Schema.Struct({
   resumptions: Schema.Int,
 }).annotate({ identifier: "RecyclingRule" });
 
-export const RecyclingRuleListSchema = Schema.Struct({
+const RecyclingRuleListSchema = Schema.Struct({
   items: Schema.Array(RecyclingRuleSchema),
 }).annotate({ identifier: "RecyclingRuleList" });
 
@@ -123,23 +123,18 @@ export const InlineRecyclingSchema = Schema.Struct({
   queueId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
 }).annotate({ identifier: "InlineRecycling" });
 
-export const CreateRecyclingRuleSchema = Schema.Struct({
+const CreateRecyclingRuleSchema = Schema.Struct({
   /** Scheduled, publishing, or published source post to repeat. */
   postId: Schema.String,
-  interval: RecyclingIntervalSchema,
-  ending: RecyclingEndingInputSchema.pipe(Schema.optionalKey),
-  /** Up to 10 text variants cycled with the source post's own text. */
-  variants: RecyclingVariantInputSchema.pipe(Schema.Array, Schema.optionalKey),
-  /** Queue id whose next free slot from each due time is used; omit or pass `null` for the due time itself. */
-  queueId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  ...InlineRecyclingSchema.fields,
 }).annotate({ identifier: "CreateRecyclingRule" });
 
-export const UpdateRecyclingRuleSchema = Schema.Struct({
+const UpdateRecyclingRuleSchema = Schema.Struct({
   ending: RecyclingEndingInputSchema.pipe(Schema.optionalKey),
   variants: RecyclingVariantInputSchema.pipe(Schema.Array, Schema.optionalKey),
 }).annotate({ identifier: "UpdateRecyclingRule" });
 
-export const ResumeRecyclingRuleSchema = Schema.Struct({
+const ResumeRecyclingRuleSchema = Schema.Struct({
   /** Optional replacement text variants when resuming; omit or pass `null` to keep existing variants. */
   variants: RecyclingVariantInputSchema.pipe(Schema.Array, Schema.NullOr, Schema.optionalKey),
 }).annotate({ identifier: "ResumeRecyclingRule" });

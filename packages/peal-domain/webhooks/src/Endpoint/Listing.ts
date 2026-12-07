@@ -12,7 +12,7 @@ import { Url } from "./Url.ts";
  * answered 410 Gone (`gone`), which asks for no more deliveries.
  */
 export const DisabledReason = Schema.Literals(["manual", "failing", "gone"]);
-export type DisabledReason = typeof DisabledReason.Type;
+type DisabledReason = typeof DisabledReason.Type;
 
 export const Status = Schema.Union([
   Schema.TaggedStruct("Enabled", {}),

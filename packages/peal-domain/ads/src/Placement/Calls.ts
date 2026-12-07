@@ -44,7 +44,7 @@ const refusedOf = (error: Exclude<WriteError, OutcomeUnknown>): Outcome =>
  * own answer back, and two runs never share one. `run` is the saga and its
  * key.
  */
-export const commandIdsOf = (boostId: BoostId, run: string) => ({
+const commandIdsOf = (boostId: BoostId, run: string) => ({
   end: (seq: number) => `${boostId}/end/${seq}`,
   start: (s: Asked) => `${run}/start/${s.calls.length + 1}`,
   /** What the run sends once in a step: `<run>/<step>/<what>`. */

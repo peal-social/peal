@@ -15,15 +15,15 @@ import { ContactId } from "./Contact.id.ts";
 import { CustomFieldId } from "./CustomField.id.ts";
 
 /** Supported custom field value types in a workspace CRM. */
-export const CustomFieldType = Schema.Literals(["text", "number", "boolean", "date", "select"]);
-export type CustomFieldType = typeof CustomFieldType.Type;
+const CustomFieldType = Schema.Literals(["text", "number", "boolean", "date", "select"]);
+type CustomFieldType = typeof CustomFieldType.Type;
 
 /** Scalar value stored for one contact custom field. */
-export const CustomFieldValue = Schema.Union([Schema.String, Schema.Number, Schema.Boolean]);
+const CustomFieldValue = Schema.Union([Schema.String, Schema.Number, Schema.Boolean]);
 export type CustomFieldValue = typeof CustomFieldValue.Type;
 
 /** One platform identity linked to a Contact record. */
-export const ContactChannel = Schema.Struct({
+const ContactChannel = Schema.Struct({
   platform: Platform,
   platformUserId: Schema.String,
   socialAccountId: Schema.NullOr(SocialAccountId),
@@ -34,7 +34,7 @@ export const ContactChannel = Schema.Struct({
 export type ContactChannel = typeof ContactChannel.Type;
 
 /** A workspace-defined custom field schema for contacts. */
-export const CustomFieldDefinition = Schema.Struct({
+const CustomFieldDefinition = Schema.Struct({
   fieldId: CustomFieldId,
   workspaceId: WorkspaceId,
   name: Schema.String,
@@ -51,7 +51,7 @@ export type CustomFieldDefinition = typeof CustomFieldDefinition.Type;
  * A cross-channel CRM contact record kept outside the event log.
  * Never written into audit logs, event summaries, or webhook payloads.
  */
-export const ContactFact = Schema.Struct({
+const ContactFact = Schema.Struct({
   contactId: ContactId,
   workspaceId: WorkspaceId,
   displayName: Schema.NullOr(Schema.String),
@@ -69,7 +69,7 @@ export const ContactFact = Schema.Struct({
 export type ContactFact = typeof ContactFact.Type;
 
 /** Filter for listing contacts in a workspace. */
-export interface ContactFilter {
+interface ContactFilter {
   readonly search?: string;
   readonly tag?: string;
   readonly tags?: ReadonlyArray<string>;
@@ -78,7 +78,7 @@ export interface ContactFilter {
 }
 
 /** Partial update applied to an existing contact. */
-export interface ContactPatch {
+interface ContactPatch {
   readonly displayName?: string | null;
   readonly email?: string | null;
   readonly phone?: string | null;
@@ -88,14 +88,14 @@ export interface ContactPatch {
 }
 
 /** Partial update applied to an existing custom field definition. */
-export interface CustomFieldPatch {
+interface CustomFieldPatch {
   readonly name?: string;
   readonly description?: string | null;
   readonly options?: ReadonlyArray<string>;
 }
 
 /** Bulk operation applied to a set of contacts in one workspace. */
-export type ContactBulkAction =
+type ContactBulkAction =
   | { readonly _tag: "AddTags"; readonly tags: ReadonlyArray<string> }
   | { readonly _tag: "RemoveTags"; readonly tags: ReadonlyArray<string> }
   | { readonly _tag: "SetSubscribed"; readonly isSubscribed: boolean }

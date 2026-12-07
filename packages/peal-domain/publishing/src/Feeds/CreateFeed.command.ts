@@ -29,10 +29,10 @@ export const FeedSocialAccount = Schema.Struct({
   socialAccountId: SocialAccountId,
   options: Schema.optionalKey(TargetOptionsSchema),
 });
-export type FeedSocialAccount = typeof FeedSocialAccount.Type;
+type FeedSocialAccount = typeof FeedSocialAccount.Type;
 
 /** The social accounts a feed's posts go to: one at least, each once. */
-export const FeedSocialAccounts = Schema.Array(FeedSocialAccount).check(
+const FeedSocialAccounts = Schema.Array(FeedSocialAccount).check(
   Schema.isMinLength(1),
   Schema.isMaxLength(50),
   Schema.makeFilter(

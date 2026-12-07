@@ -6,4 +6,4 @@ import * as Schema from "effect/Schema";
  * never chooses it, and a call that runs again asks once.
  */
 export const ApprovalId = Schema.String.pipe(Schema.brand("ApprovalId"));
-export type ApprovalId = typeof ApprovalId.Type;
+type ApprovalId = typeof ApprovalId.Type;

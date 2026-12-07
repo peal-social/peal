@@ -14,7 +14,7 @@ import { EntryIndex, EntryRow, parseCursor } from "./EntryIndex.ts";
  * not part of it: it is kept for the staff's accountability.
  */
 export const Section = Schema.Struct({ entries: Schema.Array(EntryRow) });
-export type Section = typeof Section.Type;
+type Section = typeof Section.Type;
 
 /** The audit logs' part of a person's copy of their data. */
 export class PersonalData extends Context.Service<

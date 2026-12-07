@@ -9,4 +9,4 @@ import * as Schema from "effect/Schema";
 export const RequestId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)).pipe(
   Schema.brand("RequestId"),
 );
-export type RequestId = typeof RequestId.Type;
+type RequestId = typeof RequestId.Type;

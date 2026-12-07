@@ -12,7 +12,7 @@ import { EmailFailed, EmailSent, EmailSkipped, RecordEmail } from "./RecordEmail
  * A person's emails of notices: how many were opened, the one gathering
  * notices now, and those on their way whose run has not ended.
  */
-export const OutboxState = Schema.Struct({
+const OutboxState = Schema.Struct({
   opened: Schema.Int,
   open: Schema.NullOr(
     Schema.Struct({
@@ -23,7 +23,7 @@ export const OutboxState = Schema.Struct({
   ),
   sending: Schema.Array(EmailId),
 });
-export type OutboxState = typeof OutboxState.Type;
+type OutboxState = typeof OutboxState.Type;
 
 /**
  * One person's emails of notices, keyed by their user id: what they are

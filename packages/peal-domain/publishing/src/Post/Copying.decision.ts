@@ -12,10 +12,7 @@ import type { Written } from "./PostState.ts";
 import type { Destination } from "./Target.ts";
 
 /** The social accounts a copy goes to: the post's, but those dropped from it, with their options. */
-export const copiedTargets = (
-  post: Written,
-  copy: CopyPost["postId"],
-): ReadonlyArray<Destination> =>
+const copiedTargets = (post: Written, copy: CopyPost["postId"]): ReadonlyArray<Destination> =>
   post.targets
     .filter((target) => !(target.status._tag === "Cancelled" && target.status.dropped === true))
     .map((target) => ({

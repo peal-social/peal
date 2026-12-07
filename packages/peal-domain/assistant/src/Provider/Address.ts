@@ -15,7 +15,7 @@ export const AddressProblem = Schema.Literals([
 export type AddressProblem = typeof AddressProblem.Type;
 
 /** The longest address a connection keeps. */
-export const maxAddressLength = 2048;
+const maxAddressLength = 2048;
 
 /**
  * The address a connection keeps, or why it is refused: the provider's own

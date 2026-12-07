@@ -7,7 +7,7 @@ export { withDisplayVat } from "./billing-plans.ts";
 const describe = <S extends Schema.Top>(schema: S, description: string) =>
   schema.annotateKey({ description });
 
-export const MeterSchema = Schema.Literals([
+const MeterSchema = Schema.Literals([
   "assistantRequests",
   "assistantImages",
   "outboundMessages",
@@ -26,13 +26,13 @@ export type Meter = typeof MeterSchema.Type;
  * The currencies prices are listed in: US dollars only. Customers elsewhere
  * may pay in their own currency at checkout, converted by Stripe.
  */
-export const PriceCurrencySchema = Schema.Literals(["usd"]).annotate({
+const PriceCurrencySchema = Schema.Literals(["usd"]).annotate({
   identifier: "PriceCurrency",
 });
 
 export type PriceCurrency = typeof PriceCurrencySchema.Type;
 
-export const AccountBandSchema = Schema.Struct({
+const AccountBandSchema = Schema.Struct({
   monthly: describe(
     Schema.Int,
     "What each account of the band costs a month, in cents excluding tax.",
@@ -48,7 +48,7 @@ export const AccountBandSchema = Schema.Struct({
 
 export type AccountBand = typeof AccountBandSchema.Type;
 
-export const UnitPriceSchema = Schema.Struct({
+const UnitPriceSchema = Schema.Struct({
   cents: describe(Schema.Int, "The price, in cents excluding tax."),
   per: describe(Schema.Int, "How many units the price is for."),
 }).annotate({
@@ -56,12 +56,10 @@ export const UnitPriceSchema = Schema.Struct({
   identifier: "UnitPrice",
 });
 
-export type UnitPrice = typeof UnitPriceSchema.Type;
-
 const unitPrice = (meter: string) =>
   describe(UnitPriceSchema, `The price of ${meter} past the allowance.`);
 
-export const PricesSchema = Schema.Struct({
+const PricesSchema = Schema.Struct({
   accounts: describe(
     Schema.Struct({
       bands: describe(
@@ -87,9 +85,7 @@ export const PricesSchema = Schema.Struct({
   identifier: "Prices",
 });
 
-export type Prices = typeof PricesSchema.Type;
-
-export const MeterTermsSchema = Schema.Struct({
+const MeterTermsSchema = Schema.Struct({
   allowance: describe(Schema.Int, "The units included with a payment method."),
   allowanceWithout: describe(
     Schema.Int,
@@ -104,8 +100,6 @@ export const MeterTermsSchema = Schema.Struct({
   identifier: "MeterTerms",
 });
 
-export type MeterTerms = typeof MeterTermsSchema.Type;
-
 const meterTerms = (meter: string) => describe(MeterTermsSchema, `The terms of ${meter}.`);
 
 const xRate = (call: string) =>
@@ -113,7 +107,7 @@ const xRate = (call: string) =>
 
 // The server's billing context holds it (src/billing/domain/rate-card.ts,
 // the source; a test keeps them equal).
-export const RateCardSchema = Schema.Struct({
+const RateCardSchema = Schema.Struct({
   apiRequestsPerMinute: describe(
     Schema.Struct({
       onRequest: describe(Schema.Int, "The rate limit staff may set for a workspace on request."),
@@ -457,7 +451,7 @@ export const meterCharge = (
 };
 
 /** A graduated tier of Stripe's account-day price. */
-export const StripeTierSchema = Schema.Struct({
+const StripeTierSchema = Schema.Struct({
   /** Cents per account-day, at most 12 decimals, as Stripe takes them. */
   unitAmountDecimal: Schema.String,
   /** Account-days up to which the tier applies; none for the last. */

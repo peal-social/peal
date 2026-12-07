@@ -10,7 +10,7 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
  * refreshed again a day later; `putOff`, an hour later; `unsupported`
  * (Peal reads nothing on it), a week later, as a later release may.
  */
-export const SocialAccountResult = Schema.Literals([
+const SocialAccountResult = Schema.Literals([
   "counted",
   "empty",
   "paused",

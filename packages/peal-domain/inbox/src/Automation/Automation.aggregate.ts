@@ -9,14 +9,14 @@ import { CommentId } from "../Comment/Comment.id.ts";
 import { replyInInbox } from "../Permissions.ts";
 import { Platform } from "../Platform.ts";
 import {
-  AudienceFilter,
-  AutomationSideEffect,
-  AutomationTrigger,
-  CommentReplyAction,
+  type AudienceFilter,
+  type AutomationSideEffect,
+  type AutomationTrigger,
+  type CommentReplyAction,
   defaultTriggers,
-  DmAction,
-  PublicReplyPolicy,
-  RepeatPolicy,
+  type DmAction,
+  type PublicReplyPolicy,
+  type RepeatPolicy,
   resolveAndValidateActions,
 } from "./Actions.ts";
 import { AutomationSkipped, AutomationTriggered } from "./AnswerComment.command.ts";
@@ -26,7 +26,8 @@ import { AutomationEnded, EndReason } from "./AutomationEnded.event.ts";
 import { AutomationNotFound } from "./AutomationNotFound.rejection.ts";
 import { AutomationOver } from "./AutomationOver.rejection.ts";
 import { AutomationChanged, ChangeAutomation } from "./ChangeAutomation.command.ts";
-import { keywordProblemOf, keywordsOf, MatchMode } from "./Keywords.ts";
+import { automationActionFields } from "./Fields.ts";
+import { keywordProblemOf, keywordsOf, type MatchMode } from "./Keywords.ts";
 import { AutomationPaused, PauseAutomation } from "./PauseAutomation.command.ts";
 import { AutomationResumed, ResumeAutomation } from "./ResumeAutomation.command.ts";
 import { AutomationStarted, InvalidKeywords } from "./StartAutomation.command.ts";
@@ -39,15 +40,7 @@ export const AutomationState = Schema.Union([
     scope: Scope,
     keywords: Schema.Array(Schema.String),
     reply: Schema.String,
-    dm: Schema.NullOr(DmAction).pipe(Schema.optionalKey),
-    commentReply: Schema.NullOr(CommentReplyAction).pipe(Schema.optionalKey),
-    publicReplyPolicy: Schema.optionalKey(PublicReplyPolicy),
-    matchMode: Schema.optionalKey(MatchMode),
-    repeatPolicy: Schema.optionalKey(RepeatPolicy),
-    audience: Schema.optionalKey(AudienceFilter),
-    actions: AutomationSideEffect.pipe(Schema.Array, Schema.optionalKey),
-    alsoMatchInDms: Schema.optionalKey(Schema.Boolean),
-    triggers: AutomationTrigger.pipe(Schema.Array, Schema.optionalKey),
+    ...automationActionFields,
     platform: Schema.NullOr(Platform).pipe(Schema.optionalKey),
     startedBy: Schema.NullOr(UserId),
     paused: Schema.Boolean,

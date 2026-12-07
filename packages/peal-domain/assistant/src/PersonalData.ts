@@ -1,6 +1,5 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { type DataSubject, soleWorkspaces } from "peal-domain-shared/DataSubject";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -54,10 +53,3 @@ export class PersonalData extends Context.Service<
   PersonalData,
   { readonly of: (subject: DataSubject) => Effect.Effect<Section> }
 >()("Peal/Assistant/PersonalData") {}
-
-/** Over usage held in memory, for stories and tests. */
-export const memoryPersonalData = (read: ReadonlyArray<WorkspaceUsage>) =>
-  Layer.succeed(
-    PersonalData,
-    PersonalData.of({ of: (subject) => Effect.succeed(sectionOf(subject, read)) }),
-  );

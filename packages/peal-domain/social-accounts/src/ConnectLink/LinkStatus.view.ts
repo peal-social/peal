@@ -25,8 +25,8 @@ const Known = Schema.TaggedStruct("Known", {
 });
 type Known = typeof Known.Type;
 
-export const LinkStatusState = Schema.Union([Schema.TaggedStruct("Unknown", {}), Known]);
-export type LinkStatusState = typeof LinkStatusState.Type;
+const LinkStatusState = Schema.Union([Schema.TaggedStruct("Unknown", {}), Known]);
+type LinkStatusState = typeof LinkStatusState.Type;
 
 const whileKnown = (v: LinkStatusState, f: (known: Known) => Known): LinkStatusState =>
   v._tag === "Known" ? f(v) : v;

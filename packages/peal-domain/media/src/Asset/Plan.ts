@@ -5,12 +5,12 @@ import * as Schema from "effect/Schema";
 const mebibyte = 1024 * 1024;
 
 /** The rules every S3-compatible store keeps: parts of at least 5 MiB but the last, at most 10,000. */
-export const minPartSize = 5 * mebibyte;
+const minPartSize = 5 * mebibyte;
 export const maxParts = 10_000;
 
 /** Files up to 16 MiB go in one signed request; larger ones in parts of 8 MiB. */
-export const singleUpTo = 16 * mebibyte;
-export const partSize = 8 * mebibyte;
+const singleUpTo = 16 * mebibyte;
+const partSize = 8 * mebibyte;
 
 /**
  * How a file travels from the client to the bucket: one signed PUT, or one
@@ -49,10 +49,10 @@ export const partsOf = (byteSize: number, size: number): ReadonlyArray<PlannedPa
  * so it is short. The bucket checks only that a request starts in time, so a
  * slow line still finishes 16 MiB.
  */
-export const singleUrlLife = Duration.minutes(10);
+const singleUrlLife = Duration.minutes(10);
 
 /** How long a part's signed request can be started: covers 1 GiB at about 0.4 Mbit/s. */
-export const partUrlLife = Duration.hours(6);
+const partUrlLife = Duration.hours(6);
 
 /**
  * How long an upload may stay unfinished: the part URLs' six hours and one

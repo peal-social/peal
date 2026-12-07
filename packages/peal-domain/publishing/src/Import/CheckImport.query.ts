@@ -24,7 +24,7 @@ import { ImportId, ImportKey, importIdOf } from "./Import.id.ts";
 import { ImportFile, ImportUnreadable, UnreadableRow } from "./ImportPosts.command.ts";
 
 /** One row of a file, as the dry run found it: unreadable, or read and checked. */
-export const CheckedRow = Schema.Union([
+const CheckedRow = Schema.Union([
   Schema.TaggedStruct("Unreadable", UnreadableRow.fields),
   Schema.TaggedStruct("Read", {
     row: Schema.Int,

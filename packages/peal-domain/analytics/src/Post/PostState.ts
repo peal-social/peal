@@ -26,7 +26,7 @@ const held = {
  */
 export const missingReadsToRemove = 3;
 
-export const Tracked = Schema.TaggedStruct("Tracked", {
+const Tracked = Schema.TaggedStruct("Tracked", {
   ...held,
   next: Schema.DateTimeUtc,
   // How many of its last reads in a row found it missing; none once a read finds anything else.
@@ -40,7 +40,7 @@ const settled = {
   since: Schema.optionalKey(Schema.Int),
 };
 
-export const Untracked = Schema.TaggedStruct("Untracked", {
+const Untracked = Schema.TaggedStruct("Untracked", {
   ...held,
   reason: UntrackReason,
   ...settled,

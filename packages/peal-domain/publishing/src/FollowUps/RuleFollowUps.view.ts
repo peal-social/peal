@@ -12,7 +12,7 @@ import { FollowUpId } from "./FollowUp.id.ts";
 import { FollowUpRuleId } from "./FollowUpRule.id.ts";
 
 /** How many of a rule's follow-ups its list keeps: the newest. */
-export const listedFollowUps = 100;
+const listedFollowUps = 100;
 
 /**
  * The follow-ups a rule armed, newest first, by id: each one's post,

@@ -10,7 +10,7 @@ export const RefusalReason = Schema.Literals([
   "planIncluded",
   "paymentFailed",
 ]);
-export type RefusalReason = typeof RefusalReason.Type;
+type RefusalReason = typeof RefusalReason.Type;
 
 /**
  * Which of the three regimes the server's model is asked under, read when a
@@ -26,7 +26,7 @@ export type RefusalReason = typeof RefusalReason.Type;
  * - `Metered`: billing's monthly meter, already claimed by the middleware
  *   under the request's id (`claim`), before anything reached the model.
  */
-export const Terms = Schema.Union([
+const Terms = Schema.Union([
   Schema.TaggedStruct("Own", { poolId: PoolId }),
   Schema.TaggedStruct("Off", { poolId: PoolId }),
   Schema.TaggedStruct("Daily", {

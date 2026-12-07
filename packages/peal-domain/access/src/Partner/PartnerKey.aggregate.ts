@@ -10,7 +10,7 @@ import { PartnerKeyCreated } from "./CreatePartnerKey.command.ts";
 import { PartnerKeyNotFound } from "./PartnerKeyNotFound.rejection.ts";
 import { PartnerKeyRevoked, RevokePartnerKey } from "./RevokePartnerKey.command.ts";
 
-export const PartnerKeyState = Schema.Union([
+const PartnerKeyState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Created", {
     workspaceId: WorkspaceId,
@@ -19,7 +19,7 @@ export const PartnerKeyState = Schema.Union([
     revoked: Schema.Boolean,
   }),
 ]);
-export type PartnerKeyState = typeof PartnerKeyState.Type;
+type PartnerKeyState = typeof PartnerKeyState.Type;
 
 /**
  * One partner key, keyed by its id: its partner (by home workspace), its

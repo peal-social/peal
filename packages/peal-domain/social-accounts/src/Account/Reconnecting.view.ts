@@ -9,7 +9,7 @@ import { Details } from "./Details.view.ts";
 export const everyWorkspace = "all";
 
 /** An account its workspace must connect again: where, and on which platform. Ids only. */
-export const ReconnectingEntry = Schema.Struct({ workspaceId: WorkspaceId, platform: Platform });
+const ReconnectingEntry = Schema.Struct({ workspaceId: WorkspaceId, platform: Platform });
 
 /**
  * The accounts, across every workspace, whose platform refused their

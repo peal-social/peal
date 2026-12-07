@@ -7,17 +7,6 @@ import { Schema } from "effect";
 // them exactly up to 2^53.
 
 /**
- * A count that may be a number of bytes: what a plan allows of a limit
- * (`mediaStorage` is in bytes), and how much of it a workspace holds.
- */
-export const Int64Schema = Schema.Int.check(
-  Schema.makeFilter((count: number) => Number.isSafeInteger(count), {
-    expected: "a whole number",
-    toJsonSchema: () => ({ format: "int64" }),
-  }),
-);
-
-/**
  * A size in bytes, which passes 2^31 for a video (Pinterest takes 2 GiB,
  * YouTube 256 GiB) and for a workspace's media storage.
  */

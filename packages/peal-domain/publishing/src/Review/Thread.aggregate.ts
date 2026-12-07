@@ -10,7 +10,7 @@ import { ResolveThread, ThreadReopened, ThreadResolved } from "./ResolveThread.c
 import { Reviewer } from "./Reviewer.ts";
 import { ThreadId } from "./Thread.id.ts";
 
-export const Comment = Schema.Struct({
+const Comment = Schema.Struct({
   author: Reviewer,
   text: Schema.String,
   at: Schema.DateTimeUtc,

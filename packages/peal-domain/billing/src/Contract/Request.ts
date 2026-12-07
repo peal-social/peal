@@ -16,11 +16,11 @@ export type RequestKind = typeof RequestKind.Type;
  * session, or from the form anyone reaches without signing in.
  */
 export const RequestChannel = Schema.Literals(["session", "form"]);
-export type RequestChannel = typeof RequestChannel.Type;
+type RequestChannel = typeof RequestChannel.Type;
 
 /** The languages a form's sender is answered in. */
 export const RequestLocale = Schema.Literals(["en", "fr"]);
-export type RequestLocale = typeof RequestLocale.Type;
+type RequestLocale = typeof RequestLocale.Type;
 
 /**
  * Why a request that found its contract was not applied: the subscription
@@ -45,7 +45,7 @@ export const StaffReasonForRequest = Schema.Literals([
   "providerRefused",
   "withheld",
 ]);
-export type StaffReasonForRequest = typeof StaffReasonForRequest.Type;
+type StaffReasonForRequest = typeof StaffReasonForRequest.Type;
 
 /**
  * What cancelling does to the subscription, as decided once:
@@ -70,19 +70,19 @@ export type Credit = typeof Credit.Type;
 
 /** An amount of money, in the currency's minor units. */
 export const Money = Schema.Struct({ amount: Schema.Int, currency: Schema.NonEmptyString });
-export type Money = typeof Money.Type;
+type Money = typeof Money.Type;
 
 /** A line of a paid invoice: what it charged, before tax, and the period it was for. */
-export const InvoiceLine = Schema.Struct({
+const InvoiceLine = Schema.Struct({
   /** Negative for a credit, as for the unused part of a plan. */
   amount: Schema.Int,
   start: Schema.DateTimeUtc,
   end: Schema.DateTimeUtc,
 });
-export type InvoiceLine = typeof InvoiceLine.Type;
+type InvoiceLine = typeof InvoiceLine.Type;
 
 /** An invoice of the subscription that was paid, as the provider gives it. */
-export const PaidInvoice = Schema.Struct({
+const PaidInvoice = Schema.Struct({
   invoiceId: Schema.NonEmptyString,
   /** What it took, tax included, in the currency's minor units. */
   paid: Schema.Int,

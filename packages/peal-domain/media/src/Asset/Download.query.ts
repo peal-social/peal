@@ -16,7 +16,7 @@ import { NotPublishable } from "./HoldAsset.command.ts";
 import { statusOf } from "./State.ts";
 
 /** How long a member's address to a file works: long enough for a screen, short enough to stay the member's. */
-export const downloadMinutes = 15;
+const downloadMinutes = 15;
 
 /**
  * Where a member reads a ready file of their workspace: a signed GET to the

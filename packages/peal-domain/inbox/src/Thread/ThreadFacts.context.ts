@@ -10,7 +10,7 @@ import { Platform } from "../Platform.ts";
  * social account, platform, whether the account can post a top-level comment
  * now, and the platform's reply length limit.
  */
-export const ThreadFactsState = Schema.Union([
+const ThreadFactsState = Schema.Union([
   Schema.TaggedStruct("Unknown", {}),
   Schema.TaggedStruct("Known", {
     workspaceId: WorkspaceId,

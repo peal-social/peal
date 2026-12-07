@@ -169,7 +169,7 @@ const mayRun = (s: Asked): boolean =>
  * all of it. A daily budget counts the days it ran, with the share the
  * network may add on each, never more than it committed.
  */
-export const committedWhenStopped = (s: Asked, now: DateTime.Utc): number => {
+const committedWhenStopped = (s: Asked, now: DateTime.Utc): number => {
   if (s.activatedAt === null) return 0;
   if (s.order.budget._tag === "Lifetime") return s.committed;
   const until = DateTime.isLessThan(now, s.order.endsAt) ? now : s.order.endsAt;
@@ -223,7 +223,7 @@ const consequenceOf = (step: Call["step"], outcome: Outcome) => {
 };
 
 /** What the placement does after the boost's latest change. */
-export const nextOf = (s: BoostState): Next => {
+const nextOf = (s: BoostState): Next => {
   if (s._tag !== "Asked" || s.status._tag !== "Requested") return "Stop";
   const last = s.calls[s.calls.length - 1];
   if (last === undefined || last.outcome === null) return "Continue";

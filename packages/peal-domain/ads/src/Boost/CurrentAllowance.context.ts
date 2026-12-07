@@ -9,7 +9,7 @@ import * as Schema from "effect/Schema";
  * otherwise, and on a server that does not bill. `Metering` provides it,
  * so `decide` reads billing's answer as data.
  */
-export const Allowance = Schema.Struct({
+const Allowance = Schema.Struct({
   paused: Schema.NullOr(Schema.Struct({ reason: Schema.String, resetsAt: Schema.DateTimeUtc })),
 });
 export type Allowance = typeof Allowance.Type;

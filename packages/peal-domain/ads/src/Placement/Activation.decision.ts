@@ -48,7 +48,7 @@ export const refusalOf = (
 };
 
 /** Whether anything says now that the boost may not run. */
-export const isRefused = (
+const isRefused = (
   boost: Asked,
   ceiling: CeilingState,
   boostId: BoostId,
@@ -57,7 +57,7 @@ export const isRefused = (
 ): boolean => refusalOf(boost, ceiling, boostId, modes, now) !== null;
 
 /** Why the boost may not run, for one that `isRefused`. */
-export const reasonOf = (
+const reasonOf = (
   boost: Asked,
   ceiling: CeilingState,
   boostId: BoostId,

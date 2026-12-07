@@ -10,7 +10,7 @@ import { Standing } from "../Comment/Facts.context.ts";
  * store holds no such review; otherwise its workspace and location social account,
  * whether Google still shows it, and whether the social account can reply now.
  */
-export const ReviewFactsValue = Schema.Union([
+const ReviewFactsValue = Schema.Union([
   Schema.TaggedStruct("Unknown", {}),
   Schema.TaggedStruct("Known", {
     workspaceId: WorkspaceId,

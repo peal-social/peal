@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
  * `Storage`; `pooled` is what the pool's other workspaces count, read from
  * their `Usage` as the request arrives.
  */
-export const Allowance = Schema.Struct({
+const Allowance = Schema.Struct({
   /** The bytes the pool may store; null when nothing is limited (a server that does not bill). */
   bytes: Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   /** What the pool's other workspaces count now. */

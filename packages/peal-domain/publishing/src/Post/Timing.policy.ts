@@ -16,10 +16,10 @@ import { hasStaggeredTargets, type Target, targetScheduleOf } from "./Target.ts"
 import { PostUnscheduled } from "./UnschedulePost.command.ts";
 
 /** The command id of a post's deadline: one per post, so arming it again replaces it. */
-export const deadlineOf = (postId: PostId): string => `publish:${postId}`;
+const deadlineOf = (postId: PostId): string => `publish:${postId}`;
 
 /** The command id of a staggered target's deadline: one per target, so arming it again replaces it. */
-export const targetDeadlineOf = (postId: PostId, targetId: PostTargetId): string =>
+const targetDeadlineOf = (postId: PostId, targetId: PostTargetId): string =>
   `publish:${postId}:${targetId}`;
 
 /**

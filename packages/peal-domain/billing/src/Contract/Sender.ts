@@ -3,10 +3,10 @@ import * as Schema from "effect/Schema";
 import { RequestLocale } from "./Request.ts";
 
 /** The longest name or contract a form's request holds. */
-export const maxRequestText = 100;
+const maxRequestText = 100;
 
 /** The longest email address a form's request holds. */
-export const maxRequestEmail = 254;
+const maxRequestEmail = 254;
 
 // Letters, digits, spaces and the punctuation names hold: nothing a link or
 // an address is written with, as the acknowledgement quotes them to an
@@ -36,7 +36,7 @@ export const Identity = Schema.Struct({
   /** The contract as they named it, its workspace's name; null when not given. */
   contract: Schema.NullOr(RequestText),
 });
-export type Identity = typeof Identity.Type;
+type Identity = typeof Identity.Type;
 
 /**
  * What a form's sender wrote, sealed under the request's own key
@@ -75,4 +75,4 @@ export type Sender = typeof Sender.Type;
 
 /** A sender as the acknowledgement takes them, opened. */
 export const OpenedSender = Schema.Struct({ ...Identity.fields, locale: RequestLocale });
-export type OpenedSender = typeof OpenedSender.Type;
+type OpenedSender = typeof OpenedSender.Type;

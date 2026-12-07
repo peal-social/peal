@@ -17,7 +17,7 @@ import { hostOf } from "./Url.ts";
  * Never its whole address, whose path or query may hold a secret of the
  * receiver's, its description, its header names or its secret.
  */
-export const Overseen = Schema.Struct({
+const Overseen = Schema.Struct({
   endpointId: EndpointId,
   host: Schema.String,
   status: Status,
@@ -26,10 +26,10 @@ export const Overseen = Schema.Struct({
   createdAt: Schema.DateTimeUtc,
   updatedAt: Schema.DateTimeUtc,
 });
-export type Overseen = typeof Overseen.Type;
+type Overseen = typeof Overseen.Type;
 
 /** What staff see of a listing. */
-export const overseenOf = (listing: Listing): Overseen => ({
+const overseenOf = (listing: Listing): Overseen => ({
   endpointId: listing.endpointId,
   host: hostOf(listing.url),
   status: listing.status,

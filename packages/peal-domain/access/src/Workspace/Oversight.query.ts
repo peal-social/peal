@@ -18,7 +18,7 @@ import { Workspace } from "./Workspace.aggregate.ts";
  * verification, how many invitations wait, or that it was deleted. Never
  * an invitation's address.
  */
-export const Overseen = Schema.Union([
+const Overseen = Schema.Union([
   Schema.TaggedStruct("Active", {
     workspaceId: WorkspaceId,
     name: Schema.String,
@@ -29,7 +29,7 @@ export const Overseen = Schema.Union([
   }),
   Schema.TaggedStruct("Deleted", { workspaceId: WorkspaceId }),
 ]);
-export type Overseen = typeof Overseen.Type;
+type Overseen = typeof Overseen.Type;
 
 /** Find a workspace by its id, or by a slug it holds or held. */
 export class Oversight extends Domain.Query(

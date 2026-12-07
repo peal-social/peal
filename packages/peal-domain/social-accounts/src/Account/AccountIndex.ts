@@ -8,10 +8,10 @@ import { Platform } from "../Platform.ts";
 
 /** Where an account stands, as the index keeps it: waiting for its place, or connected. */
 export const Held = Schema.Literals(["pending", "connected"]);
-export type Held = typeof Held.Type;
+type Held = typeof Held.Type;
 
 /** One account as the index keeps it: never its profile, never its token. */
-export const AccountRow = Schema.Struct({
+const AccountRow = Schema.Struct({
   accountId: SocialAccountId,
   workspaceId: WorkspaceId,
   platform: Platform,
@@ -19,7 +19,7 @@ export const AccountRow = Schema.Struct({
   /** The account's own id at its platform (a Facebook Page's, an Instagram account's); absent keeps the one the index has. */
   platformAccountId: Schema.optionalKey(Schema.String),
 });
-export type AccountRow = typeof AccountRow.Type;
+type AccountRow = typeof AccountRow.Type;
 
 /**
  * The accounts of every workspace, outside the model: the `AccountLedger`
@@ -53,7 +53,7 @@ export class AccountIndex extends Context.Service<
 >()("Peal/SocialAccounts/AccountIndex") {}
 
 /** An index in memory, for stories and tests. */
-export const memoryAccountIndex = () => {
+const memoryAccountIndex = () => {
   const rows = new Map<string, AccountRow>();
   return Layer.succeed(AccountIndex, {
     put: (row) =>

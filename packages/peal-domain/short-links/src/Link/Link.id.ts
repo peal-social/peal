@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 export const codeLength = 7;
 
 /** The characters a code is made of: digits, then ASCII letters. */
-export const codeAlphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+const codeAlphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 /**
  * A short link's code: `codeLength` characters of `codeAlphabet`, about 41

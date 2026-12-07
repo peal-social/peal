@@ -18,7 +18,7 @@ import { type InsightDay, Insights } from "./Insights.ts";
 import { InsightTotals, noTotals, totalsOf } from "./Totals.ts";
 
 /** One boost of a post with what its campaign added up to, as last read from its network. */
-export const BoostTotals = Schema.Struct({
+const BoostTotals = Schema.Struct({
   boostId: BoostId,
   adAccountId: AdAccountId,
   status: StatusName,
@@ -27,7 +27,7 @@ export const BoostTotals = Schema.Struct({
   campaignId: Schema.NullOr(Schema.String),
   ...InsightTotals.fields,
 });
-export type BoostTotals = typeof BoostTotals.Type;
+type BoostTotals = typeof BoostTotals.Type;
 
 /** The most boosts of one post an answer names, newest first. */
 export const maxBoosts = 100;

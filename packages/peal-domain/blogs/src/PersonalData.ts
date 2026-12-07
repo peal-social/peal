@@ -7,7 +7,7 @@ import { ArticleId } from "./Article/Article.id.ts";
 import { ArticleState } from "./Article/State.ts";
 
 /** An article as a copy of someone's data holds it: as its members read it (`Details`). */
-export const ArticleCopy = Schema.Struct({ articleId: ArticleId, article: ArticleState });
+const ArticleCopy = Schema.Struct({ articleId: ArticleId, article: ArticleState });
 export type ArticleCopy = typeof ArticleCopy.Type;
 
 /**

@@ -9,11 +9,10 @@ import { AdRuleActivityId, AdRuleId } from "./AdRule.id.ts";
 import { AdObjectLevel, AdRuleActionType, AdRuleSpec } from "./AdRuleSpec.ts";
 
 /** Persisted snapshot of an ad object's state before/after an automated action (enables undo). */
-export const AdStateSnapshotSchema = Schema.Struct({
+const AdStateSnapshotSchema = Schema.Struct({
   status: Schema.Literals(["active", "paused"]),
   budgetAmount: Schema.NullOr(Schema.Number),
 });
-export type AdStateSnapshot = typeof AdStateSnapshotSchema.Type;
 
 /** Indexed automated ad rule row. */
 export const AdRuleRow = Schema.Struct({

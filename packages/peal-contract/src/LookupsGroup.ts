@@ -2,7 +2,7 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { endpointDocs, groupDocs } from "./docs-link.ts";
 import {
   commandHeaders,
   errorEnvelope,
@@ -27,7 +27,7 @@ import {
  * `mentions` take; a page's social account only), and a TikTok creator's
  * settings (`tiktokCreator`, whose audiences `privacyLevel` takes).
  */
-export const LookupNameSchema = Schema.Literals([
+const LookupNameSchema = Schema.Literals([
   "pinterestBoards",
   "pinterestBoardSections",
   "youtubePlaylists",
@@ -36,10 +36,9 @@ export const LookupNameSchema = Schema.Literals([
   "linkedinOrganizations",
   "tiktokCreator",
 ]).annotate({ identifier: "LookupName" });
-export type LookupName = typeof LookupNameSchema.Type;
 
 /** The fields a lookup's input may hold. */
-export const LookupFieldSchema = Schema.Literals([
+const LookupFieldSchema = Schema.Literals([
   "cursor",
   "boardId",
   "videoId",
@@ -56,7 +55,7 @@ export type LookupField = typeof LookupFieldSchema.Type;
  * (`required` ones it cannot do without), whether its answer comes in
  * pages, and the options of the platform whose values it answers.
  */
-export const LookupDescriptionSchema = Schema.Struct({
+const LookupDescriptionSchema = Schema.Struct({
   name: LookupNameSchema,
   platform: Schema.String,
   input: Schema.Array(Schema.Struct({ field: LookupFieldSchema, required: Schema.Boolean })),
@@ -68,7 +67,7 @@ export const LookupDescriptionSchema = Schema.Struct({
 export type LookupDescription = typeof LookupDescriptionSchema.Type;
 
 /** Every lookup, by platform: what the list answers for a social account of that platform. */
-export const lookupDescriptions: ReadonlyArray<LookupDescription> = [
+const lookupDescriptions: ReadonlyArray<LookupDescription> = [
   {
     name: "pinterestBoards",
     platform: "pinterest",
@@ -132,7 +131,7 @@ export const lookupsOf = (
   );
 
 /** What a lookup is asked: only the fields its description lists, the required ones among them. */
-export const LookupQuerySchema = Schema.Struct({
+const LookupQuerySchema = Schema.Struct({
   /** The page to read, as the page before named it in `nextCursor`. */
   cursor: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512))),
   /** The Pinterest board whose sections are listed, by its id: digits. */
@@ -171,7 +170,7 @@ export const LookupQuerySchema = Schema.Struct({
 export type LookupQuery = typeof LookupQuerySchema.Type;
 
 /** A TikTok creator's posting settings, fresh from TikTok, which a client shows before a post as TikTok's guidelines ask. */
-export const TikTokCreatorSchema = Schema.Struct({
+const TikTokCreatorSchema = Schema.Struct({
   avatarUrl: Schema.NullOr(Schema.String),
   nickname: Schema.String,
   username: Schema.String,
@@ -191,12 +190,12 @@ export const TikTokCreatorSchema = Schema.Struct({
  * (`postLimit`), they are banned from posting (`banned`), or this
  * server's app reached its count of creators for the day (`clientLimit`).
  */
-export const TikTokBlockSchema = Schema.Literals(["postLimit", "banned", "clientLimit"]).annotate({
+const TikTokBlockSchema = Schema.Literals(["postLimit", "banned", "clientLimit"]).annotate({
   identifier: "TikTokBlock",
 });
 
 /** A TikTok social account's creator, as the composer shows them. */
-export const TikTokAccountSchema = Schema.Struct({
+const TikTokAccountSchema = Schema.Struct({
   posting: Schema.Union([
     Schema.TaggedStruct("ready", { creator: TikTokCreatorSchema }),
     Schema.TaggedStruct("blocked", { reason: TikTokBlockSchema }),
@@ -212,21 +211,21 @@ const page = <Item extends Schema.Top>(item: Item) => ({
   nextCursor: Schema.NullOr(Schema.String),
 });
 
-export const PinterestBoardSchema = Schema.Struct({
+const PinterestBoardSchema = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   /** Who can see it, as Pinterest says; null when it does not. */
   privacy: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "PinterestBoard" });
 
-export const YouTubePlaylistSchema = Schema.Struct({
+const YouTubePlaylistSchema = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
   /** Who can see it, as YouTube says (public, unlisted, private); null when it does not. */
   privacy: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "YouTubePlaylist" });
 
-export const CreateYouTubePlaylistSchema = Schema.Struct({
+const CreateYouTubePlaylistSchema = Schema.Struct({
   /** Title of the new YouTube playlist. */
   title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(150)),
   /** Optional playlist description. */
@@ -235,7 +234,7 @@ export const CreateYouTubePlaylistSchema = Schema.Struct({
   privacy: Schema.optionalKey(Schema.Literals(["public", "unlisted", "private"])),
 }).annotate({ identifier: "CreateYouTubePlaylist" });
 
-export const CreatePinterestBoardSchema = Schema.Struct({
+const CreatePinterestBoardSchema = Schema.Struct({
   /** Name of the new Pinterest board. */
   name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(50)),
   /** Optional board description. */
@@ -245,7 +244,7 @@ export const CreatePinterestBoardSchema = Schema.Struct({
 }).annotate({ identifier: "CreatePinterestBoard" });
 
 /** A page of what a lookup answered, tagged by its name. A lookup that reads one thing (`tiktokCreator`) answers it as the only item. */
-export const LookupResultSchema = Schema.Union([
+const LookupResultSchema = Schema.Union([
   Schema.TaggedStruct("pinterestBoards", page(PinterestBoardSchema)),
   Schema.TaggedStruct(
     "pinterestBoardSections",
@@ -419,14 +418,11 @@ export class LookupsGroup extends HttpApiGroup.make("lookups")
       success: PinterestBoardSchema,
       error: [...workspaceErrors, SocialAccountNotFound, LookupInputInvalid, ...platformErrors],
     }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Create a Pinterest board",
-        description:
-          "Creates a new board on a connected Pinterest account so Pins can be saved to it. A social account that is not Pinterest's is SocialAccountNotFound. Needs post:create.",
-      }),
+      endpointDocs(
+        "Create a Pinterest board",
+        "Creates a new board on a connected Pinterest account so Pins can be saved to it. A social account that is not Pinterest's is SocialAccountNotFound. Needs post:create.",
+      ),
     ),
   )
-  .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/peal-creative/channels", "Social accounts") }),
-  )
+  .annotateMerge(groupDocs("/peal-creative/channels", "Social accounts"))
   .prefix("/api/v1/social-accounts") {}

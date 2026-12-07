@@ -1,6 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { commonUnconfirmedReasons, livePostFields, Refused } from "peal-domain-shared/Send";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Change } from "../Change/Change.ts";
 import { TargetOptionsSchema } from "../Rules/TargetOptions.ts";
@@ -11,7 +12,7 @@ import { Schedule } from "../Schedule/Schedule.ts";
  * never rename or remove one. These are the old server's 24, with their
  * stored spellings.
  */
-export const FailureReason = Schema.Literals([
+const FailureReason = Schema.Literals([
   // The platform refused the post as sent.
   "contentRejected",
   // The social account was disconnected before the post went out: nothing was sent.
@@ -65,41 +66,18 @@ export type FailureReason = typeof FailureReason.Type;
 
 /** Why the outcome of a call is not known. Stored: add, never rename. */
 export const UnconfirmedReason = Schema.Literals([
-  // The request may have reached the platform, and no answer came back.
-  "noResponse",
-  // An answer came back that could not be read.
-  "unreadableResponse",
-  // A run stopped during the call (the process restarted), and the platform
-  // could not be asked whether the post went out.
-  "interrupted",
-  // The adapter failed during the call, after the request may have left.
-  "adapterFailure",
+  ...commonUnconfirmedReasons,
   // The platform took the post and still had not said it was live.
   "stillProcessing",
-  // The site refused the search for a post an earlier call may have made.
-  "searchRefused",
-  // The site holds several posts the call may have made.
-  "severalOnSite",
 ]);
 export type UnconfirmedReason = typeof UnconfirmedReason.Type;
-
-/** The ways a platform refuses a call, nothing having gone live. */
-export const RefusalKind = Schema.Literals([
-  "PlatformUnavailable",
-  "RateLimited",
-  "TokenExpired",
-  "MediaRejected",
-  "BadRequest",
-]);
-export type RefusalKind = typeof RefusalKind.Type;
 
 /**
  * The platform took the part, which is live. What it returned is a fact of
  * the platform's, not a decision of Peal's: recorded with the call.
  */
 export const Live = Schema.TaggedStruct("Live", {
-  platformPostId: Schema.String.check(Schema.isNonEmpty()),
-  permalink: Schema.NullOr(Schema.String),
+  ...livePostFields,
   // The platform made it private although Peal asked for more (YouTube).
   keptPrivate: Schema.Boolean,
   // It went live without the thumbnail its options named (YouTube).
@@ -110,15 +88,6 @@ export type Live = typeof Live.Type;
 /** Whether the part went live is not known: never sent again by Peal. */
 export const Unknown = Schema.TaggedStruct("Unknown", { reason: UnconfirmedReason });
 export type Unknown = typeof Unknown.Type;
-
-/** The platform refused the call: nothing went live. `code` never holds content. */
-export const Refused = Schema.TaggedStruct("Refused", {
-  refusal: RefusalKind,
-  code: Schema.NullOr(Schema.String),
-  // How long the platform asked to wait, for a rate limit that said.
-  retryAfterMillis: Schema.NullOr(Schema.Int),
-});
-export type Refused = typeof Refused.Type;
 
 /** How one call to a platform ended. */
 export const Outcome = Schema.Union([Live, Unknown, Refused]);
@@ -133,21 +102,21 @@ export const After = Schema.Union([
 export type After = typeof After.Type;
 
 /** A part that went live on the social account. A part found by hand may have no id. */
-export const LivePart = Schema.Struct({
+const LivePart = Schema.Struct({
   index: Schema.Int,
   round: Schema.Int,
   platformPostId: Schema.NullOr(Schema.String),
   permalink: Schema.NullOr(Schema.String),
   publishedAt: Schema.DateTimeUtc,
 });
-export type LivePart = typeof LivePart.Type;
+type LivePart = typeof LivePart.Type;
 
 /**
  * One call to the platform, from the moment it was about to be made: its
  * round, part and attempt, when it started, and how it ended (null while
  * in flight). The round's calls only: a new round starts with none.
  */
-export const Call = Schema.Struct({
+const Call = Schema.Struct({
   round: Schema.Int,
   part: Schema.Int,
   attempt: Schema.Int,

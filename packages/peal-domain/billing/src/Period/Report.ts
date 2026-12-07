@@ -13,7 +13,7 @@ import type { MeterCount } from "./PeriodState.ts";
  * report of the meter, so a rise after a fall never repeats one. A
  * persisted format.
  */
-export const Report = Schema.Struct({
+const Report = Schema.Struct({
   identifier: Schema.NonEmptyString,
   providerCustomerId: Schema.NonEmptyString,
   meter: MeterSchema,

@@ -23,8 +23,8 @@ const Held = Schema.TaggedStruct("Held", {
 });
 type Held = typeof Held.Type;
 
-export const HoldState = Schema.Union([Schema.TaggedStruct("Absent", {}), Held]);
-export type HoldState = typeof HoldState.Type;
+const HoldState = Schema.Union([Schema.TaggedStruct("Absent", {}), Held]);
+type HoldState = typeof HoldState.Type;
 
 const whileHeld = (s: HoldState, f: (held: Held) => Held): HoldState =>
   s._tag === "Held" ? f(s) : s;

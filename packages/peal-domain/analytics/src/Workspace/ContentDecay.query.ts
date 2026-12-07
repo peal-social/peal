@@ -15,7 +15,7 @@ import { checkRange, InvalidRange, maxRangeDays } from "../Range.ts";
 import { type PostHistory, Snapshots } from "../Snapshots.ts";
 
 /** Standard elapsed-time buckets (hours since publish) for content decay curves. */
-export const decayBuckets = [
+const decayBuckets = [
   { label: "1h", hoursSincePublish: 1 },
   { label: "2h", hoursSincePublish: 2 },
   { label: "4h", hoursSincePublish: 4 },
@@ -29,7 +29,7 @@ export const decayBuckets = [
   { label: "30d", hoursSincePublish: 720 },
 ] as const;
 
-export const ContentDecayBucket = Schema.Struct({
+const ContentDecayBucket = Schema.Struct({
   label: Schema.String,
   hoursSincePublish: Schema.Int,
   sampleSize: Schema.Int,
@@ -39,9 +39,9 @@ export const ContentDecayBucket = Schema.Struct({
   averageViews: Schema.NullOr(Schema.Number),
   averageEngagementRate: Schema.NullOr(Schema.Number),
 });
-export type ContentDecayBucket = typeof ContentDecayBucket.Type;
+type ContentDecayBucket = typeof ContentDecayBucket.Type;
 
-export const ContentDecayReport = Schema.Struct({
+const ContentDecayReport = Schema.Struct({
   totalPosts: Schema.Int,
   buckets: Schema.Array(ContentDecayBucket),
 });

@@ -15,7 +15,7 @@ import { Connection } from "./Connection.aggregate.ts";
  * in, whether the network still takes it, and when it was last made.
  * Never its token.
  */
-export const SignInListed = Schema.Struct({
+const SignInListed = Schema.Struct({
   network: Network,
   userId: UserId,
   access: Schema.Literals(["working", "reconnectNeeded"]),

@@ -22,7 +22,7 @@ import { RecommendationType, ReviewStatus, ReviewStore } from "./ReviewStore.ts"
  * replies, whether it was set aside, the last withdrawal), and whether it
  * still waits.
  */
-export const ReviewRow = Schema.Struct({
+const ReviewRow = Schema.Struct({
   reviewId: ReviewId,
   socialAccountId: SocialAccountId,
   platform: Schema.optionalKey(Platform),
@@ -45,7 +45,7 @@ export type ReviewRow = typeof ReviewRow.Type;
 const ms = DateTime.toEpochMillis;
 
 /** Whether a review still waits: no reply shown or on its way since the last withdrawal, and not set aside. */
-export const waitingOf = (s: ReviewState, locationReply: string | null): boolean => {
+const waitingOf = (s: ReviewState, locationReply: string | null): boolean => {
   if (s._tag === "Known" && s.archived === true) return false;
   if (locationReply !== null) return false;
   if (s._tag !== "Known") return true;

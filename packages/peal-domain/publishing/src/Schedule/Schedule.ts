@@ -35,7 +35,7 @@ export const grace = Duration.minutes(1);
  * How late a post may still go out, as after the servers were down at its
  * time. Later than that it is missed, never sent late.
  */
-export const latenessLimit = Duration.hours(1);
+const latenessLimit = Duration.hours(1);
 
 /**
  * The instant a caller asked for, before it is judged against now: for the

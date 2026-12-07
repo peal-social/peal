@@ -54,7 +54,7 @@ export class LimitReached extends Domain.Rejection(
   },
 ) {}
 
-export const SavedState = Schema.Struct({
+const SavedState = Schema.Struct({
   queue: Schema.Array(Schema.String),
   tag: Schema.Array(Schema.String),
   signature: Schema.Array(Schema.String),

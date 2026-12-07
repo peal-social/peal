@@ -26,8 +26,8 @@ const Created = Schema.TaggedStruct("Created", {
 });
 type Created = typeof Created.Type;
 
-export const LinkState = Schema.Union([Schema.TaggedStruct("Absent", {}), Created]);
-export type LinkState = typeof LinkState.Type;
+const LinkState = Schema.Union([Schema.TaggedStruct("Absent", {}), Created]);
+type LinkState = typeof LinkState.Type;
 
 // The staff member asking, and the created link: the shared rule of both commands.
 const staffOn = Effect.fn(function* (link: LinkState, code: ShortCode) {

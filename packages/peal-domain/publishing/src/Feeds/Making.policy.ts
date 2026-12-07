@@ -28,7 +28,7 @@ import { StopFeed } from "./StopFeed.command.ts";
 import { writtenFrom } from "./Template.ts";
 
 /** Why the queue refused an item's post, as the item's record says it. */
-export const reasonOf = (tag: string): ItemReason => {
+const reasonOf = (tag: string): ItemReason => {
   switch (tag) {
     case "PlanLimitReached":
       return "planLimit";

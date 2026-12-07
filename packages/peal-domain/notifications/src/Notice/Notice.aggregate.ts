@@ -15,7 +15,7 @@ import { NoticeResolved, ResolveNotice } from "./ResolveNotice.command.ts";
  * when it was resolved; or expired, a tombstone that keeps only that it was
  * told, once its retention ended.
  */
-export const NoticeState = Schema.Union([
+const NoticeState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Settled", { resolvedAt: Schema.DateTimeUtc }),
   Schema.TaggedStruct("Issued", {
@@ -29,7 +29,6 @@ export const NoticeState = Schema.Union([
   Schema.TaggedStruct("Expired", { expiredAt: Schema.DateTimeUtc }),
 ]);
 export type NoticeState = typeof NoticeState.Type;
-export type Issued = Extract<NoticeState, { _tag: "Issued" }>;
 
 /** Whether the person is among the notice's readers. */
 export const isReader = (state: NoticeState, userId: string): boolean =>

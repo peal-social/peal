@@ -3,12 +3,11 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
-import { memberWith } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
-import { readAnalytics } from "../Permissions.ts";
-import { checkRange, InvalidRange, maxRangeDays } from "../Range.ts";
-import { Snapshots, SocialAccountDayRow } from "../Snapshots.ts";
+import { InvalidRange, maxRangeDays } from "../Range.ts";
+import { SocialAccountDayRow } from "../Snapshots.ts";
 import { SocialAccountLedger } from "../SocialAccount/SocialAccountLedger.projection.ts";
+import { workspaceRangeHandler } from "./RangeQuery.ts";
 
 /** Every day of a workspace's social accounts over a range: what an export of accounts writes a line each. */
 export class Days extends Domain.Query(
@@ -27,13 +26,7 @@ export class Days extends Domain.Query(
 
 /** A member with analytics:read reads their own workspace's days, and no other's. */
 export const DaysLive = Days.toLayer(
-  Effect.gen(function* () {
-    const snapshots = yield* Snapshots;
-    return Effect.fn(function* (range) {
-      const actor = yield* memberWith(readAnalytics);
-      const invalid = checkRange(range);
-      if (invalid !== undefined) return yield* invalid;
-      return { days: yield* snapshots.days(actor.workspaceId, { from: range.from, to: range.to }) };
-    });
-  }),
+  workspaceRangeHandler((snapshots, workspaceId, range) =>
+    Effect.map(snapshots.days(workspaceId, range), (days) => ({ days })),
+  ),
 );

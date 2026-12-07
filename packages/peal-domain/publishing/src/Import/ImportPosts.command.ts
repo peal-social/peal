@@ -21,7 +21,7 @@ export const ImportFile = Schema.String.check(
 );
 
 /** Why a file cannot be read as posts at all, and about which column (`ImportFault`). */
-export const Fault = Schema.Struct({
+const Fault = Schema.Struct({
   column: Schema.NullOr(Schema.String),
   problem: Schema.Literals([
     "empty",
@@ -44,7 +44,7 @@ export const UnreadableRow = Schema.Struct({
 });
 
 /** A row sending what an earlier row sends to some of the same social accounts, near its time. */
-export const RepeatedRow = Schema.Struct({
+const RepeatedRow = Schema.Struct({
   row: Schema.Int,
   earlier: Schema.Int,
   socialAccountIds: Schema.Array(SocialAccountId),

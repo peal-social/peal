@@ -19,7 +19,7 @@ export const Call = Schema.Union([
   Schema.TaggedStruct("Send", { socialAccountId: SocialAccountId, startedAt: Schema.DateTimeUtc }),
   Schema.TaggedStruct("Stop", {}),
 ]);
-export type Call = typeof Call.Type;
+type Call = typeof Call.Type;
 
 /**
  * Ask to call the platform with a reply. Sent by the `Delivery` saga just

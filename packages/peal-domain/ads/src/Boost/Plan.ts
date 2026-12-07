@@ -7,7 +7,7 @@ import { type Budget, commitmentOf } from "./Budget.ts";
 import { reachesEu, type SpecialAdCategory, type Targeting } from "./Targeting.ts";
 
 /** The shortest run: a day. A daily budget needs a longer one, as Meta asks. */
-export const minRun = Duration.hours(24);
+const minRun = Duration.hours(24);
 
 /** The longest run Peal takes. */
 export const maxRunDays = 90;

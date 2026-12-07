@@ -75,19 +75,15 @@ export class WorkspaceNotFound extends Schema.TaggedError<WorkspaceNotFound>()(
   },
 ) {}
 
-/** How many problems an `InvalidRequest` lists at most. */
-export const maxRequestIssues = 20;
-
 /**
  * One thing wrong with a request: where, as a path from the part of the
  * request that holds it (`path`, `query`, `headers` or `body`) down to the
  * value, and what was expected there.
  */
-export const RequestIssueSchema = Schema.Struct({
+const RequestIssueSchema = Schema.Struct({
   message: Schema.String,
   path: Schema.Array(Schema.Union([Schema.String, Schema.Number])),
 }).annotate({ identifier: "RequestIssue" });
-export type RequestIssue = typeof RequestIssueSchema.Type;
 
 /** The request does not match what the endpoint takes. Nothing was done. */
 export class InvalidRequest extends Schema.TaggedError<InvalidRequest>()(

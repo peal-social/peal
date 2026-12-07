@@ -22,7 +22,7 @@ import { heldSecrets, rotated, Secret } from "./Secret.ts";
 import { EndpointUpdated } from "./UpdateEndpoint.command.ts";
 import { originOf } from "./Url.ts";
 
-export const Registered = Schema.TaggedStruct("Registered", {
+const Registered = Schema.TaggedStruct("Registered", {
   workspaceId: WorkspaceId,
   listing: Listing,
   secret: Secret,
@@ -34,7 +34,7 @@ export const Registered = Schema.TaggedStruct("Registered", {
 });
 export type Registered = typeof Registered.Type;
 
-export const EndpointState = Schema.Union([
+const EndpointState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Registered,
   Schema.TaggedStruct("Deleted", { workspaceId: WorkspaceId }),
@@ -62,7 +62,7 @@ export const listingOf = (state: EndpointState | ReadonlyArray<EndpointState>): 
 };
 
 /** What the endpoint holds of the vault: `ReadHoldings`' reply. */
-export const holdingsOf = (s: EndpointState): Holdings =>
+const holdingsOf = (s: EndpointState): Holdings =>
   s._tag === "Registered"
     ? {
         state: "Registered",

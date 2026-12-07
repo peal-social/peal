@@ -14,7 +14,7 @@ import {
 // maps them onto this schema and provides them through `Pricing`.
 
 /** A meter's terms for one period: what is included, its price past that, its default spend cap. */
-export const MeterTerms = Schema.Struct({
+const MeterTerms = Schema.Struct({
   /** Units included each period with a payment method. */
   included: Units,
   /** Units included each period without one: past them, the meter pauses. */
@@ -47,7 +47,7 @@ export const PlanLimits = Schema.Struct({
 export type PlanLimits = typeof PlanLimits.Type;
 
 /** Every figure the model decides with. */
-export const RateCard = Schema.Struct({
+const RateCard = Schema.Struct({
   meters: Schema.Struct({
     assistantRequests: MeterTerms,
     assistantImages: MeterTerms,

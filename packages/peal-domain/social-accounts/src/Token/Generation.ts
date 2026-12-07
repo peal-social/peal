@@ -8,4 +8,4 @@ import * as Schema from "effect/Schema";
  * a sign-in, a refusal of a token replaced meanwhile) changes nothing.
  */
 export const Generation = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
-export type Generation = typeof Generation.Type;
+type Generation = typeof Generation.Type;

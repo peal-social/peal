@@ -13,7 +13,7 @@ import { DeliveryResent } from "./DeliveryResent.event.ts";
 import { DeliveryExpired, ExpireDelivery } from "./ExpireDelivery.command.ts";
 import { AttemptRecorded, DeliveryAbandoned, RecordAttempt } from "./RecordAttempt.command.ts";
 
-export const Open = Schema.TaggedStruct("Open", {
+const Open = Schema.TaggedStruct("Open", {
   workspaceId: WorkspaceId,
   endpointId: EndpointId,
   eventId: EventId,
@@ -26,10 +26,10 @@ export const Open = Schema.TaggedStruct("Open", {
   status: Status,
   expired: Schema.Boolean,
 });
-export type Open = typeof Open.Type;
+type Open = typeof Open.Type;
 
-export const DeliveryState = Schema.Union([Schema.TaggedStruct("Absent", {}), Open]);
-export type DeliveryState = typeof DeliveryState.Type;
+const DeliveryState = Schema.Union([Schema.TaggedStruct("Absent", {}), Open]);
+type DeliveryState = typeof DeliveryState.Type;
 
 const whileOpen = (s: DeliveryState, f: (open: Open) => Open): DeliveryState =>
   s._tag === "Open" ? f(s) : s;

@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { endpointDocs, groupDocs } from "./docs-link.ts";
 import {
   AutomationExists,
   AutomationNotFound,
@@ -26,17 +26,13 @@ import {
 // update, pause, resume, delete, and read execution & miss logs for keyword
 // rules that send automated DMs and/or public comment replies.
 
-export const CommentAutomationMatchModeSchema = Schema.Literals([
-  "contains",
-  "word",
-  "exact",
-]).annotate({
+const CommentAutomationMatchModeSchema = Schema.Literals(["contains", "word", "exact"]).annotate({
   identifier: "CommentAutomationMatchMode",
   description:
     "How keywords match comment text: `word` (whole word/phrase boundaries, default), `contains` (substring), or `exact` (entire trimmed comment).",
 });
 
-export const CommentAutomationPublicReplyPolicySchema = Schema.Literals([
+const CommentAutomationPublicReplyPolicySchema = Schema.Literals([
   "after_dm",
   "always",
   "never",
@@ -64,19 +60,19 @@ export const CommentAutomationRepeatPolicySchema = Schema.Union([
     "How often one commenter may trigger this rule: `once` (default), `cooldown` (with `hours`), or `always`.",
 });
 
-export const CommentAutomationAudienceSchema = Schema.Literals(["all", "followers_only"]).annotate({
+const CommentAutomationAudienceSchema = Schema.Literals(["all", "followers_only"]).annotate({
   identifier: "CommentAutomationAudience",
   description:
     "Audience filter: `all` (everyone, default) or `followers_only` (Instagram live follower gate).",
 });
 
-export const CommentAutomationSideEffectSchema = Schema.Literals(["like", "hide"]).annotate({
+const CommentAutomationSideEffectSchema = Schema.Literals(["like", "hide"]).annotate({
   identifier: "CommentAutomationSideEffect",
   description:
     "Optional side-effect action performed on the triggering comment (`like` or `hide`).",
 });
 
-export const CommentAutomationTriggerSchema = Schema.Literals([
+const CommentAutomationTriggerSchema = Schema.Literals([
   "comment",
   "story_reply",
   "story_mention",
@@ -87,7 +83,7 @@ export const CommentAutomationTriggerSchema = Schema.Literals([
     "Trigger event that fires the automation: `comment` (default, all supported platforms), `story_reply` (Instagram only), `story_mention` (Instagram only), or `live_comment` (Instagram only).",
 });
 
-export const CommentAutomationDmButtonSchema = Schema.Union([
+const CommentAutomationDmButtonSchema = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("url"),
     /** Button label (1 to 20 characters). */
@@ -107,7 +103,7 @@ export const CommentAutomationDmButtonSchema = Schema.Union([
   description: "Interactive URL or postback button attached to an automated DM (up to 3).",
 });
 
-export const CommentAutomationDmQuickReplySchema = Schema.Struct({
+const CommentAutomationDmQuickReplySchema = Schema.Struct({
   /** Quick-reply chip label (1 to 20 characters). */
   title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(20)),
   /** Quick-reply payload string (1 to 1000 characters). */
@@ -117,7 +113,7 @@ export const CommentAutomationDmQuickReplySchema = Schema.Struct({
   description: "Quick-reply chip attached to an automated DM (up to 13).",
 });
 
-export const CommentAutomationDmCardSchema = Schema.Struct({
+const CommentAutomationDmCardSchema = Schema.Struct({
   /** Card title (1 to 80 characters); supports template interpolation. */
   title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
   /** Optional card subtitle (up to 80 characters); supports template interpolation. */
@@ -137,7 +133,7 @@ export const CommentAutomationDmCardSchema = Schema.Struct({
   description: "Generic template card element attached to an automated DM (up to 10).",
 });
 
-export const CommentAutomationDmActionSchema = Schema.Struct({
+const CommentAutomationDmActionSchema = Schema.Struct({
   /** Direct message template sent via Meta private reply; supports `{{first_name}}`, `{{name}}`, `{{username}}`. */
   message: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2000)),
   /** Optional interactive buttons (up to 3; mutually exclusive with `cards`). */
@@ -164,7 +160,7 @@ export const CommentAutomationDmActionSchema = Schema.Struct({
     "Automated DM payload with optional rich buttons, quick replies, or cards (Instagram and Facebook only).",
 });
 
-export const CommentAutomationReplyActionSchema = Schema.Struct({
+const CommentAutomationReplyActionSchema = Schema.Struct({
   /** One to twenty reply variations chosen deterministically per comment; supports `{{first_name}}`, `{{name}}`, `{{username}}`. */
   variations: Schema.Array(
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(5000)),
@@ -198,11 +194,7 @@ export const CommentAutomationScopeSchema = Schema.Union([
     "Where this automation listens for comments: one Peal post, one external platform post (takes precedence over account-wide rules), or every post on a social account.",
 });
 
-export const CommentAutomationStatusSchema = Schema.Literals([
-  "active",
-  "paused",
-  "ended",
-]).annotate({
+const CommentAutomationStatusSchema = Schema.Literals(["active", "paused", "ended"]).annotate({
   identifier: "CommentAutomationStatus",
   description: "Lifecycle status of a comment automation: `active`, `paused`, or `ended`.",
 });
@@ -267,7 +259,7 @@ export const CommentAutomationSchema = Schema.Struct({
   description: "A keyword-driven comment automation rule and its current runtime state.",
 });
 
-export const CommentAutomationListSchema = Schema.Struct({
+const CommentAutomationListSchema = Schema.Struct({
   /** Active and paused comment automations in this workspace, oldest first. */
   items: Schema.Array(CommentAutomationSchema),
 }).annotate({
@@ -275,21 +267,7 @@ export const CommentAutomationListSchema = Schema.Struct({
   description: "The workspace's active and paused comment automations.",
 });
 
-export const CreateCommentAutomationSchema = Schema.Struct({
-  /** Connected social account id (account-wide scope, or paired with `platformPostId` for an external post). */
-  socialAccountId: Schema.String.check(Schema.isMinLength(1)).pipe(Schema.optionalKey),
-  /** External platform post/media identifier (must be paired with `socialAccountId`; automatically attaches the post and takes precedence over account-wide rules). */
-  platformPostId: Schema.String.check(Schema.isMinLength(1)).pipe(Schema.optionalKey),
-  /** Peal post id (sets single-post scope across every social account the post published to; mutually exclusive with `socialAccountId` / `platformPostId`). */
-  postId: Schema.String.check(Schema.isMinLength(1)).pipe(Schema.optionalKey),
-  /** Keywords to listen for; pass `[]` for a catch-all trigger matching every comment. */
-  keywords: Schema.Array(Schema.String),
-  /** Keyword matching mode; defaults to `word`. */
-  matchMode: Schema.optionalKey(CommentAutomationMatchModeSchema),
-  /** Automated DM action (Instagram and Facebook only; rejected with `400` on reply-only platforms). */
-  dm: Schema.optionalKey(CommentAutomationDmActionSchema),
-  /** Public comment reply variations; supports `{{first_name}}`, `{{name}}`, `{{username}}`. */
-  commentReply: Schema.optionalKey(CommentAutomationReplyActionSchema),
+const commentAutomationBehaviorFields = {
   /** Public reply ordering policy; defaults to `after_dm` when both `dm` and `commentReply` are given, `never` for DM-only, `always` for reply-only. */
   publicReplyPolicy: Schema.optionalKey(CommentAutomationPublicReplyPolicySchema),
   /** Per-commenter repeat guardrail; defaults to `{ type: "once" }`. */
@@ -306,13 +284,31 @@ export const CreateCommentAutomationSchema = Schema.Struct({
     Schema.check(Schema.isMinLength(1)),
     Schema.optionalKey,
   ),
+};
+
+const CreateCommentAutomationSchema = Schema.Struct({
+  /** Connected social account id (account-wide scope, or paired with `platformPostId` for an external post). */
+  socialAccountId: Schema.String.check(Schema.isMinLength(1)).pipe(Schema.optionalKey),
+  /** External platform post/media identifier (must be paired with `socialAccountId`; automatically attaches the post and takes precedence over account-wide rules). */
+  platformPostId: Schema.String.check(Schema.isMinLength(1)).pipe(Schema.optionalKey),
+  /** Peal post id (sets single-post scope across every social account the post published to; mutually exclusive with `socialAccountId` / `platformPostId`). */
+  postId: Schema.String.check(Schema.isMinLength(1)).pipe(Schema.optionalKey),
+  /** Keywords to listen for; pass `[]` for a catch-all trigger matching every comment. */
+  keywords: Schema.Array(Schema.String),
+  /** Keyword matching mode; defaults to `word`. */
+  matchMode: Schema.optionalKey(CommentAutomationMatchModeSchema),
+  /** Automated DM action (Instagram and Facebook only; rejected with `400` on reply-only platforms). */
+  dm: Schema.optionalKey(CommentAutomationDmActionSchema),
+  /** Public comment reply variations; supports `{{first_name}}`, `{{name}}`, `{{username}}`. */
+  commentReply: Schema.optionalKey(CommentAutomationReplyActionSchema),
+  ...commentAutomationBehaviorFields,
 }).annotate({
   identifier: "CreateCommentAutomation",
   description:
     "Configuration for a new comment automation. Provide one scope (`socialAccountId`, `{ socialAccountId, platformPostId }`, or `postId`) and at least one action (`dm` and/or `commentReply`).",
 });
 
-export const UpdateCommentAutomationSchema = Schema.Struct({
+const UpdateCommentAutomationSchema = Schema.Struct({
   /** Replacement keywords (pass `[]` for catch-all). Omit to keep unchanged. */
   keywords: Schema.Array(Schema.String).pipe(Schema.optionalKey),
   /** Replacement keyword matching mode. Omit to keep unchanged. */
@@ -321,29 +317,14 @@ export const UpdateCommentAutomationSchema = Schema.Struct({
   dm: Schema.NullOr(CommentAutomationDmActionSchema).pipe(Schema.optionalKey),
   /** Replacement public comment reply variations, or `null` to remove public replies. Omit to keep unchanged. */
   commentReply: Schema.NullOr(CommentAutomationReplyActionSchema).pipe(Schema.optionalKey),
-  /** Replacement public reply policy. Omit to keep unchanged. */
-  publicReplyPolicy: Schema.optionalKey(CommentAutomationPublicReplyPolicySchema),
-  /** Replacement repeat policy. Omit to keep unchanged. */
-  repeatPolicy: Schema.optionalKey(CommentAutomationRepeatPolicySchema),
-  /** Replacement audience filter (`all` or Instagram `followers_only`). Omit to keep unchanged. */
-  audience: Schema.optionalKey(CommentAutomationAudienceSchema),
-  /** Replacement side-effect actions (`like`, `hide`). Omit to keep unchanged. */
-  actions: CommentAutomationSideEffectSchema.pipe(Schema.Array, Schema.optionalKey),
-  /** Whether to also match keywords in incoming direct messages. Omit to keep unchanged. */
-  alsoMatchInDms: Schema.optionalKey(Schema.Boolean),
-  /** Replacement trigger event types (`comment`, plus Instagram-only `story_reply`, `story_mention`, `live_comment`). Omit to keep unchanged. */
-  triggers: CommentAutomationTriggerSchema.pipe(
-    Schema.Array,
-    Schema.check(Schema.isMinLength(1)),
-    Schema.optionalKey,
-  ),
+  ...commentAutomationBehaviorFields,
 }).annotate({
   identifier: "UpdateCommentAutomation",
   description:
     "Partial update for a live or paused comment automation. Omitted fields stay unchanged.",
 });
 
-export const CommentAutomationExecutionStatusSchema = Schema.Literals([
+const CommentAutomationExecutionStatusSchema = Schema.Literals([
   "pending",
   "sent",
   "failed",
@@ -355,7 +336,7 @@ export const CommentAutomationExecutionStatusSchema = Schema.Literals([
     "Execution outcome of a matched comment: `pending`, `sent`, `failed`, `skipped`, or `gated`.",
 });
 
-export const CommentAutomationDeliveryStatusSchema = Schema.Literals([
+const CommentAutomationDeliveryStatusSchema = Schema.Literals([
   "pending",
   "sent",
   "failed",
@@ -390,7 +371,7 @@ export const CommentAutomationLogEntrySchema = Schema.Struct({
   description: "Execution log entry for one comment that matched a comment automation.",
 });
 
-export const CommentAutomationMissSchema = Schema.Struct({
+const CommentAutomationMissSchema = Schema.Struct({
   /** Comment identifier that did not match this automation's keywords. */
   commentId: Schema.String,
   /** Truncated comment text snippet (up to 200 characters, zero author PII) for debugging keywords. */
@@ -404,7 +385,7 @@ export const CommentAutomationMissSchema = Schema.Struct({
   description: "Recent non-matching comment sample kept for keyword debugging without author PII.",
 });
 
-export const CommentAutomationLogsSchema = Schema.Struct({
+const CommentAutomationLogsSchema = Schema.Struct({
   /** Matched comment execution entries, newest first. */
   items: Schema.Array(CommentAutomationLogEntrySchema),
   /** Recent non-matching comment samples evaluated while the automation was active, newest first. */
@@ -600,19 +581,17 @@ export class CommentAutomationsGroup extends HttpApiGroup.make("commentAutomatio
       success: CommentAutomationLogsSchema,
       error: [...workspaceErrors, AutomationNotFound],
     }).annotateMerge(
-      OpenApi.annotations({
-        summary: "List comment automation logs and misses",
-        description:
-          "Returns matched execution entries (filterable by `status`: `pending`, `sent`, `failed`, `skipped`, `gated`) alongside recent non-matching comment samples (`misses`, zero author PII) and short-link click counts. Needs inbox:read.",
-      }),
+      endpointDocs(
+        "List comment automation logs and misses",
+        "Returns matched execution entries (filterable by `status`: `pending`, `sent`, `failed`, `skipped`, `gated`) alongside recent non-matching comment samples (`misses`, zero author PII) and short-link click counts. Needs inbox:read.",
+      ),
     ),
   )
   .prefix("/api/v1/comment-automations")
   .annotateMerge(
-    OpenApi.annotations({
+    groupDocs("/peal-api/inbox#comments", "Comments and automations API", {
       title: "Comment Automations",
       description:
         "Keyword-driven Comments-to-DM and public auto-reply rules, with execution logs, keyword miss samples, and short-link click tracking.",
-      externalDocs: docsLink("/peal-api/inbox#comments", "Comments and automations API"),
     }),
   ) {}

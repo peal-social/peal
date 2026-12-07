@@ -18,7 +18,7 @@ import { ChangeId, ChangeKind } from "./Change.ts";
  * and where it stands: `pending`, `done` (with `alreadyGone` when the
  * platform had none of it to delete) or `failed` with its `code`.
  */
-export const ChangeEntry = Schema.Struct({
+const ChangeEntry = Schema.Struct({
   changeId: ChangeId,
   targetId: PostTargetId,
   kind: ChangeKind,
@@ -30,13 +30,13 @@ export const ChangeEntry = Schema.Struct({
   alreadyGone: Schema.Boolean,
   endedAt: Schema.NullOr(Schema.DateTimeUtc),
 });
-export type ChangeEntry = typeof ChangeEntry.Type;
+type ChangeEntry = typeof ChangeEntry.Type;
 
-export const PostChangesState = Schema.Struct({
+const PostChangesState = Schema.Struct({
   workspaceId: Schema.NullOr(WorkspaceId),
   changes: Schema.Array(ChangeEntry),
 });
-export type PostChangesState = typeof PostChangesState.Type;
+type PostChangesState = typeof PostChangesState.Type;
 
 const ended = (
   s: PostChangesState,

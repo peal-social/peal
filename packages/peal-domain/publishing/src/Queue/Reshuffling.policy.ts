@@ -15,7 +15,7 @@ import { type Move, PutBack, QueueReshuffled } from "./ReshuffleQueue.command.ts
 import type { QueueId } from "./Slot.id.ts";
 
 /** The command id a reshuffle moves one post under: one per reshuffle and post, so a run twice moves it once. */
-export const moveCommandIdOf = (queueId: QueueId, reshuffle: string, move: Move): string =>
+const moveCommandIdOf = (queueId: QueueId, reshuffle: string, move: Move): string =>
   `reshuffle:${queueId}:${reshuffle}:${move.postId}`;
 
 /**
@@ -31,7 +31,7 @@ export const stillPlanned = (queue: Kept, moves: ReadonlyArray<Move>): ReadonlyA
  * do: those, and every earlier one whose new time is the old time of one
  * that stays, as the post there keeps it.
  */
-export const stayingFrom = (moves: ReadonlyArray<Move>, stop: number): ReadonlyArray<Move> => {
+const stayingFrom = (moves: ReadonlyArray<Move>, stop: number): ReadonlyArray<Move> => {
   const staying = new Set(moves.slice(stop));
   for (let grew = true; grew;) {
     grew = false;

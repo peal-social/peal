@@ -33,7 +33,7 @@ type Reach = Exclude<
 >;
 
 /** How long a rule waits before it tries an occurrence again that could not be made yet. */
-export const retryAfter = { minutes: 10 } as const;
+const retryAfter = { minutes: 10 } as const;
 
 /**
  * What a refusal of the occurrence's post does to the rule: the reason it
@@ -41,7 +41,7 @@ export const retryAfter = { minutes: 10 } as const;
  * ready, a queue's time taken meanwhile), tried again later. The old
  * server's mapping.
  */
-export const outcomeOf = (rejection: { readonly _tag: string }): EndReason | "left" => {
+const outcomeOf = (rejection: { readonly _tag: string }): EndReason | "left" => {
   switch (rejection._tag) {
     case "MissingPermission":
       return "starterGone";

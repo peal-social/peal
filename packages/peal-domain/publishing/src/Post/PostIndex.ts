@@ -61,13 +61,13 @@ export const PostRow = Schema.Struct({
 export type PostRow = typeof PostRow.Type;
 
 /** One of a post's targets, as the index keeps it to take one off. */
-export interface IndexedTarget {
+interface IndexedTarget {
   readonly targetId: PostTargetId;
   readonly socialAccountId: SocialAccountId;
 }
 
 /** What a change of a post writes: the fields it moves; `targets` sets its social accounts. */
-export type PostChange = Partial<
+type PostChange = Partial<
   Pick<PostRow, "status" | "result" | "scheduledAt" | "tagIds" | "queueId">
 > & {
   readonly targets?: ReadonlyArray<IndexedTarget>;
@@ -103,7 +103,7 @@ const isByTime = (sort: Sort): boolean => sort === "scheduledDesc" || sort === "
 const isAscending = (sort: Sort): boolean => sort === "createdAsc" || sort === "scheduledAsc";
 
 /** The instant a row is ordered by: its time when the list is ordered by it, else when it was written. */
-export const instantOf = (row: PostRow, sort: Sort): number =>
+const instantOf = (row: PostRow, sort: Sort): number =>
   DateTime.toEpochMillis(isByTime(sort) ? (row.scheduledAt ?? row.createdAt) : row.createdAt);
 
 export const cursorOf = (row: PostRow, sort: Sort = "createdDesc"): string =>
@@ -167,7 +167,7 @@ const anyOf = <A>(wanted: ReadonlyArray<A> | undefined, has: ReadonlyArray<A>): 
   wanted === undefined || wanted.some((id) => has.includes(id));
 
 /** Whether the filter holds a row: what the memory index applies, as the store's query does. */
-export const holds =
+const holds =
   (filter: PostFilter) =>
   (row: PostRow): boolean => {
     const sort = filter.sort ?? "createdDesc";
@@ -187,7 +187,7 @@ export const holds =
   };
 
 /** The order of a sort, then by id the same way. */
-export const ordered =
+const ordered =
   (sort: Sort) =>
   (a: PostRow, b: PostRow): number => {
     const sign = isAscending(sort) ? 1 : -1;
@@ -196,7 +196,7 @@ export const ordered =
   };
 
 /** Whether a row comes after where a page ended, in that page's order. */
-export const comesAfter =
+const comesAfter =
   (end: PageEnd) =>
   (row: PostRow): boolean => {
     const at = instantOf(row, end.sort);
@@ -207,7 +207,7 @@ export const comesAfter =
   };
 
 /** An index in memory, for stories and tests. */
-export const memoryPostIndex = () => {
+const memoryPostIndex = () => {
   const rows = new Map<string, PostRow>();
   const targets = new Map<string, ReadonlyArray<IndexedTarget>>();
   return Layer.succeed(PostIndex, {

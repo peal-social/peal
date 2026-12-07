@@ -41,7 +41,7 @@ export class DeliveriesFailing extends Domain.Event("DeliveriesFailing", {
  * (410), or `unsigned` (nothing could be signed or sent); `final` when the
  * delivery failed for good with it.
  */
-export const Verdict = Schema.Literals(["succeeded", "failed", "gone", "unsigned"]);
+const Verdict = Schema.Literals(["succeeded", "failed", "gone", "unsigned"]);
 export type Verdict = typeof Verdict.Type;
 
 /**

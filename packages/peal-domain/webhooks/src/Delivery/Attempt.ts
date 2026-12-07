@@ -31,7 +31,7 @@ export const FailureReason = Schema.Literals([
   "notConfigured",
   "eventExpired",
 ]);
-export type FailureReason = typeof FailureReason.Type;
+type FailureReason = typeof FailureReason.Type;
 
 /** Where a delivery stands: waiting for its next attempt, through, or failed for good. */
 export const Status = Schema.Union([

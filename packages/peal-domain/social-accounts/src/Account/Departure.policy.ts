@@ -10,7 +10,7 @@ import { AccountRefused } from "./RefuseAccount.command.ts";
 import { ReleaseClaim } from "./ReleaseClaim.command.ts";
 
 /** How long an account that left is kept before it is removed: every model has heard it go by then. */
-export const forgetAfter = "1 day";
+const forgetAfter = "1 day";
 
 /**
  * Whenever an account leaves its workspace or is turned away, let go of

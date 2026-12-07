@@ -31,9 +31,6 @@ export const Credential = Schema.Union([
 ]);
 export type Credential = typeof Credential.Type;
 
-/** The authentication kinds an actor can come from. */
-export type CredentialKind = Credential["_tag"];
-
 /**
  * Whether the credential is the person themself in their own session: a
  * session cookie, not staff acting as them. What only a person decides (a

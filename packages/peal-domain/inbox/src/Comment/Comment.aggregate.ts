@@ -63,8 +63,8 @@ import { ReactionUnavailable } from "./ReactionUnavailable.rejection.ts";
 import { CommentReactionRequested, ReactToComment } from "./ReactToComment.command.ts";
 import { privateReplyIdOf, ReplyId, replyIdOf } from "./Reply.id.ts";
 import {
+  ActionStatus,
   blocks,
-  FailureReason,
   maxReplyLength,
   Reply,
   type ReplyStatus,
@@ -91,33 +91,27 @@ import { PrivateReplyAttempted, StartPrivateReply } from "./StartPrivateReply.co
 import { ReplyAttempted, StartReply } from "./StartReply.command.ts";
 import { WriteAutomatedPublicReply } from "./WriteAutomatedPublicReply.command.ts";
 
-const ActionStatus = Schema.Union([
-  Schema.TaggedStruct("Pending", {}),
-  Schema.TaggedStruct("Done", { at: Schema.DateTimeUtc }),
-  Schema.TaggedStruct("Failed", { at: Schema.DateTimeUtc, reason: FailureReason }),
-]);
-
 /**
  * The last action a member asked of the platform about the comment: on its
  * way, done, or refused and why.
  */
-export const Moderation = Schema.Struct({
+const Moderation = Schema.Struct({
   action: ModerationAction,
   status: ActionStatus,
 });
-export type Moderation = typeof Moderation.Type;
+type Moderation = typeof Moderation.Type;
 
 export const Reaction = Schema.Struct({
   action: ReactionAction,
   status: ActionStatus,
 });
-export type Reaction = typeof Reaction.Type;
+type Reaction = typeof Reaction.Type;
 
-export const Pin = Schema.Struct({
+const Pin = Schema.Struct({
   action: PinAction,
   status: ActionStatus,
 });
-export type Pin = typeof Pin.Type;
+type Pin = typeof Pin.Type;
 
 /**
  * What the workspace decided about one comment: whether it is archived,
@@ -376,7 +370,7 @@ const privatePending = (s: CommentState, replyId: ReplyId) => {
 };
 
 /** How each private reply's event changes a comment, shared by the aggregate and its member view. */
-export const privateFold = {
+const privateFold = {
   PrivateReplyWritten: (
     s: CommentState,
     e: PrivateReplyWritten,

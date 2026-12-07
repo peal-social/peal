@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { endpointDocs, groupDocs } from "./docs-link.ts";
 import {
   AdRuleActivityNotFound,
   AdRuleActivityNotUndoable,
@@ -22,7 +22,7 @@ import { pageQuery } from "./Page.ts";
 export const defaultAdRulesPageSize = 30;
 export const maxAdRulesPageSize = 100;
 
-export const AdRuleStatusSchema = Schema.Literals(["draft", "active", "paused"]).annotate({
+const AdRuleStatusSchema = Schema.Literals(["draft", "active", "paused"]).annotate({
   identifier: "AdRuleStatus",
   description: "Lifecycle status of an automated ad rule.",
 });
@@ -32,12 +32,12 @@ export const AdObjectLevelSchema = Schema.Literals(["campaign", "ad_set", "ad"])
   description: "Ad entity hierarchy level inspected by the rule.",
 });
 
-export const AdLookbackWindowSchema = Schema.Literals(["1d", "3d", "7d", "14d", "30d"]).annotate({
+const AdLookbackWindowSchema = Schema.Literals(["1d", "3d", "7d", "14d", "30d"]).annotate({
   identifier: "AdLookbackWindow",
   description: "Lookback window over which ad metrics are aggregated.",
 });
 
-export const AdRuleScheduleIntervalSchema = Schema.Literals([
+const AdRuleScheduleIntervalSchema = Schema.Literals([
   "5m",
   "15m",
   "30m",
@@ -47,7 +47,7 @@ export const AdRuleScheduleIntervalSchema = Schema.Literals([
   "24h",
 ]).annotate({ identifier: "AdRuleScheduleInterval" });
 
-export const AdRuleConditionSchema = Schema.Struct({
+const AdRuleConditionSchema = Schema.Struct({
   fact: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)),
   operator: Schema.Literals([
     "eq",
@@ -78,14 +78,11 @@ export const AdRuleConditionSchema = Schema.Struct({
   ),
 }).annotate({ identifier: "AdRuleCondition" });
 
-export const AdRuleActionTypeSchema = Schema.Literals([
-  "pause",
-  "resume",
-  "rebudget",
-  "alert",
-]).annotate({ identifier: "AdRuleActionType" });
+const AdRuleActionTypeSchema = Schema.Literals(["pause", "resume", "rebudget", "alert"]).annotate({
+  identifier: "AdRuleActionType",
+});
 
-export const AdRuleActionSchema = Schema.Struct({
+const AdRuleActionSchema = Schema.Struct({
   type: AdRuleActionTypeSchema,
   mode: Schema.optionalKey(Schema.Literals(["percent", "flat"])),
   delta: Schema.optionalKey(Schema.Number),
@@ -119,7 +116,7 @@ export const AdRuleSpecInputSchema = Schema.Struct({
   ),
 }).annotate({ identifier: "AdRuleSpecInput" });
 
-export const CreateAdRuleBodySchema = Schema.Struct({
+const CreateAdRuleBodySchema = Schema.Struct({
   ...AdRuleSpecInputSchema.fields,
   activate: Schema.optionalKey(Schema.Boolean),
 }).annotate({ identifier: "CreateAdRuleBody" });
@@ -142,12 +139,12 @@ export const AdRuleSummarySchema = Schema.Struct({
   updatedAt: Schema.DateTimeUtc,
 }).annotate({ identifier: "AdRuleSummary" });
 
-export const AdRulePageSchema = Schema.Struct({
+const AdRulePageSchema = Schema.Struct({
   items: Schema.Array(AdRuleSummarySchema),
   nextCursor: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "AdRulePage" });
 
-export const AdStateSnapshotSchema = Schema.Struct({
+const AdStateSnapshotSchema = Schema.Struct({
   status: Schema.Literals(["active", "paused"]),
   budgetAmount: Schema.NullOr(Schema.Number),
 }).annotate({ identifier: "AdStateSnapshot" });
@@ -169,7 +166,7 @@ export const AdRuleActivitySummarySchema = Schema.Struct({
   undoneAt: Schema.NullOr(Schema.DateTimeUtc),
 }).annotate({ identifier: "AdRuleActivitySummary" });
 
-export const AdRuleActivityPageSchema = Schema.Struct({
+const AdRuleActivityPageSchema = Schema.Struct({
   items: Schema.Array(AdRuleActivitySummarySchema),
   nextCursor: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "AdRuleActivityPage" });
@@ -312,18 +309,17 @@ export class AdRulesGroup extends HttpApiGroup.make("adRules")
       success: AdRuleSummarySchema,
       error: [...workspaceErrors, AdRuleNotFound],
     }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Pause an automated ad rule",
-        description: "Pauses an active automated ad rule. Needs automations:manage.",
-      }),
+      endpointDocs(
+        "Pause an automated ad rule",
+        "Pauses an active automated ad rule. Needs automations:manage.",
+      ),
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({
+    groupDocs("/peal-api/automations#ad-rules", "Automated ad rules reference", {
       title: "Automated Ad Rules",
       description:
         "Scheduled automated ad rules evaluating campaign, ad-set, and ad metrics over lookback windows to pause, resume, rebudget, or alert, with full undo support and kill-switch enforcement.",
-      externalDocs: docsLink("/peal-api/automations#ad-rules", "Automated ad rules reference"),
     }),
   )
   .prefix("/api/v1/ads/rules") {}

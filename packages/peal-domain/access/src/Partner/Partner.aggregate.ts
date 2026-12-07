@@ -36,12 +36,12 @@ const Open = Schema.TaggedStruct("Open", {
 });
 type Open = typeof Open.Type;
 
-export const PartnerState = Schema.Union([
+const PartnerState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Open,
   Schema.TaggedStruct("Closed", { generation: Schema.Int }),
 ]);
-export type PartnerState = typeof PartnerState.Type;
+type PartnerState = typeof PartnerState.Type;
 
 const generationOf = (s: PartnerState): number => (s._tag === "Absent" ? 0 : s.generation);
 

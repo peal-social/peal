@@ -7,8 +7,8 @@ import * as Schema from "effect/Schema";
  * them (`ungranted`: it was connected again without them). The switch never
  * stays on unread. Persisted: add, never rename.
  */
-export const OffReason = Schema.Literals(["member", "ungranted"]);
-export type OffReason = typeof OffReason.Type;
+const OffReason = Schema.Literals(["member", "ungranted"]);
+type OffReason = typeof OffReason.Type;
 
 /**
  * The social account's messages are off: no longer read, its conversations and

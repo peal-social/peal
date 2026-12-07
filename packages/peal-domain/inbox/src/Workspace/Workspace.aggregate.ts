@@ -13,7 +13,7 @@ import { ApplicationDisallowed, DisallowApplication } from "./DisallowApplicatio
 import { EraseWorkspace, WorkspaceErased } from "./EraseWorkspace.command.ts";
 import { SocialAccountAdded } from "./SocialAccountAdded.event.ts";
 
-export const WorkspaceState = Schema.Struct({
+const WorkspaceState = Schema.Struct({
   /** Every social account a thread of the workspace was followed on, or whose messages it turned on. */
   socialAccounts: Schema.Array(SocialAccountId),
   /** The automations started and not ended. */
@@ -24,7 +24,7 @@ export const WorkspaceState = Schema.Struct({
   applications: Schema.Array(Schema.String),
   erased: Schema.Boolean,
 });
-export type WorkspaceState = typeof WorkspaceState.Type;
+type WorkspaceState = typeof WorkspaceState.Type;
 
 /** The most automations a workspace keeps running or paused. */
 export const maxAutomations = 100;

@@ -16,10 +16,10 @@ import { Item, ItemAbandoned, ItemClaimed, ItemRecorded } from "./Item.aggregate
 import { ItemsFound } from "./RecordRead.command.ts";
 
 /** How many of a feed's items its list keeps: the newest. */
-export const listedItems = 50;
+const listedItems = 50;
 
 /** One item a feed met, and what became of it: waiting to be made, made, held back, skipped, abandoned. */
-export const ListedItem = Schema.Struct({
+const ListedItem = Schema.Struct({
   digest: Schema.String,
   title: Schema.NullOr(Schema.String),
   link: Schema.NullOr(Schema.String),
@@ -28,7 +28,7 @@ export const ListedItem = Schema.Struct({
   reason: Schema.NullOr(ItemReason),
   postId: Schema.NullOr(PostId),
 });
-export type ListedItem = typeof ListedItem.Type;
+type ListedItem = typeof ListedItem.Type;
 
 const FeedItemsState = Schema.Struct({
   workspaceId: Schema.NullOr(WorkspaceId),

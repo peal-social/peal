@@ -9,7 +9,7 @@ import {
 } from "./EraseWorkspace.command.ts";
 
 export const ErasureState = Schema.Literals(["none", "erasing", "erased"]);
-export type ErasureState = typeof ErasureState.Type;
+type ErasureState = typeof ErasureState.Type;
 
 /** A workspace's erasure, as publishing runs it: asked once, ended once. */
 export class Erasure extends Domain.Aggregate(

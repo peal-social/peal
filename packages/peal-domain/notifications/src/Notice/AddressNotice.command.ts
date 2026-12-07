@@ -11,12 +11,12 @@ export type Reader = typeof Reader.Type;
  * A member who may read what a notice is about, as the members' directory
  * answered: whether they may act on it, and may reconnect its social account.
  */
-export const Member = Schema.Struct({
+const Member = Schema.Struct({
   userId: UserId,
   mayAct: Schema.Boolean,
   mayReconnect: Schema.Boolean,
 });
-export type Member = typeof Member.Type;
+type Member = typeof Member.Type;
 
 /** The notice's readers are known: each sees it in the app, and those marked are emailed. */
 export class NoticeAddressed extends Domain.Event("NoticeAddressed", {

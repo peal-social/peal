@@ -51,7 +51,7 @@ export const templateRejection = (template: string): FeedTemplateInvalid | undef
 };
 
 /** The feed, or FeedNotFound. */
-export const followed = (s: FeedState, feedId: FeedId): Following | FeedNotFound =>
+const followed = (s: FeedState, feedId: FeedId): Following | FeedNotFound =>
   s._tag === "Following" ? s : FeedNotFound.make({ feedId });
 
 /**

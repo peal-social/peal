@@ -37,25 +37,24 @@ export type Platform = typeof Platform.Type;
  *   (DM fields are rejected with `400`).
  * - X and Bluesky remain `notAllowed`; other platforms have no comments API here.
  */
-export const automationSupport: { readonly [P in Platform]: "available" | "noApi" | "notAllowed" } =
-  {
-    bluesky: "notAllowed",
-    discord: "noApi",
-    facebook: "available",
-    googleBusiness: "noApi",
-    instagram: "available",
-    linkedin: "available",
-    mastodon: "available",
-    pinterest: "noApi",
-    slack: "noApi",
-    snapchat: "noApi",
-    telegram: "noApi",
-    threads: "available",
-    tiktok: "available",
-    whatsapp: "noApi",
-    x: "notAllowed",
-    youtube: "available",
-  };
+const automationSupport: { readonly [P in Platform]: "available" | "noApi" | "notAllowed" } = {
+  bluesky: "notAllowed",
+  discord: "noApi",
+  facebook: "available",
+  googleBusiness: "noApi",
+  instagram: "available",
+  linkedin: "available",
+  mastodon: "available",
+  pinterest: "noApi",
+  slack: "noApi",
+  snapchat: "noApi",
+  telegram: "noApi",
+  threads: "available",
+  tiktok: "available",
+  whatsapp: "noApi",
+  x: "notAllowed",
+  youtube: "available",
+};
 
 /** Whether automations may answer comments on the platform. */
 export const automationAllowed = (platform: Platform): boolean =>
@@ -96,7 +95,7 @@ export const privateRepliesAllowed = (platform: Platform): boolean =>
  * after that person's last message; ended a minute early, so a message Peal
  * lets through is never refused for a clock's difference.
  */
-export const metaWindow = Duration.subtract(Duration.hours(24), Duration.minutes(1));
+const metaWindow = Duration.subtract(Duration.hours(24), Duration.minutes(1));
 
 /**
  * Where the server holds Meta's Human Agent feature, a person's own answer
@@ -105,7 +104,7 @@ export const metaWindow = Duration.subtract(Duration.hours(24), Duration.minutes
  * own session gets it: never an API key, an application, staff acting as
  * a member, or anything a policy sends.
  */
-export const humanAgentWindow = Duration.subtract(Duration.days(7), Duration.minutes(1));
+const humanAgentWindow = Duration.subtract(Duration.days(7), Duration.minutes(1));
 
 /** Until when a social account may write in a conversation. */
 export type Window =
@@ -131,7 +130,7 @@ export const outboundInitiationAllowed = (platform: Platform): boolean =>
  * Outside that 24-hour customer service window — or when initiating a new
  * conversation — only approved template messages are allowed.
  */
-export const whatsappWindow = Duration.subtract(Duration.hours(24), Duration.minutes(1));
+const whatsappWindow = Duration.subtract(Duration.hours(24), Duration.minutes(1));
 
 /**
  * TikTok Business Messaging allows replying for 48 hours after the customer's
@@ -139,8 +138,8 @@ export const whatsappWindow = Duration.subtract(Duration.hours(24), Duration.min
  * outbound messages at 10 until the customer replies again. Cold starts are
  * never allowed.
  */
-export const tiktokWindow = Duration.subtract(Duration.hours(48), Duration.minutes(1));
-export const tiktokMaxConsecutiveOutbound = 10;
+const tiktokWindow = Duration.subtract(Duration.hours(48), Duration.minutes(1));
+const tiktokMaxConsecutiveOutbound = 10;
 
 /**
  * Until when the social account may write in a conversation: always on
@@ -216,7 +215,7 @@ export const ModerationAction = Schema.Literals([
 export type ModerationAction = typeof ModerationAction.Type;
 
 /** Explicit moderation statuses supported by YouTube (`comments.setModerationStatus`). */
-export const YouTubeModerationStatus = Schema.Literals(["published", "heldForReview", "rejected"]);
+const YouTubeModerationStatus = Schema.Literals(["published", "heldForReview", "rejected"]);
 export type YouTubeModerationStatus = typeof YouTubeModerationStatus.Type;
 
 /**
@@ -225,27 +224,26 @@ export type YouTubeModerationStatus = typeof YouTubeModerationStatus.Type;
  * - `delete`: delete any comment under the account's posts (Facebook Pages, Instagram, LinkedIn org pages, TikTok Business)
  * - `deleteOwn`: delete the connected account's own replies/comments (X, Threads, YouTube, Bluesky, Mastodon)
  */
-export type ModerationCapability = "hide" | "delete" | "deleteOwn";
+type ModerationCapability = "hide" | "delete" | "deleteOwn";
 
-export const moderationSupport: { readonly [P in Platform]: ReadonlyArray<ModerationCapability> } =
-  {
-    bluesky: ["hide", "deleteOwn"],
-    discord: [],
-    facebook: ["hide", "delete"],
-    googleBusiness: [],
-    instagram: ["hide", "delete"],
-    linkedin: ["delete"],
-    mastodon: ["deleteOwn"],
-    pinterest: [],
-    slack: [],
-    snapchat: [],
-    telegram: [],
-    threads: ["hide", "deleteOwn"],
-    tiktok: ["hide", "delete"],
-    whatsapp: [],
-    x: ["hide", "deleteOwn"],
-    youtube: ["hide", "deleteOwn"],
-  };
+const moderationSupport: { readonly [P in Platform]: ReadonlyArray<ModerationCapability> } = {
+  bluesky: ["hide", "deleteOwn"],
+  discord: [],
+  facebook: ["hide", "delete"],
+  googleBusiness: [],
+  instagram: ["hide", "delete"],
+  linkedin: ["delete"],
+  mastodon: ["deleteOwn"],
+  pinterest: [],
+  slack: [],
+  snapchat: [],
+  telegram: [],
+  threads: ["hide", "deleteOwn"],
+  tiktok: ["hide", "delete"],
+  whatsapp: [],
+  x: ["hide", "deleteOwn"],
+  youtube: ["hide", "deleteOwn"],
+};
 
 /** Whether the platform takes the moderation action (`fromSocialAccount` unlocks `deleteOwn` platforms). */
 export const moderationAllowed = (
@@ -270,7 +268,7 @@ export const ReactionAction = Schema.Literals(["like", "unlike"]);
 export type ReactionAction = typeof ReactionAction.Type;
 
 /** Platforms that support liking/unliking comments via API (Instagram requires Facebook Login). */
-export const likeCommentSupport: { readonly [P in Platform]: boolean } = {
+const likeCommentSupport: { readonly [P in Platform]: boolean } = {
   bluesky: true,
   discord: false,
   facebook: true,
@@ -290,7 +288,7 @@ export const likeCommentSupport: { readonly [P in Platform]: boolean } = {
 };
 
 /** Platforms that support liking/unliking posts via API (Instagram requires Facebook Login). */
-export const likePostSupport: { readonly [P in Platform]: boolean } = {
+const likePostSupport: { readonly [P in Platform]: boolean } = {
   bluesky: true,
   discord: false,
   facebook: true,
@@ -320,7 +318,7 @@ export const PinAction = Schema.Literals(["pin", "unpin"]);
 export type PinAction = typeof PinAction.Type;
 
 /** Platforms that support pinning/unpinning comments via API (TikTok Business). */
-export const pinSupport: { readonly [P in Platform]: boolean } = {
+const pinSupport: { readonly [P in Platform]: boolean } = {
   bluesky: false,
   discord: false,
   facebook: false,

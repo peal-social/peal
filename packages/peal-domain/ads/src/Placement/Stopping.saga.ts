@@ -12,7 +12,7 @@ import { Network } from "./Network.external.ts";
 
 /** One stop a member asked: `<boost>@<the position of its StopAsked>`, so asking again after a stop the network did not confirm runs again. */
 export const StopId = Schema.String.pipe(Schema.brand("StopId"));
-export type StopId = typeof StopId.Type;
+type StopId = typeof StopId.Type;
 
 /**
  * Tells the network to hold a boost's campaign paused, once a member asked

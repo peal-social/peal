@@ -8,12 +8,12 @@ import { PlatformName } from "./PlatformName.ts";
  * text, delete a live post. Its adapters say it; a platform without one
  * can do none of it.
  */
-export const Powers = Schema.Struct({
+const Powers = Schema.Struct({
   parts: Schema.Boolean,
   edit: Schema.Boolean,
   remove: Schema.Boolean,
 });
-export type Powers = typeof Powers.Type;
+type Powers = typeof Powers.Type;
 
 /**
  * The server's platforms, as publishing asks what each lets Peal do: what

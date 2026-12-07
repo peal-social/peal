@@ -6,8 +6,8 @@ import { EndpointListed } from "./EndpointListed.event.ts";
 import { EraseWebhooks, WebhooksErased } from "./EraseWebhooks.command.ts";
 import { Listing } from "./Listing.ts";
 
-export const RosterState = Schema.Struct({ endpoints: Schema.Record(Schema.String, Listing) });
-export type RosterState = typeof RosterState.Type;
+const RosterState = Schema.Struct({ endpoints: Schema.Record(Schema.String, Listing) });
+type RosterState = typeof RosterState.Type;
 
 /**
  * A workspace's endpoints, as they stand: what each hears and whether it

@@ -1,6 +1,5 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
@@ -57,7 +56,7 @@ export interface HistoricalInsightPoint {
 }
 
 /** Snapshot of an ad object's mutable state before an automated rule acts, enabling undo. */
-export interface AdObjectStateSnapshot {
+interface AdObjectStateSnapshot {
   readonly status: "active" | "paused";
   readonly budgetAmount: number | null;
 }
@@ -110,23 +109,3 @@ export class AdsActions extends Context.Service<
     }) => Effect.Effect<ReadonlyArray<HistoricalInsightPoint>>;
   }
 >()("Peal/Automations/AdsActions") {}
-
-/** In-memory AdsActions stub for stories and tests. */
-export const NoopAdsActions = Layer.succeed(
-  AdsActions,
-  AdsActions.of({
-    boostPost: ({ idempotencyKey, budgetAmount }) =>
-      Effect.succeed({ boostId: `boost:${idempotencyKey}`, committed: budgetAmount }),
-    listAdObjects: () => Effect.succeed([]),
-    applyAdRuleAction: ({ action, newBudgetAmount }) =>
-      Effect.succeed({
-        previousState: { status: action === "resume" ? "paused" : "active", budgetAmount: 1000 },
-        appliedState: {
-          status: action === "pause" ? "paused" : "active",
-          budgetAmount: newBudgetAmount ?? 1000,
-        },
-      }),
-    undoAdRuleAction: () => Effect.succeed({ restored: true }),
-    getHistoricalInsights: () => Effect.succeed([]),
-  }),
-);

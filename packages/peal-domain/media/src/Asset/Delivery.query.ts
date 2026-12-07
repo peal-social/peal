@@ -16,11 +16,11 @@ import { statusOf } from "./State.ts";
 import { AltText } from "./Text.ts";
 
 /** How long a download URL works unless asked otherwise, and at most. */
-export const defaultDownloadMinutes = 60;
-export const maxDownloadMinutes = 24 * 60;
+const defaultDownloadMinutes = 60;
+const maxDownloadMinutes = 24 * 60;
 
 /** A ready file as a platform takes it. */
-export const Delivered = Schema.Struct({
+const Delivered = Schema.Struct({
   assetId: MediaAssetId,
   contentType: ContentType,
   kind: Kind,

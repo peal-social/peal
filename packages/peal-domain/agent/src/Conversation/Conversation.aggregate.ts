@@ -60,7 +60,7 @@ const statusOf = (
 };
 
 /** When a conversation is past its retention: a day after it started if nobody wrote, else 90 days after its last message. */
-export const expiryOf = (open: Open): DateTime.Utc =>
+const expiryOf = (open: Open): DateTime.Utc =>
   open.lastMessageAt === null
     ? DateTime.addDuration(open.startedAt, emptyRetention)
     : DateTime.addDuration(open.lastMessageAt, retention);

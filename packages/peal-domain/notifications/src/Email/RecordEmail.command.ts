@@ -17,7 +17,7 @@ const NoticeIds = Schema.Array(NoticeId);
  * - `Failed`: the transport refused it for good, or for now until the last
  *   try.
  */
-export const EmailOutcome = Schema.Union([
+const EmailOutcome = Schema.Union([
   Schema.TaggedStruct("Sent", { sent: NoticeIds, skipped: NoticeIds }),
   Schema.TaggedStruct("Skipped", {
     reason: Schema.Literals(["nothingWanted", "readerGone"]),

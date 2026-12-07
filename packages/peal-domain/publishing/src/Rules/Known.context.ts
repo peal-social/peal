@@ -6,7 +6,7 @@ import { MediaType } from "./MediaType.ts";
 import { Login, PlatformName } from "./PlatformName.ts";
 
 /** One of the workspace's social accounts that takes posts, as the social accounts model knows it. */
-export const KnownSocialAccount = Schema.Struct({
+const KnownSocialAccount = Schema.Struct({
   socialAccountId: SocialAccountId,
   platform: PlatformName,
   login: Schema.NullOr(Login),
@@ -16,7 +16,7 @@ export const KnownSocialAccount = Schema.Struct({
 export type KnownSocialAccount = typeof KnownSocialAccount.Type;
 
 /** One of the workspace's files, ready to be sent, as the media model knows it. */
-export const KnownFile = Schema.Struct({
+const KnownFile = Schema.Struct({
   assetId: MediaAssetId,
   type: MediaType,
   byteSize: Schema.Int,

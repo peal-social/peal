@@ -23,7 +23,7 @@ import { mayChange } from "./Who.ts";
  * while nothing ran, the next due time after now; never a burst of missed
  * occurrences.
  */
-export const plannedAt = (rule: Kept, now: DateTime.Utc): DateTime.Utc =>
+const plannedAt = (rule: Kept, now: DateTime.Utc): DateTime.Utc =>
   rule.nextDueAt !== null && DateTime.isGreaterThan(rule.nextDueAt, now)
     ? rule.nextDueAt
     : nextDueAfter(rule.interval, rule.anchorAt, rule.timeZone, now);

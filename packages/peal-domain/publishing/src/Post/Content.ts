@@ -12,16 +12,16 @@ export const maxTextLength = 65_536;
 export const maxMedia = 20;
 
 /** A post's first part and the 24 that may follow it (a thread, a first comment). */
-export const maxParts = 25;
+const maxParts = 25;
 
 /** The longest a part may wait after the one before it went live: a day. */
-export const maxDelaySeconds = 86_400;
+const maxDelaySeconds = 86_400;
 
 /** The most alt text a file keeps, far above what platforms show. */
-export const maxAltTextLength = 5000;
+const maxAltTextLength = 5000;
 
 /** The text that describes a file to people who cannot see it. */
-export const AltText = Schema.Struct({
+const AltText = Schema.Struct({
   assetId: MediaAssetId,
   text: Schema.String.check(Schema.isMaxLength(maxAltTextLength)),
 });
@@ -31,7 +31,7 @@ export type AltText = typeof AltText.Type;
  * What a part has instead on one of its accounts: its own text there, and
  * its own files when `media` is given.
  */
-export const Override = Schema.Struct({
+const Override = Schema.Struct({
   socialAccountId: SocialAccountId,
   text: Schema.String.check(Schema.isMaxLength(maxTextLength)),
   media: Schema.optionalKey(Schema.Array(MediaAssetId).check(Schema.isMaxLength(maxMedia))),
@@ -45,7 +45,7 @@ export type Override = typeof Override.Type;
  * some social accounts a text, and files, of their own; `altTexts` describe its
  * files, an override's too.
  */
-export const Part = Schema.Struct({
+const Part = Schema.Struct({
   text: Schema.String.check(Schema.isMaxLength(maxTextLength)),
   media: Schema.Array(MediaAssetId).check(Schema.isMaxLength(maxMedia)),
   delaySeconds: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: maxDelaySeconds })),
@@ -58,17 +58,17 @@ export type Part = typeof Part.Type;
 export const maxPollChoices = 4;
 
 /** The longest a choice is kept, in UTF-16 units; each platform's own limit is checked at scheduling. */
-export const maxPollChoiceLength = 200;
+const maxPollChoiceLength = 200;
 
 /** The longest a poll is kept open, in minutes: the longest any platform takes (Mastodon's default). */
-export const maxPollDurationMinutes = 43_829;
+const maxPollDurationMinutes = 43_829;
 
 /**
  * A poll the post asks its readers with its first part, whose text is the
  * question, on the platforms that take one. A draft's may be unfinished:
  * scheduling checks it against each platform.
  */
-export const Poll = Schema.Struct({
+const Poll = Schema.Struct({
   choices: Schema.Array(Schema.String.check(Schema.isMaxLength(maxPollChoiceLength))).check(
     Schema.isMaxLength(maxPollChoices),
   ),

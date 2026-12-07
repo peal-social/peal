@@ -2,7 +2,7 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { endpointDocs, groupDocs } from "./docs-link.ts";
 import {
   commandHeaders,
   InvalidCursor,
@@ -25,25 +25,21 @@ import { nextCursor, pageQuery } from "./Page.ts";
 /** Default page size for mentions lists. */
 export const defaultMentionPageSize = 30;
 /** Maximum page size for mentions lists. */
-export const maxMentionPageSize = 100;
+const maxMentionPageSize = 100;
 /** Maximum UTF-8 byte length for a mention reply. */
 export const maxMentionReplyBytes = 2_200;
 
-export const MentionPlatformSchema = Schema.Literals([
-  "instagram",
-  "facebook",
-  "linkedin",
-]).annotate({
+const MentionPlatformSchema = Schema.Literals(["instagram", "facebook", "linkedin"]).annotate({
   identifier: "MentionPlatform",
   description: "Platform a public mention came from: `instagram`, `facebook`, or `linkedin`.",
 });
 
-export const MentionKindSchema = Schema.Literals(["media", "comment", "post", "share"]).annotate({
+const MentionKindSchema = Schema.Literals(["media", "comment", "post", "share"]).annotate({
   identifier: "MentionKind",
   description: "Surface where the mention occurred: `media`, `comment`, `post`, or `share`.",
 });
 
-export const MentionAuthorSchema = Schema.Struct({
+const MentionAuthorSchema = Schema.Struct({
   /** Platform-assigned author identifier. */
   platformId: Schema.String,
   /** Public handle (with leading `@` where the platform exposes handles). */
@@ -92,7 +88,7 @@ export const MentionSchema = Schema.Struct({
     "A public brand mention or tag on Instagram, Facebook Pages, or LinkedIn Organization Pages.",
 });
 
-export const MentionListResponseSchema = Schema.Struct({
+const MentionListResponseSchema = Schema.Struct({
   items: Schema.Array(MentionSchema).annotateKey({
     description: "Mentions in reverse chronological order (`mentionedAt` descending).",
   }),
@@ -103,7 +99,7 @@ export const MentionListResponseSchema = Schema.Struct({
     "One page of public mentions across connected Instagram, Facebook, and LinkedIn accounts.",
 });
 
-export const MentionListQuerySchema = Schema.Struct({
+const MentionListQuerySchema = Schema.Struct({
   ...pageQuery(maxMentionPageSize),
   /** Filter to mentions of one connected social account. */
   socialAccountId: Schema.optionalKey(Schema.String),
@@ -123,7 +119,7 @@ export const MentionListQuerySchema = Schema.Struct({
   }),
 });
 
-export const ReplyToMentionBodySchema = Schema.Struct({
+const ReplyToMentionBodySchema = Schema.Struct({
   /**
    * Public Peal mention identifier returned by `GET /api/v1/inbox/mentions`.
    * Provide either `mentionId` or `socialAccountId` with `mediaId` / `commentId`.
@@ -148,7 +144,7 @@ export const ReplyToMentionBodySchema = Schema.Struct({
     "Reply to a public mention on Instagram, Facebook Pages, or LinkedIn Organization Pages.",
 });
 
-export const MentionReplyResponseSchema = Schema.Struct({
+const MentionReplyResponseSchema = Schema.Struct({
   /** Public Peal mention identifier if replying to a stored mention; null otherwise. */
   mentionId: Schema.NullOr(Schema.String),
   /** Connected social account that published the reply. */
@@ -203,19 +199,17 @@ export class MentionsGroup extends HttpApiGroup.make("mentions")
         ...workspaceErrors,
       ],
     }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "mentionsReply",
-        summary: "Reply to an inbox mention",
-        description:
-          "Publishes a public reply to a brand mention on Instagram, Facebook Pages, or LinkedIn Organization Pages. Supply either a stored `mentionId` or an explicit `socialAccountId` with `mediaId`/`commentId`. Returns `400 PlatformNotSupported` on unsupported platforms.",
-      }),
+      endpointDocs(
+        "Reply to an inbox mention",
+        "Publishes a public reply to a brand mention on Instagram, Facebook Pages, or LinkedIn Organization Pages. Supply either a stored `mentionId` or an explicit `socialAccountId` with `mediaId`/`commentId`. Returns `400 PlatformNotSupported` on unsupported platforms.",
+        "mentionsReply",
+      ),
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({
+    groupDocs("/peal-api/inbox#reviews-mentions", "Mentions inbox reference", {
       title: "Mentions",
       description:
         "List and reply to public brand mentions and tags across Instagram, Facebook Pages, and LinkedIn Organization Pages.",
-      externalDocs: docsLink("/peal-api/inbox#reviews-mentions", "Mentions inbox reference"),
     }),
   ) {}

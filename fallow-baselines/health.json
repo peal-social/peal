@@ -710,11 +710,6 @@
         "count": 1
       }
     },
-    "packages/peal-domain/blogs/src/Send/Retries.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
     "packages/peal-domain/blogs/test/Delivery.story.test.ts": {
       "file_lines_moderate": {
         "count": 1
@@ -1285,11 +1280,6 @@
         "count": 1
       },
       "crap_critical": {
-        "count": 1
-      }
-    },
-    "packages/peal-domain/publishing/src/Post/Behalf.ts": {
-      "complexity_moderate": {
         "count": 1
       }
     },
@@ -6593,11 +6583,6 @@
         "count": 1
       }
     },
-    "packages/peal-domain/blogs/src/Send/Retries.ts\u0000nextAfter": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
     "packages/peal-domain/blogs/test/Delivery.story.test.ts\u0000<file>": {
       "file_lines_moderate": {
         "count": 1
@@ -7260,11 +7245,6 @@
         "count": 1
       },
       "crap_critical": {
-        "count": 1
-      }
-    },
-    "packages/peal-domain/publishing/src/Post/Behalf.ts\u0000sendAsCaller": {
-      "complexity_moderate": {
         "count": 1
       }
     },

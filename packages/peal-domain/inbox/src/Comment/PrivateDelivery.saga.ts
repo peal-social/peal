@@ -19,7 +19,7 @@ import { StartPrivateReply } from "./StartPrivateReply.command.ts";
  * Exponential backoff delays before retrying a private reply after Meta
  * returns a confirmed rate-limit refusal (nothing was sent).
  */
-export const privateReplyRateLimitBackoffs = [
+const privateReplyRateLimitBackoffs = [
   Duration.seconds(15),
   Duration.seconds(60),
   Duration.seconds(240),

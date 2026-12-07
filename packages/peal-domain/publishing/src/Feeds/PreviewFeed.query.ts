@@ -15,10 +15,10 @@ import { checkAddress } from "./Reading.ts";
 import { defaultTemplate, keptTemplate, templateProblem, writtenFrom } from "./Template.ts";
 
 /** How many of a feed's newest items a preview shows. */
-export const previewItems = 5;
+const previewItems = 5;
 
 /** One item as a post made from it would say it: none when the template writes nothing from it. */
-export const PreviewItem = Schema.Struct({
+const PreviewItem = Schema.Struct({
   title: Schema.NullOr(Schema.String),
   link: Schema.NullOr(Schema.String),
   publishedAt: Schema.NullOr(Schema.DateTimeUtc),
@@ -26,14 +26,14 @@ export const PreviewItem = Schema.Struct({
 });
 
 /** What a preview found: the feed's title and its newest items, or why it could not be read. */
-export const Preview = Schema.Union([
+const Preview = Schema.Union([
   Schema.TaggedStruct("Read", {
     title: Schema.NullOr(Schema.String),
     items: Schema.Array(PreviewItem),
   }),
   Schema.TaggedStruct("Failed", { failure: ReadFailure }),
 ]);
-export type Preview = typeof Preview.Type;
+type Preview = typeof Preview.Type;
 
 /**
  * Read a feed's address once, before it is followed, and show what its

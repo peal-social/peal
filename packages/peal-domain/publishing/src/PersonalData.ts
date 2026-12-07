@@ -7,7 +7,7 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { PostState } from "./Post/PostState.ts";
 
 /** A post as a copy of someone's data holds it: as its members read it (`Details`). */
-export const PostCopy = Schema.Struct({ postId: PostId, post: PostState });
+const PostCopy = Schema.Struct({ postId: PostId, post: PostState });
 export type PostCopy = typeof PostCopy.Type;
 
 /**
@@ -19,7 +19,7 @@ export const Section = Schema.Struct({ posts: Schema.Array(PostCopy) });
 export type Section = typeof Section.Type;
 
 /** Whether a post is part of the person's copy: theirs, or of a workspace that is theirs. */
-export const isTheirPost = (subject: DataSubject, copy: PostCopy): boolean =>
+const isTheirPost = (subject: DataSubject, copy: PostCopy): boolean =>
   copy.post._tag === "Created" && isTheirs(subject, copy.post.workspaceId, copy.post.authorId);
 
 /** The posts of the person's copy, among those read. */

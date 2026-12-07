@@ -13,7 +13,7 @@ import { FeedResumed } from "./ResumeFeed.command.ts";
 import { FeedStopped } from "./StopFeed.command.ts";
 
 /** The command id of a feed's next read: one per feed, so arming it again replaces it. */
-export const readDeadlineOf = (feedId: FeedId): string => `read:${feedId}`;
+const readDeadlineOf = (feedId: FeedId): string => `read:${feedId}`;
 
 /**
  * Whenever a feed is added, moved or resumed, read it at once (its

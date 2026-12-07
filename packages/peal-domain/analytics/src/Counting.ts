@@ -22,6 +22,3 @@ export const countingOf = (platforms: ReadonlyArray<Platform>) =>
       platforms: Effect.succeed(countedPlatforms.filter((each) => platforms.includes(each))),
     }),
   );
-
-/** A server that reads every platform Peal counts: stories. */
-export const CountingEverything = countingOf(countedPlatforms);

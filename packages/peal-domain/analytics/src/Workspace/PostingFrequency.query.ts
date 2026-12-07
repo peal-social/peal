@@ -17,7 +17,7 @@ import { type Cursor, maxPage, type PostPage, type PostRow, Snapshots } from "..
 /** Minimum active weeks required to compute a Pearson correlation coefficient. */
 export const minimumCorrelationWeeks = 3;
 
-export const PostingFrequencyWeek = Schema.Struct({
+const PostingFrequencyWeek = Schema.Struct({
   weekStart: CalendarDay,
   posts: Schema.Int,
   totalEngagement: Schema.Int,
@@ -26,9 +26,9 @@ export const PostingFrequencyWeek = Schema.Struct({
   totalImpressions: Schema.NullOr(Schema.Int),
   totalViews: Schema.NullOr(Schema.Int),
 });
-export type PostingFrequencyWeek = typeof PostingFrequencyWeek.Type;
+type PostingFrequencyWeek = typeof PostingFrequencyWeek.Type;
 
-export const PostingFrequencyBucket = Schema.Struct({
+const PostingFrequencyBucket = Schema.Struct({
   bucket: Schema.String,
   minPostsPerWeek: Schema.Int,
   maxPostsPerWeek: Schema.NullOr(Schema.Int),
@@ -36,9 +36,9 @@ export const PostingFrequencyBucket = Schema.Struct({
   averageEngagement: Schema.NullOr(Schema.Number),
   averageEngagementRate: Schema.NullOr(Schema.Number),
 });
-export type PostingFrequencyBucket = typeof PostingFrequencyBucket.Type;
+type PostingFrequencyBucket = typeof PostingFrequencyBucket.Type;
 
-export const PostingFrequencyReport = Schema.Struct({
+const PostingFrequencyReport = Schema.Struct({
   totalWeeks: Schema.Int,
   activeWeeks: Schema.Int,
   averagePostsPerWeek: Schema.Number,

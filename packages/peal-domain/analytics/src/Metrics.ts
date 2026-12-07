@@ -15,7 +15,7 @@ export const maxCount = 2_147_483_647;
 
 /** A count a platform keeps: a whole number, never negative. */
 export const Count = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: maxCount }));
-export type Count = typeof Count.Type;
+type Count = typeof Count.Type;
 
 /** A count only some platforms give: null where the platform gives none, which is never zero, in a total too. */
 export const Given = Schema.NullOr(Count);

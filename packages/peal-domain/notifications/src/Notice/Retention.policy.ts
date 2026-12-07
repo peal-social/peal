@@ -7,7 +7,7 @@ import { Notice } from "./Notice.aggregate.ts";
 import { Tombstone } from "./Tombstone.compaction.ts";
 
 /** The deadline that ends a notice's retention: one per notice. */
-export const expiryCommandId = (noticeId: string) => `expire:${noticeId}`;
+const expiryCommandId = (noticeId: string) => `expire:${noticeId}`;
 
 /**
  * A notice is kept `keep`, then becomes a tombstone: whenever one is asked

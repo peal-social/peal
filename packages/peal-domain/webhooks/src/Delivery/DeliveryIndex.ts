@@ -16,7 +16,7 @@ import type { AbandonReason } from "./RecordAttempt.command.ts";
 
 /** Where a delivery stands, as the log shows it. */
 export const LogStatus = Schema.Literals(["pending", "succeeded", "failed"]);
-export type LogStatus = typeof LogStatus.Type;
+type LogStatus = typeof LogStatus.Type;
 
 /**
  * One delivery, as the log keeps it and the `List` query answers it: what
@@ -50,7 +50,7 @@ export type Change =
   | { readonly _tag: "Resent"; readonly run: number };
 
 /** Which of a workspace's deliveries the log answers. */
-export interface Filter {
+interface Filter {
   readonly endpointId: Option.Option<EndpointId>;
   readonly type: Option.Option<EventType>;
   readonly status: Option.Option<LogStatus>;
@@ -141,7 +141,7 @@ const matches = <A>(wanted: Option.Option<A>, value: A): boolean =>
   Option.match(wanted, { onNone: () => true, onSome: (one) => one === value });
 
 /** A log in memory, for stories and tests. */
-export const memoryDeliveryIndex = () => {
+const memoryDeliveryIndex = () => {
   const rows = new Map<string, { row: Row; seq: number }>();
   return Layer.succeed(DeliveryIndex, {
     create: (row, seq) =>

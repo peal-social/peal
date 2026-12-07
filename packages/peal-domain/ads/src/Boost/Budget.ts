@@ -20,23 +20,19 @@ export type Budget = typeof Budget.Type;
  * never more than 175% of it for a day ending at midnight. Peal turns ad set
  * budget sharing off, which would allow more.
  */
-export const dailyOverspendPercent = 75;
+const dailyOverspendPercent = 75;
 
 /**
  * The most a daily budget costs in one calendar week, Sunday to Saturday,
  * in days of it: the same page's "7 times your daily budget".
  */
-export const weeklySpendLimitDays = 7;
+const weeklySpendLimitDays = 7;
 
 // The day an instant falls on in the zone, as days since the epoch.
 const dayNumberOf = (instant: DateTime.Utc, timeZone: TimeZone): number => {
   const { day, month, year } = DateTime.toParts(DateTime.setZone(instant, zoneOf(timeZone)));
   return Math.round(DateTime.toEpochMillis(DateTime.makeUnsafe({ day, month, year })) / 86_400_000);
 };
-
-/** The calendar days of the zone a run touches, both ends included: 23:00 to 01:00 touches two. */
-export const calendarDays = (from: DateTime.Utc, to: DateTime.Utc, timeZone: TimeZone): number =>
-  Math.max(1, dayNumberOf(to, timeZone) - dayNumberOf(from, timeZone) + 1);
 
 // How many of the run's days fall in each week, Sunday to Saturday.
 const daysByWeek = (

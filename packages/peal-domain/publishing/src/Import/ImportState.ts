@@ -8,11 +8,11 @@ import type { ImportAccepted } from "./ImportPosts.command.ts";
 import { RowRejection, type RowRefused, type RowSent } from "./RecordRow.command.ts";
 
 /** What became of one row: its post made, or why not. */
-export const RowOutcome = Schema.Union([
+const RowOutcome = Schema.Union([
   Schema.TaggedStruct("Sent", { row: Schema.Int, postId: PostId }),
   Schema.TaggedStruct("Refused", { row: Schema.Int, postId: PostId, rejection: RowRejection }),
 ]);
-export type RowOutcome = typeof RowOutcome.Type;
+type RowOutcome = typeof RowOutcome.Type;
 
 /**
  * An import as its members read it: who sent it, how many rows its file

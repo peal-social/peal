@@ -25,13 +25,13 @@ const fields = {
   expiresAt: Schema.DateTimeUtc,
 };
 
-export const AttemptState = Schema.Union([
+const AttemptState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Started", fields),
   // Completed or expired: kept only until `AttemptLifetime` removes it.
   Schema.TaggedStruct("Ended", fields),
 ]);
-export type AttemptState = typeof AttemptState.Type;
+type AttemptState = typeof AttemptState.Type;
 
 /**
  * A member's sign-in on a platform, between leaving Peal and coming back,

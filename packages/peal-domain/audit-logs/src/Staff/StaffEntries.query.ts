@@ -11,11 +11,11 @@ import { parseStaffCursor, StaffIndex, StaffRow } from "./StaffIndex.ts";
 import { StaffLedger } from "./StaffLedger.projection.ts";
 
 /** How many entries a page holds, unless `take` says otherwise, and at most. */
-export const defaultStaffPageSize = 30;
-export const maxStaffPageSize = 100;
+const defaultStaffPageSize = 30;
+const maxStaffPageSize = 100;
 
 /** The longest filter. */
-export const maxStaffFilterLength = 128;
+const maxStaffFilterLength = 128;
 
 /** The staff's audit log, newest first. */
 export class StaffEntries extends Domain.Query(

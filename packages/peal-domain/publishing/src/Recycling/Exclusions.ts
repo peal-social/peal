@@ -6,7 +6,7 @@ import type { PlatformName } from "../Rules/PlatformName.ts";
  * Platforms whose terms or duplicate-content rules disallow automated
  * evergreen reposts of identical content.
  */
-export const excludedRecyclingPlatforms: ReadonlyArray<PlatformName> = ["youtube", "tiktok"];
+const excludedRecyclingPlatforms: ReadonlyArray<PlatformName> = ["youtube", "tiktok"];
 
 const excludedSet = new Set<string>(excludedRecyclingPlatforms);
 

@@ -13,8 +13,8 @@ import { Connection } from "./Connection.ts";
 import { Journal } from "./Journal.ts";
 
 /** How many connections a page holds, unless `take` says otherwise, and at most. */
-export const defaultPageSize = 50;
-export const maxPageSize = 500;
+const defaultPageSize = 50;
+const maxPageSize = 500;
 
 /**
  * The caller's own connections that created, changed or deleted content,

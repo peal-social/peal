@@ -28,7 +28,7 @@ export interface LiveTarget {
  * a delay, or ten minutes after for a threshold, which it then reads
  * again on a backoff until its window ends.
  */
-export const firstDueOf = (rule: Kept, liveAt: DateTime.Utc): DateTime.Utc =>
+const firstDueOf = (rule: Kept, liveAt: DateTime.Utc): DateTime.Utc =>
   rule.trigger._tag === "Delay"
     ? DateTime.add(liveAt, { minutes: rule.trigger.minutes })
     : DateTime.addDuration(liveAt, putOffFirst);

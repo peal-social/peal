@@ -10,8 +10,8 @@ import { ClaimKey } from "./Claim.id.ts";
  * (`planLimit`), or the platform's calls are billed per use and the
  * workspace's billing does not pay for them (`paymentRequired`, X).
  */
-export const RefusalReason = Schema.Literals(["planLimit", "paymentRequired"]);
-export type RefusalReason = typeof RefusalReason.Type;
+const RefusalReason = Schema.Literals(["planLimit", "paymentRequired"]);
+type RefusalReason = typeof RefusalReason.Type;
 
 /**
  * The account was not let in, and was never connected: its claim, its

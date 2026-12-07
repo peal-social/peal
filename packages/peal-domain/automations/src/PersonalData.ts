@@ -1,8 +1,10 @@
 import * as Context from "effect/Context";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { type DataSubject, soleWorkspaces } from "peal-domain-shared/DataSubject";
+import {
+  type DataSubject,
+  type PersonalDataPort,
+  workspaceSectionOf,
+} from "peal-domain-shared/DataSubject";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AutomationRow } from "./Automation/AutomationIndex.ts";
 
@@ -22,18 +24,8 @@ export type Section = typeof Section.Type;
 export const sectionOf = (
   subject: DataSubject,
   read: ReadonlyArray<WorkspaceAutomations>,
-): Section => {
-  const sole = new Set<string>(soleWorkspaces(subject));
-  return { workspaces: read.filter(({ workspaceId }) => sole.has(workspaceId)) };
-};
+): Section => workspaceSectionOf(subject, read);
 
-export class PersonalData extends Context.Service<
-  PersonalData,
-  { readonly of: (subject: DataSubject) => Effect.Effect<Section> }
->()("Peal/Automations/PersonalData") {}
-
-export const memoryPersonalData = (read: ReadonlyArray<WorkspaceAutomations>) =>
-  Layer.succeed(
-    PersonalData,
-    PersonalData.of({ of: (subject) => Effect.succeed(sectionOf(subject, read)) }),
-  );
+export class PersonalData extends Context.Service<PersonalData, PersonalDataPort<Section>>()(
+  "Peal/Automations/PersonalData",
+) {}

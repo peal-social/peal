@@ -14,3 +14,9 @@ export const calendarDayOf = (instant: DateTime.Utc): CalendarDay =>
 /** A calendar day as its first instant (UTC). */
 export const instantOf = (day: CalendarDay): DateTime.Utc =>
   DateTime.makeUnsafe(`${day}T00:00:00Z`);
+
+const dayMillis = 24 * 60 * 60_000;
+
+/** The UTC calendar day `by` days after `day` (before, when negative). */
+export const shiftCalendarDay = (day: CalendarDay, by: number): CalendarDay =>
+  calendarDayOf(DateTime.makeUnsafe(DateTime.toEpochMillis(instantOf(day)) + by * dayMillis));

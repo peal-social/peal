@@ -13,7 +13,7 @@ import { Schedule } from "../Schedule/Schedule.ts";
 import { RequestId } from "./Request.id.ts";
 
 /** One step of a post's approvals: asked for, approved, sent back with what to change, or withdrawn. */
-export const ApprovalStep = Schema.Union([
+const ApprovalStep = Schema.Union([
   Schema.TaggedStruct("Requested", {
     requestId: RequestId,
     by: UserId,
@@ -35,7 +35,7 @@ export const ApprovalStep = Schema.Union([
   }),
   Schema.TaggedStruct("Withdrawn", { requestId: RequestId, at: Schema.DateTimeUtc }),
 ]);
-export type ApprovalStep = typeof ApprovalStep.Type;
+type ApprovalStep = typeof ApprovalStep.Type;
 
 const HistoryState = Schema.Struct({
   workspaceId: Schema.NullOr(WorkspaceId),

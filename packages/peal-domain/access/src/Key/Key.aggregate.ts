@@ -20,8 +20,8 @@ const Created = Schema.TaggedStruct("Created", {
   revoked: Schema.Boolean,
 });
 
-export const KeyState = Schema.Union([Schema.TaggedStruct("Absent", {}), Created]);
-export type KeyState = typeof KeyState.Type;
+const KeyState = Schema.Union([Schema.TaggedStruct("Absent", {}), Created]);
+type KeyState = typeof KeyState.Type;
 
 /**
  * One API key, keyed by its id: its workspace, its digest, who made it and

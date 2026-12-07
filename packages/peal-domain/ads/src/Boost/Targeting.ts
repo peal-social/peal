@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 
 /** An ISO 3166-1 alpha-2 country code, in capitals. */
-export const CountryCode = Schema.String.check(Schema.isPattern(/^[A-Z]{2}$/u));
+const CountryCode = Schema.String.check(Schema.isPattern(/^[A-Z]{2}$/u));
 
 /** The most countries one boost targets. */
 export const maxCountries = 25;

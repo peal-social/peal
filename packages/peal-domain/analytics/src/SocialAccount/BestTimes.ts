@@ -16,14 +16,14 @@ export const minimumPostsPerHour = 3;
 export const minimumPosts = 20;
 
 /** How many hours `best` lists at most. */
-export const bestHours = 5;
+const bestHours = 5;
 
 /** A post younger than this is left out: its metrics are still refreshed every hour and still moving. */
 export const settlingHours = 48;
 
 /** The days a reading of best times may cover. */
 export const Period = Schema.Literals([30, 90, 180]);
-export type Period = typeof Period.Type;
+type Period = typeof Period.Type;
 
 export const Weekday = Schema.Literals([
   "sunday",
@@ -34,18 +34,18 @@ export const Weekday = Schema.Literals([
   "friday",
   "saturday",
 ]);
-export type Weekday = typeof Weekday.Type;
+type Weekday = typeof Weekday.Type;
 const weekdays = Weekday.literals;
 
 /** The posts of one weekday and hour, and their median when there are enough. */
-export const Hour = Schema.Struct({
+const Hour = Schema.Struct({
   weekday: Weekday,
   hour: Schema.Int,
   posts: Schema.Int,
   /** Null under `minimumPostsPerHour`, or when the period has too few posts to rank. */
   median: Schema.NullOr(Schema.Number),
 });
-export type Hour = typeof Hour.Type;
+type Hour = typeof Hour.Type;
 
 /** When a social account's posts did best over a period. */
 export const BestTimes = Schema.Struct({
@@ -65,7 +65,7 @@ export type BestTimes = typeof BestTimes.Type;
  * shares, and its quotes where the platform counts them. Impressions,
  * clicks and reach are left out: few platforms give them.
  */
-export const scoreOf = (metrics: PostMetrics): number =>
+const scoreOf = (metrics: PostMetrics): number =>
   metrics.likes + metrics.comments + metrics.shares + (metrics.quotes ?? 0);
 
 /** A post of the period: when it went live, and its latest metrics. */

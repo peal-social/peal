@@ -15,7 +15,7 @@ export class UncountLink extends Domain.Command(
   { description: "Stops counting a link that ended among its post's working links." },
 ) {}
 
-export const PostLinksState = Schema.Struct({
+const PostLinksState = Schema.Struct({
   links: Schema.Array(Schema.Struct({ linkId: LinkId, expiresAt: Schema.DateTimeUtc })),
 });
 export type PostLinksState = typeof PostLinksState.Type;

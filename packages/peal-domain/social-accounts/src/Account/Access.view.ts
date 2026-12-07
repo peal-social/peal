@@ -18,7 +18,7 @@ const fields = {
   reconnectNeeded: Schema.Boolean,
 };
 
-export const AccessState = Schema.Union([
+const AccessState = Schema.Union([
   Schema.TaggedStruct("Unknown", {}),
   Schema.TaggedStruct("Pending", fields),
   Schema.TaggedStruct("Connected", fields),

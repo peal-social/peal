@@ -3,13 +3,13 @@ import * as Schema from "effect/Schema";
 // From packages/peal-server/src/engagement/domain/comment-rule.ts on main.
 
 /** The most keywords an automation listens for. */
-export const maxKeywords = 10;
+const maxKeywords = 10;
 
 /** The longest keyword, in characters. */
-export const maxKeywordLength = 60;
+const maxKeywordLength = 60;
 
 /** A text as keywords are matched in it: compatibility forms folded, accents dropped, lower case. */
-export const folded = (text: string): string =>
+const folded = (text: string): string =>
   text
     .normalize("NFKD")
     .replaceAll(/\p{Mn}/gu, "")

@@ -9,7 +9,7 @@ import { Platform } from "../Platform.ts";
 import { Choice } from "./Choice.aggregate.ts";
 import { Option } from "./Option.ts";
 
-export const OfferState = Schema.Union([
+const OfferState = Schema.Union([
   Schema.TaggedStruct("Unknown", {}),
   Schema.TaggedStruct("Open", {
     platform: Platform,
@@ -19,7 +19,7 @@ export const OfferState = Schema.Union([
   }),
   Schema.TaggedStruct("Closed", { offeredTo: UserId }),
 ]);
-export type OfferState = typeof OfferState.Type;
+type OfferState = typeof OfferState.Type;
 
 /**
  * The accounts a sign-in reached, for the picker the member who signed in

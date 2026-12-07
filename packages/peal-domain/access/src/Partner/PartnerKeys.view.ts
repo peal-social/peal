@@ -11,7 +11,7 @@ import { PartnerKey } from "./PartnerKey.aggregate.ts";
 import { PartnerScope } from "./Scope.ts";
 
 /** What the list shows of one partner key: never its secret or its digest. */
-export const ListedPartnerKey = Schema.Struct({
+const ListedPartnerKey = Schema.Struct({
   name: Schema.String,
   start: Schema.String,
   scopes: Schema.Array(PartnerScope),
@@ -21,7 +21,7 @@ export const ListedPartnerKey = Schema.Struct({
   expiresAt: Schema.NullOr(Schema.DateTimeUtc),
   revokedAt: Schema.NullOr(Schema.DateTimeUtc),
 });
-export type ListedPartnerKey = typeof ListedPartnerKey.Type;
+type ListedPartnerKey = typeof ListedPartnerKey.Type;
 
 /**
  * A partner account's keys, by key id, revoked ones included, of its

@@ -54,6 +54,13 @@ export const FailureReason = Schema.Literals([
 ]);
 export type FailureReason = typeof FailureReason.Type;
 
+/** Status of a single-step inbox action (moderation, reaction, pin, or review withdrawal). */
+export const ActionStatus = Schema.Union([
+  Schema.TaggedStruct("Pending", {}),
+  Schema.TaggedStruct("Done", { at: Schema.DateTimeUtc }),
+  Schema.TaggedStruct("Failed", { at: Schema.DateTimeUtc, reason: FailureReason }),
+]);
+
 /**
  * Why Peal cannot tell whether a reply went out: no answer came back
  * (`noResponse`), the call was cut short and the platform could not say
@@ -61,7 +68,7 @@ export type FailureReason = typeof FailureReason.Type;
  * have left (`adapterFailure`). Persisted: add, never rename.
  */
 export const Doubt = Schema.Literals(["noResponse", "interrupted", "adapterFailure"]);
-export type Doubt = typeof Doubt.Type;
+type Doubt = typeof Doubt.Type;
 
 /**
  * Whether a reply, a private reply or a message that failed for `reason`
@@ -124,9 +131,6 @@ export const Reply = Schema.Struct({
   status: ReplyStatus,
 });
 export type Reply = typeof Reply.Type;
-
-/** Whether a reply answers its comment: sent, or possibly so. */
-export const answers = (reply: Reply): boolean => reply.status._tag !== "Failed";
 
 /** Whether a reply is on its way or in doubt: then no other reply to its comment may start. */
 export const blocks = (reply: Reply): boolean =>

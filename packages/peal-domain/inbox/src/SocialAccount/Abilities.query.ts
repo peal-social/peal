@@ -29,7 +29,7 @@ import { SocialAccountNotFound } from "./SocialAccountNotFound.rejection.ts";
  * delete them, answer a comment's author in private, read and send its
  * direct messages, and run automations on it.
  */
-export const AbilitiesRow = Schema.Struct({
+const AbilitiesRow = Schema.Struct({
   socialAccountId: SocialAccountId,
   platform: Platform,
   reply: Standing,

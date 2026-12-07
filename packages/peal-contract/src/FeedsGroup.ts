@@ -29,7 +29,7 @@ export const FeedModeInputSchema = Schema.Union([
   }),
 ]).annotate({ identifier: "FeedModeInput" });
 
-export const FeedModeSchema = Schema.Union([
+const FeedModeSchema = Schema.Union([
   Schema.Struct({ type: Schema.Literal("draft") }),
   Schema.Struct({
     type: Schema.Literal("queue"),
@@ -43,11 +43,11 @@ export const FeedSocialAccountSchema = Schema.Struct({
   options: Schema.optionalKey(TargetOptionsSchema),
 }).annotate({ identifier: "FeedSocialAccount" });
 
-export const FeedStatusSchema = Schema.Literals(["active", "paused", "stopped"]).annotate({
+const FeedStatusSchema = Schema.Literals(["active", "paused", "stopped"]).annotate({
   identifier: "FeedStatus",
 });
 
-export const FeedStopReasonSchema = Schema.Literals([
+const FeedStopReasonSchema = Schema.Literals([
   "unreachable",
   "notAFeed",
   "gone",
@@ -55,7 +55,7 @@ export const FeedStopReasonSchema = Schema.Literals([
   "queueGone",
 ]).annotate({ identifier: "FeedStopReason" });
 
-export const FeedReadFailureSchema = Schema.Literals([
+const FeedReadFailureSchema = Schema.Literals([
   "timeout",
   "rateLimited",
   "serverError",
@@ -67,7 +67,7 @@ export const FeedReadFailureSchema = Schema.Literals([
   "unreachable",
 ]).annotate({ identifier: "FeedReadFailure" });
 
-export const FeedSchema = Schema.Struct({
+const FeedSchema = Schema.Struct({
   id: Schema.String,
   /** HTTPS address of the RSS, Atom, or JSON Feed. */
   address: Schema.String,
@@ -95,11 +95,11 @@ export const FeedSchema = Schema.Struct({
   madeToday: Schema.Int,
 }).annotate({ identifier: "Feed" });
 
-export const FeedListSchema = Schema.Struct({
+const FeedListSchema = Schema.Struct({
   items: Schema.Array(FeedSchema),
 }).annotate({ identifier: "FeedList" });
 
-export const FeedItemOutcomeSchema = Schema.Literals([
+const FeedItemOutcomeSchema = Schema.Literals([
   "made",
   "heldBack",
   "skipped",
@@ -107,7 +107,7 @@ export const FeedItemOutcomeSchema = Schema.Literals([
   "abandoned",
 ]).annotate({ identifier: "FeedItemOutcome" });
 
-export const FeedItemReasonSchema = Schema.Literals([
+const FeedItemReasonSchema = Schema.Literals([
   "existing",
   "tooMany",
   "empty",
@@ -120,7 +120,7 @@ export const FeedItemReasonSchema = Schema.Literals([
   "starterGone",
 ]).annotate({ identifier: "FeedItemReason" });
 
-export const FeedItemSchema = Schema.Struct({
+const FeedItemSchema = Schema.Struct({
   digest: Schema.String,
   title: Schema.NullOr(Schema.String),
   link: Schema.NullOr(Schema.String),
@@ -130,18 +130,18 @@ export const FeedItemSchema = Schema.Struct({
   postId: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "FeedItem" });
 
-export const FeedItemsSchema = Schema.Struct({
+const FeedItemsSchema = Schema.Struct({
   items: Schema.Array(FeedItemSchema),
 }).annotate({ identifier: "FeedItems" });
 
-export const PreviewFeedRequestSchema = Schema.Struct({
+const PreviewFeedRequestSchema = Schema.Struct({
   /** Public HTTPS URL of the RSS, Atom, or JSON Feed to inspect. */
   address: Schema.String,
   /** Optional template to render items with; defaults to `{title}\n\n{link}`. */
   template: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
 }).annotate({ identifier: "PreviewFeedRequest" });
 
-export const PreviewFeedItemSchema = Schema.Struct({
+const PreviewFeedItemSchema = Schema.Struct({
   title: Schema.NullOr(Schema.String),
   link: Schema.NullOr(Schema.String),
   publishedAt: Schema.NullOr(Schema.DateTimeUtc),
@@ -149,7 +149,7 @@ export const PreviewFeedItemSchema = Schema.Struct({
   text: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "PreviewFeedItem" });
 
-export const PreviewFeedResponseSchema = Schema.Union([
+const PreviewFeedResponseSchema = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("read"),
     title: Schema.NullOr(Schema.String),
@@ -161,7 +161,7 @@ export const PreviewFeedResponseSchema = Schema.Union([
   }),
 ]).annotate({ identifier: "PreviewFeedResponse" });
 
-export const CreateFeedSchema = Schema.Struct({
+const CreateFeedSchema = Schema.Struct({
   /** Public HTTPS URL of the RSS 2.0, Atom 1.0, or JSON Feed 1.1 document. */
   address: Schema.String,
   mode: FeedModeInputSchema,
@@ -171,13 +171,13 @@ export const CreateFeedSchema = Schema.Struct({
   template: Schema.optionalKey(Schema.String),
 }).annotate({ identifier: "CreateFeed" });
 
-export const UpdateFeedSchema = Schema.Struct({
+const UpdateFeedSchema = Schema.Struct({
   mode: FeedModeInputSchema,
   socialAccounts: Schema.Array(FeedSocialAccountSchema),
   template: Schema.optionalKey(Schema.String),
 }).annotate({ identifier: "UpdateFeed" });
 
-export const MoveFeedSchema = Schema.Struct({
+const MoveFeedSchema = Schema.Struct({
   /** New public HTTPS URL to read this feed from (triggers a fresh baseline read). */
   address: Schema.String,
 }).annotate({ identifier: "MoveFeed" });

@@ -8,16 +8,16 @@ import { addDays, localDateOf } from "../Schedule/Week.ts";
 // recycling-rule.ts on main.
 
 /** The longest interval of each unit a rule repeats at. */
-export const maxInterval = { days: 365, weeks: 52, months: 12 } as const;
+const maxInterval = { days: 365, weeks: 52, months: 12 } as const;
 
 /** The most occurrences a rule makes, its source counted: the ceiling of a `count`. */
 export const maxOccurrences = 100;
 
 /** The fewest occurrences a `count` asks for: the source and one more. */
-export const minOccurrences = 2;
+const minOccurrences = 2;
 
-export const Unit = Schema.Literals(["days", "weeks", "months"]);
-export type Unit = typeof Unit.Type;
+const Unit = Schema.Literals(["days", "weeks", "months"]);
+type Unit = typeof Unit.Type;
 
 /** How long a rule waits from one occurrence to the next: 1 to 365 days, 1 to 52 weeks or 1 to 12 months. */
 export const Interval = Schema.Struct({

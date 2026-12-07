@@ -15,7 +15,7 @@ import { StartResume } from "./StartResume.command.ts";
 
 /** One resume a member asked: `<boost>@<the position of its ResumeAsked>`. */
 export const ResumeId = Schema.String.pipe(Schema.brand("ResumeId"));
-export type ResumeId = typeof ResumeId.Type;
+type ResumeId = typeof ResumeId.Type;
 
 /**
  * Turns a paused boost's campaign back on, once a member asked to resume

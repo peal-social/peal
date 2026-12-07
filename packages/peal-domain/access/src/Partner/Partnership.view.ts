@@ -8,14 +8,14 @@ import { readPartner } from "../Grants.ts";
 import { Partner } from "./Partner.aggregate.ts";
 
 /** One workspace the partner owns, as its people see it. */
-export const Customer = Schema.Struct({
+const Customer = Schema.Struct({
   name: Schema.String,
   externalId: Schema.NullOr(Schema.String),
   addedAt: Schema.DateTimeUtc,
 });
-export type Customer = typeof Customer.Type;
+type Customer = typeof Customer.Type;
 
-export const PartnershipState = Schema.Union([
+const PartnershipState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Open", {
     name: Schema.String,
@@ -26,7 +26,7 @@ export const PartnershipState = Schema.Union([
   }),
   Schema.TaggedStruct("Closed", {}),
 ]);
-export type PartnershipState = typeof PartnershipState.Type;
+type PartnershipState = typeof PartnershipState.Type;
 
 type Open = Extract<PartnershipState, { readonly _tag: "Open" }>;
 const whileOpen = (v: PartnershipState, f: (open: Open) => Open): PartnershipState =>

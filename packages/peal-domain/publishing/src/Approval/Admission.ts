@@ -19,7 +19,7 @@ export const isImpersonated = (via: Credential | undefined): boolean =>
   via?._tag === "Session" && via.impersonatedBy !== undefined;
 
 /** Whether the post gets its time now, or waits for an approval. */
-export type Admission = "admitted" | "held";
+type Admission = "admitted" | "held";
 
 /**
  * Who may give a post its time, and whether it waits, by the workspace's

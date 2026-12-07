@@ -38,33 +38,33 @@ const key = {
   attempt: Schema.Int,
 };
 
-export class Start extends Domain.Command(
+class Start extends Domain.Command(
   "Start",
   { input: key, events: [CallStarted] },
   { description: "StartCall on one target." },
 ) {}
 
-export class Dispatch extends Domain.Command(
+class Dispatch extends Domain.Command(
   "Dispatch",
   { input: key, events: [CallDispatched] },
   { description: "DispatchCall on one target." },
 ) {}
 
-export class End extends Domain.Command(
+class End extends Domain.Command(
   "End",
   { input: { ...key, outcome: Outcome, after: After }, events: [CallEnded] },
   { description: "EndCall on one target." },
 ) {}
 
-export class Retry extends Domain.Command(
+class Retry extends Domain.Command(
   "Retry",
   { input: { postTargetId: PostTargetId }, events: [TargetRetried] },
   { description: "A member's RetryTarget on one target." },
 ) {}
 
-export class Settled extends Domain.Event("Settled", { status: Status }) {}
+class Settled extends Domain.Event("Settled", { status: Status }) {}
 
-export class Settle extends Domain.Command(
+class Settle extends Domain.Command(
   "Settle",
   { input: { postTargetId: PostTargetId, status: Status }, events: [Settled] },
   { description: "Any other change of the target's status." },

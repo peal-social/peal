@@ -18,7 +18,7 @@ import { PartnerNotFound } from "./PartnerNotFound.rejection.ts";
 import { PartnerScope } from "./Scope.ts";
 
 /** The longest name a partner key takes. */
-export const maxPartnerKeyNameLength = 80;
+const maxPartnerKeyNameLength = 80;
 
 /**
  * A partner key was made, for the partner whose home is `workspaceId`, in

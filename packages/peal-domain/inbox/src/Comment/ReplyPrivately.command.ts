@@ -41,7 +41,7 @@ export class PrivateReplyWritten extends Domain.Event("PrivateReplyWritten", {
  * (`ownComment`), one the platform no longer shows (`gone`), or one
  * written before the platform's seven days, less an hour (`tooOld`).
  */
-export const PrivateReplyRefusal = Schema.Literals(["ownComment", "gone", "tooOld"]);
+const PrivateReplyRefusal = Schema.Literals(["ownComment", "gone", "tooOld"]);
 
 /** The comment takes no private reply. */
 export class PrivateReplyNotPossible extends Domain.Rejection(

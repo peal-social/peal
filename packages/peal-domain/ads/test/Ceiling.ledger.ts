@@ -35,7 +35,7 @@ import { NetworkAccountId } from "../src/Network.ts";
 // account, the plan) records nothing on the ceiling, and is in their stories.
 
 /** `Booking`'s step on the ceiling: the ask it hands `admit`. */
-export class Admit extends Domain.Command(
+class Admit extends Domain.Command(
   "Admit",
   {
     input: {
@@ -53,7 +53,7 @@ export class Admit extends Domain.Command(
 ) {}
 
 /** `SpendingReservation`'s step on the ceiling: standalone ad / hierarchy spend reservation via `admit`. */
-export class Reserve extends Domain.Command(
+class Reserve extends Domain.Command(
   "Reserve",
   {
     input: {
@@ -71,7 +71,7 @@ export class Reserve extends Domain.Command(
 ) {}
 
 /** `Activation`'s step on the ceiling, for a boost refused at its last check. */
-export class Close extends Domain.Command(
+class Close extends Domain.Command(
   "Close",
   { input: { networkAccountId: NetworkAccountId, boostId: BoostId }, events: [CommitmentAdjusted] },
   { description: "Activation's step on the ceiling, for its proof." },

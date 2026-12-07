@@ -33,13 +33,13 @@ import { windowOf } from "./VisitorWindow.aggregate.ts";
  * or a visitor under the name they gave. Never a member's id, nor the link
  * another visitor came through (its id is the digest of its token).
  */
-export const Author = Schema.Union([
+const Author = Schema.Union([
   Schema.TaggedStruct("Member", {}),
   Schema.TaggedStruct("Visitor", { name: Schema.String }),
 ]);
 
 /** A thread of the post as a visitor reads it: plain text, shown as text. */
-export const VisitedThread = Schema.Struct({
+const VisitedThread = Schema.Struct({
   threadId: ThreadId,
   anchor: Schema.NullOr(Anchor),
   comments: Schema.Array(
@@ -49,7 +49,7 @@ export const VisitedThread = Schema.Struct({
 });
 
 /** A social account the post goes to, as a visitor reads it: never a token or a user's id. */
-export const VisitedAccount = Schema.Struct({
+const VisitedAccount = Schema.Struct({
   socialAccountId: SocialAccountId,
   platform: Schema.NullOr(PlatformName),
   name: Schema.NullOr(Schema.String),
@@ -66,7 +66,7 @@ export const VisitedAccount = Schema.Struct({
  * their address's digest as the server saw it and the ten minutes it falls
  * in, which `AddVisitorComment` and `DecideThroughLink` repeat.
  */
-export const Visited = Schema.Struct({
+const Visited = Schema.Struct({
   postId: PostId,
   access: AccessSchema,
   expiresAt: Schema.DateTimeUtc,
@@ -81,7 +81,7 @@ export const Visited = Schema.Struct({
   addressDigest: Schema.String,
   window: Schema.String,
 });
-export type Visited = typeof Visited.Type;
+type Visited = typeof Visited.Type;
 
 /**
  * Open a review link, by the digest of its token (the browser hashes the

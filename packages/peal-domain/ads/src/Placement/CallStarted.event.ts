@@ -15,4 +15,4 @@ export const Go = Schema.Union([
   Schema.TaggedStruct("Go", { seq: Schema.Int }),
   Schema.TaggedStruct("Stop", {}),
 ]);
-export type Go = typeof Go.Type;
+type Go = typeof Go.Type;

@@ -11,6 +11,12 @@ import {
   workspaceErrors,
   workspaceHeaders,
 } from "./Errors.ts";
+import {
+  nonEmptyString,
+  nullableOptionalNonEmptyString,
+  optionalBoundedArray,
+  optionalNonEmptyString,
+} from "./SchemaFields.ts";
 
 /** No BYO OAuth app with this id exists in the workspace. */
 export class OAuthAppNotFound extends Schema.TaggedError<OAuthAppNotFound>()(
@@ -23,7 +29,7 @@ export class OAuthAppNotFound extends Schema.TaggedError<OAuthAppNotFound>()(
 ) {}
 
 /** Metadata for a workspace's bring-your-own OAuth application. Never contains `clientSecret`. */
-export const OAuthAppSchema = Schema.Struct({
+const OAuthAppSchema = Schema.Struct({
   id: Schema.String,
   /** Platform this OAuth application is registered with (e.g. `youtube`, `pinterest`, `slack`, `x`, `linkedin`). */
   platform: Schema.String,
@@ -39,40 +45,31 @@ export const OAuthAppSchema = Schema.Struct({
   updatedAt: Schema.DateTimeUtc,
 }).annotate({ identifier: "OAuthApp" });
 
-export const CreateOAuthAppSchema = Schema.Struct({
-  /** Platform this OAuth application belongs to. */
-  platform: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
-  /** Friendly name to identify this app in the workspace. */
-  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
-  /** OAuth client ID issued by the platform's developer portal. */
-  clientId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)),
-  /** OAuth client secret issued by the platform. Encrypted at rest and never returned by any API endpoint. */
-  clientSecret: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024)),
+const oauthAppOptionalFields = {
   /** Optional default HTTPS redirect URI registered on this app. */
-  redirectUri: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048)).pipe(
-    Schema.NullOr,
-    Schema.optionalKey,
-  ),
+  redirectUri: nullableOptionalNonEmptyString(2048),
   /** Optional custom OAuth scopes to request by default when connecting accounts with this app. */
-  scopes: Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)))
-    .check(Schema.isMaxLength(50))
-    .pipe(Schema.optionalKey),
+  scopes: optionalBoundedArray(nonEmptyString(256), 50),
+};
+
+const CreateOAuthAppSchema = Schema.Struct({
+  /** Platform this OAuth application belongs to. */
+  platform: nonEmptyString(64),
+  /** Friendly name to identify this app in the workspace. */
+  name: nonEmptyString(100),
+  /** OAuth client ID issued by the platform's developer portal. */
+  clientId: nonEmptyString(512),
+  /** OAuth client secret issued by the platform. Encrypted at rest and never returned by any API endpoint. */
+  clientSecret: nonEmptyString(1024),
+  ...oauthAppOptionalFields,
 }).annotate({ identifier: "CreateOAuthApp" });
 
-export const UpdateOAuthAppSchema = Schema.Struct({
-  name: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100))),
-  clientId: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512))),
+const UpdateOAuthAppSchema = Schema.Struct({
+  name: optionalNonEmptyString(100),
+  clientId: optionalNonEmptyString(512),
   /** Optional replacement client secret (encrypted at rest and never returned). */
-  clientSecret: Schema.optionalKey(
-    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024)),
-  ),
-  redirectUri: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048)).pipe(
-    Schema.NullOr,
-    Schema.optionalKey,
-  ),
-  scopes: Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)))
-    .check(Schema.isMaxLength(50))
-    .pipe(Schema.optionalKey),
+  clientSecret: optionalNonEmptyString(1024),
+  ...oauthAppOptionalFields,
 }).annotate({ identifier: "UpdateOAuthApp" });
 
 const oauthAppId = { oauthAppId: Schema.String };

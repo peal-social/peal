@@ -11,7 +11,7 @@ export class AttemptRecorded extends Domain.Event("AttemptRecorded", {
 }) {}
 
 /** Why a delivery was abandoned without sending a request. */
-export const AbandonReason = Schema.Literals(["endpointDisabled", "notConfigured", "eventExpired"]);
+const AbandonReason = Schema.Literals(["endpointDisabled", "notConfigured", "eventExpired"]);
 export type AbandonReason = typeof AbandonReason.Type;
 
 /**
@@ -33,7 +33,7 @@ export const Made = Schema.Union([
     reason: AbandonReason,
   }),
 ]);
-export type Made = typeof Made.Type;
+type Made = typeof Made.Type;
 
 /** What the saga does next: wait and try again, or stop. */
 export const Next = Schema.Union([

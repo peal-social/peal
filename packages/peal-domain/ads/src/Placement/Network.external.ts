@@ -13,7 +13,7 @@ import {
 } from "./NetworkErrors.ts";
 
 /** An object a boost makes at its network, each made paused. */
-export const ObjectKind = Schema.Literals(["campaign", "adSet", "ad"]);
+const ObjectKind = Schema.Literals(["campaign", "adSet", "ad"]);
 export type ObjectKind = typeof ObjectKind.Type;
 
 /** What a lookup found: the object, its absence, or nothing it can tell. */

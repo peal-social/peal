@@ -18,10 +18,10 @@ import { QueueId } from "./Slot.id.ts";
 export const maxQueueNameLength = 60;
 
 /** The most times one queue's week holds. */
-export const maxTimesPerQueue = 100;
+const maxTimesPerQueue = 100;
 
 /** The most social accounts one queue is for. */
-export const maxSocialAccountsPerQueue = 50;
+const maxSocialAccountsPerQueue = 50;
 
 /** A queue's week: each weekday and time once. */
 export const Week = Schema.Array(WeeklyTime).check(

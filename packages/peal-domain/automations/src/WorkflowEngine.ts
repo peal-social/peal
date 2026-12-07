@@ -70,7 +70,7 @@ export interface WorkflowTriggerEvent {
 }
 
 /** Check whether a workflow's trigger config matches an inbound trigger event. */
-export const matchesWorkflowTrigger = (
+const matchesWorkflowTrigger = (
   trigger: WorkflowTriggerConfig,
   event: WorkflowTriggerEvent,
 ): boolean => {

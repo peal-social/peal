@@ -4,7 +4,7 @@ import { BoostId } from "../Boost/Boost.id.ts";
 import { CallStarted, Go } from "./CallStarted.event.ts";
 
 /** The steps that spend nothing: making objects paused, turning on what sits under a paused campaign, pausing. */
-export const QuietStep = Schema.Literals([
+const QuietStep = Schema.Literals([
   "createCampaign",
   "createAdSet",
   "createAd",
@@ -15,7 +15,7 @@ export const QuietStep = Schema.Literals([
 export type QuietStep = typeof QuietStep.Type;
 
 /** Which saga is recording the call, so one saga never claims another's start condition. */
-export const CallPurpose = Schema.Literals(["place", "pause", "stop"]);
+const CallPurpose = Schema.Literals(["place", "pause", "stop"]);
 export type CallPurpose = typeof CallPurpose.Type;
 
 /**

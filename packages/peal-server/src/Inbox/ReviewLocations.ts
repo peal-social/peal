@@ -1,7 +1,8 @@
 import * as Context from "effect/Context";
-import * as DateTime from "effect/DateTime";
+import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { memoryScheduleOps } from "peal-domain-inbox/SocialAccount/MailboxIndex";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
@@ -40,28 +41,18 @@ export class ReviewLocations extends Context.Service<
   }
 >()("Peal/Inbox/ReviewLocations") {}
 
-export const memoryReviewLocationsOf = (rows: Map<string, LocationRow>) =>
-  Layer.succeed(ReviewLocations, {
+export const memoryReviewLocationsOf = (rows: Map<string, LocationRow>) => {
+  const ops = memoryScheduleOps(rows);
+  return Layer.succeed(ReviewLocations, {
     follow: (socialAccountId, workspaceId, at) =>
       Effect.sync(() => {
         if (!rows.has(socialAccountId))
           rows.set(socialAccountId, { socialAccountId, workspaceId, nextReadAt: at });
       }),
-    reschedule: (socialAccountId, nextReadAt) =>
-      Effect.sync(() => {
-        const row = rows.get(socialAccountId);
-        if (row !== undefined) rows.set(socialAccountId, { ...row, nextReadAt });
-      }),
-    forget: (socialAccountId) => Effect.sync(() => void rows.delete(socialAccountId)),
-    due: (before, limit) =>
-      Effect.sync(() =>
-        [...rows.values()]
-          .filter((row) => DateTime.toEpochMillis(row.nextReadAt) <= DateTime.toEpochMillis(before))
-          .sort(
-            (a, b) => DateTime.toEpochMillis(a.nextReadAt) - DateTime.toEpochMillis(b.nextReadAt),
-          )
-          .slice(0, limit),
-      ),
+    reschedule: ops.reschedule,
+    forget: ops.remove,
+    due: ops.due,
   });
+};
 
 export const MemoryReviewLocations = Layer.suspend(() => memoryReviewLocationsOf(new Map()));

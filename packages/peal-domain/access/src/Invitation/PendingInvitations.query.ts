@@ -15,7 +15,7 @@ import { InvitationId } from "./Invitation.id.ts";
 import { Invitee } from "./Invitee.ts";
 
 /** One invitation still waiting for an answer, with the address it went to opened. */
-export const PendingInvitation = Schema.Struct({
+const PendingInvitation = Schema.Struct({
   invitationId: InvitationId,
   /** The address it went to; null once its key is shredded. */
   email: Schema.NullOr(Schema.String),
@@ -23,7 +23,7 @@ export const PendingInvitation = Schema.Struct({
   invitedBy: UserId,
   expiresAt: Schema.DateTimeUtc,
 });
-export type PendingInvitation = typeof PendingInvitation.Type;
+type PendingInvitation = typeof PendingInvitation.Type;
 
 /**
  * The workspace's invitations still waiting for an answer, each with the

@@ -10,7 +10,7 @@ import { readMessages } from "../Permissions.ts";
 import { SocialAccount } from "./SocialAccount.aggregate.ts";
 import { SocialAccountNotFound } from "./SocialAccountNotFound.rejection.ts";
 
-export const MessagingState = Schema.Union([
+const MessagingState = Schema.Union([
   Schema.TaggedStruct("Off", { workspaceId: Schema.NullOr(WorkspaceId) }),
   Schema.TaggedStruct("On", {
     workspaceId: WorkspaceId,
@@ -18,7 +18,7 @@ export const MessagingState = Schema.Union([
     nextReadAt: Schema.DateTimeUtc,
   }),
 ]);
-export type MessagingState = typeof MessagingState.Type;
+type MessagingState = typeof MessagingState.Type;
 
 /**
  * A social account's messages as its workspace's members see them: off, or on,

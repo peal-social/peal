@@ -84,7 +84,7 @@ interface Stored extends Issue {
 export const MemoryNoticeIndex = Layer.suspend(() => memoryNoticeIndex());
 
 /** An index in memory, for stories and tests. */
-export const memoryNoticeIndex = () => {
+const memoryNoticeIndex = () => {
   const notices = new Map<string, Stored>();
   const readers = new Map<string, { noticeId: NoticeId; userId: UserId; read: boolean }>();
   const inboxes = new Map<string, { readUpTo: DateTime.Utc | null; forgotten: boolean }>();

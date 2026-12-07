@@ -3,8 +3,8 @@ import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
 /** Billing's two meters of the assistant, in billing's words. */
-export const Meter = Schema.Literals(["assistantRequests", "assistantImages"]);
-export type Meter = typeof Meter.Type;
+const Meter = Schema.Literals(["assistantRequests", "assistantImages"]);
+type Meter = typeof Meter.Type;
 
 const Args = { claimId: Schema.String, workspaceId: WorkspaceId, meter: Meter, units: Schema.Int };
 

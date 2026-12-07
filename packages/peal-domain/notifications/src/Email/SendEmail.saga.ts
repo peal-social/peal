@@ -21,7 +21,7 @@ import { type EmailOutcome, RecordEmail } from "./RecordEmail.command.ts";
  * The waits before each new try while the transport refuses the email for
  * now: about five hours in all, then it is given up.
  */
-export const retries: ReadonlyArray<Duration.Duration> = [
+const retries: ReadonlyArray<Duration.Duration> = [
   Duration.minutes(1),
   Duration.minutes(5),
   Duration.minutes(15),

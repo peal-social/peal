@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { type CalendarDay } from "peal-domain-shared/CalendarDay";
+import { patchEntry } from "peal-domain-shared/MemoryIndex";
 import { pageCursor } from "peal-domain-shared/PageCursor";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
@@ -16,7 +17,7 @@ import { Part } from "../Link/Part.ts";
 import { type ClickRange, inRange } from "./ClickRange.ts";
 
 /** One short link as the index keeps it. In production: today's `short-links.links` row. */
-export const LinkRow = Schema.Struct({
+const LinkRow = Schema.Struct({
   code: ShortCode,
   workspaceId: WorkspaceId,
   socialAccountId: SocialAccountId,
@@ -49,7 +50,7 @@ export const cursorOf = (row: LinkRow): string =>
 export const parseCursor = Schema.decodeUnknownOption(PageCursor.codec);
 
 /** Which of a workspace's links the list shows. */
-export interface LinkFilter {
+interface LinkFilter {
   readonly socialAccountId: Option.Option<SocialAccountId>;
   readonly postId: Option.Option<PostId>;
 }
@@ -89,7 +90,7 @@ const after =
   };
 
 /** An index in memory, for stories and tests. */
-export const memoryLinkIndex = () => {
+const memoryLinkIndex = () => {
   const links = new Map<ShortCode, LinkRow>();
   const days = new Map<ShortCode, Map<CalendarDay, number>>();
   return Layer.succeed(LinkIndex, {
@@ -97,11 +98,7 @@ export const memoryLinkIndex = () => {
       Effect.sync(() => {
         if (!links.has(row.code)) links.set(row.code, row);
       }),
-    setDisabled: (code, disabled) =>
-      Effect.sync(() => {
-        const row = links.get(code);
-        if (row !== undefined) links.set(code, { ...row, disabled });
-      }),
+    setDisabled: (code, disabled) => patchEntry(links, code, { disabled }),
     putDay: (code, day, clicks) =>
       Effect.sync(() => {
         const counts = days.get(code) ?? new Map<CalendarDay, number>();

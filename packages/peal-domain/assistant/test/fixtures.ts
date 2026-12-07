@@ -1,6 +1,4 @@
 import { Story } from "@alchemy.run/domain/Story";
-import * as Effect from "effect/Effect";
-import * as TestClock from "effect/testing/TestClock";
 import { member } from "peal-domain-shared/Actor";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
@@ -38,12 +36,6 @@ export const story = Story.make(Assistant, {
   layer: AssistantHandlers,
   stub: [Keys, Allowance, Generators, Notices],
 });
-
-/** A query's or view's `DateTime.now` reads Effect's Clock: set it with the story's. */
-export const onDay =
-  (time: string) =>
-  <A, E, R>(run: Effect.Effect<A, E, R>) =>
-    TestClock.setTime(Date.parse(time)).pipe(Effect.andThen(run));
 
 export const user = ["assistant:use", "media:upload"];
 export const manager = ["assistant:use", "assistant:configure", "media:upload"];

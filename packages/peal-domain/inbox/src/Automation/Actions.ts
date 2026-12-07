@@ -12,7 +12,7 @@ import { DmNotSupported } from "./DmNotSupported.rejection.ts";
 import { DmButton, DmCard, DmQuickReply, DmRichPayload } from "./DmPayload.ts";
 import { InvalidAutomationAction } from "./InvalidAutomationAction.rejection.ts";
 
-export { DmButton, DmCard, DmQuickReply, DmRichPayload };
+export { DmButton, DmRichPayload };
 
 /**
  * When a public comment reply is posted alongside an automated DM:
@@ -51,19 +51,19 @@ export const defaultTriggers: ReadonlyArray<AutomationTrigger> = ["comment"];
 export const instagramOnlyTrigger = (trigger: AutomationTrigger): boolean => trigger !== "comment";
 
 /** The most variations one automation's public comment reply may hold. */
-export const maxReplyVariations = 20;
+const maxReplyVariations = 20;
 
 /** The longest cooldown window in hours (365 days). */
-export const maxCooldownHours = 24 * 365;
+const maxCooldownHours = 24 * 365;
 
 /** Meta Send API limits for rich DM attachments. */
-export const maxDmButtons = 3;
-export const maxDmQuickReplies = 13;
-export const maxDmCards = 10;
-export const maxDmButtonTitleLength = 20;
-export const maxDmPayloadLength = 1000;
-export const maxDmCardTitleLength = 80;
-export const maxDmCardSubtitleLength = 80;
+const maxDmButtons = 3;
+const maxDmQuickReplies = 13;
+const maxDmCards = 10;
+const maxDmButtonTitleLength = 20;
+const maxDmPayloadLength = 1000;
+const maxDmCardTitleLength = 80;
+const maxDmCardSubtitleLength = 80;
 
 /**
  * How often the same commenter may be answered by one automation:

@@ -1,14 +1,17 @@
 import * as Context from "effect/Context";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { type DataSubject, soleWorkspaces } from "peal-domain-shared/DataSubject";
+import {
+  type DataSubject,
+  inSoleWorkspaces,
+  memoryPersonalDataOf,
+  type PersonalDataPort,
+} from "peal-domain-shared/DataSubject";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Entry } from "./Account/Roster.view.ts";
 
 /** A connected social account, as its workspace's roster lists it: never its tokens. */
-export const AccountCopy = Schema.Struct({
+const AccountCopy = Schema.Struct({
   workspaceId: WorkspaceId,
   socialAccountId: SocialAccountId,
   account: Entry,
@@ -25,20 +28,14 @@ export const Section = Schema.Struct({ accounts: Schema.Array(AccountCopy) });
 export type Section = typeof Section.Type;
 
 /** The accounts of the person's copy, among those read. */
-export const sectionOf = (subject: DataSubject, read: ReadonlyArray<AccountCopy>): Section => {
-  const sole = new Set<string>(soleWorkspaces(subject));
-  return { accounts: read.filter(({ workspaceId }) => sole.has(workspaceId)) };
-};
+export const sectionOf = (subject: DataSubject, read: ReadonlyArray<AccountCopy>): Section => ({
+  accounts: inSoleWorkspaces(subject, read),
+});
 
 /** The social accounts' part of a person's copy of their data. The server implements it, reading as the person. */
-export class PersonalData extends Context.Service<
-  PersonalData,
-  { readonly of: (subject: DataSubject) => Effect.Effect<Section> }
->()("Peal/SocialAccounts/PersonalData") {}
+export class PersonalData extends Context.Service<PersonalData, PersonalDataPort<Section>>()(
+  "Peal/SocialAccounts/PersonalData",
+) {}
 
 /** Over accounts held in memory, for stories and tests. */
-export const memoryPersonalData = (read: ReadonlyArray<AccountCopy>) =>
-  Layer.succeed(
-    PersonalData,
-    PersonalData.of({ of: (subject) => Effect.succeed(sectionOf(subject, read)) }),
-  );
+export const memoryPersonalData = memoryPersonalDataOf(PersonalData, sectionOf);

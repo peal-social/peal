@@ -1,11 +1,12 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
+import { countsAsRateLimited } from "peal-domain-shared/Send";
 import { Article } from "../Article/Article.aggregate.ts";
 import { callOf } from "../Article/State.ts";
 import type { After, Settlement } from "./Call.ts";
 import { ArticleSettled, CallEnded, EndCall, SitePostClaimed } from "./EndCall.command.ts";
-import { countsAsRateLimited, countsAsUnavailable, type Next, nextAfter } from "./Retries.ts";
+import { countsAsUnavailable, type Next, nextAfter } from "./Retries.ts";
 import { SitePost } from "./SitePost.aggregate.ts";
 import { sitePostIdOf } from "./SitePost.id.ts";
 

@@ -10,7 +10,7 @@ export class ReplyWithdrawn extends Domain.Event("ReplyWithdrawn", {}) {}
 export class WithdrawalFailed extends Domain.Event("WithdrawalFailed", { reason: FailureReason }) {}
 
 /** How asking Google ended. */
-export const WithdrawalOutcome = Schema.Union([
+const WithdrawalOutcome = Schema.Union([
   Schema.TaggedStruct("Done", {}),
   Schema.TaggedStruct("Failed", { reason: FailureReason }),
 ]);

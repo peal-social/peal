@@ -2,23 +2,17 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { endpointDocs, groupDocs } from "./docs-link.ts";
 import { workspaceErrors, workspaceHeaders } from "./Errors.ts";
 
 // The workspace a request acts in, its members, and what its plan uses and
 // allows: `/api/v1/workspace`, `/api/v1/members`, `/api/v1/usage`.
 
-export const RoleSchema = Schema.Literals([
-  "owner",
-  "admin",
-  "editor",
-  "contributor",
-  "viewer",
-]).annotate({
+const RoleSchema = Schema.Literals(["owner", "admin", "editor", "contributor", "viewer"]).annotate({
   identifier: "Role",
 });
 
-export const WorkspaceSchema = Schema.Struct({
+const WorkspaceSchema = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   slug: Schema.String,
@@ -26,11 +20,11 @@ export const WorkspaceSchema = Schema.Struct({
   twoStepRequired: Schema.Boolean,
 }).annotate({ identifier: "Workspace" });
 
-export const MemberSchema = Schema.Struct({ userId: Schema.String, role: RoleSchema }).annotate({
+const MemberSchema = Schema.Struct({ userId: Schema.String, role: RoleSchema }).annotate({
   identifier: "Member",
 });
 
-export const MembersSchema = Schema.Struct({ items: Schema.Array(MemberSchema) }).annotate({
+const MembersSchema = Schema.Struct({ items: Schema.Array(MemberSchema) }).annotate({
   identifier: "Members",
 });
 
@@ -54,20 +48,17 @@ export class WorkspaceGroup extends HttpApiGroup.make("workspace")
       success: MembersSchema,
       error: workspaceErrors,
     }).annotateMerge(
-      OpenApi.annotations({
-        summary: "List the members",
-        description:
-          "Lists the workspace's members, each user id with their role. Needs member:read, which every role holds.",
-      }),
+      endpointDocs(
+        "List the members",
+        "Lists the workspace's members, each user id with their role. Needs member:read, which every role holds.",
+      ),
     ),
   )
-  .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/peal-creative/workspace", "Workspace") }),
-  )
+  .annotateMerge(groupDocs("/peal-creative/workspace", "Workspace"))
   .prefix("/api/v1") {}
 
 /** One meter of a month: what was used, and what was billed past what the plan includes. */
-export const MeterSchema = Schema.Struct({
+const MeterSchema = Schema.Struct({
   used: Schema.Int,
   billed: Schema.Int,
   /** What `billed` costs, in US dollar cents. */
@@ -77,7 +68,7 @@ export const MeterSchema = Schema.Struct({
 /** A limit of the plan; null for none. */
 const limit = Schema.NullOr(Schema.Int);
 
-export const UsageSchema = Schema.Struct({
+const UsageSchema = Schema.Struct({
   /** The month, `2026-12`, in UTC. */
   month: Schema.String,
   /** Whether this server bills; when it does not, nothing is limited. */
@@ -121,16 +112,11 @@ export class UsageGroup extends HttpApiGroup.make("usage")
       success: UsageSchema,
       error: workspaceErrors,
     }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Get the usage and limits",
-        description:
-          "Answers a month's usage of the customer that pays for the workspace, meter by meter, what it costs past what is included, the bytes the workspace's files count, and the plan's limits. Needs billing:read in the workspace that pays.",
-      }),
+      endpointDocs(
+        "Get the usage and limits",
+        "Answers a month's usage of the customer that pays for the workspace, meter by meter, what it costs past what is included, the bytes the workspace's files count, and the plan's limits. Needs billing:read in the workspace that pays.",
+      ),
     ),
   )
-  .annotateMerge(
-    OpenApi.annotations({
-      externalDocs: docsLink("/peal-creative/workspace/billing", "Plans and billing"),
-    }),
-  )
+  .annotateMerge(groupDocs("/peal-creative/workspace/billing", "Plans and billing"))
   .prefix("/api/v1/usage") {}

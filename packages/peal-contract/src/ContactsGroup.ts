@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { endpointDocs, groupDocs } from "./docs-link.ts";
 import {
   commandHeaders,
   ContactNotFound,
@@ -16,16 +16,23 @@ import {
 } from "./Errors.ts";
 import { nextCursor, pageQuery } from "./Page.ts";
 import { InboxPlatformSchema } from "./platform.ts";
+import {
+  nonEmptyString,
+  nullableOptionalString,
+  optionalFlag,
+  optionalNonEmptyString,
+  optionalStringList,
+} from "./SchemaFields.ts";
 
 // Cross-channel audience CRM (`/api/v1/contacts`) and workspace custom field
 // definitions (`/api/v1/custom-fields`).
 
 export const defaultContactPageSize = 30;
-export const maxContactPageSize = 100;
+const maxContactPageSize = 100;
 export const defaultAutocompleteLimit = 10;
-export const maxAutocompleteLimit = 25;
+const maxAutocompleteLimit = 25;
 
-export const CustomFieldTypeSchema = Schema.Literals([
+const CustomFieldTypeSchema = Schema.Literals([
   "text",
   "number",
   "boolean",
@@ -37,7 +44,7 @@ export const CustomFieldTypeSchema = Schema.Literals([
     "Value type enforced for a workspace custom field: `text`, `number`, `boolean`, `date`, or `select`.",
 });
 
-export const CustomFieldValueSchema = Schema.Union([
+const CustomFieldValueSchema = Schema.Union([
   Schema.String,
   Schema.Number,
   Schema.Boolean,
@@ -65,7 +72,7 @@ export const ContactChannelSchema = Schema.Struct({
   description: "One cross-channel platform identity linked to a contact.",
 });
 
-export const ContactChannelInputSchema = Schema.Struct({
+const ContactChannelInputSchema = Schema.Struct({
   platform: InboxPlatformSchema.annotateKey({
     description: "Platform for the linked channel identity.",
   }),
@@ -113,7 +120,7 @@ export const ContactSchema = Schema.Struct({
     "A cross-channel audience contact with tags, consent state, channels, and custom field values.",
 });
 
-export const ContactListResponseSchema = Schema.Struct({
+const ContactListResponseSchema = Schema.Struct({
   items: Schema.Array(ContactSchema).annotateKey({
     description:
       "Contacts ordered by most recent interaction (`lastInteractionAt` / `createdAt` descending).",
@@ -124,7 +131,7 @@ export const ContactListResponseSchema = Schema.Struct({
   description: "One page of workspace contacts.",
 });
 
-export const ContactAutocompleteResponseSchema = Schema.Struct({
+const ContactAutocompleteResponseSchema = Schema.Struct({
   items: Schema.Array(ContactSchema).annotateKey({
     description: "Matching contacts for autocomplete.",
   }),
@@ -133,7 +140,7 @@ export const ContactAutocompleteResponseSchema = Schema.Struct({
   description: "Typeahead contact matches.",
 });
 
-export const ContactChannelsResponseSchema = Schema.Struct({
+const ContactChannelsResponseSchema = Schema.Struct({
   /** Peal contact identifier. */
   contactId: Schema.String,
   items: Schema.Array(ContactChannelSchema).annotateKey({
@@ -144,7 +151,7 @@ export const ContactChannelsResponseSchema = Schema.Struct({
   description: "All cross-channel platform identities linked to one contact.",
 });
 
-export const ContactListQuerySchema = Schema.Struct({
+const ContactListQuerySchema = Schema.Struct({
   ...pageQuery(maxContactPageSize),
   /** Case-insensitive search across display name, email, phone, tags, and channel handles. */
   search: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
@@ -160,7 +167,7 @@ export const ContactListQuerySchema = Schema.Struct({
   }),
 });
 
-export const ContactAutocompleteQuerySchema = Schema.Struct({
+const ContactAutocompleteQuerySchema = Schema.Struct({
   /** Search prefix or substring matched against name, email, phone, and handles. */
   q: Schema.String.check(Schema.isMaxLength(200)),
   /** Maximum results to return (1–25, defaults to 10). */
@@ -173,7 +180,7 @@ export const ContactAutocompleteQuerySchema = Schema.Struct({
   ),
 });
 
-export const CreateContactBodySchema = Schema.Struct({
+const CreateContactBodySchema = Schema.Struct({
   displayName: Schema.String.check(Schema.isMaxLength(200)).pipe(Schema.NullOr, Schema.optionalKey),
   email: Schema.String.check(Schema.isMaxLength(320)).pipe(Schema.NullOr, Schema.optionalKey),
   phone: Schema.String.check(Schema.isMaxLength(64)).pipe(Schema.NullOr, Schema.optionalKey),
@@ -188,34 +195,37 @@ export const CreateContactBodySchema = Schema.Struct({
   description: "Fields for creating a workspace contact.",
 });
 
-export const UpdateContactBodySchema = Schema.Struct({
-  displayName: Schema.String.check(Schema.isMaxLength(200)).pipe(Schema.NullOr, Schema.optionalKey),
-  email: Schema.String.check(Schema.isMaxLength(320)).pipe(Schema.NullOr, Schema.optionalKey),
-  phone: Schema.String.check(Schema.isMaxLength(64)).pipe(Schema.NullOr, Schema.optionalKey),
-  notes: Schema.String.check(Schema.isMaxLength(4000)).pipe(Schema.NullOr, Schema.optionalKey),
-  tags: Schema.String.check(Schema.isMaxLength(64)).pipe(Schema.Array, Schema.optionalKey),
-  isSubscribed: Schema.optionalKey(Schema.Boolean),
+const contactAudienceFields = {
+  /** Required when `action` is `addTags` or `removeTags`. */
+  tags: optionalStringList(64),
+  /** Required when `action` is `setSubscribed`. */
+  isSubscribed: optionalFlag,
+};
+
+const UpdateContactBodySchema = Schema.Struct({
+  displayName: nullableOptionalString(200),
+  email: nullableOptionalString(320),
+  phone: nullableOptionalString(64),
+  notes: nullableOptionalString(4000),
+  ...contactAudienceFields,
 }).annotate({
   identifier: "UpdateContactBody",
   description: "Partial fields to update on a contact.",
 });
 
-export const BulkContactsBodySchema = Schema.Struct({
+const BulkContactsBodySchema = Schema.Struct({
   /** Contact identifiers in this workspace to apply the bulk action to (1–200). */
   contactIds: Schema.Array(Schema.String).check(Schema.isMinLength(1), Schema.isMaxLength(200)),
   action: Schema.Literals(["addTags", "removeTags", "setSubscribed", "delete"]).annotateKey({
     description: "Bulk operation: `addTags`, `removeTags`, `setSubscribed`, or `delete`.",
   }),
-  /** Required when `action` is `addTags` or `removeTags`. */
-  tags: Schema.String.check(Schema.isMaxLength(64)).pipe(Schema.Array, Schema.optionalKey),
-  /** Required when `action` is `setSubscribed`. */
-  isSubscribed: Schema.optionalKey(Schema.Boolean),
+  ...contactAudienceFields,
 }).annotate({
   identifier: "BulkContactsBody",
   description: "Bulk tag, subscription, or delete operation over up to 200 contacts.",
 });
 
-export const BulkContactsResponseSchema = Schema.Struct({
+const BulkContactsResponseSchema = Schema.Struct({
   /** Number of contacts in this workspace affected by the operation. */
   affected: Schema.Int,
 }).annotate({
@@ -223,7 +233,7 @@ export const BulkContactsResponseSchema = Schema.Struct({
   description: "Result of a bulk contacts operation.",
 });
 
-export const SetContactFieldBodySchema = Schema.Struct({
+const SetContactFieldBodySchema = Schema.Struct({
   value: CustomFieldValueSchema.annotateKey({
     description:
       "Value to store for this contact's custom field (validated against the field definition's type).",
@@ -256,7 +266,7 @@ export const CustomFieldSchema = Schema.Struct({
   description: "A workspace-level custom field definition for CRM contacts.",
 });
 
-export const CustomFieldListResponseSchema = Schema.Struct({
+const CustomFieldListResponseSchema = Schema.Struct({
   items: Schema.Array(CustomFieldSchema).annotateKey({
     description: "Workspace custom field definitions ordered by slug.",
   }),
@@ -265,9 +275,15 @@ export const CustomFieldListResponseSchema = Schema.Struct({
   description: "All custom field definitions configured for the workspace.",
 });
 
-export const CreateCustomFieldBodySchema = Schema.Struct({
+const customFieldMetadataFields = {
+  description: nullableOptionalString(500),
+  /** Allowed options when `type` is `select`. */
+  options: nonEmptyString(100).pipe(Schema.Array, Schema.optionalKey),
+};
+
+const CreateCustomFieldBodySchema = Schema.Struct({
   /** Human-readable name of the field (1–100 chars). */
-  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
+  name: nonEmptyString(100),
   /** Unique lowercase slug (`^[a-z][a-z0-9_]{0,63}$`). */
   slug: Schema.String.check(
     Schema.isMinLength(1),
@@ -277,24 +293,15 @@ export const CreateCustomFieldBodySchema = Schema.Struct({
   type: CustomFieldTypeSchema.annotateKey({
     description: "Value type enforced for this field.",
   }),
-  description: Schema.String.check(Schema.isMaxLength(500)).pipe(Schema.NullOr, Schema.optionalKey),
-  /** Allowed options when `type` is `select`. */
-  options: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)).pipe(
-    Schema.Array,
-    Schema.optionalKey,
-  ),
+  ...customFieldMetadataFields,
 }).annotate({
   identifier: "CreateCustomFieldBody",
   description: "Schema for defining a new workspace custom field.",
 });
 
-export const UpdateCustomFieldBodySchema = Schema.Struct({
-  name: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100))),
-  description: Schema.String.check(Schema.isMaxLength(500)).pipe(Schema.NullOr, Schema.optionalKey),
-  options: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)).pipe(
-    Schema.Array,
-    Schema.optionalKey,
-  ),
+const UpdateCustomFieldBodySchema = Schema.Struct({
+  name: optionalNonEmptyString(100),
+  ...customFieldMetadataFields,
 }).annotate({
   identifier: "UpdateCustomFieldBody",
   description: "Fields to update on an existing custom field definition.",
@@ -461,19 +468,18 @@ export class ContactsGroup extends HttpApiGroup.make("contacts")
       success: ContactSchema,
       error: [ContactNotFound, ...workspaceErrors],
     }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "contactsDeleteField",
-        summary: "Delete a contact custom field value",
-        description: "Removes a custom field value from a contact. Needs `inbox:reply`.",
-      }),
+      endpointDocs(
+        "Delete a contact custom field value",
+        "Removes a custom field value from a contact. Needs `inbox:reply`.",
+        "contactsDeleteField",
+      ),
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({
+    groupDocs("/peal-api/inbox#contacts-broadcasts", "Contacts CRM API", {
       title: "Contacts",
       description:
         "Manage cross-channel inbox contacts, audience tags, subscription consent (`isSubscribed`), linked identities, and per-contact custom field values.",
-      externalDocs: docsLink("/peal-api/inbox#contacts-broadcasts", "Contacts CRM API"),
     }),
   ) {}
 
@@ -533,18 +539,16 @@ export class CustomFieldsGroup extends HttpApiGroup.make("customFields")
       success: HttpApiSchema.NoContent,
       error: [CustomFieldNotFound, ...workspaceErrors],
     }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "customFieldsDelete",
-        summary: "Delete a custom field definition",
-        description:
-          "Deletes a custom field definition and clears all stored values for that field across the workspace's contacts. Needs `inbox:reply`.",
-      }),
+      endpointDocs(
+        "Delete a custom field definition",
+        "Deletes a custom field definition and clears all stored values for that field across the workspace's contacts. Needs `inbox:reply`.",
+        "customFieldsDelete",
+      ),
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({
+    groupDocs("/peal-api/inbox#contacts-broadcasts", "Custom fields API", {
       title: "Custom Fields",
       description: "Define and manage typed custom fields for workspace CRM contacts.",
-      externalDocs: docsLink("/peal-api/inbox#contacts-broadcasts", "Custom fields API"),
     }),
   ) {}

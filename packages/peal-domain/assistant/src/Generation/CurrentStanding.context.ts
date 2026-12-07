@@ -8,8 +8,8 @@ import * as Schema from "effect/Schema";
  * Nothing of a generation is metered, but a slideshow on a server that
  * bills needs a payment method.
  */
-export const Standing = Schema.Struct({ billed: Schema.Boolean, paymentMethod: Schema.Boolean });
-export type Standing = typeof Standing.Type;
+const Standing = Schema.Struct({ billed: Schema.Boolean, paymentMethod: Schema.Boolean });
+type Standing = typeof Standing.Type;
 
 export class CurrentStanding extends Domain.RequestContext<CurrentStanding>()(
   "Peal/Assistant/CurrentStanding",

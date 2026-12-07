@@ -12,7 +12,7 @@ export const defaultLeadPageSize = 50;
 
 // --- Lead Forms & Leads ----------------------------------------------------
 
-export const AdLeadFormQuestionSchema = Schema.Struct({
+const AdLeadFormQuestionSchema = Schema.Struct({
   key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
   type: Schema.Literals([
     "EMAIL",
@@ -68,9 +68,8 @@ export const CreateAdLeadFormSchema = Schema.Struct({
   identifier: "CreateAdLeadForm",
   description: "Create a native lead generation form on a page or organization.",
 });
-export type CreateAdLeadForm = typeof CreateAdLeadFormSchema.Type;
 
-export const AdLeadFieldSchema = Schema.Struct({
+const AdLeadFieldSchema = Schema.Struct({
   name: Schema.String,
   values: Schema.Array(Schema.String),
 }).annotate({
@@ -79,7 +78,7 @@ export const AdLeadFieldSchema = Schema.Struct({
 });
 export type AdLeadField = typeof AdLeadFieldSchema.Type;
 
-export const AdLeadStatusSchema = Schema.Literals([
+const AdLeadStatusSchema = Schema.Literals([
   "new",
   "contacted",
   "qualified",
@@ -119,7 +118,6 @@ export const CreateTestLeadSchema = Schema.Struct({
   identifier: "CreateTestLead",
   description: "Create a synthetic test lead on a lead generation form.",
 });
-export type CreateTestLead = typeof CreateTestLeadSchema.Type;
 
 export const UpdateAdLeadSchema = Schema.Struct({
   adAccountId: Schema.String,
@@ -130,11 +128,10 @@ export const UpdateAdLeadSchema = Schema.Struct({
   identifier: "UpdateAdLead",
   description: "Update workspace CRM status or notes for a lead.",
 });
-export type UpdateAdLead = typeof UpdateAdLeadSchema.Type;
 
 // --- Messaging & Call Ads --------------------------------------------------
 
-export const AdMessagingChannelSchema = Schema.Literals([
+const AdMessagingChannelSchema = Schema.Literals([
   "whatsapp",
   "messenger",
   "instagramDirect",
@@ -142,7 +139,23 @@ export const AdMessagingChannelSchema = Schema.Literals([
   identifier: "AdMessagingChannel",
   description: "Messaging destination channel (`whatsapp`, `messenger`, or `instagramDirect`).",
 });
-export type AdMessagingChannel = typeof AdMessagingChannelSchema.Type;
+
+const directResponseAdCommonFields = {
+  budget: AdBudgetInputSchema,
+  currency: Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/u)),
+  startsAt: Schema.DateTimeUtc.pipe(Schema.NullOr, Schema.optionalKey),
+  endsAt: Schema.DateTimeUtc,
+  targeting: AdTargetingSpecSchema,
+  creative: AdCreativeSpecSchema,
+  bidStrategy: Schema.optionalKey(AdBidStrategySchema),
+  bidAmount: Schema.optionalKey(Schema.Int),
+  specialAdCategory: Schema.optionalKey(Schema.String),
+  beneficiary: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  payer: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  commitmentId: Schema.optionalKey(Schema.String),
+  activate: Schema.optionalKey(Schema.Boolean),
+  validateOnly: Schema.optionalKey(Schema.Boolean),
+};
 
 export const CreateMessagingAdSchema = Schema.Struct({
   adAccountId: Schema.String,
@@ -151,26 +164,12 @@ export const CreateMessagingAdSchema = Schema.Struct({
   pageId: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1))),
   whatsappPhoneNumber: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
   welcomeMessage: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1000))),
-  budget: AdBudgetInputSchema,
-  currency: Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/u)),
-  startsAt: Schema.DateTimeUtc.pipe(Schema.NullOr, Schema.optionalKey),
-  endsAt: Schema.DateTimeUtc,
-  targeting: AdTargetingSpecSchema,
-  creative: AdCreativeSpecSchema,
-  bidStrategy: Schema.optionalKey(AdBidStrategySchema),
-  bidAmount: Schema.optionalKey(Schema.Int),
-  specialAdCategory: Schema.optionalKey(Schema.String),
-  beneficiary: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
-  payer: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
-  commitmentId: Schema.optionalKey(Schema.String),
-  activate: Schema.optionalKey(Schema.Boolean),
-  validateOnly: Schema.optionalKey(Schema.Boolean),
+  ...directResponseAdCommonFields,
 }).annotate({
   identifier: "CreateMessagingAd",
   description:
     "Create a Click-to-WhatsApp, Click-to-Messenger, or Click-to-Instagram-Direct messaging ad atomically under the account's spending ceiling (created PAUSED by default).",
 });
-export type CreateMessagingAd = typeof CreateMessagingAdSchema.Type;
 
 export const CreateCallAdSchema = Schema.Struct({
   adAccountId: Schema.String,
@@ -178,26 +177,12 @@ export const CreateCallAdSchema = Schema.Struct({
   phoneNumber: Schema.String.check(Schema.isMinLength(5), Schema.isMaxLength(64)),
   countryCode: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[A-Z]{2}$/u))),
   pageId: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1))),
-  budget: AdBudgetInputSchema,
-  currency: Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/u)),
-  startsAt: Schema.DateTimeUtc.pipe(Schema.NullOr, Schema.optionalKey),
-  endsAt: Schema.DateTimeUtc,
-  targeting: AdTargetingSpecSchema,
-  creative: AdCreativeSpecSchema,
-  bidStrategy: Schema.optionalKey(AdBidStrategySchema),
-  bidAmount: Schema.optionalKey(Schema.Int),
-  specialAdCategory: Schema.optionalKey(Schema.String),
-  beneficiary: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
-  payer: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
-  commitmentId: Schema.optionalKey(Schema.String),
-  activate: Schema.optionalKey(Schema.Boolean),
-  validateOnly: Schema.optionalKey(Schema.Boolean),
+  ...directResponseAdCommonFields,
 }).annotate({
   identifier: "CreateCallAd",
   description:
     "Create a Click-to-Call ad atomically under the account's spending ceiling (created PAUSED by default).",
 });
-export type CreateCallAd = typeof CreateCallAdSchema.Type;
 
 // --- Pixels / Tracking Tags & Conversions API ------------------------------
 
@@ -258,7 +243,7 @@ export const UpdateTrackingTagSchema = Schema.Struct({
   description: "Update a tracking tag's name or automatic matching settings.",
 });
 
-export const TrackingTagDiagnosticSchema = Schema.Struct({
+const TrackingTagDiagnosticSchema = Schema.Struct({
   key: Schema.String,
   title: Schema.String,
   result: Schema.String,
@@ -277,7 +262,7 @@ export const TrackingTagDiagnosticsSchema = Schema.Struct({
   description: "Diagnostic checks for a tracking tag.",
 });
 
-export const TrackingTagStatSchema = Schema.Struct({
+const TrackingTagStatSchema = Schema.Struct({
   event: Schema.String,
   count: Schema.Int,
   period: Schema.NullOr(Schema.String),
@@ -310,7 +295,7 @@ export const TrackingTagEventsSchema = Schema.Struct({
   description: "Distinct conversion event types recently observed on a tracking tag.",
 });
 
-export const ConversionUserDataSchema = Schema.Struct({
+const ConversionUserDataSchema = Schema.Struct({
   email: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(320))),
   phone: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64))),
   firstName: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(128))),
@@ -329,9 +314,8 @@ export const ConversionUserDataSchema = Schema.Struct({
   description:
     "Customer matching parameters for server-side Conversions API. PII fields are normalized and SHA-256 hashed server-side before leaving Peal and never stored.",
 });
-export type ConversionUserData = typeof ConversionUserDataSchema.Type;
 
-export const ConversionEventInputSchema = Schema.Struct({
+const ConversionEventInputSchema = Schema.Struct({
   eventId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
   eventName: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
   eventTime: Schema.DateTimeUtc,
@@ -363,7 +347,6 @@ export const SendConversionEventsSchema = Schema.Struct({
   description:
     "Forward deduplicated server-side conversion events to the connected ad network (Meta CAPI, Google, LinkedIn, TikTok, etc.).",
 });
-export type SendConversionEvents = typeof SendConversionEventsSchema.Type;
 
 export const SendConversionEventsResultSchema = Schema.Struct({
   adAccountId: Schema.String,
@@ -379,4 +362,3 @@ export const SendConversionEventsResultSchema = Schema.Struct({
   description:
     "Outcome of forwarding server-side conversion events, including deduplication counts and Event Match Quality feedback.",
 });
-export type SendConversionEventsResult = typeof SendConversionEventsResultSchema.Type;

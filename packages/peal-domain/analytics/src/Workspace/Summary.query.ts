@@ -1,14 +1,12 @@
 import * as Domain from "@alchemy.run/domain";
-import * as Effect from "effect/Effect";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
-import { memberWith } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
-import { readAnalytics } from "../Permissions.ts";
 import { PostLedger } from "../Post/PostLedger.projection.ts";
-import { checkRange, InvalidRange, maxRangeDays } from "../Range.ts";
-import { Snapshots, WorkspaceSummary } from "../Snapshots.ts";
+import { InvalidRange, maxRangeDays } from "../Range.ts";
+import { WorkspaceSummary } from "../Snapshots.ts";
 import { SocialAccountLedger } from "../SocialAccount/SocialAccountLedger.projection.ts";
+import { workspaceRangeHandler } from "./RangeQuery.ts";
 
 /** The caller's workspace over a range of days: each social account still in it, and the whole. */
 export class Summary extends Domain.Query(
@@ -27,13 +25,5 @@ export class Summary extends Domain.Query(
 
 /** A member with analytics:read reads their own workspace's summary, and no other's. */
 export const SummaryLive = Summary.toLayer(
-  Effect.gen(function* () {
-    const snapshots = yield* Snapshots;
-    return Effect.fn(function* (range) {
-      const actor = yield* memberWith(readAnalytics);
-      const invalid = checkRange(range);
-      if (invalid !== undefined) return yield* invalid;
-      return yield* snapshots.summary(actor.workspaceId, { from: range.from, to: range.to });
-    });
-  }),
+  workspaceRangeHandler((snapshots, workspaceId, range) => snapshots.summary(workspaceId, range)),
 );

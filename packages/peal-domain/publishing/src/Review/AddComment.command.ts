@@ -16,7 +16,7 @@ import { ThreadId } from "./Thread.id.ts";
  * a quote so the comment still means something once the text changes, and
  * where they started when it was written.
  */
-export const Selection = Schema.Struct({
+const Selection = Schema.Struct({
   quote: Schema.String,
   start: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 });

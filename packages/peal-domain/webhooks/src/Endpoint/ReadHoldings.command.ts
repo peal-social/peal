@@ -11,7 +11,7 @@ import { SecretId } from "./Secret.ts";
  * handles of the secrets it signs with, its header set and the origin of
  * its address. Handles only, never a secret or a value.
  */
-export const Holdings = Schema.Struct({
+const Holdings = Schema.Struct({
   state: Schema.Literals(["Absent", "Registered", "Deleted"]),
   workspaceId: Schema.NullOr(WorkspaceId),
   secretIds: Schema.Array(SecretId),

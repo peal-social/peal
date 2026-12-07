@@ -8,11 +8,11 @@ import { SitePlatform } from "../Article/SiteRules.ts";
  * knows it: a website of a workspace, on its platform, or missing (gone,
  * never connected, or a social account, which never takes articles).
  */
-export const SiteAnswer = Schema.Union([
+const SiteAnswer = Schema.Union([
   Schema.TaggedStruct("Found", { workspaceId: WorkspaceId, platform: SitePlatform }),
   Schema.TaggedStruct("Missing", {}),
 ]);
-export type SiteAnswer = typeof SiteAnswer.Type;
+type SiteAnswer = typeof SiteAnswer.Type;
 
 /** The answer `Sites` provides; `decide` reads it as it reads the actor. */
 export class SiteSocialAccount extends Domain.RequestContext<SiteSocialAccount>()(

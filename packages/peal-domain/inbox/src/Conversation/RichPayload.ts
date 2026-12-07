@@ -1,10 +1,11 @@
 import * as Schema from "effect/Schema";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
+import { PostbackButton, UrlButton } from "../Automation/DmPayload.ts";
 import type { Platform } from "../Platform.ts";
 import { PayloadNotSupported } from "./PayloadNotSupported.rejection.ts";
 
 /** Supported direct message attachment categories. */
-export const MessageAttachmentType = Schema.Literals(["image", "video", "audio", "file"]);
+const MessageAttachmentType = Schema.Literals(["image", "video", "audio", "file"]);
 export type MessageAttachmentType = typeof MessageAttachmentType.Type;
 
 /** Outbound attachment reference: either a Peal media library asset (`mediaId`) or a public HTTPS URL (`attachmentUrl`). */
@@ -30,16 +31,8 @@ export type InboundAttachment = typeof InboundAttachment.Type;
 
 /** An interactive button on a direct message or card (URL, postback, or phone on Facebook). */
 export const MessageButton = Schema.Union([
-  Schema.Struct({
-    type: Schema.Literal("url"),
-    title: Schema.String,
-    url: Schema.String,
-  }),
-  Schema.Struct({
-    type: Schema.Literal("postback"),
-    title: Schema.String,
-    payload: Schema.String,
-  }),
+  UrlButton,
+  PostbackButton,
   Schema.Struct({
     type: Schema.Literal("phone"),
     title: Schema.String,
@@ -67,21 +60,21 @@ export const MessageCard = Schema.Struct({
 export type MessageCard = typeof MessageCard.Type;
 
 /** One parameter inside a structured message template component. */
-export const MessageTemplateParameter = Schema.Struct({
+const MessageTemplateParameter = Schema.Struct({
   type: Schema.Literals(["text", "image", "video", "document", "currency", "date_time"]),
   text: Schema.optionalKey(Schema.String),
   url: Schema.optionalKey(Schema.String),
 });
-export type MessageTemplateParameter = typeof MessageTemplateParameter.Type;
+type MessageTemplateParameter = typeof MessageTemplateParameter.Type;
 
 /** One component inside an approved message template (`header`, `body`, or `button`). */
-export const MessageTemplateComponent = Schema.Struct({
+const MessageTemplateComponent = Schema.Struct({
   type: Schema.Literals(["header", "body", "button"]),
   subType: Schema.optionalKey(Schema.Literals(["quick_reply", "url"])),
   index: Schema.optionalKey(Schema.Int),
   parameters: MessageTemplateParameter.pipe(Schema.Array, Schema.optionalKey),
 });
-export type MessageTemplateComponent = typeof MessageTemplateComponent.Type;
+type MessageTemplateComponent = typeof MessageTemplateComponent.Type;
 
 /** Approved template payload for platforms requiring templates outside customer service windows (WhatsApp). */
 export const MessageTemplate = Schema.Struct({
@@ -103,11 +96,11 @@ export interface RichMessagePayload {
 export const maxButtons = 3;
 export const maxQuickReplies = 13;
 export const maxCards = 10;
-export const maxButtonTitleLength = 20;
-export const maxQuickReplyTitleLength = 20;
-export const maxCardTitleLength = 80;
-export const maxCardSubtitleLength = 80;
-export const maxPayloadLength = 1_000;
+const maxButtonTitleLength = 20;
+const maxQuickReplyTitleLength = 20;
+const maxCardTitleLength = 80;
+const maxCardSubtitleLength = 80;
+const maxPayloadLength = 1_000;
 
 const isHttpsUrl = (raw: string): boolean => {
   try {

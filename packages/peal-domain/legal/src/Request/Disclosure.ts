@@ -17,14 +17,14 @@ import { RequestId } from "./Request.id.ts";
  * which say which hold answered, and each category the request covers; null
  * for one it does not. A category covered whose term is over is empty.
  */
-export const DisclosedAccount = Schema.Struct({
+const DisclosedAccount = Schema.Struct({
   userId: UserId,
   closedAt: Schema.DateTimeUtc,
   identity: Schema.NullOr(Identity.value),
   identifiers: SignIn.pipe(Schema.Array, Schema.NullOr),
   payments: Schema.NullOr(Payments.value),
 });
-export type DisclosedAccount = typeof DisclosedAccount.Type;
+type DisclosedAccount = typeof DisclosedAccount.Type;
 
 /**
  * What an answer hands over: the closed accounts the request names, and the
@@ -38,7 +38,7 @@ export const Disclosure = Schema.Struct({
   /** Null when the request did not cover connections. */
   connections: Connection.pipe(Schema.Array, Schema.NullOr),
 });
-export type Disclosure = typeof Disclosure.Type;
+type Disclosure = typeof Disclosure.Type;
 
 const before = (a: DateTime.Utc, b: DateTime.Utc) =>
   DateTime.toEpochMillis(a) <= DateTime.toEpochMillis(b);

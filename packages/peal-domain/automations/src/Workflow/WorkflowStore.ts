@@ -24,14 +24,14 @@ export const WorkflowRow = Schema.Struct({
 export type WorkflowRow = typeof WorkflowRow.Type;
 
 /** Status of one workflow execution instance. */
-export const WorkflowExecutionStatus = Schema.Literals([
+const WorkflowExecutionStatus = Schema.Literals([
   "running",
   "waiting",
   "completed",
   "failed",
   "skipped",
 ]);
-export type WorkflowExecutionStatus = typeof WorkflowExecutionStatus.Type;
+type WorkflowExecutionStatus = typeof WorkflowExecutionStatus.Type;
 
 /** Persisted workflow execution state (supports pausing for `delay` and `wait_for_reply`). */
 export const WorkflowExecutionRow = Schema.Struct({

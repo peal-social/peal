@@ -2,10 +2,11 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
+import { unavailableBackoff } from "peal-domain-shared/Send";
 import { assetsOf, Body, bodyWithout, maxBodyDepth } from "../src/Article/Body.ts";
 import { assetsShown } from "../src/Article/Content.ts";
 import { hashnodeSlugOf } from "../src/Article/SiteRules.ts";
-import { nextAfter, unavailableBackoff } from "../src/Send/Retries.ts";
+import { nextAfter } from "../src/Send/Retries.ts";
 import { cover, figure, illustrated } from "./fixtures.ts";
 
 const decode = Schema.decodeUnknownExit(Body);

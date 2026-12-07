@@ -99,7 +99,7 @@ const oneLine = (
  * YouTube video's default language take it, such as "en", "pt-BR",
  * "zh-Hant-TW" or "es-419".
  */
-export const languageTag =
+const languageTag =
   /^[A-Za-z]{2,3}(?:-[A-Za-z]{3}){0,3}(?:-[A-Za-z]{4})?(?:-(?:[A-Za-z]{2}|\d{3}))?(?:-(?:[A-Za-z\d]{5,8}|\d[A-Za-z\d]{3}))*(?:-[\dA-WY-Za-wy-z](?:-[A-Za-z\d]{2,8})+)*(?:-[Xx](?:-[A-Za-z\d]{1,8})+)?$/u;
 
 const isCalendarDay = (text: string): boolean => {

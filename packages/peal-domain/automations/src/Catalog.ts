@@ -1,50 +1,45 @@
 import * as Schema from "effect/Schema";
-import {
-  ConditionOperator,
-  EventTriggerName,
-  NotifyChannel,
-  ScheduleInterval,
-} from "./RuleSpec.ts";
+import { ConditionOperator, NotifyChannel, ScheduleInterval } from "./RuleSpec.ts";
 
 /** One trigger entry in the automations catalog. */
-export const CatalogTrigger = Schema.Struct({
+const CatalogTrigger = Schema.Struct({
   id: Schema.String,
   kind: Schema.Literals(["event", "schedule"]),
   description: Schema.String,
   facts: Schema.Array(Schema.String),
 });
-export type CatalogTrigger = typeof CatalogTrigger.Type;
+type CatalogTrigger = typeof CatalogTrigger.Type;
 
 /** One condition operator entry in the automations catalog. */
-export const CatalogOperator = Schema.Struct({
+const CatalogOperator = Schema.Struct({
   id: ConditionOperator,
   description: Schema.String,
   takesValue: Schema.Boolean,
   valueTypes: Schema.Array(Schema.Literals(["string", "number", "boolean", "array"])),
 });
-export type CatalogOperator = typeof CatalogOperator.Type;
+type CatalogOperator = typeof CatalogOperator.Type;
 
 /** One fact entry in the automations catalog. */
-export const CatalogFact = Schema.Struct({
+const CatalogFact = Schema.Struct({
   path: Schema.String,
   valueType: Schema.Literals(["string", "number", "boolean", "array", "datetime"]),
   description: Schema.String,
   triggers: Schema.Array(Schema.String),
 });
-export type CatalogFact = typeof CatalogFact.Type;
+type CatalogFact = typeof CatalogFact.Type;
 
 /** One step definition in the automations catalog. */
-export const CatalogStep = Schema.Struct({
+const CatalogStep = Schema.Struct({
   type: Schema.String,
   description: Schema.String,
   mutatesExternal: Schema.Boolean,
   requiredFields: Schema.Array(Schema.String),
   optionalFields: Schema.Array(Schema.String),
 });
-export type CatalogStep = typeof CatalogStep.Type;
+type CatalogStep = typeof CatalogStep.Type;
 
 /** Full catalog returned by `GET /api/v1/automations/catalog`. */
-export const AutomationCatalog = Schema.Struct({
+const AutomationCatalog = Schema.Struct({
   triggers: Schema.Array(CatalogTrigger),
   scheduleIntervals: Schema.Array(ScheduleInterval),
   notifyChannels: Schema.Array(NotifyChannel),
@@ -435,6 +430,3 @@ export const automationCatalog: AutomationCatalog = {
     },
   ],
 };
-
-/** Guaranteed list of supported event trigger names. */
-export const supportedEventTriggers: ReadonlyArray<EventTriggerName> = EventTriggerName.literals;

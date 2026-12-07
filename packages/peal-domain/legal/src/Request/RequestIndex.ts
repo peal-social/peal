@@ -54,7 +54,7 @@ export class RequestIndex extends Context.Service<
 >()("Peal/Legal/RequestIndex") {}
 
 /** An index in memory, for stories and tests. */
-export const memoryRequestIndex = () => {
+const memoryRequestIndex = () => {
   const rows = new Map<string, RequestRow>();
   return Layer.succeed(RequestIndex, {
     put: (row) =>

@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { commonUnconfirmedReasons, livePostFields, Refused } from "peal-domain-shared/Send";
 
 // The words of the publishing model's `Post/Target.ts`, for the same
 // concepts: a call, its outcome, what follows it, how a round settles.
@@ -34,31 +35,8 @@ export const FailureReason = Schema.Literals([
 export type FailureReason = typeof FailureReason.Type;
 
 /** Why it is not known whether a call made the site's post. Stored: add, never rename. */
-export const UnconfirmedReason = Schema.Literals([
-  // The request may have reached the site, and no answer came back.
-  "noResponse",
-  // An answer came back that could not be read.
-  "unreadableResponse",
-  // A run stopped during the call, and the site could not be searched for the post.
-  "interrupted",
-  // The adapter failed during the call, after the request may have left.
-  "adapterFailure",
-  // The site refused the search for a post an earlier call may have made.
-  "searchRefused",
-  // The site holds several posts the call may have made, or one another article holds.
-  "severalOnSite",
-]);
+export const UnconfirmedReason = Schema.Literals(commonUnconfirmedReasons);
 export type UnconfirmedReason = typeof UnconfirmedReason.Type;
-
-/** The ways a site refuses a call, nothing having been made. */
-export const RefusalKind = Schema.Literals([
-  "PlatformUnavailable",
-  "RateLimited",
-  "TokenExpired",
-  "MediaRejected",
-  "BadRequest",
-]);
-export type RefusalKind = typeof RefusalKind.Type;
 
 /**
  * The site has the article's post: made by this call, or found by a search
@@ -66,8 +44,7 @@ export type RefusalKind = typeof RefusalKind.Type;
  * the call.
  */
 export const Live = Schema.TaggedStruct("Live", {
-  platformPostId: Schema.String.check(Schema.isNonEmpty()),
-  permalink: Schema.NullOr(Schema.String),
+  ...livePostFields,
   found: Schema.Boolean,
 });
 export type Live = typeof Live.Type;
@@ -80,14 +57,6 @@ export type Absent = typeof Absent.Type;
 export const Unknown = Schema.TaggedStruct("Unknown", { reason: UnconfirmedReason });
 export type Unknown = typeof Unknown.Type;
 
-/** The site refused the call: nothing was made. `code` never holds content. */
-export const Refused = Schema.TaggedStruct("Refused", {
-  refusal: RefusalKind,
-  code: Schema.NullOr(Schema.String),
-  retryAfterMillis: Schema.NullOr(Schema.Int),
-});
-export type Refused = typeof Refused.Type;
-
 /** How one call to the site ended. */
 export const Outcome = Schema.Union([Live, Absent, Unknown, Refused]);
 export type Outcome = typeof Outcome.Type;
@@ -98,7 +67,7 @@ export type Outcome = typeof Outcome.Type;
  * nothing.
  */
 export const Kind = Schema.Literals(["publish", "find"]);
-export type Kind = typeof Kind.Type;
+type Kind = typeof Kind.Type;
 
 /** What the round does after a call: the next call at once, the same after a wait, or stop. */
 export const After = Schema.Union([

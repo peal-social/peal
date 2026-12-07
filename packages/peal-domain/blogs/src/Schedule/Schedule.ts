@@ -32,16 +32,16 @@ export type When = typeof When.Type;
  * How long before now a time may be and still mean now: a caller that
  * publishes now read its clock a moment before the model did.
  */
-export const grace = Duration.minutes(1);
+const grace = Duration.minutes(1);
 
 /**
  * How late an article may still go out, as after the servers were down at
  * its time. Later than that it is missed, never sent late.
  */
-export const latenessLimit = Duration.hours(1);
+const latenessLimit = Duration.hours(1);
 
 /** The instant a caller asked for, before it is judged against now. */
-export const instantOf = (when: When, now: DateTime.Utc): DateTime.Utc =>
+const instantOf = (when: When, now: DateTime.Utc): DateTime.Utc =>
   when._tag === "Now"
     ? now
     : when._tag === "Instant"

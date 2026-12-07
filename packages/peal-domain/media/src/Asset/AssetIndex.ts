@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
+import { patchEntry } from "peal-domain-shared/MemoryIndex";
 import { pageCursor } from "peal-domain-shared/PageCursor";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ContentType, Kind, kindOf } from "./Format.ts";
@@ -33,14 +34,14 @@ export type AssetRow = typeof AssetRow.Type;
 
 /** Where a page ends, newest first: the last file's time, then its id. */
 const PageEnd = Schema.Struct({ createdAt: Schema.Number, id: Schema.String });
-export type PageEnd = typeof PageEnd.Type;
+type PageEnd = typeof PageEnd.Type;
 const PageCursor = pageCursor(PageEnd);
 
 /**
  * What a page is narrowed to beyond its status: the files of one kind, and
  * those whose name holds `name`, letter case aside.
  */
-export interface Search {
+interface Search {
   readonly kind?: Kind;
   readonly name?: string;
 }
@@ -51,10 +52,10 @@ export interface Search {
  * only while the file is listed (a deletion, an expiry and an erasure's
  * rewrite remove the row), and never answers it.
  */
-export type Indexed = AssetRow & { readonly fileName?: string | null };
+type Indexed = AssetRow & { readonly fileName?: string | null };
 
 /** Whether a file's kind and name match a search. */
-export const matches = (
+const matches = (
   search: Search,
   contentType: ContentType,
   fileName: string | null | undefined,
@@ -130,16 +131,8 @@ export const memoryAssetIndex = () => {
       Effect.sync(() => {
         if (!rows.has(row.assetId)) rows.set(row.assetId, row);
       }),
-    setStatus: (assetId, status) =>
-      Effect.sync(() => {
-        const row = rows.get(assetId);
-        if (row !== undefined) rows.set(assetId, { ...row, status });
-      }),
-    setAiGenerated: (assetId, aiGenerated) =>
-      Effect.sync(() => {
-        const row = rows.get(assetId);
-        if (row !== undefined) rows.set(assetId, { ...row, aiGenerated });
-      }),
+    setStatus: (assetId, status) => patchEntry(rows, assetId, { status }),
+    setAiGenerated: (assetId, aiGenerated) => patchEntry(rows, assetId, { aiGenerated }),
     remove: (assetId) => Effect.sync(() => void rows.delete(assetId)),
     bytes: (workspaces) =>
       Effect.sync(() =>

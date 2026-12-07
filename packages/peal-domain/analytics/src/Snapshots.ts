@@ -42,7 +42,7 @@ export const PostRow = Schema.Struct({
 export type PostRow = typeof PostRow.Type;
 
 /** A post's metrics at one turn. */
-export const Snapshot = Schema.Struct({ at: Schema.DateTimeUtc, metrics: PostMetrics });
+const Snapshot = Schema.Struct({ at: Schema.DateTimeUtc, metrics: PostMetrics });
 export type Snapshot = typeof Snapshot.Type;
 
 /** A post's metrics over time: the post, then each snapshot, oldest first. */
@@ -58,7 +58,7 @@ export const DayRow = Schema.Struct({
   ...SocialAccountCounters.fields,
   ...SocialAccountDay.fields,
 });
-export type DayRow = typeof DayRow.Type;
+type DayRow = typeof DayRow.Type;
 
 /** A tracked social account's metrics: its counters last read, and its days in the range asked, oldest first. */
 export const SocialAccountHistory = Schema.Struct({
@@ -90,20 +90,20 @@ export const Totals = Schema.Struct({
 export type Totals = typeof Totals.Type;
 
 /** One social account's line of a workspace's summary. */
-export const SocialAccountLine = Schema.Struct({
+const SocialAccountLine = Schema.Struct({
   socialAccountId: SocialAccountId,
   platform: Platform,
   followers: Given,
   totals: Totals,
 });
-export type SocialAccountLine = typeof SocialAccountLine.Type;
+type SocialAccountLine = typeof SocialAccountLine.Type;
 
 /** A workspace's summary over a range: each social account still in it, and the whole. */
 export const WorkspaceSummary = Schema.Struct({
   socialAccounts: Schema.Array(SocialAccountLine),
   totals: Totals,
 });
-export type WorkspaceSummary = typeof WorkspaceSummary.Type;
+type WorkspaceSummary = typeof WorkspaceSummary.Type;
 
 /** Where a page of posts ended: opaque to callers, given back to read the next. */
 export const Cursor = Schema.String.check(Schema.isMaxLength(200));
@@ -125,7 +125,7 @@ export const SocialAccountDayRow = Schema.Struct({
 export type SocialAccountDayRow = typeof SocialAccountDayRow.Type;
 
 /** What a purge removed: posts with their snapshots, and social account days. */
-export interface Purged {
+interface Purged {
   readonly posts: number;
   readonly days: number;
 }
@@ -138,13 +138,13 @@ export const defaultDeltaPageSize = 100;
 export const maxDeltaPageSize = 200;
 
 /** One social account whose metrics were refreshed since a delta cursor. */
-export const SocialAccountDeltaRow = Schema.Struct({
+const SocialAccountDeltaRow = Schema.Struct({
   socialAccountId: SocialAccountId,
   platform: Platform,
   refreshedAt: Schema.DateTimeUtc,
   counters: SocialAccountCounters,
 });
-export type SocialAccountDeltaRow = typeof SocialAccountDeltaRow.Type;
+type SocialAccountDeltaRow = typeof SocialAccountDeltaRow.Type;
 
 /** High-water mark across posts and social accounts for incremental warehouse delta sync. */
 export interface DeltaWatermark {
@@ -161,7 +161,7 @@ export const DeltaPage = Schema.Struct({
   cursor: Cursor,
   hasMore: Schema.Boolean,
 });
-export type DeltaPage = typeof DeltaPage.Type;
+type DeltaPage = typeof DeltaPage.Type;
 
 export const emptyDeltaWatermark: DeltaWatermark = { pAt: 0, pId: "", aAt: 0, aId: "" };
 
@@ -415,7 +415,7 @@ export const totalsOf = (all: ReadonlyArray<PostMetrics>): Totals => ({
 });
 
 /** The order pages follow: when a post went live, then its target. */
-export const byPublication = (a: PostRow, b: PostRow): number =>
+const byPublication = (a: PostRow, b: PostRow): number =>
   millis(a.publishedAt) - millis(b.publishedAt) ||
   (a.targetId < b.targetId ? -1 : a.targetId > b.targetId ? 1 : 0);
 

@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { SocialAccount } from "./SocialAccount.aggregate.ts";
 
-export const SwitchState = Schema.Union([
+const SwitchState = Schema.Union([
   Schema.TaggedStruct("Off", {}),
   Schema.TaggedStruct("On", { workspaceId: WorkspaceId }),
 ]);

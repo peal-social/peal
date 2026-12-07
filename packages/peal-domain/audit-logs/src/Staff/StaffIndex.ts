@@ -29,7 +29,7 @@ export type StaffRow = typeof StaffRow.Type;
 
 /** Where a page ends, newest first: the last entry's time, then its id. */
 const PageEnd = Schema.Struct({ occurredAt: Schema.Number, id: Schema.String });
-export type PageEnd = typeof PageEnd.Type;
+type PageEnd = typeof PageEnd.Type;
 const PageCursor = pageCursor(PageEnd);
 
 export const staffCursorOf = (row: StaffRow): string =>
@@ -39,7 +39,7 @@ export const staffCursorOf = (row: StaffRow): string =>
 export const parseStaffCursor = Schema.decodeUnknownOption(PageCursor.codec);
 
 /** Which entries the list answers. */
-export interface StaffFilter {
+interface StaffFilter {
   /** What one staff member did, by their user id. */
   readonly staffId: Option.Option<string>;
   /** What was done to one thing: any target with this id (a workspace, a link's code, a user). */
@@ -78,7 +78,7 @@ const after =
   };
 
 /** Whether a row is one the filter keeps. */
-export const kept =
+const kept =
   (filter: StaffFilter) =>
   (row: StaffRow): boolean =>
     Option.match(filter.staffId, { onNone: () => true, onSome: (id) => id === row.staffId }) &&

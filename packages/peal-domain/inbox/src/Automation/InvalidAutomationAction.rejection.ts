@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 
-export const ActionProblem = Schema.Literals([
+const ActionProblem = Schema.Literals([
   "tooManyVariations",
   "afterDmRequiresDmAndReply",
   "replyPolicyRequiresCommentReply",
@@ -21,7 +21,7 @@ export const ActionProblem = Schema.Literals([
   "triggerInstagramOnly",
   "storyTriggerRequiresDm",
 ]);
-export type ActionProblem = typeof ActionProblem.Type;
+type ActionProblem = typeof ActionProblem.Type;
 
 /** The automation's DM / public reply action configuration is inconsistent. */
 export class InvalidAutomationAction extends Domain.Rejection(

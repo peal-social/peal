@@ -6,7 +6,7 @@ import * as Option from "effect/Option";
  * The longest address a short link leads to, as written in its redirect:
  * ASCII, so as many bytes.
  */
-export const maxDestinationLength = 2048;
+const maxDestinationLength = 2048;
 
 // What a header value may hold: visible ASCII, no space or control.
 const headerSafe = /^[!-~]+$/u;
@@ -31,10 +31,6 @@ export const destinationOf = (address: string, base: URL): Option.Option<string>
     ? Option.some(parsed.href)
     : Option.none();
 };
-
-/** Whether `address` may be shortened under `base` (`destinationOf`). */
-export const isShortenable = (address: string, base: URL): boolean =>
-  Option.isSome(destinationOf(address, base));
 
 /**
  * A stored destination as a redirect's `Location` carries it, written

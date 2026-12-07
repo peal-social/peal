@@ -55,7 +55,7 @@ export const asStaff = () => Story.provide(CurrentActor, staff("staff-7"));
 
 export const connector = ["social-accounts:connect", "social-accounts:read"] as const;
 
-export const lasting: TokenLifetime = { _tag: "Lasting" };
+const lasting: TokenLifetime = { _tag: "Lasting" };
 
 export const profile = { handle: "@peal_example", displayName: "Peal Example", avatarUrl: null };
 

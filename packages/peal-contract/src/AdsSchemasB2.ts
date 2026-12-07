@@ -66,7 +66,6 @@ export const CreateAdCreativeSchema = Schema.Struct({
   identifier: "CreateAdCreative",
   description: "Create a reusable ad creative on a connected ad account.",
 });
-export type CreateAdCreative = typeof CreateAdCreativeSchema.Type;
 
 export const UpdateAdCreativeSchema = Schema.Struct({
   adAccountId: Schema.String,
@@ -76,7 +75,6 @@ export const UpdateAdCreativeSchema = Schema.Struct({
   identifier: "UpdateAdCreative",
   description: "Update mutable fields of an existing ad creative.",
 });
-export type UpdateAdCreative = typeof UpdateAdCreativeSchema.Type;
 
 export const AdImageSchema = Schema.Struct({
   hash: Schema.String,
@@ -103,7 +101,6 @@ export const UploadAdImageSchema = Schema.Struct({
   identifier: "UploadAdImage",
   description: "Upload an image to the ad account's library from base64 bytes or a source URL.",
 });
-export type UploadAdImage = typeof UploadAdImageSchema.Type;
 
 export const AdVideoSchema = Schema.Struct({
   id: Schema.String,
@@ -131,7 +128,6 @@ export const UploadAdVideoSchema = Schema.Struct({
   identifier: "UploadAdVideo",
   description: "Upload a video to the ad account's library from a media URL.",
 });
-export type UploadAdVideo = typeof UploadAdVideoSchema.Type;
 
 export const GenerateAdPreviewSchema = Schema.Struct({
   adAccountId: Schema.String,
@@ -141,7 +137,6 @@ export const GenerateAdPreviewSchema = Schema.Struct({
   identifier: "GenerateAdPreview",
   description: "Render a placement preview for a creative specification.",
 });
-export type GenerateAdPreview = typeof GenerateAdPreviewSchema.Type;
 
 export const AdPreviewSchema = Schema.Struct({
   format: Schema.String,
@@ -155,7 +150,7 @@ export type AdPreview = typeof AdPreviewSchema.Type;
 
 // --- Granular Insights, Breakdowns, Performance, Timeline & Async Reports ---
 
-export const AdInsightRowSchema = Schema.Struct({
+const AdInsightRowSchema = Schema.Struct({
   objectId: Schema.NullOr(Schema.String),
   objectName: Schema.NullOr(Schema.String),
   day: Schema.NullOr(Schema.String),
@@ -188,7 +183,6 @@ export const AdAnalyticsSchema = Schema.Struct({
   identifier: "AdAnalytics",
   description: "Granular analytics with optional demographic or placement breakdowns.",
 });
-export type AdAnalytics = typeof AdAnalyticsSchema.Type;
 
 export const AdsPerformanceSchema = Schema.Struct({
   adAccountId: Schema.String,
@@ -212,9 +206,8 @@ export const AdsPerformanceSchema = Schema.Struct({
   identifier: "AdsPerformance",
   description: "Account-wide KPI performance summary with top campaigns and optional comparison.",
 });
-export type AdsPerformance = typeof AdsPerformanceSchema.Type;
 
-export const AdsTimelinePointSchema = Schema.Struct({
+const AdsTimelinePointSchema = Schema.Struct({
   period: Schema.String,
   metrics: AdTreeMetricsSchema,
 }).annotate({
@@ -234,7 +227,6 @@ export const AdsTimelineSchema = Schema.Struct({
   identifier: "AdsTimeline",
   description: "Chronological ad spend and performance time series.",
 });
-export type AdsTimeline = typeof AdsTimelineSchema.Type;
 
 export const AdsInsightsQueryResultSchema = Schema.Struct({
   adAccountId: Schema.String,
@@ -248,7 +240,6 @@ export const AdsInsightsQueryResultSchema = Schema.Struct({
   identifier: "AdsInsightsQueryResult",
   description: "Live insights query answer from the ad network.",
 });
-export type AdsInsightsQueryResult = typeof AdsInsightsQueryResultSchema.Type;
 
 export const CreateAdsReportSchema = Schema.Struct({
   adAccountId: Schema.String,
@@ -261,7 +252,6 @@ export const CreateAdsReportSchema = Schema.Struct({
   identifier: "CreateAdsReport",
   description: "Start an asynchronous ad insights report job at the ad network.",
 });
-export type CreateAdsReport = typeof CreateAdsReportSchema.Type;
 
 export const AdsReportSchema = Schema.Struct({
   reportId: Schema.String,
@@ -273,11 +263,10 @@ export const AdsReportSchema = Schema.Struct({
   identifier: "AdsReport",
   description: "Status and (when completed) rows of an asynchronous ad insights report.",
 });
-export type AdsReport = typeof AdsReportSchema.Type;
 
 // --- Staged Changes (Safe Human-in-the-Loop Review for AI Agents) ----------
 
-export const StagedChangeKindSchema = Schema.Literals([
+const StagedChangeKindSchema = Schema.Literals([
   "createStandaloneAd",
   "createCampaign",
   "updateCampaign",
@@ -353,7 +342,6 @@ export const CreateStagedChangeSchema = Schema.Struct({
   description:
     "Stage a proposed ad change for human review without committing spend or calling the ad network.",
 });
-export type CreateStagedChange = typeof CreateStagedChangeSchema.Type;
 
 export const UpdateStagedChangeSchema = Schema.Struct({
   summary: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500))),
@@ -366,4 +354,3 @@ export const UpdateStagedChangeSchema = Schema.Struct({
   description:
     "Edit a pending staged change's summary, payload, or spend estimate before confirmation.",
 });
-export type UpdateStagedChange = typeof UpdateStagedChangeSchema.Type;

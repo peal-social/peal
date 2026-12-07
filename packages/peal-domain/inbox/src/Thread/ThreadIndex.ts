@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { patchEntry } from "peal-domain-shared/MemoryIndex";
 import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -33,14 +34,14 @@ export type DueRow = typeof DueRow.Type;
 
 /** Whether a thread is still read. */
 export const ThreadStatus = Schema.Literals(["reading", "ended"]);
-export type ThreadStatus = typeof ThreadStatus.Type;
+type ThreadStatus = typeof ThreadStatus.Type;
 
 /** Whether a thread still has open (unarchived) comments or is archived. */
 export const InboxThreadStatus = Schema.Literals(["open", "archived"]);
-export type InboxThreadStatus = typeof InboxThreadStatus.Type;
+type InboxThreadStatus = typeof InboxThreadStatus.Type;
 
 /** Which of a workspace's threads a page holds: every one, or those matching filters. */
-export interface ThreadFilter {
+interface ThreadFilter {
   readonly status?: ThreadStatus;
   readonly socialAccountId?: SocialAccountId;
   readonly threadId?: ThreadId;
@@ -114,16 +115,8 @@ const ms = DateTime.toEpochMillis;
 export const memoryThreadIndexOf = (rows: Map<string, DueRow>, comments: CommentRows) =>
   Layer.succeed(ThreadIndex, {
     follow: (row) => Effect.sync(() => void rows.set(row.threadId, row)),
-    reschedule: (threadId, nextReadAt) =>
-      Effect.sync(() => {
-        const row = rows.get(threadId);
-        if (row !== undefined) rows.set(threadId, { ...row, nextReadAt });
-      }),
-    tagAd: (threadId, adId) =>
-      Effect.sync(() => {
-        const row = rows.get(threadId);
-        if (row !== undefined) rows.set(threadId, { ...row, isAd: true, adId });
-      }),
+    reschedule: (threadId, nextReadAt) => patchEntry(rows, threadId, { nextReadAt }),
+    tagAd: (threadId, adId) => patchEntry(rows, threadId, { isAd: true, adId }),
     remove: (threadId) => Effect.sync(() => void rows.delete(threadId)),
     due: (before, limit) =>
       Effect.sync(() =>

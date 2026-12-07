@@ -16,7 +16,7 @@ export class ModerationFailed extends Domain.Event("ModerationFailed", {
 }) {}
 
 /** How asking the platform ended. */
-export const ModerationOutcome = Schema.Union([
+const ModerationOutcome = Schema.Union([
   Schema.TaggedStruct("Done", {}),
   Schema.TaggedStruct("Failed", { reason: FailureReason }),
 ]);

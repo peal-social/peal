@@ -6,7 +6,7 @@ import { Workspace } from "../Workspace/Workspace.aggregate.ts";
 import { AddressDigest } from "./AddressDigest.id.ts";
 import { InvitationId } from "./Invitation.id.ts";
 
-export const InvitationState = Schema.Union([
+const InvitationState = Schema.Union([
   Schema.TaggedStruct("Unknown", {}),
   Schema.TaggedStruct("Pending", {
     workspaceId: WorkspaceId,
@@ -16,7 +16,7 @@ export const InvitationState = Schema.Union([
   }),
   Schema.TaggedStruct("Closed", {}),
 ]);
-export type InvitationState = typeof InvitationState.Type;
+type InvitationState = typeof InvitationState.Type;
 
 /**
  * What the server reads of an invitation by its id, the one its link

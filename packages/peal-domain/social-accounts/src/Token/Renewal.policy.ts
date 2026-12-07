@@ -7,7 +7,7 @@ import { RejectToken } from "./RejectToken.command.ts";
 import { RenewalDue, RenewToken } from "./RenewToken.command.ts";
 
 /** How long to wait before asking again a platform that did not answer a renewal. */
-export const retryAfter = "1 hour";
+const retryAfter = "1 hour";
 
 /**
  * Whenever a token set is due to be renewed unasked, have the `Tokens`

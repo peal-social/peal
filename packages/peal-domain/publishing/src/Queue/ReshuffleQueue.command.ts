@@ -13,7 +13,7 @@ import { QueueId } from "./Slot.id.ts";
 import { SlotHeld } from "./SlotHeld.event.ts";
 
 /** A waiting post of the queue, and the time a reshuffle gives it. */
-export const Move = Schema.Struct({
+const Move = Schema.Struct({
   postId: PostId,
   from: Schema.DateTimeUtc,
   to: Schema.DateTimeUtc,

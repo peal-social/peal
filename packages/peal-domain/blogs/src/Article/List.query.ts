@@ -11,8 +11,8 @@ import { ArticleIndex, ArticleRow, Listed, parseCursor } from "./ArticleIndex.ts
 import { ArticleLedger } from "./ArticleLedger.projection.ts";
 
 /** How many articles a page holds, unless `take` says otherwise, and at most. */
-export const defaultPageSize = 30;
-export const maxPageSize = 100;
+const defaultPageSize = 30;
+const maxPageSize = 100;
 
 /** `after` is no cursor this list gave. */
 export class InvalidCursor extends Domain.Rejection(

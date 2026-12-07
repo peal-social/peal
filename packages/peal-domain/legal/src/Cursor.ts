@@ -7,7 +7,7 @@ import { pageCursor } from "peal-domain-shared/PageCursor";
 import { InvalidCursor } from "./InvalidCursor.rejection.ts";
 
 /** Where a page ends, newest first: the last row's time, then its id. */
-export const PageEnd = Schema.Struct({ at: Schema.Number, id: Schema.String });
+const PageEnd = Schema.Struct({ at: Schema.Number, id: Schema.String });
 export type PageEnd = typeof PageEnd.Type;
 
 const PageCursor = pageCursor(PageEnd);

@@ -12,7 +12,7 @@ export const Caller = Schema.Struct({
   address: Schema.String,
   keyGeneration: Schema.Int,
 });
-export type Caller = typeof Caller.Type;
+type Caller = typeof Caller.Type;
 
 /**
  * The provider is about to be asked, and nothing else of this generation

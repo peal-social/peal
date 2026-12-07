@@ -4,7 +4,7 @@ import { SocialAccount } from "./SocialAccount.aggregate.ts";
 import { SocialAccountBroughtForward } from "./SocialAccountBroughtForward.event.ts";
 
 /** How many events a social account keeps before its history is replaced by its state: about eight months of daily turns. */
-export const condenseAfter = 500;
+const condenseAfter = 500;
 
 /**
  * Replaces a tracked social account's history with one event carrying its state.

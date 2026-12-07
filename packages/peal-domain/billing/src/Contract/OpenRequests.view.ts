@@ -10,15 +10,15 @@ import { RequestChannel, RequestKind, StaffReasonForRequest } from "./Request.ts
 import { Sender } from "./Sender.ts";
 
 /** The one key every open request is listed under. */
-export const AllOpen = Schema.Literal("open");
-export type AllOpen = typeof AllOpen.Type;
+const AllOpen = Schema.Literal("open");
+type AllOpen = typeof AllOpen.Type;
 
 /** Where an open request waits: for its sender's link, for staff, or for the payment provider. Persisted names. */
-export const Waiting = Schema.Literals(["matching", "link", "staff", "provider"]);
-export type Waiting = typeof Waiting.Type;
+const Waiting = Schema.Literals(["matching", "link", "staff", "provider"]);
+type Waiting = typeof Waiting.Type;
 
 /** An open request, as staff read it. */
-export const OpenRequest = Schema.Struct({
+const OpenRequest = Schema.Struct({
   kind: RequestKind,
   channel: RequestChannel,
   receivedAt: Schema.DateTimeUtc,
@@ -30,7 +30,7 @@ export const OpenRequest = Schema.Struct({
   customerId: Schema.NullOr(WorkspaceId),
   sender: Schema.NullOr(Sender),
 });
-export type OpenRequest = typeof OpenRequest.Type;
+type OpenRequest = typeof OpenRequest.Type;
 
 const State = Schema.Struct({ requests: Schema.Record(Schema.String, OpenRequest) });
 type State = typeof State.Type;

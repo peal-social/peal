@@ -19,11 +19,11 @@ import {
 import { Progress, progressFold } from "./ImportState.ts";
 import { RecordRow, RowRefused, RowSent } from "./RecordRow.command.ts";
 
-export const ImportRecord = Schema.Struct({
+const ImportRecord = Schema.Struct({
   progress: Progress,
   digest: Schema.NullOr(Schema.String),
 });
-export type ImportRecord = typeof ImportRecord.Type;
+type ImportRecord = typeof ImportRecord.Type;
 
 type Read = Extract<PlannedRow, { readonly _tag: "Read" }>;
 type Unreadable = Extract<PlannedRow, { readonly _tag: "Unreadable" }>;
@@ -32,7 +32,7 @@ type Unreadable = Extract<PlannedRow, { readonly _tag: "Unreadable" }>;
  * The rows of a file that can be imported: every one read, none repeating
  * an earlier one at `now`; otherwise why nothing is.
  */
-export const admitted = (
+const admitted = (
   planned: ReturnType<typeof planOf>,
   now: Parameters<typeof repeatsWithin>[1],
 ): Result.Result<ReadonlyArray<Read>, ImportUnreadable | RowsUnreadable | RowsRepeat> => {

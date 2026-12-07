@@ -12,7 +12,7 @@ import * as Schema from "effect/Schema";
 export const Action = Schema.String.check(
   Schema.isPattern(/^[a-z][A-Za-z\d]*(?:\.[a-z][A-Za-z\d]*)+$/u),
 );
-export type Action = typeof Action.Type;
+type Action = typeof Action.Type;
 
 const camel = (words: ReadonlyArray<string>) =>
   words
@@ -28,14 +28,14 @@ export const actionOf = (apiName: string, command: string): string =>
 
 /** How it ended: `success`, or `failure` with the reason in `reason`. */
 export const EntryResult = Schema.Literals(["success", "failure"]);
-export type EntryResult = typeof EntryResult.Type;
+type EntryResult = typeof EntryResult.Type;
 
 /**
  * Why it failed: the tag of the rejection that refused it. Null on a
  * success, and on a failure of the server's own, which refused nothing.
  */
 export const Reason = Schema.NullOr(Schema.String.check(Schema.isPattern(/^[A-Za-z]\w{0,99}$/u)));
-export type Reason = typeof Reason.Type;
+type Reason = typeof Reason.Type;
 
 /** Who did it: a member (`user`, by user id) or an API key (`apiKey`, by its id). */
 export const EntryActor = Schema.Struct({
@@ -51,17 +51,17 @@ export type EntryActor = typeof EntryActor.Type;
  * names: add, never rename.
  */
 export const Surface = Schema.Literals(["api", "rpc", "mcp", "internal"]);
-export type Surface = typeof Surface.Type;
+type Surface = typeof Surface.Type;
 
 const targetType = /^[a-z][A-Za-z\d]{0,63}$/u;
 const targetId = /^[\w-]{1,128}$/u;
 
 /** One thing a command acted on: its type (`post`, `link`) and its id. */
-export const Target = Schema.Struct({
+const Target = Schema.Struct({
   type: Schema.String.check(Schema.isPattern(targetType)),
   id: Schema.String.check(Schema.isPattern(targetId)),
 });
-export type Target = typeof Target.Type;
+type Target = typeof Target.Type;
 
 /** What a command acted on, in the order its input names them. */
 export const Targets = Schema.Array(Target);

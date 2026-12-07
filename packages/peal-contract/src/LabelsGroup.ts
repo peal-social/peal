@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { endpointDocs, groupDocs } from "./docs-link.ts";
 import {
   commandHeaders,
   ConversationNotFound,
@@ -19,7 +19,7 @@ import {
 // `/api/v1/inbox/conversations/:conversationId/labels`). Strictly returns
 // `400 PlatformNotSupported` (`platformNotSupported`) on non-Facebook platforms.
 
-export const InboxLabelSchema = Schema.Struct({
+const InboxLabelSchema = Schema.Struct({
   /** Facebook Messenger custom label identifier. */
   id: Schema.String,
   /** Label display name on the Facebook Page. */
@@ -29,7 +29,7 @@ export const InboxLabelSchema = Schema.Struct({
   description: "A Facebook Messenger Page custom label.",
 });
 
-export const InboxLabelListResponseSchema = Schema.Struct({
+const InboxLabelListResponseSchema = Schema.Struct({
   /** Connected Facebook Page social account identifier. */
   socialAccountId: Schema.String,
   items: Schema.Array(InboxLabelSchema).annotateKey({
@@ -40,7 +40,7 @@ export const InboxLabelListResponseSchema = Schema.Struct({
   description: "All Messenger custom labels on a Facebook Page.",
 });
 
-export const ConversationLabelsResponseSchema = Schema.Struct({
+const ConversationLabelsResponseSchema = Schema.Struct({
   /** URL-safe Peal conversation identifier. */
   conversationId: Schema.String,
   items: Schema.Array(InboxLabelSchema).annotateKey({
@@ -51,7 +51,7 @@ export const ConversationLabelsResponseSchema = Schema.Struct({
   description: "Messenger custom labels assigned to one Facebook Messenger conversation.",
 });
 
-export const CreateInboxLabelBodySchema = Schema.Struct({
+const CreateInboxLabelBodySchema = Schema.Struct({
   /** Connected Facebook Page social account identifier. */
   socialAccountId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
   /** Label name to create on the Facebook Page (1–100 characters). */
@@ -61,7 +61,7 @@ export const CreateInboxLabelBodySchema = Schema.Struct({
   description: "Payload to create a new custom label on a Facebook Page.",
 });
 
-export const AssignConversationLabelBodySchema = Schema.Struct({
+const AssignConversationLabelBodySchema = Schema.Struct({
   /** Messenger custom label identifier to attach to this conversation. */
   labelId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
 }).annotate({
@@ -69,7 +69,7 @@ export const AssignConversationLabelBodySchema = Schema.Struct({
   description: "Payload to assign a Messenger Page custom label to a conversation.",
 });
 
-export const ConversationLabelAssignedResponseSchema = Schema.Struct({
+const ConversationLabelAssignedResponseSchema = Schema.Struct({
   /** URL-safe Peal conversation identifier. */
   conversationId: Schema.String,
   /** Messenger custom label identifier that was attached. */
@@ -209,19 +209,17 @@ export class LabelsGroup extends HttpApiGroup.make("labels")
         error: [ConversationNotFound, PlatformNotSupported, LabelUnavailable, ...workspaceErrors],
       },
     ).annotateMerge(
-      OpenApi.annotations({
-        identifier: "labelsRemoveFromConversation",
-        summary: "Remove a label from a Messenger conversation",
-        description:
-          "Detaches a Facebook Page custom label from a Facebook Messenger conversation's participant. Returns `400 PlatformNotSupported` (`platformNotSupported`) on non-Facebook conversations. Needs `messages:send`.",
-      }),
+      endpointDocs(
+        "Remove a label from a Messenger conversation",
+        "Detaches a Facebook Page custom label from a Facebook Messenger conversation's participant. Returns `400 PlatformNotSupported` (`platformNotSupported`) on non-Facebook conversations. Needs `messages:send`.",
+        "labelsRemoveFromConversation",
+      ),
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({
+    groupDocs("/peal-api/inbox#contacts-broadcasts", "Messenger Page labels API", {
       title: "Labels",
       description:
         "Manage Facebook Messenger Page custom labels and attach or remove them on Messenger conversations.",
-      externalDocs: docsLink("/peal-api/inbox#contacts-broadcasts", "Messenger Page labels API"),
     }),
   ) {}

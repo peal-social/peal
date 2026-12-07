@@ -21,7 +21,7 @@ export const Listed = Schema.Literals([
   "failed",
   "unconfirmed",
 ]);
-export type Listed = typeof Listed.Type;
+type Listed = typeof Listed.Type;
 
 /**
  * One article on its workspace's list: its title, to show the row, and
@@ -44,19 +44,17 @@ export const ArticleRow = Schema.Struct({
 export type ArticleRow = typeof ArticleRow.Type;
 
 /** What a change of an article writes: the fields it moves. */
-export type ArticleChange = Partial<
-  Pick<ArticleRow, "title" | "status" | "scheduledAt" | "unpublished">
->;
+type ArticleChange = Partial<Pick<ArticleRow, "title" | "status" | "scheduledAt" | "unpublished">>;
 
 /** What a list asks for: one status, one website, or all. */
-export interface Filter {
+interface Filter {
   readonly status: Option.Option<Listed>;
   readonly socialAccountId: Option.Option<SocialAccountId>;
 }
 
 /** Where a page ends, newest first: the last article's time, then its id. */
 const PageEnd = Schema.Struct({ createdAt: Schema.Number, id: Schema.String });
-export type PageEnd = typeof PageEnd.Type;
+type PageEnd = typeof PageEnd.Type;
 const PageCursor = pageCursor(PageEnd);
 
 export const cursorOf = (row: ArticleRow): string =>
@@ -129,7 +127,7 @@ const wanted = <A>(option: Option.Option<A>, value: A) =>
   Option.match(option, { onNone: () => true, onSome: (one) => one === value });
 
 /** An index in memory, for stories and tests. */
-export const memoryArticleIndex = () => {
+const memoryArticleIndex = () => {
   const rows = new Map<string, ArticleRow>();
   const shown = new Map<string, Set<MediaAssetId>>();
   const staged = new Map<string, string>();

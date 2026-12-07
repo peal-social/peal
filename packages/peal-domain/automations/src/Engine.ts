@@ -53,7 +53,7 @@ export interface RunExecutionResult {
 }
 
 /** Execute steps of an automation spec against facts, enforcing kill switches and loop bounds. */
-export const runAutomationSteps = (args: {
+const runAutomationSteps = (args: {
   readonly workspaceId: WorkspaceId;
   readonly automationId: AutomationId;
   readonly runId: RunId;

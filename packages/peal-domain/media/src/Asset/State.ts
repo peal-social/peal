@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { ByteSize, ContentType, type Kind, kindOf } from "./Format.ts";
+import { ByteSize, ContentType, type Kind } from "./Format.ts";
 import { Holder } from "./Holder.ts";
 import { Key } from "./Key.ts";
 import { Metadata } from "./Metadata.ts";
@@ -17,7 +17,7 @@ export const RejectionReason = Schema.Literals([
   /** The bucket, or the probe reading the bytes, found another format than declared. */
   "typeMismatch",
 ]);
-export type RejectionReason = typeof RejectionReason.Type;
+type RejectionReason = typeof RejectionReason.Type;
 
 /** Why a probe could not read a stored file. Persisted values. */
 export const ProbeFailure = Schema.Literals([
@@ -38,10 +38,10 @@ export type ProbeFailure = typeof ProbeFailure.Type;
 
 /** Where an uploaded file's probe stands: running (`pending`), or why it could not read the file. */
 export const ProbeState = Schema.Union([Schema.Literal("pending"), ProbeFailure]);
-export type ProbeState = typeof ProbeState.Type;
+type ProbeState = typeof ProbeState.Type;
 
 /** How many times in a row a video or audio file may read as unreadable before Peal stops trying. */
-export const maxUnreadable = 3;
+const maxUnreadable = 3;
 
 /**
  * Whether probing again cannot help: the file is too large or too long, an
@@ -55,7 +55,7 @@ export const isFinal = (kind: Kind, failure: ProbeFailure, unreadableReads: numb
     (kind === "image" || kind === "document" || unreadableReads >= maxUnreadable));
 
 /** What a file is, from its creation: only its description and whether it was made by AI change. */
-export const Facts = Schema.Struct({
+const Facts = Schema.Struct({
   workspaceId: WorkspaceId,
   contentType: ContentType,
   byteSize: ByteSize,
@@ -138,9 +138,3 @@ export const statusOf = (s: Live): Status =>
       : s._tag === "Ready"
         ? "ready"
         : "rejected";
-
-/** The bytes a file counts against its workspace's storage: none once refused, expired or deleted. */
-export const countedBytes = (s: AssetState): number =>
-  s._tag === "Pending" || s._tag === "Uploaded" || s._tag === "Ready" ? s.facts.byteSize : 0;
-
-export const kindOfFacts = (facts: Facts): Kind => kindOf(facts.contentType);

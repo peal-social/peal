@@ -18,14 +18,14 @@ import { LinkPage } from "./LinkPage.view.ts";
  * revoked or ran out (`closed`; null while it works, though a link past
  * `expiresAt` works no more whether or not its end was recorded).
  */
-export const LinkEntry = Schema.Struct({
+const LinkEntry = Schema.Struct({
   linkId: LinkId,
   access: Access,
   madeBy: UserId,
   expiresAt: Schema.DateTimeUtc,
   closed: Schema.NullOr(Schema.Literals(["expired", "revoked"])),
 });
-export type LinkEntry = typeof LinkEntry.Type;
+type LinkEntry = typeof LinkEntry.Type;
 
 /**
  * A post's review links, oldest first, the ended ones too. A link's id is

@@ -8,11 +8,11 @@ import { SlotTaken, TakeSlot } from "./TakeSlot.command.ts";
 
 const Held = Schema.Struct({ lane: Lane, until: Schema.DateTimeUtc });
 
-export const SlotsState = Schema.Struct({ held: Schema.Record(Schema.String, Held) });
+const SlotsState = Schema.Struct({ held: Schema.Record(Schema.String, Held) });
 export type SlotsState = typeof SlotsState.Type;
 
 /** How many slots of a lane are held now, leaving out those past their time. */
-export const heldNow = (state: SlotsState, lane: Lane, now: DateTime.Utc): number =>
+const heldNow = (state: SlotsState, lane: Lane, now: DateTime.Utc): number =>
   Object.values(state.held).filter(
     (held) => held.lane === lane && DateTime.isGreaterThan(held.until, now),
   ).length;

@@ -9,7 +9,7 @@ import { Approval } from "../Approval/Change.ts";
  * holds and when the last came, and the approvals it asked for. What the
  * agent answered is not here: the session keeps its own transcript.
  */
-export const Open = Schema.TaggedStruct("Open", {
+const Open = Schema.TaggedStruct("Open", {
   workspaceId: WorkspaceId,
   userId: UserId,
   title: Schema.NullOr(Schema.String),

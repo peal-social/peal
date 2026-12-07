@@ -61,7 +61,7 @@ export const maxPages = 300;
 
 /** A file's size in bytes: a whole number, at least 1. */
 export const ByteSize = Schema.Int.check(Schema.isGreaterThan(0));
-export type ByteSize = typeof ByteSize.Type;
+type ByteSize = typeof ByteSize.Type;
 
 const isContentType = Schema.is(ContentType);
 

@@ -8,10 +8,10 @@ import type { LinkId } from "./Link.id.ts";
 // for every process.
 
 /** The most writes one address makes in ten minutes. */
-export const maxWritesPerAddress = 20;
+const maxWritesPerAddress = 20;
 
 /** The most writes made through one link in an hour. */
-export const maxWritesPerLink = 60;
+const maxWritesPerLink = 60;
 
 /**
  * The ten minutes a time falls in, as `2026-11-30T09:10` (UTC): the window

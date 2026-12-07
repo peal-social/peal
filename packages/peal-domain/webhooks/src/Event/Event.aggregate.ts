@@ -9,7 +9,7 @@ import { EventExpired, ExpireEvent } from "./ExpireEvent.command.ts";
 import { EventPublished } from "./PublishEvent.command.ts";
 import { EventRetained, RetainEvent } from "./RetainEvent.command.ts";
 
-export const Published = Schema.TaggedStruct("Published", {
+const Published = Schema.TaggedStruct("Published", {
   workspaceId: WorkspaceId,
   occurredAt: Schema.DateTimeUtc,
   resourceId: Schema.String,
@@ -19,8 +19,8 @@ export const Published = Schema.TaggedStruct("Published", {
   expired: Schema.Boolean,
 });
 
-export const EventState = Schema.Union([Schema.TaggedStruct("Absent", {}), Published]);
-export type EventState = typeof EventState.Type;
+const EventState = Schema.Union([Schema.TaggedStruct("Absent", {}), Published]);
+type EventState = typeof EventState.Type;
 
 /**
  * One event, keyed by its id, kept while a delivery of it may be attempted

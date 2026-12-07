@@ -47,7 +47,7 @@ export class ConnectRateLimited extends Schema.TaggedError<ConnectRateLimited>()
   },
 ) {}
 
-export const ConnectPlatformInfoSchema = Schema.Struct({
+const ConnectPlatformInfoSchema = Schema.Struct({
   platform: Schema.String,
   /** `oauth` for browser redirect OAuth flows; `secret` for app-password / bot-token / webhook sign-ins. */
   signIn: Schema.Literals(["oauth", "secret"]),
@@ -68,7 +68,7 @@ export const ConnectPlatformInfoSchema = Schema.Struct({
   }),
 }).annotate({ identifier: "ConnectPlatformInfo" });
 
-export const StartConnectSchema = Schema.Struct({
+const StartConnectSchema = Schema.Struct({
   /** Custom OAuth callback URL your app will handle. Must be `https://` (or `http://localhost` / `http://127.0.0.1` in development). Defaults to the BYO app's redirect URI or Peal's hosted callback URL. */
   redirectUrl: Schema.optionalKey(
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048)),
@@ -91,7 +91,7 @@ export const StartConnectSchema = Schema.Struct({
   ),
 }).annotate({ identifier: "StartConnect" });
 
-export const StartedConnectSchema = Schema.Struct({
+const StartedConnectSchema = Schema.Struct({
   /** Platform authorization URL to redirect the user's browser to. */
   url: Schema.String,
   /** When the OAuth state expires (15 minutes from start). */
@@ -100,7 +100,7 @@ export const StartedConnectSchema = Schema.Struct({
   redirectUri: Schema.String,
 }).annotate({ identifier: "StartedConnect" });
 
-export const ConnectCallbackSchema = Schema.Struct({
+const ConnectCallbackSchema = Schema.Struct({
   /** OAuth `state` parameter returned to your callback URL. */
   state: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)),
   /** OAuth authorization `code` returned by the platform. */
@@ -111,7 +111,7 @@ export const ConnectCallbackSchema = Schema.Struct({
   iss: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
 }).annotate({ identifier: "ConnectCallback" });
 
-export const ConnectChooseSchema = Schema.Struct({
+const ConnectChooseSchema = Schema.Struct({
   /** Selection token returned by `callback` when multiple accounts were reached. */
   selection: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)),
   /** Platform account ids chosen from the `options` list. */
@@ -121,7 +121,7 @@ export const ConnectChooseSchema = Schema.Struct({
   ),
 }).annotate({ identifier: "ConnectChoose" });
 
-export const ConnectSecretSchema = Schema.Struct({
+const ConnectSecretSchema = Schema.Struct({
   /** Account identifier beside the secret (Bluesky handle, Telegram chat id/username, etc.). */
   identifier: Schema.optionalKey(
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)),
@@ -138,13 +138,13 @@ export const ConnectSecretSchema = Schema.Struct({
   login: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64))),
 }).annotate({ identifier: "ConnectSecret" });
 
-export const ConnectedAccountSchema = Schema.Struct({
+const ConnectedAccountSchema = Schema.Struct({
   socialAccountId: Schema.String,
   handle: Schema.String,
   displayName: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "ConnectedAccount" });
 
-export const ConnectOutcomeSchema = Schema.Union([
+const ConnectOutcomeSchema = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("connected"),
     socialAccountIds: Schema.Array(Schema.String),

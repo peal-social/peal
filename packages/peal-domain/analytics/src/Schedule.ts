@@ -9,19 +9,19 @@ const hour = 60 * minute;
 const day = 24 * hour;
 
 /** How long after it went live a post is refreshed every hour, when its metrics move most. */
-export const hourlyFor = 48 * hour;
+const hourlyFor = 48 * hour;
 
 /** How long after it went live a post is refreshed at all: daily after the first 48 hours, until then. */
-export const refreshedFor = 30 * day;
+const refreshedFor = 30 * day;
 
 /**
  * How long past its window a post whose refreshes kept being put off is
  * still tried: its metrics have long stopped moving by then.
  */
-export const overdueAfter = day;
+const overdueAfter = day;
 
 /** How long a refresh the platform put off (rate limit, outage, gate busy) waits. */
-export const putOffFor = hour;
+const putOffFor = hour;
 
 /**
  * How long a first refresh waits, before it is armed, for its ledger to
@@ -31,10 +31,10 @@ export const putOffFor = hour;
 export const ledgerWait = "1 minute";
 
 /** How often a social account is refreshed, and how long one turned off or unreadable for now waits. */
-export const socialAccountEvery = day;
+const socialAccountEvery = day;
 
 /** How long a social account Peal reads nothing on waits before it is asked again: a later release may read it. */
-export const unsupportedEvery = 7 * day;
+const unsupportedEvery = 7 * day;
 
 /**
  * The minute past each hour a social account's posts are refreshed on, from 0

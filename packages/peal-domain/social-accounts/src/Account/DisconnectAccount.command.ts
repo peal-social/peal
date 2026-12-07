@@ -17,17 +17,12 @@ import { ClaimKey } from "./Claim.id.ts";
  * (`workspaceErased`), or it moved to another workspace of its billing
  * account (`moved`: the other workspace sees a new connection).
  */
-export const DisconnectCause = Schema.Literals([
-  "member",
-  "dataDeletion",
-  "workspaceErased",
-  "moved",
-]);
+const DisconnectCause = Schema.Literals(["member", "dataDeletion", "workspaceErased", "moved"]);
 export type DisconnectCause = typeof DisconnectCause.Type;
 
 /** Where a moved account went: its new id, in the other workspace. */
-export const MovedTo = Schema.Struct({ accountId: SocialAccountId, workspaceId: WorkspaceId });
-export type MovedTo = typeof MovedTo.Type;
+const MovedTo = Schema.Struct({ accountId: SocialAccountId, workspaceId: WorkspaceId });
+type MovedTo = typeof MovedTo.Type;
 
 /**
  * The account left its workspace: posts to it fail as a disconnected

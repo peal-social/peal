@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
  * or the post was `published` (or is going out), `cancelled` or `deleted`.
  * Stored nowhere; add a reason, never rename one, as clients show each.
  */
-export const Closure = Schema.Literals(["expired", "revoked", "published", "cancelled", "deleted"]);
+const Closure = Schema.Literals(["expired", "revoked", "published", "cancelled", "deleted"]);
 export type Closure = typeof Closure.Type;
 
 /** The link no longer works, and why: nothing more of the workspace is said. */

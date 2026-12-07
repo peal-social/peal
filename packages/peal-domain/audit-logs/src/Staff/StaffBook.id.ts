@@ -21,7 +21,7 @@ export const staffBookOf = (day: CalendarDay, action: string): StaffBook =>
   StaffBook.make(keptAsBans.has(action) ? `${day}${bansSuffix}` : day);
 
 /** Whether a book holds bans. */
-export const holdsBans = (book: StaffBook): boolean => book.endsWith(bansSuffix);
+const holdsBans = (book: StaffBook): boolean => book.endsWith(bansSuffix);
 
 /** The day a book is of. */
 export const dayOfBook = (book: StaffBook): CalendarDay => CalendarDay.make(book.slice(0, 10));

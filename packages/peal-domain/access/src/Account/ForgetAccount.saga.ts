@@ -98,7 +98,7 @@ export class ForgetAccount extends Domain.Saga(
 ) {}
 
 /** How many rounds of deleting and leaving a closing makes before it goes on; see `ForgetAccount`. */
-export const maxRounds = 10;
+const maxRounds = 10;
 
 /** What a round did: the workspaces it left, and those it could not, where the person is the only owner. */
 interface Round {

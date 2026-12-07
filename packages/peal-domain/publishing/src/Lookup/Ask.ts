@@ -11,29 +11,29 @@ import { TikTokPrivacyLevelSchema } from "../Rules/TargetOptions.ts";
 const Cursor = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512));
 
 /** A Pinterest board's id: digits. */
-export const BoardId = Schema.String.check(
+const BoardId = Schema.String.check(
   Schema.isPattern(/^\d{1,64}$/u, { expected: "a board id: digits" }),
 );
 
 /** A country, as two capital letters (ISO 3166-1 alpha-2). */
-export const RegionCode = Schema.String.check(
+const RegionCode = Schema.String.check(
   Schema.isPattern(/^[A-Z]{2}$/u, { expected: "a country as two capital letters, such as US" }),
 );
 
 /** A language, as a BCP 47 tag such as "fr" or "pt-BR". */
-export const LanguageTag = Schema.String.check(
+const LanguageTag = Schema.String.check(
   Schema.isPattern(/^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$/u, {
     expected: "a language tag, such as fr or pt-BR",
   }),
 );
 
 /** A YouTube video id (1-64 URL-safe characters). */
-export const VideoId = Schema.String.check(
+const VideoId = Schema.String.check(
   Schema.isPattern(/^[A-Za-z0-9_-]{1,64}$/u, { expected: "a YouTube video id" }),
 );
 
 /** The name in a LinkedIn page's address: linkedin.com/company/<name>. */
-export const VanityName = Schema.String.check(
+const VanityName = Schema.String.check(
   Schema.isPattern(/^[^\s/?#]{1,100}$/u, {
     expected: "the name in a page's address, without spaces, / ? or #",
   }),
@@ -94,27 +94,27 @@ export const platformOfAsk = (ask: Ask): PlatformName | null => {
 };
 
 /** A board of a Pinterest account. `privacy` as Pinterest says (PUBLIC, PROTECTED, SECRET); null when it does not. */
-export const Board = Schema.Struct({
+const Board = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   privacy: Schema.NullOr(Schema.String),
 });
 
 /** A section of a Pinterest board. */
-export const Section = Schema.Struct({ id: Schema.String, name: Schema.String });
+const Section = Schema.Struct({ id: Schema.String, name: Schema.String });
 
 /** A playlist of a YouTube channel. `privacy` as YouTube says (public, unlisted, private); null when it does not. */
-export const Playlist = Schema.Struct({
+const Playlist = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
   privacy: Schema.NullOr(Schema.String),
 });
 
 /** A category a YouTube video can be filed under. */
-export const VideoCategory = Schema.Struct({ id: Schema.String, title: Schema.String });
+const VideoCategory = Schema.Struct({ id: Schema.String, title: Schema.String });
 
 /** A caption track on a YouTube video. */
-export const CaptionTrack = Schema.Struct({
+const CaptionTrack = Schema.Struct({
   id: Schema.String,
   language: Schema.String,
   name: Schema.String,
@@ -123,7 +123,7 @@ export const CaptionTrack = Schema.Struct({
 });
 
 /** A LinkedIn page a post may name: its full name, exactly as LinkedIn links it, its URN and the name in its address. */
-export const Organization = Schema.Struct({
+const Organization = Schema.Struct({
   name: Schema.String,
   urn: Schema.String,
   vanityName: Schema.NullOr(Schema.String),
@@ -135,7 +135,7 @@ export const Organization = Schema.Struct({
  * one), the interactions they turned off, and their longest video in
  * milliseconds (null when TikTok does not say).
  */
-export const TikTokCreator = Schema.Struct({
+const TikTokCreator = Schema.Struct({
   avatarUrl: Schema.NullOr(Schema.String),
   nickname: Schema.String,
   username: Schema.String,
@@ -151,7 +151,7 @@ export const TikTokCreator = Schema.Struct({
  * (`postLimit`), they are banned from posting (`banned`), or the server's
  * app reached its count of creators for the day (`clientLimit`).
  */
-export const TikTokBlock = Schema.Literals(["postLimit", "banned", "clientLimit"]);
+const TikTokBlock = Schema.Literals(["postLimit", "banned", "clientLimit"]);
 
 /**
  * What one account restricts beyond its platform's rules: the values an
@@ -159,7 +159,7 @@ export const TikTokBlock = Schema.Literals(["postLimit", "banned", "clientLimit"
  * refused, an option or later parts that need the account reconnected
  * with more scopes.
  */
-export const Restriction = Schema.Union([
+const Restriction = Schema.Union([
   Schema.TaggedStruct("OptionValues", {
     field: Schema.String,
     values: Schema.Array(Schema.String),

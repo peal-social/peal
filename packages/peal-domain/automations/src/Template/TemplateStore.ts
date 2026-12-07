@@ -9,14 +9,8 @@ import { AutomationKind } from "../RuleSpec.ts";
 import { TemplateId } from "./Template.id.ts";
 
 /** Category grouping reusable automation templates. */
-export const TemplateCategory = Schema.Literals([
-  "alerts",
-  "growth",
-  "messaging",
-  "ads",
-  "compliance",
-]);
-export type TemplateCategory = typeof TemplateCategory.Type;
+const TemplateCategory = Schema.Literals(["alerts", "growth", "messaging", "ads", "compliance"]);
+type TemplateCategory = typeof TemplateCategory.Type;
 
 /** Reusable automation template definition (built-in or workspace-scoped). */
 export const TemplateRow = Schema.Struct({

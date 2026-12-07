@@ -16,7 +16,7 @@ import { RemoveSignIn, SignInRemoved } from "./RemoveSignIn.command.ts";
 import { SignInNotFound } from "./SignInNotFound.rejection.ts";
 
 /** A connection: never signed in, or signed in and working or waiting for its person. */
-export const ConnectionState = Schema.Union([
+const ConnectionState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("SignedIn", {
     workspaceId: WorkspaceId,
@@ -25,7 +25,7 @@ export const ConnectionState = Schema.Union([
     access: Schema.Literals(["working", "reconnectNeeded"]),
   }),
 ]);
-export type ConnectionState = typeof ConnectionState.Type;
+type ConnectionState = typeof ConnectionState.Type;
 
 /**
  * One person's sign-in to one network for one workspace: what its ad

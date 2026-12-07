@@ -19,7 +19,7 @@ const millis = DateTime.toEpochMillis;
  * subscription that started after it is another contract, which the
  * request never spoke of.
  */
-export const contractOf = (customer: CustomerState, receivedAt: DateTime.Utc) => {
+const contractOf = (customer: CustomerState, receivedAt: DateTime.Utc) => {
   const started = Object.entries(customer.subscriptions)
     .filter(
       ([, subscription]) =>

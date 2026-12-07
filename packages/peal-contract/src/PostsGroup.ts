@@ -49,30 +49,31 @@ import {
 } from "./Errors.ts";
 import { pageOf, pageQuery } from "./Page.ts";
 import { InlineRecyclingSchema } from "./RecyclingGroup.ts";
+import { TargetMetadataSchema } from "./SchemaFields.ts";
 
 // A workspace's posts, `/api/v1/posts`: written, given a time or sent now,
 // taken back, cancelled or deleted; what went out on each social account,
 // retried or confirmed; approvals; and changes to what is live.
 
-export const maxPostPageSize = 100;
-export const defaultPostPageSize = 30;
+const maxPostPageSize = 100;
+const defaultPostPageSize = 30;
 /** The most social accounts one post goes to. */
 export const maxTargets = 50;
 /** A post's first part and the 24 that may follow it. */
-export const maxParts = 25;
+const maxParts = 25;
 /** The most files a part shows. */
-export const maxMediaPerPart = 20;
+const maxMediaPerPart = 20;
 /** The most a part's text holds, in UTF-16 units, on any platform; each platform's own rules narrow it. */
 export const maxTextLength = 65_536;
 /** The longest a part waits after the one before it went live, in seconds. */
-export const maxDelaySeconds = 86_400;
+const maxDelaySeconds = 86_400;
 /** The largest CSV payload accepted by bulk import, in UTF-16 characters. */
 export const maxImportLength = 1_000_000;
 
 const text = Schema.String.check(Schema.isMaxLength(maxTextLength));
 const mediaIds = Schema.Array(Schema.String).check(Schema.isMaxLength(maxMediaPerPart));
 
-export const InlineMediaUrlSchema = Schema.Struct({
+const InlineMediaUrlSchema = Schema.Struct({
   /** Public HTTPS address to import into the workspace and attach to the post part. */
   url: Schema.String.check(Schema.isMaxLength(2048)),
   fileName: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(4096))),
@@ -81,7 +82,7 @@ export const InlineMediaUrlSchema = Schema.Struct({
 
 const mediaUrls = Schema.Array(InlineMediaUrlSchema).check(Schema.isMaxLength(maxMediaPerPart));
 
-export const PartSchema = Schema.Struct({
+const PartSchema = Schema.Struct({
   text,
   /** The files the part shows, by id (or public `https://` URLs when creating a post), in order. */
   media: Schema.optionalKey(mediaIds),
@@ -104,7 +105,7 @@ export const PartSchema = Schema.Struct({
   }).pipe(Schema.Array, Schema.optionalKey),
 }).annotate({ identifier: "PostPart" });
 
-export const PollSchema = Schema.Struct({
+const PollSchema = Schema.Struct({
   choices: Schema.Array(Schema.String.check(Schema.isMaxLength(200))).check(Schema.isMaxLength(4)),
   durationMinutes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 43_829 })),
   multipleChoice: Schema.Boolean,
@@ -130,7 +131,7 @@ const timeZone = Schema.String.annotate({
  * Optional per-target schedule override: publish this social account at a
  * different instant or wall-clock time than the post-level schedule.
  */
-export const TargetScheduleSchema = Schema.Union([
+const TargetScheduleSchema = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("at"),
     at: Schema.DateTimeUtc,
@@ -196,7 +197,7 @@ export const ScheduleSchema = Schema.Union([
     "`now`; `at` an instant; `wallClock`, a date and time on a zone's wall clock (a time the clocks skip moves to the jump, a time they repeat is the first); or `nextSlot`, the named queue's (or workspace default queue's) next free time. A time up to a minute ago means now.",
 });
 
-export const NewPostSchema = Schema.Struct({
+const NewPostSchema = Schema.Struct({
   content: ContentSchema,
   targets,
   /** When it goes out; without one the post is a draft. */
@@ -207,7 +208,7 @@ export const NewPostSchema = Schema.Struct({
   recycling: InlineRecyclingSchema.pipe(Schema.optionalKey),
 }).annotate({ identifier: "NewPost" });
 
-export const EditPostSchema = Schema.Struct({
+const EditPostSchema = Schema.Struct({
   content: ContentSchema,
   targets,
   /**
@@ -231,7 +232,7 @@ export const PostStatusSchema = Schema.Literals([
   "cancelled",
 ]).annotate({ identifier: "PostStatus" });
 
-export const PostResultSchema = Schema.Literals([
+const PostResultSchema = Schema.Literals([
   "published",
   "partiallyPublished",
   "unconfirmed",
@@ -242,7 +243,7 @@ export const PostResultSchema = Schema.Literals([
   description: "How a finished post ended across its social accounts.",
 });
 
-export const TargetStatusSchema = Schema.Literals([
+const TargetStatusSchema = Schema.Literals([
   "pending",
   "publishing",
   "published",
@@ -255,14 +256,14 @@ export const TargetStatusSchema = Schema.Literals([
     "`unconfirmed`: a call reached the platform and no answer came back, so the post may be live. Peal never sends it again by itself: check the platform, then confirm or retry.",
 });
 
-export const LivePartSchema = Schema.Struct({
+const LivePartSchema = Schema.Struct({
   part: Schema.Int,
   platformPostId: Schema.NullOr(Schema.String),
   permalink: Schema.NullOr(Schema.String),
   publishedAt: Schema.DateTimeUtc,
 }).annotate({ identifier: "LivePart" });
 
-export const TargetSchema = Schema.Struct({
+const TargetSchema = Schema.Struct({
   id: Schema.String,
   socialAccountId: Schema.String,
   options: Schema.NullOr(TargetOptionsSchema),
@@ -293,7 +294,7 @@ export const TargetSchema = Schema.Struct({
   commentsEnabled: Schema.NullOr(Schema.Boolean),
 }).annotate({ identifier: "PostTarget" });
 
-export const ApprovalRequestSchema = Schema.Struct({
+const ApprovalRequestSchema = Schema.Struct({
   /** Name it, with `subjectHash`, to approve or reject what the reviewer was shown. */
   requestId: Schema.String,
   subjectHash: Schema.String,
@@ -316,13 +317,13 @@ export const PostSchema = Schema.Struct({
   revision: Schema.Int,
 }).annotate({ identifier: "Post" });
 
-export const CreatedPostSchema = Schema.Struct({
+const CreatedPostSchema = Schema.Struct({
   ...PostSchema.fields,
   /** Recycling rule id created inline with this post, when `recycling` was requested on creation. */
   recyclingRuleId: Schema.optionalKey(Schema.String),
 }).annotate({ identifier: "CreatedPost" });
 
-export const PostItemSchema = Schema.Struct({
+const PostItemSchema = Schema.Struct({
   id: Schema.String,
   status: PostStatusSchema,
   result: Schema.NullOr(PostResultSchema),
@@ -330,75 +331,46 @@ export const PostItemSchema = Schema.Struct({
   createdAt: Schema.DateTimeUtc,
 }).annotate({ identifier: "PostItem" });
 
-export const PostPageSchema = pageOf(PostItemSchema, "PostPage");
+const PostPageSchema = pageOf(PostItemSchema, "PostPage");
 
-export const ScheduleRequestSchema = Schema.Struct({ schedule: ScheduleSchema }).annotate({
+const ScheduleRequestSchema = Schema.Struct({ schedule: ScheduleSchema }).annotate({
   identifier: "SchedulePost",
 });
 
-export const DecisionSchema = Schema.Struct({
+const DecisionSchema = Schema.Struct({
   requestId: Schema.String,
   subjectHash: Schema.String,
 }).annotate({ identifier: "ApprovalDecision" });
 
-export const ConfirmSchema = Schema.Struct({
+const ConfirmSchema = Schema.Struct({
   /** Whether the post is live on the platform. */
   found: Schema.Boolean,
   platformPostId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
   permalink: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
 }).annotate({ identifier: "ConfirmTarget" });
 
-export const LiveEditSchema = Schema.Struct({
+const LiveEditSchema = Schema.Struct({
   /** The part's place in the post, from 0. */
   part: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   text,
 }).annotate({ identifier: "LiveEdit" });
 
-export const CommentsEnabledSchema = Schema.Struct({
+const CommentsEnabledSchema = Schema.Struct({
   /** Whether comments are allowed on the published post. */
   enabled: Schema.Boolean,
 }).annotate({ identifier: "CommentsEnabled" });
 
-export const TargetMetadataSchema = Schema.Struct({
-  /** New title (e.g. YouTube video title or Pinterest Pin title). */
-  title: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
-  /** New description (e.g. YouTube video description or Pinterest Pin description). */
-  description: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(5000))),
-  /** Replacement tag list (YouTube). */
-  tags: Schema.Array(Schema.String.check(Schema.isMaxLength(100)))
-    .check(Schema.isMaxLength(50))
-    .pipe(Schema.optionalKey),
-  /** YouTube video category id (from `youtubeVideoCategories` lookup). */
-  categoryId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(32))),
-  /** Video visibility (YouTube). */
-  privacy: Schema.optionalKey(Schema.Literals(["public", "unlisted", "private"])),
-  /** Playlist id to add the video to (YouTube). */
-  playlistId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(128))),
-  /** Self-declared made-for-kids flag (YouTube). */
-  madeForKids: Schema.optionalKey(Schema.Boolean),
-  /** Whether the video may be embedded on external sites (YouTube). */
-  embeddable: Schema.optionalKey(Schema.Boolean),
-  /** Default metadata language tag (YouTube). */
-  defaultLanguage: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(32))),
-  /** Destination Pinterest board id. */
-  boardId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
-  /** Destination Pinterest board section id. */
-  boardSectionId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
-  /** Destination URL on a Pinterest Pin. */
-  link: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
-}).annotate({ identifier: "TargetMetadataUpdate" });
-
-export const PostTagsSchema = Schema.Struct({
+const PostTagsSchema = Schema.Struct({
   tagIds: Schema.Array(Schema.String).check(Schema.isMaxLength(10)),
 }).annotate({ identifier: "PostTags" });
 
-export const ApprovalsSchema = Schema.Struct({
+const ApprovalsSchema = Schema.Struct({
   approvals: Schema.Literals(["never", "contributorsAndApplications", "always"]).annotate({
     description: "Which posts wait for an approval before they get their time.",
   }),
 }).annotate({ identifier: "ApprovalSettings" });
 
-export const BulkImportSchema = Schema.Struct({
+const BulkImportSchema = Schema.Struct({
   /** Full CSV text with columns `text`, `social_accounts`, `at`, and optional `media`, `time_zone`, `allow_duplicate`, `idempotency_key`. Up to 100 rows. */
   csv: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxImportLength)),
   /** When true, checks every row without creating posts or recording an import. */
@@ -409,7 +381,7 @@ export const BulkImportSchema = Schema.Struct({
   ),
 }).annotate({ identifier: "BulkImport" });
 
-export const CheckedImportRowSchema = Schema.Union([
+const CheckedImportRowSchema = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("unreadable"),
     row: Schema.Int,
@@ -437,7 +409,7 @@ export const CheckedImportRowSchema = Schema.Union([
   }),
 ]).annotate({ identifier: "CheckedImportRow" });
 
-export const BulkImportResultSchema = Schema.Union([
+const BulkImportResultSchema = Schema.Union([
   Schema.Struct({
     dryRun: Schema.Literal(true),
     importId: Schema.String,
@@ -450,7 +422,7 @@ export const BulkImportResultSchema = Schema.Union([
   }),
 ]).annotate({ identifier: "BulkImportResult" });
 
-export const BulkImportRowOutcomeSchema = Schema.Union([
+const BulkImportRowOutcomeSchema = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("sent"),
     row: Schema.Int,
@@ -464,7 +436,7 @@ export const BulkImportRowOutcomeSchema = Schema.Union([
   }),
 ]).annotate({ identifier: "BulkImportRowOutcome" });
 
-export const BulkImportProgressSchema = Schema.Struct({
+const BulkImportProgressSchema = Schema.Struct({
   id: Schema.String,
   importKey: Schema.String,
   importedBy: Schema.String,

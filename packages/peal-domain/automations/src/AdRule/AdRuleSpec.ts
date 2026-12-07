@@ -6,7 +6,7 @@ export const AdObjectLevel = Schema.Literals(["campaign", "ad_set", "ad"]);
 export type AdObjectLevel = typeof AdObjectLevel.Type;
 
 /** Lookback window for aggregating ad performance metrics. */
-export const AdLookbackWindow = Schema.Literals(["1d", "3d", "7d", "14d", "30d"]);
+const AdLookbackWindow = Schema.Literals(["1d", "3d", "7d", "14d", "30d"]);
 export type AdLookbackWindow = typeof AdLookbackWindow.Type;
 
 /** Number of days corresponding to each lookback window literal. */
@@ -20,14 +20,14 @@ export const lookbackWindowToDays: { readonly [K in AdLookbackWindow]: number } 
 
 /** Action performed when an automated ad rule matches an ad object. */
 export const AdRuleActionType = Schema.Literals(["pause", "resume", "rebudget", "alert"]);
-export type AdRuleActionType = typeof AdRuleActionType.Type;
+type AdRuleActionType = typeof AdRuleActionType.Type;
 
 /** Rebudgeting mode: percentage delta (e.g. +15 / -20) or flat minor-unit delta. */
-export const RebudgetMode = Schema.Literals(["percent", "flat"]);
-export type RebudgetMode = typeof RebudgetMode.Type;
+const RebudgetMode = Schema.Literals(["percent", "flat"]);
+type RebudgetMode = typeof RebudgetMode.Type;
 
 /** Action definition for an automated ad rule. */
-export const AdRuleAction = Schema.Struct({
+const AdRuleAction = Schema.Struct({
   type: AdRuleActionType,
   mode: Schema.optionalKey(RebudgetMode),
   /** Positive increases budget (subject to `dailyRaiseLimit`), negative lowers budget. */
@@ -44,7 +44,7 @@ export const AdRuleAction = Schema.Struct({
   target: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512))),
   message: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2000))),
 });
-export type AdRuleAction = typeof AdRuleAction.Type;
+type AdRuleAction = typeof AdRuleAction.Type;
 
 /** Declarative specification of a scheduled automated ad rule. */
 export const AdRuleSpec = Schema.Struct({

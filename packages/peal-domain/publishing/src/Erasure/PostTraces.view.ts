@@ -12,7 +12,7 @@ export const PostTracesState = Schema.Struct({
   links: Schema.Array(LinkId),
   fingerprints: Schema.Array(SocialAccountId),
 });
-export type PostTracesState = typeof PostTracesState.Type;
+type PostTracesState = typeof PostTracesState.Type;
 
 const added = <A>(list: ReadonlyArray<A>, id: A): ReadonlyArray<A> =>
   list.includes(id) ? list : [...list, id];

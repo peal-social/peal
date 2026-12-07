@@ -10,8 +10,8 @@ import { RequestIndex, RequestRow } from "./RequestIndex.ts";
 import { RequestLedger } from "./RequestLedger.projection.ts";
 
 /** How many records a page holds, unless `take` says otherwise, and at most. */
-export const defaultPageSize = 25;
-export const maxPageSize = 100;
+const defaultPageSize = 25;
+const maxPageSize = 100;
 
 /**
  * The records of the answers given to authorities' requests, newest first,

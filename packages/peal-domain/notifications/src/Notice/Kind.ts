@@ -9,7 +9,7 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 const Id = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200));
 
 /** Why a post did not go out on a social account, as publishing records it (`FailureReason`). */
-export const PostFailureReason = Schema.Literals([
+const PostFailureReason = Schema.Literals([
   "contentRejected",
   "socialAccountDisconnected",
   "socialAccountDisabled",
@@ -35,16 +35,16 @@ export const PostFailureReason = Schema.Literals([
   "chatMigrated",
   "cannotPost",
 ]);
-export type PostFailureReason = typeof PostFailureReason.Type;
+type PostFailureReason = typeof PostFailureReason.Type;
 
 /** Who did something in a post's review. Never their name: the post's page shows it to those who may read it. */
-export const ReviewParty = Schema.Literals(["member", "visitor", "application"]);
+const ReviewParty = Schema.Literals(["member", "visitor", "application"]);
 
 /** A plan someone pays for, as billing names it (`PaidPlan`). */
-export const PaidPlan = Schema.Literals(["starter", "pro", "business", "agency", "payAsYouGo"]);
+const PaidPlan = Schema.Literals(["starter", "pro", "business", "agency", "payAsYouGo"]);
 
 /** What a customer's month counts, as billing names it (`Meter`). */
-export const Meter = Schema.Literals([
+const Meter = Schema.Literals([
   "assistantRequests",
   "assistantImages",
   "outboundMessages",
@@ -55,20 +55,20 @@ export const Meter = Schema.Literals([
 ]);
 
 /** An amount in the currency's smallest unit. */
-export const Money = Schema.Struct({
+const Money = Schema.Struct({
   amount: Schema.Int,
   currency: Schema.String.check(Schema.isMinLength(3), Schema.isMaxLength(3)),
 });
 
 /** A workspace holds `used` of something its plan allows `allowed` of. */
-export const Excess = Schema.Struct({
+const Excess = Schema.Struct({
   limit: Schema.Literals(["socialAccounts", "members", "mediaStorage"]),
   allowed: Schema.Int,
   used: Schema.Int,
 });
 
 /** Per-account pricing's rates: the social accounts free, then each band's monthly price per social account. */
-export const Rates = Schema.Struct({
+const Rates = Schema.Struct({
   freeSocialAccounts: Schema.Int,
   bands: Schema.Array(Schema.Struct({ upTo: Schema.NullOr(Schema.Int), monthly: Schema.Int })),
   currency: Schema.String.check(Schema.isMinLength(3), Schema.isMaxLength(3)),

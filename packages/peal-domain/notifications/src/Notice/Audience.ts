@@ -104,7 +104,7 @@ const askedFor: ReadonlyArray<KindTag> = ["VideoGenerationEnded", "SlideshowEnde
 export const actorPermissionOf = (kind: Kind): string => actors[kind._tag];
 
 /** Whether the notice is about posts, which their author hears of whatever their role. */
-export const isAboutPost = (kind: Kind): boolean => aboutPosts.includes(kind._tag);
+const isAboutPost = (kind: Kind): boolean => aboutPosts.includes(kind._tag);
 
 /**
  * The permission a reader must hold to be told at all, and again when the

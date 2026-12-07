@@ -26,4 +26,4 @@ export type Cover = typeof Cover.Type;
 
 /** What a request covers: each category once, at least one. The answer holds nothing else. */
 export const Covers = Schema.NonEmptyArray(Cover).check(Schema.isUnique());
-export type Covers = typeof Covers.Type;
+type Covers = typeof Covers.Type;

@@ -38,10 +38,10 @@ export const RequestPhase = Schema.Literals([
   "refused",
   "closed",
 ]);
-export type RequestPhase = typeof RequestPhase.Type;
+type RequestPhase = typeof RequestPhase.Type;
 
 /** What was decided for a request, kept so it is carried out as decided, however often. */
-export const Decision = Schema.Struct({
+const Decision = Schema.Struct({
   subscriptionId: Schema.NonEmptyString,
   plan: PaidPlan,
   ending: Schema.NullOr(Ending),
@@ -50,7 +50,7 @@ export const Decision = Schema.Struct({
   currency: Schema.NonEmptyString,
   invoiceNow: Schema.Boolean,
 });
-export type Decision = typeof Decision.Type;
+type Decision = typeof Decision.Type;
 
 /** A request to cancel a contract or to withdraw from it, and what became of it. */
 export const RequestState = Schema.Struct({

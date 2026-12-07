@@ -33,7 +33,7 @@ export const BoostRow = Schema.Struct({
 export type BoostRow = typeof BoostRow.Type;
 
 /** What a later event changes on a boost's row. */
-export interface BoostChange {
+interface BoostChange {
   readonly status: StatusName;
   readonly committed?: number;
 }

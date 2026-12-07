@@ -24,4 +24,4 @@ export const SocialAccountState = Schema.Union([
   Schema.TaggedStruct("HandedOver", { to: SocialAccountId }),
   Schema.TaggedStruct("Forgotten", {}),
 ]);
-export type SocialAccountState = typeof SocialAccountState.Type;
+type SocialAccountState = typeof SocialAccountState.Type;

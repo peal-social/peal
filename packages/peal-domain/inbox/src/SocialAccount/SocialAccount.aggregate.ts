@@ -41,7 +41,7 @@ import { MessagesTurnedOn } from "./TurnOnMessages.command.ts";
  * or its messages, `followed`, or `gone` for good once it left its
  * workspace. Its messages are `Off` until a member turns them on.
  */
-export const SocialAccountState = Schema.Struct({
+const SocialAccountState = Schema.Struct({
   status: Schema.Literals(["unknown", "followed", "gone"]),
   workspaceId: Schema.NullOr(WorkspaceId),
   platform: Schema.NullOr(Platform),

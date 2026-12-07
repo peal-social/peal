@@ -20,7 +20,7 @@ const Open = Schema.TaggedStruct("Open", {
   startedPlatform: Schema.NullOr(SocialPlatform),
 });
 
-export const HostedState = Schema.Union([
+const HostedState = Schema.Union([
   Schema.TaggedStruct("Unknown", {}),
   Open,
   Schema.TaggedStruct("Closed", {
@@ -28,7 +28,7 @@ export const HostedState = Schema.Union([
     returnUrl: Schema.NullOr(Schema.String),
   }),
 ]);
-export type HostedState = typeof HostedState.Type;
+type HostedState = typeof HostedState.Type;
 
 const close = (v: HostedState, status: "completed" | "revoked" | "expired"): HostedState =>
   v._tag === "Open" ? { _tag: "Closed" as const, status, returnUrl: v.returnUrl } : v;

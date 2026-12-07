@@ -41,13 +41,3 @@ export class WorkflowVersionNotFound extends Domain.Rejection(
     description: "No version with this number exists on the workflow.",
   },
 ) {}
-
-/** The requested workflow execution does not exist in this workspace. */
-export class WorkflowExecutionNotFound extends Domain.Rejection(
-  "WorkflowExecutionNotFound",
-  { workflowId: Schema.String, executionId: Schema.String },
-  {
-    httpApiStatus: 404,
-    description: "No workflow execution with this id exists.",
-  },
-) {}

@@ -79,8 +79,8 @@ const Deleted = Schema.TaggedStruct("Deleted", {
   formerSlugs: FormerSlugs,
 });
 
-export const WorkspaceState = Schema.Union([Schema.TaggedStruct("Absent", {}), Active, Deleted]);
-export type WorkspaceState = typeof WorkspaceState.Type;
+const WorkspaceState = Schema.Union([Schema.TaggedStruct("Absent", {}), Active, Deleted]);
+type WorkspaceState = typeof WorkspaceState.Type;
 
 const membersOf = (s: WorkspaceState): Membership => (s._tag === "Active" ? s.members : {});
 

@@ -2,21 +2,21 @@ import * as Schema from "effect/Schema";
 import { parseDurationMs } from "../RuleSpec.ts";
 
 /** Stop conditions that automatically end an active contact enrollment. */
-export const SequenceStopCondition = Schema.Literals(["reply", "tag_added", "unsubscribe"]);
-export type SequenceStopCondition = typeof SequenceStopCondition.Type;
+const SequenceStopCondition = Schema.Literals(["reply", "tag_added", "unsubscribe"]);
+type SequenceStopCondition = typeof SequenceStopCondition.Type;
 
 /** WhatsApp approved template payload (permitted outside the 24h messaging window). */
-export const WhatsAppTemplatePayload = Schema.Struct({
+const WhatsAppTemplatePayload = Schema.Struct({
   name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
   language: Schema.String.check(Schema.isMinLength(2), Schema.isMaxLength(16)),
   parameters: Schema.optionalKey(
     Schema.Array(Schema.String.check(Schema.isMaxLength(500))).check(Schema.isMaxLength(20)),
   ),
 });
-export type WhatsAppTemplatePayload = typeof WhatsAppTemplatePayload.Type;
+type WhatsAppTemplatePayload = typeof WhatsAppTemplatePayload.Type;
 
 /** One timed drip step inside a sequence (`after: "0m"`, `"1h"`, `"1d"`, ...). */
-export const SequenceStep = Schema.Struct({
+const SequenceStep = Schema.Struct({
   /** Delay relative to enrollment (step 0) or previous step (`0m`, `30m`, `2h`, `1d`, `7d`). */
   after: Schema.String.check(Schema.isPattern(/^\d+[mhd]$/u), Schema.isMaxLength(16)),
   /** Delivery channel (`dm` for 24h-window messaging, `whatsapp_template` for approved templates). */
@@ -34,17 +34,18 @@ export const SequenceStep = Schema.Struct({
   /** Optional platform message tag (`HUMAN_AGENT` is strictly forbidden for automated sends). */
   tag: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
 });
-export type SequenceStep = typeof SequenceStep.Type;
+type SequenceStep = typeof SequenceStep.Type;
+
+/** Optional nullable bounded string field shared by sequence specifications and enrollment commands. */
+export const optionalBoundedString = (maxLength: number) =>
+  Schema.String.check(Schema.isMaxLength(maxLength)).pipe(Schema.NullOr, Schema.optionalKey);
 
 /** Full drip sequence configuration (contains no end-user PII). */
 export const SequenceSpec = Schema.Struct({
   name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
-  description: Schema.String.check(Schema.isMaxLength(500)).pipe(Schema.NullOr, Schema.optionalKey),
-  socialAccountId: Schema.String.check(Schema.isMaxLength(160)).pipe(
-    Schema.NullOr,
-    Schema.optionalKey,
-  ),
-  platform: Schema.String.check(Schema.isMaxLength(64)).pipe(Schema.NullOr, Schema.optionalKey),
+  description: optionalBoundedString(500),
+  socialAccountId: optionalBoundedString(160),
+  platform: optionalBoundedString(64),
   stopOn: Schema.optionalKey(Schema.Array(SequenceStopCondition).check(Schema.isMaxLength(10))),
   steps: Schema.Array(SequenceStep).check(Schema.isMinLength(1), Schema.isMaxLength(30)),
 });

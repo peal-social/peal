@@ -27,27 +27,27 @@ import { nextCursor, pageQuery } from "./Page.ts";
 /** Default page size for reviews lists, paired with `peal-domain-inbox/Page`. */
 export const defaultReviewPageSize = 30;
 /** Maximum page size for reviews lists, paired with `peal-domain-inbox/Page`. */
-export const maxReviewPageSize = 100;
+const maxReviewPageSize = 100;
 /** Maximum UTF-8 byte length for a review reply, paired with `peal-domain-inbox/Review/ReplyToReview.command`. */
-export const maxReviewReplyBytes = 4_096;
+const maxReviewReplyBytes = 4_096;
 
-export const ReviewPlatformSchema = Schema.Literals(["googleBusiness", "facebook"]).annotate({
+const ReviewPlatformSchema = Schema.Literals(["googleBusiness", "facebook"]).annotate({
   identifier: "ReviewPlatform",
   description: "Platform a review or recommendation came from: `googleBusiness` or `facebook`.",
 });
 
-export const ReviewRecommendationTypeSchema = Schema.Literals(["positive", "negative"]).annotate({
+const ReviewRecommendationTypeSchema = Schema.Literals(["positive", "negative"]).annotate({
   identifier: "ReviewRecommendationType",
   description:
     "Recommendation polarity on Facebook Pages (`positive` or `negative`); null on numeric-only reviews.",
 });
 
-export const ReviewStatusSchema = Schema.Literals(["active", "archived"]).annotate({
+const ReviewStatusSchema = Schema.Literals(["active", "archived"]).annotate({
   identifier: "ReviewStatus",
   description: "Lifecycle status of a review in Peal: `active` or `archived`.",
 });
 
-export const ReviewOutgoingReplyStatusSchema = Schema.Literals([
+const ReviewOutgoingReplyStatusSchema = Schema.Literals([
   "pending",
   "sent",
   "failed",
@@ -133,7 +133,7 @@ export const ReviewSchema = Schema.Struct({
     "A customer review or recommendation on a connected Google Business Profile location or Facebook Page.",
 });
 
-export const ReviewPageSchema = Schema.Struct({
+const ReviewPageSchema = Schema.Struct({
   /** Reviews on this page, most recently updated first. */
   items: Schema.Array(ReviewSchema),
   nextCursor,
@@ -142,7 +142,7 @@ export const ReviewPageSchema = Schema.Struct({
   description: "One page of workspace reviews.",
 });
 
-export const ReplyToReviewRequestSchema = Schema.Struct({
+const ReplyToReviewRequestSchema = Schema.Struct({
   /** Reply text (non-empty, up to 4,096 UTF-8 bytes). */
   text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxReviewReplyBytes)),
 }).annotate({
@@ -150,7 +150,7 @@ export const ReplyToReviewRequestSchema = Schema.Struct({
   description: "Request body for replying to a customer review.",
 });
 
-export const ReviewReplyAcceptedSchema = Schema.Struct({
+const ReviewReplyAcceptedSchema = Schema.Struct({
   /** URL-safe review identifier. */
   reviewId: Schema.String,
   /** Peal reply identifier. */
@@ -163,7 +163,7 @@ export const ReviewReplyAcceptedSchema = Schema.Struct({
   description: "Receipt for a review reply queued for delivery.",
 });
 
-export const ReviewWithdrawalAcceptedSchema = Schema.Struct({
+const ReviewWithdrawalAcceptedSchema = Schema.Struct({
   /** URL-safe review identifier. */
   reviewId: Schema.String,
   status: Schema.Literals(["pending", "done", "failed"]).annotate({

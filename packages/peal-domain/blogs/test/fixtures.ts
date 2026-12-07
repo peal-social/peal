@@ -55,7 +55,6 @@ export const otherWs = WorkspaceId.make("ws-2");
 export const articleId = ArticleId.make("article-1");
 export const article = Article.ref(articleId);
 export const otherId = ArticleId.make("article-2");
-export const other = Article.ref(otherId);
 export const author = UserId.make("user-of-ws-1");
 export const blog = SocialAccountId.make("social-account-blog");
 export const paris = TimeZone.make("Europe/Paris");

@@ -7,7 +7,7 @@ import { KeyId } from "../Key/Key.id.ts";
 import { PartnerKey } from "./PartnerKey.aggregate.ts";
 import { PartnerScope } from "./Scope.ts";
 
-export const PartnerBearerState = Schema.Union([
+const PartnerBearerState = Schema.Union([
   Schema.TaggedStruct("Unknown", {}),
   Schema.TaggedStruct("Active", {
     keyId: KeyId,
@@ -20,7 +20,7 @@ export const PartnerBearerState = Schema.Union([
   }),
   Schema.TaggedStruct("Revoked", {}),
 ]);
-export type PartnerBearerState = typeof PartnerBearerState.Type;
+type PartnerBearerState = typeof PartnerBearerState.Type;
 
 /**
  * What the server's session reads of a presented partner key, by its

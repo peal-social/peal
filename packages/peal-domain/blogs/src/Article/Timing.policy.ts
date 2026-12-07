@@ -8,7 +8,7 @@ import { StartPublishing } from "./StartPublishing.command.ts";
 import { ArticleUnscheduled } from "./UnscheduleArticle.command.ts";
 
 /** The command id of an article's deadline: one per article, so arming it again replaces it. */
-export const deadlineOf = (articleId: ArticleId): string => `publish:${articleId}`;
+const deadlineOf = (articleId: ArticleId): string => `publish:${articleId}`;
 
 /**
  * Whenever an article gets its time, arm its deadline for that revision and

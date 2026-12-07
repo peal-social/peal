@@ -37,8 +37,7 @@ export const AdAccountState = Schema.Union([
   }),
   Schema.TaggedStruct("Disconnected", { workspaceId: WorkspaceId }),
 ]);
-export type AdAccountState = typeof AdAccountState.Type;
-export type Connected = Extract<AdAccountState, { readonly _tag: "Connected" }>;
+type AdAccountState = typeof AdAccountState.Type;
 
 /**
  * One network's ad account connected to one workspace. It holds what the

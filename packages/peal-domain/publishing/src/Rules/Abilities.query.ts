@@ -12,7 +12,7 @@ import { PlatformName } from "./PlatformName.ts";
 import { Reach } from "./Reach.external.ts";
 
 /** What Peal can do with a post on one of the workspace's social accounts. */
-export const Ability = Schema.Struct({
+const Ability = Schema.Struct({
   socialAccountId: SocialAccountId,
   platform: PlatformName,
   /** The most parts after the first a post sends there (a thread, comments): 0 for none. */
@@ -27,7 +27,7 @@ export const Ability = Schema.Struct({
 export type Ability = typeof Ability.Type;
 
 /** The most social accounts one read asks about: a post's. */
-export const maxAbilityAccounts = 50;
+const maxAbilityAccounts = 50;
 
 /**
  * What Peal can do with a post on each of these social accounts: how many

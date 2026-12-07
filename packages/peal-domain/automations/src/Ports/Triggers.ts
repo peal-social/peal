@@ -1,6 +1,5 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import type { EventTriggerName } from "../RuleSpec.ts";
 
@@ -45,13 +44,3 @@ export class Triggers extends Context.Service<
     }) => Effect.Effect<Readonly<Record<string, unknown>> | null>;
   }
 >()("Peal/Automations/Triggers") {}
-
-/** Empty Triggers port for stories and unit tests. */
-export const EmptyTriggers = Layer.succeed(
-  Triggers,
-  Triggers.of({
-    listCandidatePosts: () => Effect.succeed([]),
-    hasCommentAutomationPriority: () => Effect.succeed(false),
-    recentSampleFacts: () => Effect.succeed(null),
-  }),
-);

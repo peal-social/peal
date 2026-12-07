@@ -15,7 +15,7 @@ export class CommentPinFailed extends Domain.Event("CommentPinFailed", {
   reason: FailureReason,
 }) {}
 
-export const PinOutcome = Schema.Union([
+const PinOutcome = Schema.Union([
   Schema.TaggedStruct("Done", {}),
   Schema.TaggedStruct("Failed", { reason: FailureReason }),
 ]);

@@ -8,7 +8,7 @@ import type { FollowUpId } from "./FollowUp.id.ts";
 import { FollowUpPutOff } from "./PutOffFollowUp.command.ts";
 
 /** The command id of a follow-up's deadline: one per follow-up, so arming it again replaces it. */
-export const deadlineOf = (followUpId: FollowUpId): string => `follow-up:${followUpId}`;
+const deadlineOf = (followUpId: FollowUpId): string => `follow-up:${followUpId}`;
 
 /**
  * Whenever a follow-up is armed or put off, arm its deadline for the

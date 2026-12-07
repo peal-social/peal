@@ -8,4 +8,4 @@ import * as Schema from "effect/Schema";
 export const ChoiceId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)).pipe(
   Schema.brand("ChoiceId"),
 );
-export type ChoiceId = typeof ChoiceId.Type;
+type ChoiceId = typeof ChoiceId.Type;

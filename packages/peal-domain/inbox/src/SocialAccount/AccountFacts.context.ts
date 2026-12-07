@@ -11,7 +11,7 @@ import { Platform } from "../Platform.ts";
  * send its messages now (`messaging`: its scopes, the platform, and this
  * server's switch for it).
  */
-export const AccountFactsValue = Schema.Union([
+const AccountFactsValue = Schema.Union([
   Schema.TaggedStruct("Unknown", {}),
   Schema.TaggedStruct("Known", {
     workspaceId: WorkspaceId,

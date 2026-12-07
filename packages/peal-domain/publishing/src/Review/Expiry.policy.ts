@@ -8,7 +8,7 @@ import { PostLinks, UncountLink } from "./PostLinks.aggregate.ts";
 import { LinkRevoked } from "./RevokeLink.command.ts";
 
 /** The command id of a link's deadline: one per link. */
-export const expiryOf = (linkId: LinkId): string => `expire:${linkId}`;
+const expiryOf = (linkId: LinkId): string => `expire:${linkId}`;
 
 /**
  * Whenever a link is made, arm its end at its time; whenever it ends,

@@ -15,7 +15,7 @@ import { EndpointNotFound } from "./EndpointNotFound.rejection.ts";
  * it signed with before its last rotation still signs beside the new one
  * (null when it was never rotated). Never a secret's handle.
  */
-export const StandingState = Schema.Struct({
+const StandingState = Schema.Struct({
   workspaceId: WorkspaceId,
   failingSince: Schema.NullOr(Schema.DateTimeUtc),
   previousSecretExpiresAt: Schema.NullOr(Schema.DateTimeUtc),

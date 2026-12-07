@@ -1,9 +1,8 @@
 import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
-import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { endpointDocs, groupDocs } from "./docs-link.ts";
 import {
   BroadcastNotCancellable,
   BroadcastNotEditable,
@@ -20,15 +19,21 @@ import {
 import { MessageTemplateSchema } from "./MessagesGroup.ts";
 import { nextCursor, pageQuery } from "./Page.ts";
 import { InboxPlatformSchema } from "./platform.ts";
+import {
+  nonEmptyString,
+  optionalMaxString,
+  optionalNonEmptyString,
+  optionalStringList,
+} from "./SchemaFields.ts";
 
 // Multi-recipient messaging broadcasts (`/api/v1/broadcasts`): create, add
 // subscribed recipients, send with idempotent rate-limited fanout, schedule,
 // cancel, and inspect per-recipient delivery status.
 
 export const defaultBroadcastPageSize = 30;
-export const maxBroadcastPageSize = 100;
+const maxBroadcastPageSize = 100;
 
-export const BroadcastStatusSchema = Schema.Literals([
+const BroadcastStatusSchema = Schema.Literals([
   "draft",
   "scheduled",
   "sending",
@@ -40,7 +45,7 @@ export const BroadcastStatusSchema = Schema.Literals([
   description: "Lifecycle status of a broadcast campaign.",
 });
 
-export const BroadcastRecipientStatusSchema = Schema.Literals([
+const BroadcastRecipientStatusSchema = Schema.Literals([
   "pending",
   "sending",
   "sent",
@@ -51,7 +56,7 @@ export const BroadcastRecipientStatusSchema = Schema.Literals([
   description: "Delivery status of one broadcast recipient.",
 });
 
-export const BroadcastCountsSchema = Schema.Struct({
+const BroadcastCountsSchema = Schema.Struct({
   /** Total recipients queued in this broadcast. */
   total: Schema.Int,
   /** Recipients not yet claimed for delivery. */
@@ -104,7 +109,7 @@ export const BroadcastSchema = Schema.Struct({
   description: "A multi-recipient messaging broadcast campaign.",
 });
 
-export const BroadcastListResponseSchema = Schema.Struct({
+const BroadcastListResponseSchema = Schema.Struct({
   items: Schema.Array(BroadcastSchema).annotateKey({
     description: "Broadcasts ordered newest first (`createdAt` descending).",
   }),
@@ -135,7 +140,7 @@ export const BroadcastRecipientSchema = Schema.Struct({
   description: "One recipient and their idempotent delivery status within a broadcast.",
 });
 
-export const BroadcastRecipientListResponseSchema = Schema.Struct({
+const BroadcastRecipientListResponseSchema = Schema.Struct({
   items: Schema.Array(BroadcastRecipientSchema).annotateKey({
     description: "Recipients of this broadcast.",
   }),
@@ -145,7 +150,7 @@ export const BroadcastRecipientListResponseSchema = Schema.Struct({
   description: "One page of broadcast recipients and delivery statuses.",
 });
 
-export const BroadcastListQuerySchema = Schema.Struct({
+const BroadcastListQuerySchema = Schema.Struct({
   ...pageQuery(maxBroadcastPageSize),
   status: BroadcastStatusSchema.pipe(Schema.optionalKey).annotateKey({
     description: "Filter broadcasts by status.",
@@ -156,51 +161,55 @@ export const BroadcastListQuerySchema = Schema.Struct({
   }),
 });
 
-export const BroadcastRecipientsQuerySchema = Schema.Struct({
+const BroadcastRecipientsQuerySchema = Schema.Struct({
   ...pageQuery(maxBroadcastPageSize),
   status: BroadcastRecipientStatusSchema.pipe(Schema.optionalKey).annotateKey({
     description: "Filter recipients by delivery status.",
   }),
 });
 
-export const CreateBroadcastBodySchema = Schema.Struct({
-  /** Campaign name (1–160 characters). */
-  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
-  /** Connected messaging-capable social account identifier. */
-  socialAccountId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
+const broadcastTagsField = optionalStringList(64);
+
+const broadcastContentFields = {
   /** Message body text (required unless sending a WhatsApp `template`). */
-  text: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(4000))),
+  text: optionalMaxString(4000),
   /** Optional approved WhatsApp template for outside-24h broadcasts. */
   template: MessageTemplateSchema.pipe(Schema.NullOr, Schema.optionalKey),
   /** Optional contact tags describing this campaign's segment. */
-  tags: Schema.String.check(Schema.isMaxLength(64)).pipe(Schema.Array, Schema.optionalKey),
+  tags: broadcastTagsField,
+};
+
+const CreateBroadcastBodySchema = Schema.Struct({
+  /** Campaign name (1–160 characters). */
+  name: nonEmptyString(160),
+  /** Connected messaging-capable social account identifier. */
+  socialAccountId: nonEmptyString(128),
+  ...broadcastContentFields,
 }).annotate({
   identifier: "CreateBroadcastBody",
   description: "Payload for creating a new draft messaging broadcast.",
 });
 
-export const UpdateBroadcastBodySchema = Schema.Struct({
-  name: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160))),
-  text: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(4000))),
-  template: MessageTemplateSchema.pipe(Schema.NullOr, Schema.optionalKey),
-  tags: Schema.String.check(Schema.isMaxLength(64)).pipe(Schema.Array, Schema.optionalKey),
+const UpdateBroadcastBodySchema = Schema.Struct({
+  name: optionalNonEmptyString(160),
+  ...broadcastContentFields,
 }).annotate({
   identifier: "UpdateBroadcastBody",
   description: "Fields to update on a draft or scheduled broadcast.",
 });
 
-export const AddBroadcastRecipientsBodySchema = Schema.Struct({
+const AddBroadcastRecipientsBodySchema = Schema.Struct({
   /** Explicit workspace contact identifiers to add (up to 500 per call). */
   contactIds: Schema.String.pipe(Schema.Array, Schema.optionalKey),
   /** Optional audience tag filter: resolves subscribed contacts carrying any listed tag on the broadcast's platform. */
-  tags: Schema.String.check(Schema.isMaxLength(64)).pipe(Schema.Array, Schema.optionalKey),
+  tags: broadcastTagsField,
 }).annotate({
   identifier: "AddBroadcastRecipientsBody",
   description:
     "Add recipients to a broadcast by explicit `contactIds` and/or contact `tags`. Unsubscribed contacts and contacts without a matching channel on the broadcast's platform are skipped cleanly.",
 });
 
-export const AddBroadcastRecipientsResponseSchema = Schema.Struct({
+const AddBroadcastRecipientsResponseSchema = Schema.Struct({
   /** Newly added unique recipients. */
   added: Schema.Int,
   /** Total unique recipients now queued on this broadcast. */
@@ -214,7 +223,7 @@ export const AddBroadcastRecipientsResponseSchema = Schema.Struct({
   description: "Summary of recipients added to a broadcast.",
 });
 
-export const ScheduleBroadcastBodySchema = Schema.Struct({
+const ScheduleBroadcastBodySchema = Schema.Struct({
   /** UTC timestamp when the broadcast should start sending. */
   scheduledAt: Schema.DateTimeUtc.annotateKey({
     description: "ISO-8601 UTC instant when the scheduled broadcast should run.",
@@ -239,12 +248,11 @@ export class BroadcastsGroup extends HttpApiGroup.make("broadcasts")
       success: BroadcastListResponseSchema,
       error: [InvalidCursor, ...workspaceErrors],
     }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "broadcastsList",
-        summary: "List broadcasts",
-        description:
-          "Lists messaging broadcasts in the workspace with per-status recipient counts. Reading broadcasts never meters outbound messages. Needs `messages:read`.",
-      }),
+      endpointDocs(
+        "List broadcasts",
+        "Lists messaging broadcasts in the workspace with per-status recipient counts. Reading broadcasts never meters outbound messages. Needs `messages:read`.",
+        "broadcastsList",
+      ),
     ),
   )
   .add(
@@ -254,12 +262,11 @@ export class BroadcastsGroup extends HttpApiGroup.make("broadcasts")
       success: BroadcastSchema,
       error: [SocialAccountNotFound, PlatformNotSupported, InvalidRequest, ...workspaceErrors],
     }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "broadcastsCreate",
-        summary: "Create a broadcast",
-        description:
-          "Creates a new draft messaging broadcast bound to one connected messaging social account. Needs `messages:send`.",
-      }),
+      endpointDocs(
+        "Create a broadcast",
+        "Creates a new draft messaging broadcast bound to one connected messaging social account. Needs `messages:send`.",
+        "broadcastsCreate",
+      ),
     ),
   )
   .add(
@@ -269,12 +276,11 @@ export class BroadcastsGroup extends HttpApiGroup.make("broadcasts")
       success: BroadcastSchema,
       error: [BroadcastNotFound, ...workspaceErrors],
     }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "broadcastsGet",
-        summary: "Get a broadcast",
-        description:
-          "Returns one broadcast campaign and its current recipient counts. Needs `messages:read`.",
-      }),
+      endpointDocs(
+        "Get a broadcast",
+        "Returns one broadcast campaign and its current recipient counts. Needs `messages:read`.",
+        "broadcastsGet",
+      ),
     ),
   )
   .add(
@@ -285,12 +291,11 @@ export class BroadcastsGroup extends HttpApiGroup.make("broadcasts")
       success: BroadcastSchema,
       error: [BroadcastNotFound, BroadcastNotEditable, InvalidRequest, ...workspaceErrors],
     }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "broadcastsUpdate",
-        summary: "Update a broadcast",
-        description:
-          "Updates a draft or scheduled broadcast's name, text, template, or tags. Needs `messages:send`.",
-      }),
+      endpointDocs(
+        "Update a broadcast",
+        "Updates a draft or scheduled broadcast's name, text, template, or tags. Needs `messages:send`.",
+        "broadcastsUpdate",
+      ),
     ),
   )
   .add(
@@ -300,12 +305,11 @@ export class BroadcastsGroup extends HttpApiGroup.make("broadcasts")
       success: HttpApiSchema.NoContent,
       error: [BroadcastNotFound, BroadcastNotEditable, ...workspaceErrors],
     }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "broadcastsDelete",
-        summary: "Delete a broadcast",
-        description:
-          "Deletes a broadcast and its recipient records (cannot delete while actively sending). Needs `messages:send`.",
-      }),
+      endpointDocs(
+        "Delete a broadcast",
+        "Deletes a broadcast and its recipient records (cannot delete while actively sending). Needs `messages:send`.",
+        "broadcastsDelete",
+      ),
     ),
   )
   .add(
@@ -316,12 +320,11 @@ export class BroadcastsGroup extends HttpApiGroup.make("broadcasts")
       success: AddBroadcastRecipientsResponseSchema,
       error: [BroadcastNotFound, BroadcastNotEditable, InvalidRequest, ...workspaceErrors],
     }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "broadcastsAddRecipients",
-        summary: "Add broadcast recipients",
-        description:
-          "Adds contacts (by `contactIds` and/or `tags`) as deduplicated pending recipients. Automatically excludes contacts with `isSubscribed: false` or without a channel on the broadcast's platform. Needs `messages:send`.",
-      }),
+      endpointDocs(
+        "Add broadcast recipients",
+        "Adds contacts (by `contactIds` and/or `tags`) as deduplicated pending recipients. Automatically excludes contacts with `isSubscribed: false` or without a channel on the broadcast's platform. Needs `messages:send`.",
+        "broadcastsAddRecipients",
+      ),
     ),
   )
   .add(
@@ -332,12 +335,11 @@ export class BroadcastsGroup extends HttpApiGroup.make("broadcasts")
       success: BroadcastRecipientListResponseSchema,
       error: [BroadcastNotFound, InvalidCursor, ...workspaceErrors],
     }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "broadcastsListRecipients",
-        summary: "List broadcast recipients",
-        description:
-          "Lists a broadcast's recipients and per-recipient delivery statuses (`pending`, `sending`, `sent`, `failed`, `skipped`). Never meters outbound messages. Needs `messages:read`.",
-      }),
+      endpointDocs(
+        "List broadcast recipients",
+        "Lists a broadcast's recipients and per-recipient delivery statuses (`pending`, `sending`, `sent`, `failed`, `skipped`). Never meters outbound messages. Needs `messages:read`.",
+        "broadcastsListRecipients",
+      ),
     ),
   )
   .add(
@@ -347,12 +349,11 @@ export class BroadcastsGroup extends HttpApiGroup.make("broadcasts")
       success: BroadcastSchema,
       error: [BroadcastNotFound, BroadcastNotSendable, ...workspaceErrors],
     }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "broadcastsSend",
-        summary: "Send a broadcast now",
-        description:
-          "Executes idempotent, rate-limited fanout delivery across pending recipients. Re-verifies `isSubscribed`, enforces platform compliance rules (WhatsApp templates outside 24h, Meta 24h window), and meters 1 `outboundMessages` unit per sent recipient. Re-calling never double-messages already claimed or delivered contacts. Needs `messages:send`.",
-      }),
+      endpointDocs(
+        "Send a broadcast now",
+        "Executes idempotent, rate-limited fanout delivery across pending recipients. Re-verifies `isSubscribed`, enforces platform compliance rules (WhatsApp templates outside 24h, Meta 24h window), and meters 1 `outboundMessages` unit per sent recipient. Re-calling never double-messages already claimed or delivered contacts. Needs `messages:send`.",
+        "broadcastsSend",
+      ),
     ),
   )
   .add(
@@ -363,12 +364,11 @@ export class BroadcastsGroup extends HttpApiGroup.make("broadcasts")
       success: BroadcastSchema,
       error: [BroadcastNotFound, BroadcastNotSendable, InvalidRequest, ...workspaceErrors],
     }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "broadcastsSchedule",
-        summary: "Schedule a broadcast",
-        description:
-          "Schedules a draft broadcast for automated delivery at `scheduledAt`. Needs `messages:send`.",
-      }),
+      endpointDocs(
+        "Schedule a broadcast",
+        "Schedules a draft broadcast for automated delivery at `scheduledAt`. Needs `messages:send`.",
+        "broadcastsSchedule",
+      ),
     ),
   )
   .add(
@@ -378,19 +378,17 @@ export class BroadcastsGroup extends HttpApiGroup.make("broadcasts")
       success: BroadcastSchema,
       error: [BroadcastNotFound, BroadcastNotCancellable, ...workspaceErrors],
     }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "broadcastsCancel",
-        summary: "Cancel a broadcast",
-        description:
-          "Cancels a draft or scheduled broadcast so it will not send. Needs `messages:send`.",
-      }),
+      endpointDocs(
+        "Cancel a broadcast",
+        "Cancels a draft or scheduled broadcast so it will not send. Needs `messages:send`.",
+        "broadcastsCancel",
+      ),
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({
+    groupDocs("/peal-api/inbox#contacts-broadcasts", "Broadcasts API", {
       title: "Broadcasts",
       description:
         "Create, segment, schedule, cancel, and send consent-gated multi-recipient messaging broadcasts with idempotent per-recipient delivery and accurate `outboundMessages` metering.",
-      externalDocs: docsLink("/peal-api/inbox#contacts-broadcasts", "Broadcasts API"),
     }),
   ) {}

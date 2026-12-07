@@ -13,7 +13,7 @@ import * as Schema from "effect/Schema";
 export const maxAltTextLength = 2000;
 
 /** The most characters of a file's name. */
-export const maxFileNameLength = 255;
+const maxFileNameLength = 255;
 
 /** What a file shows, for people who cannot see it. Never empty, never padded. */
 export const AltText = Schema.String.check(

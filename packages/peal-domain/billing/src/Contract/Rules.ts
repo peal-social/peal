@@ -16,7 +16,7 @@ const after = (one: DateTime.Utc, other: DateTime.Utc) => millis(one) > millis(o
  * How long a consumer may withdraw, from the day the contract started
  * (Directive 2011/83/EU art. 9; Code de la consommation L221-18).
  */
-export const withdrawalPeriod = Duration.days(14);
+const withdrawalPeriod = Duration.days(14);
 
 /**
  * How far ahead a cancellation may ask its contract to end: a little over a

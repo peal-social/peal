@@ -15,7 +15,7 @@ import { Platform } from "../Platform.ts";
  * wrote (what opens Meta's window), whether the social account's messages are on
  * in the workspace, and the applications the workspace allowed.
  */
-export const ConversationFactsValue = Schema.Union([
+const ConversationFactsValue = Schema.Union([
   Schema.TaggedStruct("Unknown", {}),
   Schema.TaggedStruct("Known", {
     workspaceId: WorkspaceId,

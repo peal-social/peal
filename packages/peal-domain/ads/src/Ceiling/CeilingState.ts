@@ -15,10 +15,10 @@ import { Month } from "./Month.ts";
  * Every standing counts what it commits; a failed boost commits nothing.
  */
 export const Standing = Schema.Literals(["open", "paused", "closed"]);
-export type Standing = typeof Standing.Type;
+type Standing = typeof Standing.Type;
 
 /** What one boost commits against the ceiling, in every month its run touches. */
-export const Commitment = Schema.Struct({
+const Commitment = Schema.Struct({
   boostId: BoostId,
   workspaceId: WorkspaceId,
   months: Schema.Array(Month),
@@ -33,11 +33,11 @@ export type Commitment = typeof Commitment.Type;
  * one calendar month, in the account's currency, held by the workspace
  * whose owner allowed it.
  */
-export const Spending = Schema.Union([
+const Spending = Schema.Union([
   Schema.TaggedStruct("Off", {}),
   Schema.TaggedStruct("On", { workspaceId: WorkspaceId, ceiling: Money, by: UserId }),
 ]);
-export type Spending = typeof Spending.Type;
+type Spending = typeof Spending.Type;
 
 /** A network account's ceiling, and everything committed against it. */
 export const CeilingState = Schema.Struct({
@@ -54,20 +54,6 @@ export const committedIn = (s: CeilingState, month: Month, except: BoostId | nul
     if (commitment.months.includes(month)) total += commitment.committed;
   }
   return total;
-};
-
-/** What the boosts other than `except` commit in the fullest of `months`. */
-export const fullestOf = (
-  s: CeilingState,
-  months: ReadonlyArray<Month>,
-  except: BoostId | null,
-): number => {
-  let most = 0;
-  for (const month of months) {
-    const total = committedIn(s, month, except);
-    if (total > most) most = total;
-  }
-  return most;
 };
 
 /** What the boosts that may still spend commit, other than `except`: what the network's own spend cap must leave room for. */

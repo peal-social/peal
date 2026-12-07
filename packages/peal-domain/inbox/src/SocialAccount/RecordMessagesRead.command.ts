@@ -21,7 +21,7 @@ import { MessagesTurnedOff } from "./MessagesTurnedOff.event.ts";
  *   platform's next event reads it at once.
  * - `Ungranted`: the social account's sign-in no longer grants its messages.
  */
-export const MessagesResult = Schema.Union([
+const MessagesResult = Schema.Union([
   Schema.TaggedStruct("Read", {
     received: Schema.Array(ConversationId),
     lastMessageAt: Schema.NullOr(Schema.DateTimeUtc),
@@ -30,7 +30,7 @@ export const MessagesResult = Schema.Union([
   Schema.TaggedStruct("Refused", {}),
   Schema.TaggedStruct("Ungranted", {}),
 ]);
-export type MessagesResult = typeof MessagesResult.Type;
+type MessagesResult = typeof MessagesResult.Type;
 
 /**
  * The social account's messages were read. `received` names the

@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 import { Cents, type Meter, Units } from "../Meter.ts";
 
 /** One meter in one period. */
-export const MeterCount = Schema.Struct({
+const MeterCount = Schema.Struct({
   /** Units used, across the customer's workspaces. */
   used: Units,
   /** Units past what is included reported to the payment provider so far. */

@@ -15,7 +15,7 @@ export const SignIn = Schema.Struct({
   provider: Schema.NonEmptyString,
   accountId: Schema.NonEmptyString,
 });
-export type SignIn = typeof SignIn.Type;
+type SignIn = typeof SignIn.Type;
 
 /** Each way the account signed in. */
 export const Identifiers = SignIn.pipe(Schema.Array, Domain.Sealed);

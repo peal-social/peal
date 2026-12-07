@@ -18,11 +18,11 @@ export const reviewsKeptFor = Duration.days(29);
 
 /** Recommendation polarity for platforms like Facebook Pages where reviews may omit numeric star ratings. */
 export const RecommendationType = Schema.Literals(["positive", "negative"]);
-export type RecommendationType = typeof RecommendationType.Type;
+type RecommendationType = typeof RecommendationType.Type;
 
 /** Lifecycle status of a review in Peal (`active` or `archived`). */
 export const ReviewStatus = Schema.Literals(["active", "archived"]);
-export type ReviewStatus = typeof ReviewStatus.Type;
+type ReviewStatus = typeof ReviewStatus.Type;
 
 /**
  * A review of a business location or Facebook Page as the platform gave it:
@@ -31,7 +31,7 @@ export type ReviewStatus = typeof ReviewStatus.Type;
  * recommendation polarity, the text, `updatedAt`, how many photos (never
  * the photos), and the location/page reply as the platform shows it.
  */
-export const ReviewFact = Schema.Struct({
+const ReviewFact = Schema.Struct({
   reviewId: ReviewId,
   workspaceId: WorkspaceId,
   socialAccountId: SocialAccountId,
@@ -48,7 +48,7 @@ export const ReviewFact = Schema.Struct({
 export type ReviewFact = typeof ReviewFact.Type;
 
 /** Which of a workspace's reviews a page holds. */
-export interface ReviewFilter {
+interface ReviewFilter {
   readonly socialAccountId?: SocialAccountId;
   readonly reviewId?: ReviewId;
   readonly platform?: Platform;
@@ -59,7 +59,7 @@ export interface ReviewFilter {
 }
 
 /** One read of one location's reviews, as the collector writes it. */
-export interface ReviewRead {
+interface ReviewRead {
   readonly socialAccountId: SocialAccountId;
   /** When the read began: only a read that began after a reply was left in doubt settles it. */
   readonly at: DateTime.Utc;
@@ -69,7 +69,7 @@ export interface ReviewRead {
 }
 
 /** A reply in doubt, as the `ReviewDoubts` projection keeps it: its text, to compare with what Google shows. */
-export const Doubt = Schema.Struct({
+const Doubt = Schema.Struct({
   reviewId: ReviewId,
   replyId: ReplyId,
   socialAccountId: SocialAccountId,

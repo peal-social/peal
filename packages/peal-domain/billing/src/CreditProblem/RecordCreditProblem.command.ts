@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 
 /** Why money owed back did not reach the customer: the provider refused the credit, or the refund failed. */
 export const CreditProblemKind = Schema.Literals(["creditRefused", "refundFailed"]);
-export type CreditProblemKind = typeof CreditProblemKind.Type;
+type CreditProblemKind = typeof CreditProblemKind.Type;
 
 /** Money owed back that the payment provider did not give, for staff to settle by hand. */
 export class CreditProblemRecorded extends Domain.Event("CreditProblemRecorded", {

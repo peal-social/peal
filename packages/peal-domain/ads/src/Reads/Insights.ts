@@ -53,7 +53,7 @@ export type InsightDay = typeof InsightDay.Type;
  * when every listing was read whole: only a complete read archives what it
  * no longer names.
  */
-export const Snapshot = Schema.Struct({
+const Snapshot = Schema.Struct({
   campaigns: Schema.Array(Campaign),
   days: Schema.Array(InsightDay),
   complete: Schema.Boolean,
@@ -77,7 +77,7 @@ export type Described = typeof Described.Type;
 export const retentionDays = 396;
 
 /** The days a read covers, both included, as `YYYY-MM-DD` of the account's calendar. */
-export interface DayRange {
+interface DayRange {
   readonly since: string;
   readonly until: string;
 }
@@ -87,7 +87,7 @@ export interface DayRange {
  * campaign's own days, which a network's adapter gives under the
  * campaign's id beside its ads'), or the objects named.
  */
-export type ObjectsRead =
+type ObjectsRead =
   | { readonly _tag: "Campaigns" }
   | { readonly _tag: "Objects"; readonly objectIds: ReadonlyArray<string> };
 

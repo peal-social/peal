@@ -5,7 +5,7 @@
  * the request: crawlers, link previews, monitors and command-line tools.
  * A judgement, not a standard. It decides counting only, never the redirect.
  */
-export const automatedReaderMarkers: readonly string[] = [
+const automatedReaderMarkers: readonly string[] = [
   "bot",
   "crawler",
   "spider",

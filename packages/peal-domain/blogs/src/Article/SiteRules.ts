@@ -45,7 +45,7 @@ export type Violation = typeof Violation.Type;
  * tags and categories, what a tag's name may hold, and whether the site
  * publishes at a time itself.
  */
-export interface Rules {
+interface Rules {
   readonly maxCategories: number;
   readonly maxTags: number;
   readonly maxTitleLength: number;
@@ -54,16 +54,16 @@ export interface Rules {
 }
 
 /** The longest excerpt. */
-export const maxExcerptLength = 1000;
+const maxExcerptLength = 1000;
 
 /** The longest name of a tag or a category (WordPress keeps 200). */
-export const maxTermLength = 200;
+const maxTermLength = 200;
 
 /** The most tags, and the most categories, a WordPress article names. */
-export const maxTerms = 20;
+const maxTerms = 20;
 
 /** The longest title a WordPress article takes. */
-export const maxTitleLength = 500;
+const maxTitleLength = 500;
 
 // DEV (Forem): four tags at most, each letters and digits only, 30
 // characters at most; a title of 128 characters at most; no categories.
@@ -90,7 +90,7 @@ const wordpress: Rules = {
 };
 
 /** Each kind of website's rules. */
-export const rulesOf: Readonly<Record<SitePlatform, Rules>> = {
+const rulesOf: Readonly<Record<SitePlatform, Rules>> = {
   devto: {
     maxCategories: 0,
     maxTags: 4,

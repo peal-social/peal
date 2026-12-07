@@ -27,7 +27,7 @@ export type Standing = typeof Standing.Type;
  * whether its messages are turned on in the comment's workspace, and the
  * applications the workspace allowed to send messages (client ids).
  */
-export const CommentFacts = Schema.Union([
+const CommentFacts = Schema.Union([
   Schema.TaggedStruct("Unknown", {}),
   Schema.TaggedStruct("Known", {
     workspaceId: WorkspaceId,

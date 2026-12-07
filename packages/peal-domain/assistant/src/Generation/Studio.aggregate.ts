@@ -11,13 +11,13 @@ import { GenerationAdmitted } from "./RequestGeneration.command.ts";
  * of each it asked for on its latest day. The old partial unique indexes
  * and the day's count, as one instance per workspace.
  */
-export const StudioState = Schema.Struct({
+const StudioState = Schema.Struct({
   video: Schema.NullOr(GenerationId),
   slideshow: Schema.NullOr(GenerationId),
   day: Schema.NullOr(CalendarDay),
   asked: Schema.Struct({ video: Schema.Int, slideshow: Schema.Int }),
 });
-export type StudioState = typeof StudioState.Type;
+type StudioState = typeof StudioState.Type;
 
 export class Studio extends Domain.Aggregate("Studio", {
   id: WorkspaceId,

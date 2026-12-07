@@ -63,7 +63,7 @@ export type StopReason = typeof StopReason.Type;
  * was never confirmed and is not tried again (`abandoned`).
  */
 export const Outcome = Schema.Literals(["made", "heldBack", "skipped", "claimed", "abandoned"]);
-export type Outcome = typeof Outcome.Type;
+type Outcome = typeof Outcome.Type;
 
 /**
  * Why an item was skipped (the feed held it when it was added, moved or

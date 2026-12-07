@@ -10,7 +10,7 @@ import { SkipReason } from "./AnswerComment.command.ts";
 import { AutomationId } from "./Automation.id.ts";
 
 /** Non-PII trigger classification for Instagram DM-delivered triggers (`story_reply`, `story_mention`). */
-export const MessageTriggerKind = Schema.Literals(["story_reply", "story_mention"]);
+const MessageTriggerKind = Schema.Literals(["story_reply", "story_mention"]);
 export type MessageTriggerKind = typeof MessageTriggerKind.Type;
 
 /** High-level execution status for a comment that matched an automation. */
@@ -18,7 +18,7 @@ export const ExecutionStatus = Schema.Literals(["pending", "sent", "failed", "sk
 export type ExecutionStatus = typeof ExecutionStatus.Type;
 
 /** Per-channel (DM or public reply) delivery status. */
-export const DeliveryStatus = Schema.Literals(["pending", "sent", "failed", "unconfirmed"]);
+const DeliveryStatus = Schema.Literals(["pending", "sent", "failed", "unconfirmed"]);
 export type DeliveryStatus = typeof DeliveryStatus.Type;
 
 /** What an automation did with a comment that matched its trigger: pending, sent, failed, skipped, or gated. */
@@ -104,7 +104,7 @@ export const computeMatchStatus = (row: {
   return { status: "pending", failureCode: null };
 };
 
-export interface SettleReplyInput {
+interface SettleReplyInput {
   readonly replyId: ReplyId;
   readonly kind: "dm" | "reply";
   readonly deliveryStatus: DeliveryStatus;
@@ -112,7 +112,7 @@ export interface SettleReplyInput {
   readonly at: DateTime.Utc;
 }
 
-export interface AttachPublicReplyInput {
+interface AttachPublicReplyInput {
   readonly automationId: AutomationId;
   readonly commentId: CommentId;
   readonly publicReplyId: ReplyId;
@@ -342,5 +342,3 @@ export const memoryMatchIndexOf = (
       }),
   });
 };
-
-export const MemoryMatchIndex = Layer.suspend(() => memoryMatchIndexOf(new Map()));

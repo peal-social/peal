@@ -25,7 +25,7 @@ import { StartSpending } from "./StartSpending.command.ts";
  * that is written to in bursts. Past the last, the boost fails, with
  * nothing running.
  */
-export const retryDelays: ReadonlyArray<Duration.Duration> = [
+const retryDelays: ReadonlyArray<Duration.Duration> = [
   Duration.minutes(1),
   Duration.minutes(5),
   Duration.minutes(15),

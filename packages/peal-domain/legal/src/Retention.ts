@@ -76,11 +76,3 @@ export const answerWindow = { hours: 24 } as const;
 /** Until when the officer who answered at `answeredAt` may read the answer. */
 export const readableUntilOf = (answeredAt: DateTime.Utc): DateTime.Utc =>
   DateTime.add(answeredAt, answerWindow);
-
-/** The texts that oblige Peal to keep it, as a person's copy of their data says. */
-export const basis =
-  "Loi n° 2004-575 du 21 juin 2004 (LCEN), article 6, V, A, and décret n° 2021-1362 du 20 octobre 2021; GDPR Article 6(1)(c)";
-
-/** Who may obtain it, and how. */
-export const disclosedTo =
-  "Only judicial authorities, and the authorities French law empowers, on a written request, each answer recorded";

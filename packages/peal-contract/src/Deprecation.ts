@@ -1,5 +1,4 @@
 import * as Context from "effect/Context";
-import * as OpenApi from "effect/http-api/OpenApi";
 
 /** When an endpoint was deprecated, and what its callers should know. */
 export interface DeprecationNotice {
@@ -19,11 +18,3 @@ export interface DeprecationNotice {
 export class Deprecation extends Context.Service<Deprecation, DeprecationNotice>()(
   "peal-contract/Deprecation",
 ) {}
-
-/**
- * The annotations of a deprecated endpoint:
- * `.annotateMerge(deprecated({ since: "2027-01-01T00:00:00Z" }))`. The
- * endpoint keeps answering as before until its sunset.
- */
-export const deprecated = (notice: DeprecationNotice) =>
-  Context.make(Deprecation, notice).pipe(Context.add(OpenApi.Deprecated, true));

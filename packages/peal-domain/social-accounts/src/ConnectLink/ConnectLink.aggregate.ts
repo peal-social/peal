@@ -59,10 +59,10 @@ export const ConnectLinkState = Schema.Union([
     forgotten: Schema.Boolean,
   }),
 ]);
-export type ConnectLinkState = typeof ConnectLinkState.Type;
+type ConnectLinkState = typeof ConnectLinkState.Type;
 
 /** The platforms a link still waits on, in its order. */
-export const waitingOf = (link: {
+const waitingOf = (link: {
   readonly platforms: ReadonlyArray<string>;
   readonly connectedPlatforms: ReadonlyArray<string>;
 }) => link.platforms.filter((platform) => !link.connectedPlatforms.includes(platform));

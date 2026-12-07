@@ -1,6 +1,5 @@
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as Schema from "effect/Schema";
-import { errorEnvelope } from "./Errors.ts";
 import { PublicApi } from "./PublicApi.ts";
 
 /** One error of the API, as the list of codes documents it. */
@@ -30,7 +29,7 @@ export const errorCodeOf = (tag: string): string =>
  * is what an answer of that status without a body becomes; a status
  * without an entry is answered as `http_<status>`.
  */
-export const generalErrors = [
+const generalErrors = [
   {
     message:
       "The request's path is spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment). Nothing was done.",
@@ -65,13 +64,6 @@ export const generalErrors = [
   readonly status: number;
   readonly tag: string;
 }>;
-
-/** The body of an error no endpoint declares: the envelope alone, under its tag. */
-export const GeneralErrorSchema = Schema.Struct({ _tag: Schema.String, ...errorEnvelope }).annotate(
-  {
-    identifier: "GeneralError",
-  },
-);
 
 const entryOf = ({ message, status, tag }: (typeof generalErrors)[number]): CatalogueEntry => ({
   code: errorCodeOf(tag),

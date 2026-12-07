@@ -1,8 +1,9 @@
 import * as Schema from "effect/Schema";
 import { pageOf } from "./Page.ts";
+import { nullableOptionalNonEmptyString } from "./SchemaFields.ts";
 
 /** Maximum items in a bulk status update call. */
-export const maxBulkStatusIds = 50;
+const maxBulkStatusIds = 50;
 /** Maximum page size for ad sets and ads listings. */
 export const maxAdSetPageSize = 200;
 export const defaultAdSetPageSize = 50;
@@ -10,7 +11,7 @@ export const maxAdPageSize = 200;
 export const defaultAdPageSize = 50;
 
 /** Normalized lifecycle status for campaigns, ad sets, and ads. */
-export const AdEntityStatusSchema = Schema.Literals([
+const AdEntityStatusSchema = Schema.Literals([
   "active",
   "paused",
   "inReview",
@@ -236,7 +237,6 @@ export const CreateStandaloneAdSchema = Schema.Struct({
   description:
     "Atomically creates a standalone campaign, ad set, and ad under the ad account's monthly spending ceiling.",
 });
-export type CreateStandaloneAd = typeof CreateStandaloneAdSchema.Type;
 
 /** Result of `POST /api/v1/ads/create`. */
 export const StandaloneAdResultSchema = Schema.Struct({
@@ -257,7 +257,6 @@ export const StandaloneAdResultSchema = Schema.Struct({
   identifier: "StandaloneAdResult",
   description: "Created hierarchy ids, ceiling commitment, and status (or dry-run validation).",
 });
-export type StandaloneAdResult = typeof StandaloneAdResultSchema.Type;
 
 // --- Campaigns CRUD --------------------------------------------------------
 
@@ -281,6 +280,30 @@ export const AdCampaignDetailsSchema = Schema.Struct({
 });
 export type AdCampaignDetails = typeof AdCampaignDetailsSchema.Type;
 
+const dsaDisclosureFields = {
+  beneficiary: nullableOptionalNonEmptyString(512),
+  payer: nullableOptionalNonEmptyString(512),
+};
+
+const adCreateComplianceFields = {
+  specialAdCategory: Schema.optionalKey(
+    Schema.Literals([
+      "none",
+      "housing",
+      "employment",
+      "financialProductsServices",
+      "issuesElectionsPolitics",
+    ]),
+  ),
+  ...dsaDisclosureFields,
+};
+
+const adUpdateScheduleAndComplianceFields = {
+  endsAt: Schema.optionalKey(Schema.DateTimeUtc),
+  targeting: Schema.optionalKey(AdTargetingSpecSchema),
+  ...dsaDisclosureFields,
+};
+
 /** Request body to create a standalone campaign (defaults to `PAUSED`). */
 export const CreateCampaignSchema = Schema.Struct({
   adAccountId: Schema.String,
@@ -295,28 +318,11 @@ export const CreateCampaignSchema = Schema.Struct({
   spendCap: Schema.optionalKey(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000_000_000_000 })),
   ),
-  specialAdCategory: Schema.optionalKey(
-    Schema.Literals([
-      "none",
-      "housing",
-      "employment",
-      "financialProductsServices",
-      "issuesElectionsPolitics",
-    ]),
-  ),
-  beneficiary: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)).pipe(
-    Schema.NullOr,
-    Schema.optionalKey,
-  ),
-  payer: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)).pipe(
-    Schema.NullOr,
-    Schema.optionalKey,
-  ),
+  ...adCreateComplianceFields,
 }).annotate({
   identifier: "CreateCampaign",
   description: "Create a campaign on a connected ad account (defaults to `paused`).",
 });
-export type CreateCampaign = typeof CreateCampaignSchema.Type;
 
 /** Request body to update an existing campaign. */
 export const UpdateCampaignSchema = Schema.Struct({
@@ -328,21 +334,11 @@ export const UpdateCampaignSchema = Schema.Struct({
     Schema.NullOr,
     Schema.optionalKey,
   ),
-  endsAt: Schema.optionalKey(Schema.DateTimeUtc),
-  targeting: Schema.optionalKey(AdTargetingSpecSchema),
-  beneficiary: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)).pipe(
-    Schema.NullOr,
-    Schema.optionalKey,
-  ),
-  payer: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)).pipe(
-    Schema.NullOr,
-    Schema.optionalKey,
-  ),
+  ...adUpdateScheduleAndComplianceFields,
 }).annotate({
   identifier: "UpdateCampaign",
   description: "Update mutable fields of an existing campaign.",
 });
-export type UpdateCampaign = typeof UpdateCampaignSchema.Type;
 
 /** Request body to transition a campaign, ad set, or ad's status. */
 export const SetAdStatusSchema = Schema.Struct({
@@ -352,7 +348,6 @@ export const SetAdStatusSchema = Schema.Struct({
   identifier: "SetAdStatus",
   description: "Transition a campaign, ad set, or ad to `active`, `paused`, or `archived`.",
 });
-export type SetAdStatus = typeof SetAdStatusSchema.Type;
 
 /** Request body for `POST /api/v1/ads/campaigns/bulk-status`. */
 export const BulkCampaignStatusSchema = Schema.Struct({
@@ -366,10 +361,9 @@ export const BulkCampaignStatusSchema = Schema.Struct({
   identifier: "BulkCampaignStatus",
   description: `Transition up to ${maxBulkStatusIds} campaigns on one ad account in sequence through its gate.`,
 });
-export type BulkCampaignStatus = typeof BulkCampaignStatusSchema.Type;
 
 /** One outcome item in a bulk status update response. */
-export const BulkCampaignStatusItemSchema = Schema.Struct({
+const BulkCampaignStatusItemSchema = Schema.Struct({
   campaignId: Schema.String,
   status: AdEntityStatusSchema,
   ok: Schema.Boolean,
@@ -385,7 +379,6 @@ export const BulkCampaignStatusResultSchema = Schema.Struct({
   identifier: "BulkCampaignStatusResult",
   description: "Ordered per-campaign outcomes of a bulk status update.",
 });
-export type BulkCampaignStatusResult = typeof BulkCampaignStatusResultSchema.Type;
 
 /** Request body to duplicate a campaign, ad set, or ad (always defaults to `paused`). */
 export const DuplicateAdObjectSchema = Schema.Struct({
@@ -398,7 +391,6 @@ export const DuplicateAdObjectSchema = Schema.Struct({
   identifier: "DuplicateAdObject",
   description: "Duplicate a campaign, ad set, or ad (defaults to `paused`).",
 });
-export type DuplicateAdObject = typeof DuplicateAdObjectSchema.Type;
 
 /** Result of duplicating a campaign, ad set, or ad. */
 export const DuplicateAdObjectResultSchema = Schema.Struct({
@@ -409,7 +401,6 @@ export const DuplicateAdObjectResultSchema = Schema.Struct({
   identifier: "DuplicateAdObjectResult",
   description: "The original and duplicated object ids and resulting status.",
 });
-export type DuplicateAdObjectResult = typeof DuplicateAdObjectResultSchema.Type;
 
 // --- Ad Sets CRUD ----------------------------------------------------------
 
@@ -452,29 +443,12 @@ export const CreateAdSetSchema = Schema.Struct({
   startsAt: Schema.DateTimeUtc.pipe(Schema.NullOr, Schema.optionalKey),
   endsAt: Schema.DateTimeUtc,
   targeting: AdTargetingSpecSchema,
-  specialAdCategory: Schema.optionalKey(
-    Schema.Literals([
-      "none",
-      "housing",
-      "employment",
-      "financialProductsServices",
-      "issuesElectionsPolitics",
-    ]),
-  ),
-  beneficiary: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)).pipe(
-    Schema.NullOr,
-    Schema.optionalKey,
-  ),
-  payer: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)).pipe(
-    Schema.NullOr,
-    Schema.optionalKey,
-  ),
+  ...adCreateComplianceFields,
 }).annotate({
   identifier: "CreateAdSet",
   description:
     "Create an ad set under an existing campaign (defaults to `paused`; reserves spend against Ceiling).",
 });
-export type CreateAdSet = typeof CreateAdSetSchema.Type;
 
 export const UpdateAdSetSchema = Schema.Struct({
   adAccountId: Schema.String,
@@ -484,21 +458,11 @@ export const UpdateAdSetSchema = Schema.Struct({
   bidAmount: Schema.optionalKey(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000_000_000_000 })),
   ),
-  endsAt: Schema.optionalKey(Schema.DateTimeUtc),
-  targeting: Schema.optionalKey(AdTargetingSpecSchema),
-  beneficiary: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)).pipe(
-    Schema.NullOr,
-    Schema.optionalKey,
-  ),
-  payer: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)).pipe(
-    Schema.NullOr,
-    Schema.optionalKey,
-  ),
+  ...adUpdateScheduleAndComplianceFields,
 }).annotate({
   identifier: "UpdateAdSet",
   description: "Update mutable fields of an existing ad set.",
 });
-export type UpdateAdSet = typeof UpdateAdSetSchema.Type;
 
 // --- Ads CRUD, Review & Alerts ---------------------------------------------
 
@@ -528,10 +492,9 @@ export const UpdateAdSchema = Schema.Struct({
   identifier: "UpdateAd",
   description: "Update mutable fields (name or creative) of an existing ad.",
 });
-export type UpdateAd = typeof UpdateAdSchema.Type;
 
 /** Platform review verdict and coded policy issues for one ad (never raw network text). */
-export const AdReviewIssueSchema = Schema.Struct({
+const AdReviewIssueSchema = Schema.Struct({
   code: Schema.String,
   level: Schema.Literals(["error", "warning", "info"]),
   field: Schema.NullOr(Schema.String),
@@ -557,10 +520,9 @@ export const AdReviewSchema = Schema.Struct({
   identifier: "AdReview",
   description: "Platform review verdict and coded issues for one ad.",
 });
-export type AdReview = typeof AdReviewSchema.Type;
 
 /** An actionable alert surfaced for a workspace's ad accounts, boosts, or ads. */
-export const AdAlertSchema = Schema.Struct({
+const AdAlertSchema = Schema.Struct({
   id: Schema.String,
   adAccountId: Schema.String,
   kind: Schema.Literals([
@@ -589,7 +551,6 @@ export const AdAlertListSchema = Schema.Struct({
   identifier: "AdAlertList",
   description: "Active (and optionally dismissed) ads alerts for the workspace.",
 });
-export type AdAlertList = typeof AdAlertListSchema.Type;
 
 // --- Unified Hierarchy Tree ------------------------------------------------
 
@@ -607,7 +568,7 @@ export const AdTreeMetricsSchema = Schema.Struct({
 });
 export type AdTreeMetrics = typeof AdTreeMetricsSchema.Type;
 
-export const AdTreeAdNodeSchema = Schema.Struct({
+const AdTreeAdNodeSchema = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   status: AdEntityStatusSchema,
@@ -619,7 +580,7 @@ export const AdTreeAdNodeSchema = Schema.Struct({
   description: "Leaf ad node in the unified ads tree.",
 });
 
-export const AdTreeAdSetNodeSchema = Schema.Struct({
+const AdTreeAdSetNodeSchema = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   status: AdEntityStatusSchema,
@@ -633,7 +594,7 @@ export const AdTreeAdSetNodeSchema = Schema.Struct({
   description: "Ad set node with its child ads in the unified ads tree.",
 });
 
-export const AdTreeCampaignNodeSchema = Schema.Struct({
+const AdTreeCampaignNodeSchema = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   status: AdEntityStatusSchema,
@@ -663,4 +624,3 @@ export const AdTreeSchema = Schema.Struct({
   description:
     "Unified campaign -> ad set -> ad tree with aggregated metrics and optional period-over-period comparison.",
 });
-export type AdTree = typeof AdTreeSchema.Type;

@@ -39,7 +39,7 @@ const weekdaysByNumber: ReadonlyArray<Weekday> = [
 ];
 
 /** The weekday for a JavaScript / Effect DateTime `weekDay` number (0 = Sunday .. 6 = Saturday). */
-export const weekdayOfNumber = (day: number): Weekday => weekdaysByNumber[day] ?? "sunday";
+const weekdayOfNumber = (day: number): Weekday => weekdaysByNumber[day] ?? "sunday";
 
 /** A time of the week: a weekday and a wall-clock time, to the minute. */
 export const WeeklyTime = Schema.Struct({ day: Weekday, time: LocalTime });
@@ -56,7 +56,7 @@ const dateOf = (at: DateTime.DateTime): LocalDate => {
 export const addDays = (date: LocalDate, days: number): LocalDate =>
   dateOf(DateTime.add(midnightUtc(date), { days }));
 
-export const isWeekday = (date: LocalDate, weekday: Weekday): boolean =>
+const isWeekday = (date: LocalDate, weekday: Weekday): boolean =>
   DateTime.getPartUtc(midnightUtc(date), "weekDay") === weekdayNumbers[weekday];
 
 /** The date an instant falls on in a zone. */
@@ -125,22 +125,6 @@ export const firstInstant = (
       }
     }
   }
-};
-
-/** The first `count` instants of a week's times after `after` and no later than `until`. */
-export const instantsBetween = (
-  week: ReadonlyArray<WeeklyTime>,
-  timeZone: TimeZone,
-  after: DateTime.Utc,
-  until: DateTime.Utc,
-  count: number,
-): ReadonlyArray<DateTime.Utc> => {
-  const found: Array<DateTime.Utc> = [];
-  firstInstant(week, timeZone, after, until, (at) => {
-    found.push(at);
-    return found.length >= count;
-  });
-  return found;
 };
 
 /** Whether a week names each weekday and time once. */

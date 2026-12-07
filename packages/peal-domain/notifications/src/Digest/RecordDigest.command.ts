@@ -4,13 +4,13 @@ import { UserId } from "peal-domain-shared/User.id";
 import { Week } from "./Week.ts";
 
 /** Why a digest did not go: the person is gone, turned it off meanwhile, or had nothing to be told. */
-export const SkipReason = Schema.Literals(["readerGone", "turnedOff", "nothingToTell"]);
+const SkipReason = Schema.Literals(["readerGone", "turnedOff", "nothingToTell"]);
 
 /** Why a digest failed: the transport refused it for good, or kept refusing it for now until the last try. */
-export const FailReason = Schema.Literals(["refused", "gaveUp"]);
+const FailReason = Schema.Literals(["refused", "gaveUp"]);
 
 /** How a digest's run ended. */
-export const DigestOutcome = Schema.Union([
+const DigestOutcome = Schema.Union([
   Schema.TaggedStruct("Sent", {}),
   Schema.TaggedStruct("Skipped", { reason: SkipReason }),
   Schema.TaggedStruct("Failed", { reason: FailReason }),

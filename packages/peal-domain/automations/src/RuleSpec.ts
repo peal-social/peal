@@ -10,12 +10,8 @@ export const AutomationKind = Schema.Literals([
 ]);
 export type AutomationKind = typeof AutomationKind.Type;
 
-/** Lifecycle status of an automation rule. */
-export const AutomationStatus = Schema.Literals(["draft", "active", "paused", "deleted"]);
-export type AutomationStatus = typeof AutomationStatus.Type;
-
 /** Subscribable event names that can trigger event automations. */
-export const EventTriggerName = Schema.Literals([
+const EventTriggerName = Schema.Literals([
   "post.failed",
   "post.published",
   "social_account.reconnect_needed",
@@ -63,14 +59,14 @@ export const ConditionOperator = Schema.Literals([
 export type ConditionOperator = typeof ConditionOperator.Type;
 
 /** Scalar or list literal compared in a condition. */
-export const ConditionValue = Schema.Union([
+const ConditionValue = Schema.Union([
   Schema.String,
   Schema.Number,
   Schema.Boolean,
   Schema.Null,
   Schema.Array(Schema.Union([Schema.String, Schema.Number, Schema.Boolean])),
 ]);
-export type ConditionValue = typeof ConditionValue.Type;
+type ConditionValue = typeof ConditionValue.Type;
 
 /** A single condition tested against a dotted fact path (`event.platform`, `metrics.likes`). */
 export const Condition = Schema.Struct({
@@ -81,42 +77,42 @@ export const Condition = Schema.Struct({
 export type Condition = typeof Condition.Type;
 
 /** Event-driven trigger wired to Peal Announcements. */
-export const EventTrigger = Schema.Struct({
+const EventTrigger = Schema.Struct({
   type: Schema.Literal("event"),
   event: EventTriggerName,
   filter: Schema.optionalKey(Schema.Array(Condition).check(Schema.isMaxLength(20))),
 });
-export type EventTrigger = typeof EventTrigger.Type;
+type EventTrigger = typeof EventTrigger.Type;
 
 /** Subject selector for scheduled post-check automations. */
-export const SchedulePostSubject = Schema.Struct({
+const SchedulePostSubject = Schema.Struct({
   each: Schema.Literal("post"),
   /** Window such as `24h`, `7d`, `30d` restricting how recently a post was published. */
   publishedWithin: Schema.String.check(Schema.isPattern(/^\d+[mhd]$/u), Schema.isMaxLength(16)),
   socialAccountIds: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(50))),
   platforms: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(20))),
 });
-export type SchedulePostSubject = typeof SchedulePostSubject.Type;
+type SchedulePostSubject = typeof SchedulePostSubject.Type;
 
 /** Scheduled check trigger evaluating subjects on an interval. */
-export const ScheduleTrigger = Schema.Struct({
+const ScheduleTrigger = Schema.Struct({
   type: Schema.Literal("schedule"),
   every: ScheduleInterval,
   subjects: SchedulePostSubject,
   filter: Schema.optionalKey(Schema.Array(Condition).check(Schema.isMaxLength(20))),
 });
-export type ScheduleTrigger = typeof ScheduleTrigger.Type;
+type ScheduleTrigger = typeof ScheduleTrigger.Type;
 
 /** Trigger definition for an automation. */
-export const AutomationTrigger = Schema.Union([EventTrigger, ScheduleTrigger]);
-export type AutomationTrigger = typeof AutomationTrigger.Type;
+const AutomationTrigger = Schema.Union([EventTrigger, ScheduleTrigger]);
+type AutomationTrigger = typeof AutomationTrigger.Type;
 
 /** Notification channels supported by `notify.send`. */
 export const NotifyChannel = Schema.Literals(["slack", "email", "webhook"]);
 export type NotifyChannel = typeof NotifyChannel.Type;
 
 /** Send an alert to Slack, email, or a webhook endpoint. */
-export const NotifyStep = Schema.Struct({
+const NotifyStep = Schema.Struct({
   type: Schema.Literal("notify.send"),
   channel: NotifyChannel,
   /** Channel target: Slack webhook URL or channel id, recipient email, or HTTPS webhook URL. */
@@ -124,20 +120,20 @@ export const NotifyStep = Schema.Struct({
   title: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
   message: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2000)),
 });
-export type NotifyStep = typeof NotifyStep.Type;
+type NotifyStep = typeof NotifyStep.Type;
 
 /** Call an external HTTPS webhook via Peal's SSRF-guarded outbound client. */
-export const WebhookCallStep = Schema.Struct({
+const WebhookCallStep = Schema.Struct({
   type: Schema.Literal("webhook.call"),
   url: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048)),
   method: Schema.optionalKey(Schema.Literals(["POST", "PUT"])),
   headers: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   body: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
 });
-export type WebhookCallStep = typeof WebhookCallStep.Type;
+type WebhookCallStep = typeof WebhookCallStep.Type;
 
 /** Boost a matching published post through Peal's ads ceiling. */
-export const BoostPostStep = Schema.Struct({
+const BoostPostStep = Schema.Struct({
   type: Schema.Literal("ads.boost_post"),
   adAccountId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
   budgetAmount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
@@ -145,20 +141,20 @@ export const BoostPostStep = Schema.Struct({
   currency: Schema.String.check(Schema.isMinLength(3), Schema.isMaxLength(3)),
   durationDays: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 90 })),
 });
-export type BoostPostStep = typeof BoostPostStep.Type;
+type BoostPostStep = typeof BoostPostStep.Type;
 
 /** Enroll a contact into an active drip sequence. */
-export const EnrollSequenceStep = Schema.Struct({
+const EnrollSequenceStep = Schema.Struct({
   type: Schema.Literal("enroll_sequence"),
   sequenceId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
   contactIdPath: Schema.optionalKey(
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)),
   ),
 });
-export type EnrollSequenceStep = typeof EnrollSequenceStep.Type;
+type EnrollSequenceStep = typeof EnrollSequenceStep.Type;
 
 /** Pause an automation run and wait for human approval before running subsequent steps. */
-export const ApprovalRequestStep = Schema.Struct({
+const ApprovalRequestStep = Schema.Struct({
   type: Schema.Literal("approval.request"),
   title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
   summary: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1000))),
@@ -167,7 +163,7 @@ export const ApprovalRequestStep = Schema.Struct({
     Schema.String.check(Schema.isPattern(/^\d+[mhd]$/u), Schema.isMaxLength(16)),
   ),
 });
-export type ApprovalRequestStep = typeof ApprovalRequestStep.Type;
+type ApprovalRequestStep = typeof ApprovalRequestStep.Type;
 
 /** Action steps an automation executes in sequence. */
 export const AutomationStep = Schema.Union([
@@ -215,9 +211,6 @@ export const parseDurationMs = (input: string): number | null => {
       return null;
   }
 };
-
-/** Maximum automations allowed per workspace. */
-export const maxAutomationsPerWorkspace = 200;
 
 /** Maximum execution steps per single run (hard loop bound). */
 export const maxStepsPerRun = 50;

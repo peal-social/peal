@@ -47,7 +47,7 @@ export type FailureReason = typeof FailureReason.Type;
  *
  * "Active", "paused" and "completed" are the words of the APIs compared.
  */
-export const Status = Schema.Union([
+const Status = Schema.Union([
   Schema.TaggedStruct("Requested", {}),
   Schema.TaggedStruct("Active", { since: Schema.DateTimeUtc }),
   Schema.TaggedStruct("Paused", { since: Schema.DateTimeUtc }),
@@ -118,7 +118,7 @@ export type Outcome = typeof Outcome.Type;
  * leaves (its `outcome` null until it ends). A call without an outcome is
  * one cut short: it is looked up before anything else is sent.
  */
-export const Call = Schema.Struct({
+const Call = Schema.Struct({
   seq: Schema.Int,
   step: Step,
   startedAt: Schema.DateTimeUtc,
@@ -127,7 +127,7 @@ export const Call = Schema.Struct({
 export type Call = typeof Call.Type;
 
 /** The objects a boost made at its network, as each is learnt. */
-export const Objects = Schema.Struct({
+const Objects = Schema.Struct({
   campaignId: Schema.NullOr(Schema.String),
   adSetId: Schema.NullOr(Schema.String),
   adId: Schema.NullOr(Schema.String),
@@ -140,7 +140,7 @@ export const Cap = Schema.Struct({
   spendCap: Schema.NullOr(Amount),
   amountSpent: Schema.NullOr(Amount),
 });
-export type Cap = typeof Cap.Type;
+type Cap = typeof Cap.Type;
 
 /** The boost as it was asked, and what it commits. */
 export const Order = Schema.Struct({
@@ -204,11 +204,3 @@ export const standingOf = (s: Asked): "open" | "paused" | "closed" =>
     : s.status._tag === "Paused" && callInFlight(s)?.step !== "resume"
       ? "paused"
       : "open";
-
-/** The object a step makes, or turns on. */
-export const objectOf = (objects: Objects, step: Step): string | null =>
-  step === "createCampaign" || step === "activateCampaign" || step === "pause" || step === "resume"
-    ? objects.campaignId
-    : step === "createAdSet" || step === "activateAdSet"
-      ? objects.adSetId
-      : objects.adId;

@@ -174,7 +174,7 @@ export const toFrance = (command: RequestBoost, beneficiary: string | null, paye
     payer,
   });
 
-export const orderOf = (
+const orderOf = (
   command: RequestBoost,
   months: ReadonlyArray<string>,
   startsAt = command.startsAt,

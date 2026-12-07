@@ -12,15 +12,15 @@ import { CustomerState, initialCustomer } from "./CustomerState.ts";
 import { Standing, entitlementOf } from "./Entitlements.ts";
 
 /** The last time staff took the free tier away or gave it back: who, why and when. */
-export const FreeTierChange = Schema.Struct({
+const FreeTierChange = Schema.Struct({
   freeTier: Schema.Boolean,
   by: Schema.String,
   reason: StaffReason,
   at: Schema.DateTimeUtc,
 });
-export type FreeTierChange = typeof FreeTierChange.Type;
+type FreeTierChange = typeof FreeTierChange.Type;
 
-export const OversightState = Schema.Struct({
+const OversightState = Schema.Struct({
   opened: Schema.Boolean,
   /** The workspaces it pays for, the paying one first. */
   workspaces: Schema.Array(WorkspaceId),
@@ -35,7 +35,7 @@ export const OversightState = Schema.Struct({
   subscriptions: CustomerState.fields.subscriptions,
   lastFreeTierChange: Schema.NullOr(FreeTierChange),
 });
-export type OversightState = typeof OversightState.Type;
+type OversightState = typeof OversightState.Type;
 
 const entitled = (
   v: OversightState,

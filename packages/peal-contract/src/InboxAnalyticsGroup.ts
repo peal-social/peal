@@ -23,9 +23,9 @@ import { InboxPlatformSchema } from "./platform.ts";
 // meters outbound messages or burns external platform API quotas.
 
 export const defaultInboxAnalyticsConversationsPageSize = 30;
-export const maxInboxAnalyticsConversationsPageSize = 100;
+const maxInboxAnalyticsConversationsPageSize = 100;
 export const defaultTopAccountsLimit = 20;
-export const maxTopAccountsLimit = 100;
+const maxTopAccountsLimit = 100;
 
 const baseAnalyticsQuery = {
   from: Schema.optionalKey(
@@ -58,7 +58,7 @@ const timeZoneParam = Schema.optionalKey(
   }),
 );
 
-export const InboxVolumeBucketSchema = Schema.Struct({
+const InboxVolumeBucketSchema = Schema.Struct({
   /** Calendar date (`YYYY-MM-DD`) in the requested time zone. */
   date: Schema.String,
   /** Direct messages received from contacts. */
@@ -78,7 +78,7 @@ export const InboxVolumeBucketSchema = Schema.Struct({
   description: "Daily inbox activity counts across DMs, comments, reviews, and mentions.",
 });
 
-export const InboxVolumeTotalsSchema = Schema.Struct({
+const InboxVolumeTotalsSchema = Schema.Struct({
   inbound: Schema.Int,
   outbound: Schema.Int,
   comments: Schema.Int,
@@ -90,7 +90,7 @@ export const InboxVolumeTotalsSchema = Schema.Struct({
   description: "Total inbox activity counts over the requested date range.",
 });
 
-export const InboxVolumeResponseSchema = Schema.Struct({
+const InboxVolumeResponseSchema = Schema.Struct({
   period: AnalyticsPeriodSchema,
   /** IANA time zone used to bucket days. */
   timeZone: Schema.String,
@@ -101,7 +101,7 @@ export const InboxVolumeResponseSchema = Schema.Struct({
   description: "Daily inbox volume breakdown across every unified inbox channel.",
 });
 
-export const InboxHeatmapCellSchema = Schema.Struct({
+const InboxHeatmapCellSchema = Schema.Struct({
   /** Day of week in the requested time zone (`0` = Sunday .. `6` = Saturday). */
   dayOfWeek: Schema.Int,
   /** Hour of day in the requested time zone (`0`..`23`). */
@@ -118,7 +118,7 @@ export const InboxHeatmapCellSchema = Schema.Struct({
   description: "One cell of the 7 × 24 day-of-week by hour inbox activity heatmap.",
 });
 
-export const InboxHeatmapResponseSchema = Schema.Struct({
+const InboxHeatmapResponseSchema = Schema.Struct({
   period: AnalyticsPeriodSchema,
   /** IANA time zone used to compute weekday and hour buckets. */
   timeZone: Schema.String,
@@ -131,17 +131,12 @@ export const InboxHeatmapResponseSchema = Schema.Struct({
   description: "7 × 24 day-of-week by hour inbox activity heatmap.",
 });
 
-export const InboxSourceKindSchema = Schema.Literals([
-  "dm",
-  "comment",
-  "review",
-  "mention",
-]).annotate({
+const InboxSourceKindSchema = Schema.Literals(["dm", "comment", "review", "mention"]).annotate({
   identifier: "InboxSourceKind",
   description: "Unified inbox channel category.",
 });
 
-export const InboxSourceKindRowSchema = Schema.Struct({
+const InboxSourceKindRowSchema = Schema.Struct({
   kind: InboxSourceKindSchema,
   count: Schema.Int,
   /** Share of total inbox items (`0` to `1`). */
@@ -151,7 +146,7 @@ export const InboxSourceKindRowSchema = Schema.Struct({
   description: "Activity count and share for one inbox channel kind.",
 });
 
-export const InboxSourcePlatformRowSchema = Schema.Struct({
+const InboxSourcePlatformRowSchema = Schema.Struct({
   platform: InboxPlatformSchema,
   inboundMessages: Schema.Int,
   outboundMessages: Schema.Int,
@@ -166,7 +161,7 @@ export const InboxSourcePlatformRowSchema = Schema.Struct({
   description: "Activity counts and share for one platform across all inbox channels.",
 });
 
-export const InboxSourceBreakdownResponseSchema = Schema.Struct({
+const InboxSourceBreakdownResponseSchema = Schema.Struct({
   period: AnalyticsPeriodSchema,
   total: Schema.Int,
   byKind: Schema.Array(InboxSourceKindRowSchema),
@@ -176,7 +171,7 @@ export const InboxSourceBreakdownResponseSchema = Schema.Struct({
   description: "Inbox volume split by channel kind and platform.",
 });
 
-export const InboxResponseTimeResponseSchema = Schema.Struct({
+const InboxResponseTimeResponseSchema = Schema.Struct({
   period: AnalyticsPeriodSchema,
   /** Total conversations with activity in the requested period. */
   conversationsAnalyzed: Schema.Int,
@@ -201,7 +196,7 @@ export const InboxResponseTimeResponseSchema = Schema.Struct({
   description: "First-response and resolution SLA metrics across workspace conversations.",
 });
 
-export const InboxTopAccountRowSchema = Schema.Struct({
+const InboxTopAccountRowSchema = Schema.Struct({
   socialAccountId: Schema.String,
   platform: InboxPlatformSchema,
   inboundMessages: Schema.Int,
@@ -217,7 +212,7 @@ export const InboxTopAccountRowSchema = Schema.Struct({
   description: "Inbox activity and median response time for one connected social account.",
 });
 
-export const InboxTopAccountsResponseSchema = Schema.Struct({
+const InboxTopAccountsResponseSchema = Schema.Struct({
   period: AnalyticsPeriodSchema,
   items: Schema.Array(InboxTopAccountRowSchema),
 }).annotate({
@@ -225,7 +220,7 @@ export const InboxTopAccountsResponseSchema = Schema.Struct({
   description: "Connected social accounts ranked by total inbox activity volume.",
 });
 
-export const InboxConversationAnalyticsSchema = Schema.Struct({
+const InboxConversationAnalyticsSchema = Schema.Struct({
   /** URL-safe public conversation identifier (`conv_...`). */
   conversationId: Schema.String,
   socialAccountId: Schema.String,
@@ -244,7 +239,7 @@ export const InboxConversationAnalyticsSchema = Schema.Struct({
   description: "Non-PII response and message volume metrics for one conversation.",
 });
 
-export const InboxConversationAnalyticsDetailSchema = Schema.Struct({
+const InboxConversationAnalyticsDetailSchema = Schema.Struct({
   /** URL-safe public conversation identifier (`conv_...`). */
   conversationId: Schema.String,
   socialAccountId: Schema.String,
@@ -267,7 +262,7 @@ export const InboxConversationAnalyticsDetailSchema = Schema.Struct({
   description: "Detailed response, resolution, and turn metrics for a single conversation.",
 });
 
-export const InboxConversationAnalyticsPageSchema = Schema.Struct({
+const InboxConversationAnalyticsPageSchema = Schema.Struct({
   period: AnalyticsPeriodSchema,
   items: Schema.Array(InboxConversationAnalyticsSchema),
   nextCursor,

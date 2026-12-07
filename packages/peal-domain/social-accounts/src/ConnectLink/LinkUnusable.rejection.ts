@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
  * on this platform (`notOffered`), was started too many times
  * (`exhausted`), or another browser started its sign-in since (`browser`).
  */
-export const UnusableReason = Schema.Literals([
+const UnusableReason = Schema.Literals([
   "completed",
   "revoked",
   "expired",
@@ -15,7 +15,7 @@ export const UnusableReason = Schema.Literals([
   "exhausted",
   "browser",
 ]);
-export type UnusableReason = typeof UnusableReason.Type;
+type UnusableReason = typeof UnusableReason.Type;
 
 /** The link cannot be used for this step, and says why. */
 export class LinkUnusable extends Domain.Rejection(

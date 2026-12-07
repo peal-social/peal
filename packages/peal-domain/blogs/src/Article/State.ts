@@ -38,7 +38,7 @@ import type { ArticleUnscheduled } from "./UnscheduleArticle.command.ts";
  * - `Unconfirmed`: it may be on the site; Peal never sends it again on its
  *   own, and a member's retry searches for it first.
  */
-export const Status = Schema.Union([
+const Status = Schema.Union([
   Schema.TaggedStruct("Draft", {}),
   Schema.TaggedStruct("Scheduled", { schedule: Schedule, sendAt: Schema.DateTimeUtc }),
   Schema.TaggedStruct("Publishing", {
@@ -69,7 +69,7 @@ export const Status = Schema.Union([
 export type Status = typeof Status.Type;
 
 /** A change of the post on the site, under way. */
-export const Change = Schema.Union([
+const Change = Schema.Union([
   Schema.TaggedStruct("Unpublish", { change: Schema.Int }),
   Schema.TaggedStruct("Update", {
     change: Schema.Int,
@@ -85,7 +85,7 @@ export type Change = typeof Change.Type;
  * are the round's journal; `held` the files it holds of the library;
  * `toCheck` since when a post of it may be on the site unfound.
  */
-export const Written = Schema.TaggedStruct("Created", {
+const Written = Schema.TaggedStruct("Created", {
   workspaceId: WorkspaceId,
   socialAccountId: SocialAccountId,
   platform: SitePlatform,
@@ -130,7 +130,7 @@ const withCall = (
  * How each event changes an article: shared by the aggregate and its views,
  * so a view says what the article decides on.
  */
-export const fold = {
+const fold = {
   ArticleCreated: (s: ArticleState, e: ArticleCreated): ArticleState =>
     s._tag !== "Absent"
       ? s

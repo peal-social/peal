@@ -19,7 +19,7 @@ import type { PostState } from "./PostState.ts";
 import { type Destination, targetScheduleOf } from "./Target.ts";
 
 /** Where the post's time stands: the time it would take, or one already past. */
-export const TimeVerdict = Schema.Union([
+const TimeVerdict = Schema.Union([
   Schema.TaggedStruct("Kept", { at: Schema.DateTimeUtc, timeZone: TimeZone }),
   Schema.TaggedStruct("InPast", { at: Schema.DateTimeUtc }),
 ]);
@@ -30,7 +30,7 @@ export const TimeVerdict = Schema.Union([
  * time (`NoRoom`), the post asks for now (`NeedsTime`), or another post
  * holds the time asked (`Taken`).
  */
-export const QueueVerdict = Schema.Union([
+const QueueVerdict = Schema.Union([
   Schema.TaggedStruct("Slot", { at: Schema.DateTimeUtc }),
   Schema.TaggedStruct("NotFound", {}),
   Schema.TaggedStruct("NoRoom", { reason: Schema.Literals(["noSlots", "full"]) }),
@@ -68,8 +68,8 @@ export const Verdict = Schema.Struct({
   awaitsApproval: Schema.Boolean,
 });
 export type Verdict = typeof Verdict.Type;
-export type TimeVerdict = typeof TimeVerdict.Type;
-export type QueueVerdict = typeof QueueVerdict.Type;
+type TimeVerdict = typeof TimeVerdict.Type;
+type QueueVerdict = typeof QueueVerdict.Type;
 
 /** What the verdict reads: the post asked for, and what the decision would read. */
 export interface Weighed {

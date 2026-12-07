@@ -20,7 +20,7 @@ import { UnknownSocialAccounts } from "../Rules/UnknownSocialAccounts.rejection.
 import { ImportId } from "./Import.id.ts";
 
 /** Whoever imported the file is no longer a member of the workspace: the rows left are not sent. */
-export const StarterGone = Schema.TaggedStruct("StarterGone", {});
+const StarterGone = Schema.TaggedStruct("StarterGone", {});
 
 /** Why a row's post was not made: what `SendPost` refused it for, with its fields, or the importer gone. */
 export const RowRejection = Schema.Union([

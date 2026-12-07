@@ -43,13 +43,13 @@ import { EndReason, ThreadEnded } from "./ThreadEnded.event.ts";
 import { ThreadFacts } from "./ThreadFacts.context.ts";
 
 /** Whether a thread is still read, and when next; or why it stopped, and when. */
-export const Reading = Schema.Union([
+const Reading = Schema.Union([
   Schema.TaggedStruct("Reading", { nextReadAt: Schema.DateTimeUtc }),
   Schema.TaggedStruct("Ended", { endedAt: Schema.DateTimeUtc, reason: EndReason }),
 ]);
-export type Reading = typeof Reading.Type;
+type Reading = typeof Reading.Type;
 
-export const ThreadState = Schema.Union([
+const ThreadState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Followed", {
     workspaceId: WorkspaceId,
@@ -81,7 +81,7 @@ export const ThreadState = Schema.Union([
   }),
 ]);
 export type ThreadState = typeof ThreadState.Type;
-export type Followed = Extract<ThreadState, { readonly _tag: "Followed" }>;
+type Followed = Extract<ThreadState, { readonly _tag: "Followed" }>;
 
 const ended = (s: Followed, now: DateTime.Utc, reason: EndReason): Followed => ({
   ...s,

@@ -13,7 +13,7 @@ export const monthOf = (instant: DateTime.Utc): CalendarMonth =>
   CalendarMonth.make(DateTime.formatIsoDateUtc(instant).slice(0, 7));
 
 /** A month's first instant (UTC). */
-export const startOf = (month: CalendarMonth): DateTime.Utc =>
+const startOf = (month: CalendarMonth): DateTime.Utc =>
   DateTime.makeUnsafe(`${month}-01T00:00:00Z`);
 
 /** When a month's usage counts from zero again: the first instant of the next. */

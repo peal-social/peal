@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { endpointDocs, groupDocs } from "./docs-link.ts";
 import {
   commandHeaders,
   EnrollmentNotFound,
@@ -16,27 +16,31 @@ import {
   workspaceHeaders,
 } from "./Errors.ts";
 import { pageQuery } from "./Page.ts";
+import {
+  nonEmptyBoundedArray,
+  nonEmptyString,
+  nullableOptionalString,
+  optionalBoundedArray,
+} from "./SchemaFields.ts";
 
 // Timed Drip Sequences API (`/api/v1/sequences`), also surfaced in `/api/v1/automations?kind=sequence`.
 
 export const defaultSequencesPageSize = 30;
 export const maxSequencesPageSize = 100;
 
-export const SequenceStatusSchema = Schema.Literals(["draft", "active", "paused"]).annotate({
+const SequenceStatusSchema = Schema.Literals(["draft", "active", "paused"]).annotate({
   identifier: "SequenceStatus",
   description: "Lifecycle status of a drip sequence.",
 });
 
-export const SequenceStopConditionSchema = Schema.Literals([
-  "reply",
-  "tag_added",
-  "unsubscribe",
-]).annotate({
-  identifier: "SequenceStopCondition",
-  description: "Event condition that automatically stops an active enrollment.",
-});
+const SequenceStopConditionSchema = Schema.Literals(["reply", "tag_added", "unsubscribe"]).annotate(
+  {
+    identifier: "SequenceStopCondition",
+    description: "Event condition that automatically stops an active enrollment.",
+  },
+);
 
-export const WhatsAppTemplatePayloadSchema = Schema.Struct({
+const WhatsAppTemplatePayloadSchema = Schema.Struct({
   name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
   language: Schema.String.check(Schema.isMinLength(2), Schema.isMaxLength(16)),
   parameters: Schema.optionalKey(
@@ -44,7 +48,7 @@ export const WhatsAppTemplatePayloadSchema = Schema.Struct({
   ),
 }).annotate({ identifier: "WhatsAppTemplatePayload" });
 
-export const SequenceStepInputSchema = Schema.Struct({
+const SequenceStepInputSchema = Schema.Struct({
   after: Schema.String.check(Schema.isPattern(/^\d+[mhd]$/u), Schema.isMaxLength(16)),
   channel: Schema.optionalKey(Schema.Literals(["dm", "whatsapp_template"])),
   text: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4000))),
@@ -57,21 +61,16 @@ export const SequenceStepInputSchema = Schema.Struct({
   tag: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
 }).annotate({ identifier: "SequenceStepInput" });
 
-export const SequenceSpecInputSchema = Schema.Struct({
-  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
-  description: Schema.String.check(Schema.isMaxLength(500)).pipe(Schema.NullOr, Schema.optionalKey),
-  socialAccountId: Schema.String.check(Schema.isMaxLength(160)).pipe(
-    Schema.NullOr,
-    Schema.optionalKey,
-  ),
-  platform: Schema.String.check(Schema.isMaxLength(64)).pipe(Schema.NullOr, Schema.optionalKey),
-  stopOn: Schema.optionalKey(
-    Schema.Array(SequenceStopConditionSchema).check(Schema.isMaxLength(10)),
-  ),
-  steps: Schema.Array(SequenceStepInputSchema).check(Schema.isMinLength(1), Schema.isMaxLength(30)),
+const SequenceSpecInputSchema = Schema.Struct({
+  name: nonEmptyString(160),
+  description: nullableOptionalString(500),
+  socialAccountId: nullableOptionalString(160),
+  platform: nullableOptionalString(64),
+  stopOn: optionalBoundedArray(SequenceStopConditionSchema, 10),
+  steps: nonEmptyBoundedArray(SequenceStepInputSchema, 30),
 }).annotate({ identifier: "SequenceSpecInput" });
 
-export const CreateSequenceBodySchema = Schema.Struct({
+const CreateSequenceBodySchema = Schema.Struct({
   ...SequenceSpecInputSchema.fields,
   activate: Schema.optionalKey(Schema.Boolean),
 }).annotate({ identifier: "CreateSequenceBody" });
@@ -90,27 +89,21 @@ export const SequenceSummarySchema = Schema.Struct({
   updatedAt: Schema.DateTimeUtc,
 }).annotate({ identifier: "SequenceSummary" });
 
-export const SequencePageSchema = Schema.Struct({
+const SequencePageSchema = Schema.Struct({
   items: Schema.Array(SequenceSummarySchema),
   nextCursor: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "SequencePage" });
 
-export const EnrollmentStatusSchema = Schema.Literals(["active", "completed", "stopped"]).annotate({
+const EnrollmentStatusSchema = Schema.Literals(["active", "completed", "stopped"]).annotate({
   identifier: "EnrollmentStatus",
   description: "Current state of a contact's enrollment in a drip sequence.",
 });
 
-export const EnrollContactBodySchema = Schema.Struct({
-  contactId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
-  socialAccountId: Schema.String.check(Schema.isMaxLength(160)).pipe(
-    Schema.NullOr,
-    Schema.optionalKey,
-  ),
-  conversationId: Schema.String.check(Schema.isMaxLength(160)).pipe(
-    Schema.NullOr,
-    Schema.optionalKey,
-  ),
-  platform: Schema.String.check(Schema.isMaxLength(64)).pipe(Schema.NullOr, Schema.optionalKey),
+const EnrollContactBodySchema = Schema.Struct({
+  contactId: nonEmptyString(160),
+  socialAccountId: nullableOptionalString(160),
+  conversationId: nullableOptionalString(160),
+  platform: nullableOptionalString(64),
 }).annotate({ identifier: "EnrollContactBody" });
 
 export const EnrollmentSummarySchema = Schema.Struct({
@@ -129,7 +122,7 @@ export const EnrollmentSummarySchema = Schema.Struct({
   updatedAt: Schema.DateTimeUtc,
 }).annotate({ identifier: "EnrollmentSummary" });
 
-export const EnrollmentPageSchema = Schema.Struct({
+const EnrollmentPageSchema = Schema.Struct({
   items: Schema.Array(EnrollmentSummarySchema),
   nextCursor: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "EnrollmentPage" });
@@ -286,19 +279,17 @@ export class SequencesGroup extends HttpApiGroup.make("sequences")
       success: EnrollmentPageSchema,
       error: [...workspaceErrors, SequenceNotFound],
     }).annotateMerge(
-      OpenApi.annotations({
-        summary: "List sequence enrollments",
-        description:
-          "Returns contacts enrolled in this drip sequence, filterable by enrollment status. Needs automations:read.",
-      }),
+      endpointDocs(
+        "List sequence enrollments",
+        "Returns contacts enrolled in this drip sequence, filterable by enrollment status. Needs automations:read.",
+      ),
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({
+    groupDocs("/peal-api/automations#sequences", "Drip sequences reference", {
       title: "Sequences",
       description:
         "Timed contact drip sequences with relative step offsets (`0m`, `1d`), reply stop conditions, 24h platform window compliance, and WhatsApp template support.",
-      externalDocs: docsLink("/peal-api/automations#sequences", "Drip sequences reference"),
     }),
   )
   .prefix("/api/v1/sequences") {}

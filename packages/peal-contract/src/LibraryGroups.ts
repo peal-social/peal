@@ -36,7 +36,7 @@ const organiseDocs = OpenApi.annotations({
   externalDocs: docsLink("/peal-creative/posts/organise", "Organising posts"),
 });
 
-export const WeekdaySchema = Schema.Literals([
+const WeekdaySchema = Schema.Literals([
   "monday",
   "tuesday",
   "wednesday",
@@ -46,7 +46,7 @@ export const WeekdaySchema = Schema.Literals([
   "sunday",
 ]);
 
-export const QueueTimeSchema = Schema.Struct({
+const QueueTimeSchema = Schema.Struct({
   day: WeekdaySchema,
   /** `09:30`, on the queue's time zone's wall clock. */
   time: Schema.String.check(Schema.isPattern(/^\d{2}:\d{2}$/u)),
@@ -63,7 +63,7 @@ export const WriteQueueSchema = Schema.Struct({
   isDefault: Schema.optionalKey(Schema.Boolean),
 }).annotate({ identifier: "WriteQueue" });
 
-export const QueueSchema = Schema.Struct({
+const QueueSchema = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   week: Schema.Array(QueueTimeSchema),
@@ -75,10 +75,10 @@ export const QueueSchema = Schema.Struct({
   held: Schema.Array(Schema.Struct({ at: Schema.DateTimeUtc, postId: Schema.String })),
 }).annotate({ identifier: "Queue" });
 
-export const maxQueuePreviewCount = 100;
+const maxQueuePreviewCount = 100;
 export const defaultQueuePreviewCount = 10;
 
-export const QueueNextSlotSchema = Schema.Struct({
+const QueueNextSlotSchema = Schema.Struct({
   queueId: Schema.String,
   /** The next available UTC instant; read-only and never locks the slot. */
   at: Schema.DateTimeUtc,
@@ -92,7 +92,7 @@ export const QueueNextSlotSchema = Schema.Struct({
   timeZone: Schema.String,
 }).annotate({ identifier: "QueueNextSlot" });
 
-export const QueueSlotSchema = Schema.Struct({
+const QueueSlotSchema = Schema.Struct({
   /** The slot's UTC instant. */
   at: Schema.DateTimeUtc,
   /** The calendar date on the queue's wall clock (`YYYY-MM-DD`). */
@@ -107,7 +107,7 @@ export const QueueSlotSchema = Schema.Struct({
   postId: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "QueueSlot" });
 
-export const QueuePreviewSchema = Schema.Struct({
+const QueuePreviewSchema = Schema.Struct({
   queueId: Schema.String,
   /** The queue's IANA time zone. */
   timeZone: Schema.String,
@@ -119,7 +119,7 @@ export const QueuePreviewSchema = Schema.Struct({
   occupied: Schema.Array(QueueSlotSchema),
 }).annotate({ identifier: "QueuePreview" });
 
-export const QueueReshuffleResultSchema = Schema.Struct({
+const QueueReshuffleResultSchema = Schema.Struct({
   /** How many waiting posts moved onto the queue's current weekly slots. */
   moved: Schema.Int,
   /** The queue after reshuffling. */
@@ -244,7 +244,7 @@ export class QueuesGroup extends HttpApiGroup.make("queues")
   )
   .prefix("/api/v1/queues") {}
 
-export const TagColourSchema = Schema.Literals([
+const TagColourSchema = Schema.Literals([
   "gray",
   "red",
   "orange",
@@ -258,11 +258,11 @@ export const TagColourSchema = Schema.Literals([
   identifier: "TagColour",
 });
 
-export const WriteTagSchema = Schema.Struct({ name: name(40), colour: TagColourSchema }).annotate({
+const WriteTagSchema = Schema.Struct({ name: name(40), colour: TagColourSchema }).annotate({
   identifier: "WriteTag",
 });
 
-export const TagSchema = Schema.Struct({
+const TagSchema = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   colour: TagColourSchema,
@@ -342,7 +342,7 @@ export const SignatureScopeSchema = Schema.Union([
   Schema.Struct({ type: Schema.Literal("socialAccount"), socialAccountId: Schema.String }),
 ]).annotate({ identifier: "SignatureScope", description: "What a signature is meant for." });
 
-export const WriteSignatureSchema = Schema.Struct({
+const WriteSignatureSchema = Schema.Struct({
   name: name(60),
   /** 1 to 2,000 characters, without spaces around them. */
   text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2000)),
@@ -351,7 +351,7 @@ export const WriteSignatureSchema = Schema.Struct({
   isDefault: Schema.optionalKey(Schema.Boolean),
 }).annotate({ identifier: "WriteSignature" });
 
-export const SignatureSchema = Schema.Struct({
+const SignatureSchema = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   text: Schema.String,
@@ -424,7 +424,7 @@ export class SignaturesGroup extends HttpApiGroup.make("signatures")
   .annotateMerge(organiseDocs)
   .prefix("/api/v1/signatures") {}
 
-export const WriteSocialAccountSetSchema = Schema.Struct({
+const WriteSocialAccountSetSchema = Schema.Struct({
   name: name(60),
   /** 1 to 50 of the workspace's social accounts, each once. */
   socialAccountIds: Schema.Array(Schema.String).check(
@@ -439,7 +439,7 @@ export const WriteSocialAccountSetSchema = Schema.Struct({
   ),
 }).annotate({ identifier: "WriteSocialAccountSet" });
 
-export const SocialAccountSetSchema = Schema.Struct({
+const SocialAccountSetSchema = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   socialAccountIds: Schema.Array(Schema.String),

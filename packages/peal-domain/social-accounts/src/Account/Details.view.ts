@@ -36,12 +36,12 @@ const Present = Schema.TaggedStruct("Present", {
 });
 type Present = typeof Present.Type;
 
-export const DetailsState = Schema.Union([
+const DetailsState = Schema.Union([
   Schema.TaggedStruct("Unknown", {}),
   Present,
   Schema.TaggedStruct("Gone", { workspaceId: WorkspaceId }),
 ]);
-export type DetailsState = typeof DetailsState.Type;
+type DetailsState = typeof DetailsState.Type;
 
 const whilePresent = (v: DetailsState, f: (present: Present) => Present): DetailsState =>
   v._tag === "Present" ? f(v) : v;

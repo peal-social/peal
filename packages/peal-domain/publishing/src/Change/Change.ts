@@ -1,16 +1,8 @@
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { rateLimit, RefusalKind, unavailableBackoff } from "peal-domain-shared/Send";
 import { UserId } from "peal-domain-shared/User.id";
-// The ways a platform refuses a call, as `Target.ts` names them (not imported: `Target.ts` imports this file).
-const RefusalKind = Schema.Literals([
-  "PlatformUnavailable",
-  "RateLimited",
-  "TokenExpired",
-  "MediaRejected",
-  "BadRequest",
-]);
-import { rateLimit, unavailableBackoff } from "../Send/Retries.ts";
 
 // From packages/peal-server/src/publishing/domain/live-post-change.ts and
 // removal-decision.ts on main.
@@ -96,7 +88,7 @@ export const ChangeAfter = Schema.Union([
 export type ChangeAfter = typeof ChangeAfter.Type;
 
 /** One call of a change, from the moment it was about to be made. */
-export const ChangeCall = Schema.Struct({
+const ChangeCall = Schema.Struct({
   part: Schema.Int,
   attempt: Schema.Int,
   startedAt: Schema.DateTimeUtc,
@@ -154,7 +146,7 @@ export const ChangeRefusal = Schema.Literals([
 export type ChangeRefusal = typeof ChangeRefusal.Type;
 
 /** The codes a change fails with when Peal gives up, beside the platforms'. */
-export const changeFailureCodes = {
+const changeFailureCodes = {
   socialAccountUnavailable: "socialAccountUnavailable",
   rateLimited: "rateLimited",
   unavailable: "unavailable",
@@ -167,7 +159,7 @@ export const changeFailureCodes = {
 export const unansweredAfterSending = "unansweredAfterSending";
 
 /** The code a platform answers an edit with when it may be the same text again. */
-export const editRefusedOrSame = "editRefusedOrSame";
+const editRefusedOrSame = "editRefusedOrSame";
 
 /** What follows a call, and how the change ends when it does. */
 export type Decided =

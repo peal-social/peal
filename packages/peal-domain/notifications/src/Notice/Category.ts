@@ -6,7 +6,7 @@ import type { Kind, KindTag } from "./Kind.ts";
  * notice they are told reaches the app whatever they choose. Persisted
  * names: add, never rename.
  */
-export const Category = Schema.Literals([
+const Category = Schema.Literals([
   // A rule that acts by itself ended, or its follow-ups did not go out.
   "automations",
   // A social account to reconnect, now or soon, or whose messages were turned off.

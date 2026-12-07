@@ -6,7 +6,7 @@ import { KeyDigest } from "./Digest.id.ts";
 import { Key } from "./Key.aggregate.ts";
 import { KeyId } from "./Key.id.ts";
 
-export const BearerState = Schema.Union([
+const BearerState = Schema.Union([
   Schema.TaggedStruct("Unknown", {}),
   Schema.TaggedStruct("Active", {
     keyId: KeyId,
@@ -17,7 +17,7 @@ export const BearerState = Schema.Union([
   }),
   Schema.TaggedStruct("Revoked", {}),
 ]);
-export type BearerState = typeof BearerState.Type;
+type BearerState = typeof BearerState.Type;
 
 /**
  * What the server's session reads of a presented key, by its digest: one

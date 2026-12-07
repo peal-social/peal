@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Starter } from "../Post/Behalf.ts";
+import { ruleStatusOf } from "../RuleStatus.ts";
 import type { FollowUpRuleApproved } from "./ApproveFollowUpRule.command.ts";
 import type { FollowUpRuleChanged } from "./ChangeFollowUpRule.command.ts";
 import type { FollowUpRulePaused } from "./PauseFollowUpRule.command.ts";
@@ -23,7 +24,7 @@ export const EndReason = Schema.Literals([
   "starterGone",
   "socialAccountGone",
 ]);
-export type EndReason = typeof EndReason.Type;
+type EndReason = typeof EndReason.Type;
 
 /**
  * Whether what a rule sends was approved, where the workspace holds its
@@ -37,12 +38,8 @@ export const RuleApproval = Schema.Union([
 ]);
 export type RuleApproval = typeof RuleApproval.Type;
 
-export const RuleStatus = Schema.Union([
-  Schema.TaggedStruct("Active", {}),
-  Schema.TaggedStruct("Paused", { pausedAt: Schema.DateTimeUtc }),
-  Schema.TaggedStruct("Ended", { endedAt: Schema.DateTimeUtc, reason: EndReason }),
-]);
-export type RuleStatus = typeof RuleStatus.Type;
+export const RuleStatus = ruleStatusOf(EndReason);
+type RuleStatus = typeof RuleStatus.Type;
 
 /** What a rule sends: a comment under the post, a repost of it, or both. */
 export const Sends = {
@@ -50,7 +47,7 @@ export const Sends = {
   repost: Schema.Boolean,
 };
 
-export const Kept = Schema.TaggedStruct("Kept", {
+const Kept = Schema.TaggedStruct("Kept", {
   workspaceId: WorkspaceId,
   scope: Scope,
   ...Sends,

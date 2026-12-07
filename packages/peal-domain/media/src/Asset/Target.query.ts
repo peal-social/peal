@@ -31,7 +31,7 @@ export class PartsNotOpen extends Domain.Rejection(
 ) {}
 
 /** Where the client sends a pending file's bytes: one signed request, or one per part. */
-export const UploadTarget = Schema.Union([
+const UploadTarget = Schema.Union([
   Schema.TaggedStruct("Single", { request: SignedRequest }),
   Schema.TaggedStruct("Multipart", {
     partSize: Schema.Int,

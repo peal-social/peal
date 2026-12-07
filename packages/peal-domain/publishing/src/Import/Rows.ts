@@ -17,7 +17,7 @@ export const maxImportRows = 100;
 export const maxKeyLength = 255;
 
 /** The columns an import reads, as the file's first line names them. */
-export const importColumns = [
+const importColumns = [
   "text",
   "social_accounts",
   "media",

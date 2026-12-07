@@ -4,13 +4,13 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { CalendarDay } from "./CalendarDay.ts";
 
 /** What per-social-account pricing bills for a day once its peak rose: `value` more account-days. */
-export const AccountDaysReport = Schema.Struct({
+const AccountDaysReport = Schema.Struct({
   /** `acc:<customer>:<YYYY-MM-DD>:<peak>`: a persisted format, the old server's. */
   identifier: Schema.NonEmptyString,
   providerCustomerId: Schema.NonEmptyString,
   value: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
 });
-export type AccountDaysReport = typeof AccountDaysReport.Type;
+type AccountDaysReport = typeof AccountDaysReport.Type;
 
 /**
  * The most social accounts the customer held at once on `day` rose to

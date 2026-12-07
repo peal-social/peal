@@ -17,7 +17,7 @@ import { Generation } from "./Generation.ts";
  * - `deauthorized`: the platform told Peal its user took the app's access
  *   back.
  */
-export const RejectionCause = Schema.Literals([
+const RejectionCause = Schema.Literals([
   "tokenRefused",
   "renewalRefused",
   "unreadable",

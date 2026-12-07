@@ -25,10 +25,10 @@ import { SlotHeld } from "./SlotHeld.event.ts";
 export const horizonDays = 366;
 
 /** A time of the queue a post holds. */
-export const Held = Schema.Struct({ at: Schema.DateTimeUtc, postId: PostId });
+const Held = Schema.Struct({ at: Schema.DateTimeUtc, postId: PostId });
 export type Held = typeof Held.Type;
 
-export const Kept = Schema.TaggedStruct("Kept", {
+const Kept = Schema.TaggedStruct("Kept", {
   workspaceId: WorkspaceId,
   name: Schema.String,
   week: Schema.Array(WeeklyTime),

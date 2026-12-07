@@ -52,7 +52,7 @@ export const operatorRefusalCodes = {
 } as const;
 
 /** RateLimited codes that wait for a daily allowance to reset. */
-export const dailyLimitCodes = {
+const dailyLimitCodes = {
   socialAccountUploads: "uploadLimitExceeded",
   projectQuota: "quotaExceeded",
 } as const;

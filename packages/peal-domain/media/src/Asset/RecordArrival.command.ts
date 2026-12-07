@@ -15,7 +15,7 @@ export const Arrival = Schema.Union([
   Schema.TaggedStruct("Missing", {}),
   Schema.TaggedStruct("Found", { byteSize: Schema.Int, contentType: Schema.String }),
 ]);
-export type Arrival = typeof Arrival.Type;
+type Arrival = typeof Arrival.Type;
 
 /** The bytes have not all arrived: the file is pending again, and can be completed again. */
 export class UploadIncomplete extends Domain.Event("UploadIncomplete", {}) {}

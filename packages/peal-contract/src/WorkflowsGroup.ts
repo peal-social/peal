@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { endpointDocs, groupDocs } from "./docs-link.ts";
 import {
   commandHeaders,
   IdempotencyKeyReused,
@@ -23,12 +23,12 @@ import { pageQuery } from "./Page.ts";
 export const defaultWorkflowsPageSize = 30;
 export const maxWorkflowsPageSize = 100;
 
-export const WorkflowStatusSchema = Schema.Literals(["draft", "active", "paused"]).annotate({
+const WorkflowStatusSchema = Schema.Literals(["draft", "active", "paused"]).annotate({
   identifier: "WorkflowStatus",
   description: "Lifecycle status of a chat workflow.",
 });
 
-export const WorkflowTriggerTypeSchema = Schema.Literals([
+const WorkflowTriggerTypeSchema = Schema.Literals([
   "inbound_message",
   "referral",
   "story_mention",
@@ -42,7 +42,7 @@ export const WorkflowTriggerTypeSchema = Schema.Literals([
   description: "Supported entry trigger types for chat workflows.",
 });
 
-export const WorkflowNodeTypeSchema = Schema.Literals([
+const WorkflowNodeTypeSchema = Schema.Literals([
   "trigger",
   "send_message",
   "reply_to_comment",
@@ -64,7 +64,7 @@ export const WorkflowNodeTypeSchema = Schema.Literals([
   description: "Supported graph node types in a chat workflow.",
 });
 
-export const WorkflowTriggerConfigSchema = Schema.Struct({
+const WorkflowTriggerConfigSchema = Schema.Struct({
   type: WorkflowTriggerTypeSchema,
   keywords: Schema.optionalKey(
     Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120))).check(
@@ -79,21 +79,21 @@ export const WorkflowTriggerConfigSchema = Schema.Struct({
   whatsappEventType: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
 }).annotate({ identifier: "WorkflowTriggerConfig" });
 
-export const WorkflowNodeSchema = Schema.Struct({
+const WorkflowNodeSchema = Schema.Struct({
   id: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
   type: WorkflowNodeTypeSchema,
   label: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(120))),
   config: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
 }).annotate({ identifier: "WorkflowNode" });
 
-export const WorkflowEdgeSchema = Schema.Struct({
+const WorkflowEdgeSchema = Schema.Struct({
   id: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
   source: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
   target: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
   branch: Schema.String.check(Schema.isMaxLength(64)).pipe(Schema.NullOr, Schema.optionalKey),
 }).annotate({ identifier: "WorkflowEdge" });
 
-export const WorkflowGraphSchema = Schema.Struct({
+const WorkflowGraphSchema = Schema.Struct({
   trigger: WorkflowTriggerConfigSchema,
   nodes: Schema.Array(WorkflowNodeSchema).check(Schema.isMinLength(1), Schema.isMaxLength(100)),
   edges: Schema.Array(WorkflowEdgeSchema).check(Schema.isMaxLength(200)),
@@ -102,13 +102,13 @@ export const WorkflowGraphSchema = Schema.Struct({
   ),
 }).annotate({ identifier: "WorkflowGraph" });
 
-export const WorkflowSpecInputSchema = Schema.Struct({
+const WorkflowSpecInputSchema = Schema.Struct({
   name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
   description: Schema.String.check(Schema.isMaxLength(500)).pipe(Schema.NullOr, Schema.optionalKey),
   graph: WorkflowGraphSchema,
 }).annotate({ identifier: "WorkflowSpecInput" });
 
-export const CreateWorkflowBodySchema = Schema.Struct({
+const CreateWorkflowBodySchema = Schema.Struct({
   ...WorkflowSpecInputSchema.fields,
   activate: Schema.optionalKey(Schema.Boolean),
 }).annotate({ identifier: "CreateWorkflowBody" });
@@ -125,7 +125,7 @@ export const WorkflowSummarySchema = Schema.Struct({
   updatedAt: Schema.DateTimeUtc,
 }).annotate({ identifier: "WorkflowSummary" });
 
-export const WorkflowPageSchema = Schema.Struct({
+const WorkflowPageSchema = Schema.Struct({
   items: Schema.Array(WorkflowSummarySchema),
   nextCursor: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "WorkflowPage" });
@@ -138,22 +138,22 @@ export const WorkflowVersionSummarySchema = Schema.Struct({
   createdAt: Schema.DateTimeUtc,
 }).annotate({ identifier: "WorkflowVersionSummary" });
 
-export const WorkflowVersionListSchema = Schema.Struct({
+const WorkflowVersionListSchema = Schema.Struct({
   workflowId: Schema.String,
   currentVersion: Schema.Int,
   versions: Schema.Array(WorkflowVersionSummarySchema),
 }).annotate({ identifier: "WorkflowVersionList" });
 
-export const DuplicateWorkflowBodySchema = Schema.Struct({
+const DuplicateWorkflowBodySchema = Schema.Struct({
   name: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160))),
 }).annotate({ identifier: "DuplicateWorkflowBody" });
 
-export const WorkflowRunInputSchema = Schema.Struct({
+const WorkflowRunInputSchema = Schema.Struct({
   contactId: Schema.String.check(Schema.isMaxLength(160)).pipe(Schema.NullOr, Schema.optionalKey),
   variables: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
 }).annotate({ identifier: "WorkflowRunInput" });
 
-export const WorkflowExecutionStatusSchema = Schema.Literals([
+const WorkflowExecutionStatusSchema = Schema.Literals([
   "running",
   "waiting",
   "completed",
@@ -178,7 +178,7 @@ export const WorkflowExecutionSummarySchema = Schema.Struct({
   finishedAt: Schema.NullOr(Schema.DateTimeUtc),
 }).annotate({ identifier: "WorkflowExecutionSummary" });
 
-export const WorkflowExecutionPageSchema = Schema.Struct({
+const WorkflowExecutionPageSchema = Schema.Struct({
   items: Schema.Array(WorkflowExecutionSummarySchema),
   nextCursor: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "WorkflowExecutionPage" });
@@ -195,7 +195,7 @@ export const WorkflowExecutionEventSchema = Schema.Struct({
   at: Schema.DateTimeUtc,
 }).annotate({ identifier: "WorkflowExecutionEvent" });
 
-export const WorkflowExecutionEventsSchema = Schema.Struct({
+const WorkflowExecutionEventsSchema = Schema.Struct({
   executionId: Schema.String,
   events: Schema.Array(WorkflowExecutionEventSchema),
 }).annotate({ identifier: "WorkflowExecutionEvents" });
@@ -443,19 +443,17 @@ export class WorkflowsGroup extends HttpApiGroup.make("workflows")
       success: WorkflowExecutionEventsSchema,
       error: [...workspaceErrors, WorkflowNotFound, WorkflowExecutionNotFound],
     }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Get workflow execution event timeline",
-        description:
-          "Returns the chronological node-by-node execution timeline for a workflow run. Needs automations:read.",
-      }),
+      endpointDocs(
+        "Get workflow execution event timeline",
+        "Returns the chronological node-by-node execution timeline for a workflow run. Needs automations:read.",
+      ),
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({
+    groupDocs("/peal-api/automations#workflows", "Chat workflows reference", {
       title: "Workflows",
       description:
         "Directed graph chat workflows supporting 8 triggers, 16 core node types, variable interpolation, version history, dry-run testing, API triggers, and execution timelines.",
-      externalDocs: docsLink("/peal-api/automations#workflows", "Chat workflows reference"),
     }),
   )
   .prefix("/api/v1/workflows") {}

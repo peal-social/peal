@@ -22,7 +22,7 @@ const token = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/u;
  * 6.1; `Expect`, RFC 9110, 10.1.1), and `Accept-Encoding` (12.5.3), which
  * changes how the answer the log keeps is encoded.
  */
-export const refusedHeaderNames: ReadonlyArray<string> = [
+const refusedHeaderNames: ReadonlyArray<string> = [
   "accept-encoding",
   "connection",
   "content-length",
@@ -45,7 +45,7 @@ export const refusedHeaderNames: ReadonlyArray<string> = [
  * the fields that describe the body Peal signs (RFC 9110, sections 8 and
  * 14.4).
  */
-export const refusedHeaderPrefixes: ReadonlyArray<string> = ["content-", "webhook-"];
+const refusedHeaderPrefixes: ReadonlyArray<string> = ["content-", "webhook-"];
 
 /** Whether an endpoint may set a header of this name. */
 export const isAllowedName = (name: string): boolean => {
@@ -77,7 +77,7 @@ export const isFieldValue = (value: string): boolean =>
   value.length <= maxHeaderValueLength && fieldValue.test(value);
 
 /** Whether no name comes twice, compared without case. */
-export const namesOnce = (names: ReadonlyArray<string>): boolean =>
+const namesOnce = (names: ReadonlyArray<string>): boolean =>
   new Set(names.map((name) => name.toLowerCase())).size === names.length;
 
 /** Whether a list of names is one an endpoint may carry. */

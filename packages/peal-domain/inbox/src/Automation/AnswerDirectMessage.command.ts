@@ -9,7 +9,7 @@ import { SocialAccountReplied } from "../SocialAccount/SocialAccountReplied.even
 import { AutomationId } from "./Automation.id.ts";
 
 /** Incoming DM-channel trigger source (`dm`, `story_reply`, or `story_mention`). */
-export const DmTriggerKind = Schema.Literals(["dm", "story_reply", "story_mention"]);
+const DmTriggerKind = Schema.Literals(["dm", "story_reply", "story_mention"]);
 export type DmTriggerKind = typeof DmTriggerKind.Type;
 
 /**

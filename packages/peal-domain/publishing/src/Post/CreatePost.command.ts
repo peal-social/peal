@@ -14,7 +14,7 @@ import { Standing } from "./Standing.ts";
 import { Destination } from "./Target.ts";
 
 /** The most social accounts one post goes to. */
-export const maxTargets = 50;
+const maxTargets = 50;
 
 /** The social accounts a post that gets a time goes to: one target each, at least one. */
 export const Destinations = Schema.Array(Destination).check(
@@ -62,7 +62,7 @@ export class PostCreated extends Domain.Event("PostCreated", {
 }) {}
 
 /** What writing a post answers: where it stands, and whether the default signatures changed a text. */
-export const Created = {
+const Created = {
   ...Standing,
   /** The default signatures were asked for and changed a text: what the post says is not what was sent. */
   signed: Schema.Boolean,

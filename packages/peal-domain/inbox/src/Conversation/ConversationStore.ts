@@ -35,7 +35,7 @@ export type Participant = typeof Participant.Type;
  * changed), and `lastFromOthersAt` when one of the others last wrote: what
  * opens the window to answer on Meta's platforms.
  */
-export const ConversationFact = Schema.Struct({
+const ConversationFact = Schema.Struct({
   conversationId: ConversationId,
   workspaceId: WorkspaceId,
   socialAccountId: SocialAccountId,
@@ -59,7 +59,7 @@ export type ConversationFact = typeof ConversationFact.Type;
  * there (null for the social account itself), its text, when it was sent, and
  * how many files it carried (never the files).
  */
-export const MessageFact = Schema.Struct({
+const MessageFact = Schema.Struct({
   conversationId: ConversationId,
   platformMessageId: Schema.String,
   fromSocialAccount: Schema.Boolean,
@@ -86,7 +86,7 @@ export interface ConversationRead {
 }
 
 /** One read of a social account's messages, as the collector writes it. */
-export interface MailRead {
+interface MailRead {
   readonly socialAccountId: SocialAccountId;
   readonly at: DateTime.Utc;
   /** When the social account's messages were turned on: only messages sent since are told as received. */
@@ -112,7 +112,7 @@ export const ConversationRow = Schema.Struct({
 export type ConversationRow = typeof ConversationRow.Type;
 
 /** Which of a workspace's conversations a page holds. */
-export interface ConversationFilter {
+interface ConversationFilter {
   readonly socialAccountId?: SocialAccountId;
   readonly conversationId?: ConversationId;
   readonly platform?: Platform;
@@ -126,22 +126,22 @@ export interface ConversationFilter {
 }
 
 /** Per-social-account unread conversation count. */
-export const UnreadCountByAccount = Schema.Struct({
+const UnreadCountByAccount = Schema.Struct({
   socialAccountId: SocialAccountId,
   platform: Platform,
   count: Schema.Int,
 });
-export type UnreadCountByAccount = typeof UnreadCountByAccount.Type;
+type UnreadCountByAccount = typeof UnreadCountByAccount.Type;
 
 /** Workspace unread conversation counts, overall and per social account. */
 export const UnreadCountResult = Schema.Struct({
   total: Schema.Int,
   bySocialAccount: Schema.Array(UnreadCountByAccount),
 });
-export type UnreadCountResult = typeof UnreadCountResult.Type;
+type UnreadCountResult = typeof UnreadCountResult.Type;
 
 /** Filter for unread conversation counts. */
-export interface UnreadCountFilter {
+interface UnreadCountFilter {
   readonly socialAccountId?: SocialAccountId;
   readonly platform?: Platform;
 }

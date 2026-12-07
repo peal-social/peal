@@ -18,19 +18,19 @@ import type { FeedStopped } from "./StopFeed.command.ts";
 // The old server's rules (`domain/feed.ts`, `feed-items.ts` on main).
 
 /** The most posts one feed makes in one read. */
-export const maxItemsPerRun = 3;
+const maxItemsPerRun = 3;
 
 /** The most posts one feed makes in a UTC day. */
-export const maxItemsPerDay = 12;
+const maxItemsPerDay = 12;
 
 /** How often a feed is read, plus up to `spread`. */
-export const readInterval = Duration.hours(1);
+const readInterval = Duration.hours(1);
 
 /** How many days a feed may fail before it stops. */
-export const maxFailingDays = 7;
+const maxFailingDays = 7;
 
 /** How many of the items a feed met it keeps, the newest: an item it met no longer can come back older than these. */
-export const maxSeen = 500;
+const maxSeen = 500;
 
 // How far reads spread past the interval, so feeds added together are not all read together.
 const spread = Duration.minutes(10);
@@ -40,14 +40,14 @@ const shortestWait = Duration.hours(1);
 const longestWait = Duration.days(1);
 const shortestHostWait = Duration.minutes(10);
 
-export const Status = Schema.Union([
+const Status = Schema.Union([
   Schema.TaggedStruct("Active", {}),
   Schema.TaggedStruct("Paused", { pausedAt: Schema.DateTimeUtc }),
   Schema.TaggedStruct("Stopped", { reason: StopReason, stoppedAt: Schema.DateTimeUtc }),
 ]);
-export type Status = typeof Status.Type;
+type Status = typeof Status.Type;
 
-export const Following = Schema.TaggedStruct("Following", {
+const Following = Schema.TaggedStruct("Following", {
   workspaceId: WorkspaceId,
   address: FeedAddress,
   // What the feed calls itself, as its last read said.

@@ -48,7 +48,7 @@ export class FeedReadsLimited extends Domain.Rejection(
   },
 ) {}
 
-export const FollowsState = Schema.Struct({
+const FollowsState = Schema.Struct({
   feeds: Schema.Array(FeedId),
   // The UTC hour the reads count in, as `2026-11-30T09`, and how many.
   hour: Schema.String,

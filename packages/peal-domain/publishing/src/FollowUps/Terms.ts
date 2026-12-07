@@ -25,18 +25,15 @@ export const maxPerSocialAccountDay = 10;
 export const window = Duration.days(7);
 
 /** The fewest and most likes a rule waits for. */
-export const minLikes = 1;
-export const maxLikes = 1_000_000;
+const minLikes = 1;
+const maxLikes = 1_000_000;
 
 /** The longest a rule waits after a post went live before it follows it up: the window. */
-export const maxDelayMinutes = 7 * 24 * 60;
-
-/** The longest comment a rule keeps. */
-export const maxCommentLength = 10_000;
+const maxDelayMinutes = 7 * 24 * 60;
 
 /** A follow-up put off waits this long the first time, doubled each time, this long at most. */
 export const putOffFirst = Duration.minutes(10);
-export const putOffMost = Duration.hours(6);
+const putOffMost = Duration.hours(6);
 
 /**
  * What a follow-up does: publish the rule's comment under the post, as the

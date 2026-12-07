@@ -33,7 +33,7 @@ export const AccountRow = Schema.Struct({
 export type AccountRow = typeof AccountRow.Type;
 
 /** What a newer event changes on a row it finds. */
-export interface AccountChange {
+interface AccountChange {
   readonly name?: string;
   readonly status?: AccountStatus;
   readonly connected?: boolean;

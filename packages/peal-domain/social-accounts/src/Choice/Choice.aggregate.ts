@@ -24,13 +24,13 @@ const fields = {
   options: Schema.Array(Option),
 };
 
-export const ChoiceState = Schema.Union([
+const ChoiceState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Offered", fields),
   // Made or expired: kept only until `ChoiceLifetime` removes it.
   Schema.TaggedStruct("Ended", { ...fields, picked: Schema.Array(Schema.String) }),
 ]);
-export type ChoiceState = typeof ChoiceState.Type;
+type ChoiceState = typeof ChoiceState.Type;
 
 /**
  * The accounts a sign-in reached, waiting for the member who signed in to

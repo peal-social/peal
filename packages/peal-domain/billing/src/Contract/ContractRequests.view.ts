@@ -10,7 +10,7 @@ import { ContractRequest } from "./ContractRequest.aggregate.ts";
 import { Money, Refusal, RequestChannel, RequestKind } from "./Request.ts";
 
 /** Where a request about the customer's contract stands, as its members read it. Persisted names. */
-export const RequestStatus = Schema.Literals([
+const RequestStatus = Schema.Literals([
   "received",
   "decided",
   "applied",
@@ -18,10 +18,10 @@ export const RequestStatus = Schema.Literals([
   "leftToStaff",
   "closed",
 ]);
-export type RequestStatus = typeof RequestStatus.Type;
+type RequestStatus = typeof RequestStatus.Type;
 
 /** A request about the customer's contract: what was asked, when, and what became of it. */
-export const RequestLine = Schema.Struct({
+const RequestLine = Schema.Struct({
   kind: RequestKind,
   channel: RequestChannel,
   receivedAt: Schema.DateTimeUtc,
@@ -32,7 +32,7 @@ export const RequestLine = Schema.Struct({
   refunded: Schema.NullOr(Money),
   refusal: Schema.NullOr(Refusal),
 });
-export type RequestLine = typeof RequestLine.Type;
+type RequestLine = typeof RequestLine.Type;
 
 const State = Schema.Struct({ requests: Schema.Record(Schema.String, RequestLine) });
 type State = typeof State.Type;

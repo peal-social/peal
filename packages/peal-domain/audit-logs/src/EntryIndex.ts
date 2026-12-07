@@ -39,7 +39,7 @@ export const cursorOf = (row: EntryRow): string =>
 export const parseCursor = Schema.decodeUnknownOption(PageCursor.codec);
 
 /** Which of a workspace's audit logs the list answers. */
-export interface EntryFilter {
+interface EntryFilter {
   /** A member's user id, or an API key's id. */
   readonly actorId: Option.Option<string>;
   readonly action: Option.Option<string>;

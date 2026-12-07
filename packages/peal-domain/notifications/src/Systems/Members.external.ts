@@ -4,7 +4,7 @@ import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
 /** A workspace's member, with the permissions asked about that their role holds now. */
-export const Holder = Schema.Struct({ userId: UserId, permissions: Schema.Array(Schema.String) });
+const Holder = Schema.Struct({ userId: UserId, permissions: Schema.Array(Schema.String) });
 
 /**
  * The workspace's members as the access model knows them now, as a request

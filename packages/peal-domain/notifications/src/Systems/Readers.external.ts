@@ -13,7 +13,7 @@ export const Standing = Schema.Union([
   Schema.TaggedStruct("Found", { locale: Locale, confirmed: Schema.Boolean }),
   Schema.TaggedStruct("Gone", {}),
 ]);
-export type Standing = typeof Standing.Type;
+type Standing = typeof Standing.Type;
 
 /** The people Peal writes to, as the account system knows them at the moment of writing. */
 export class Readers extends Domain.ExternalSystem(

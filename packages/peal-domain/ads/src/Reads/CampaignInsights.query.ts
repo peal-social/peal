@@ -14,13 +14,13 @@ import { checkRange, InvalidRange } from "./InvalidRange.rejection.ts";
 import { Day, InsightTotals, totalsOf } from "./Totals.ts";
 
 /** A campaign with what it added up to over the range. */
-export const CampaignTotals = Schema.Struct({
+const CampaignTotals = Schema.Struct({
   campaignId: Schema.String,
   name: Schema.String,
   status: ObjectStatus,
   ...InsightTotals.fields,
 });
-export type CampaignTotals = typeof CampaignTotals.Type;
+type CampaignTotals = typeof CampaignTotals.Type;
 
 /** The most campaigns one answer names: those that spent most first. */
 export const maxCampaigns = 500;

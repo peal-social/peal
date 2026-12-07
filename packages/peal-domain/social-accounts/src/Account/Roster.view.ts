@@ -30,7 +30,7 @@ export const Entry = Schema.Struct({
   /** When it was first let in; null while it waits for its place. */
   connectedAt: Schema.NullOr(Schema.DateTimeUtc),
 });
-export type Entry = typeof Entry.Type;
+type Entry = typeof Entry.Type;
 
 type Entries = Readonly<Record<SocialAccountId, Entry>>;
 

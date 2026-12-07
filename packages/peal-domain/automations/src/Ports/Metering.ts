@@ -1,7 +1,6 @@
 import * as Context from "effect/Context";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
 /** Result of claiming one `automationRuns` billing unit for a run. */
@@ -25,12 +24,3 @@ export class Metering extends Context.Service<
     }) => Effect.Effect<MeteringClaimResult>;
   }
 >()("Peal/Automations/Metering") {}
-
-/** Unmetered default for self-hosted deployments and unit stories. */
-export const Unmetered = Layer.succeed(
-  Metering,
-  Metering.of({
-    checkAllowance: () => Effect.succeed({ _tag: "Allowed" }),
-    claimRun: () => Effect.succeed({ _tag: "Allowed" }),
-  }),
-);

@@ -25,7 +25,7 @@ export const AutomationRow = Schema.Struct({
 });
 export type AutomationRow = typeof AutomationRow.Type;
 
-export interface AutomationPage {
+interface AutomationPage {
   readonly entries: ReadonlyArray<AutomationRow>;
   readonly cursor: string | null;
 }

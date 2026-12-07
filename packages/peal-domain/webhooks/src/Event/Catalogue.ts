@@ -19,7 +19,7 @@ import { EndpointId } from "../Endpoint/Endpoint.id.ts";
 const instant = Schema.DateTimeUtc;
 
 /** A post on one of its social accounts. `platform` is null once the social account was disconnected. */
-export const Target = Schema.Struct({
+const Target = Schema.Struct({
   socialAccountId: SocialAccountId,
   platform: Schema.NullOr(Schema.String),
   targetId: PostTargetId,
@@ -31,7 +31,7 @@ const Parts = Schema.Struct({ count: Schema.Int, live: Schema.Int });
 const onSocialAccount = { postId: PostId, ...Target.fields, parts: Parts, round: Schema.Int };
 
 /** A post's result on one of its social accounts, once it has one. */
-export const FinishedTarget = Schema.Struct({
+const FinishedTarget = Schema.Struct({
   ...Target.fields,
   status: Schema.Literals(["published", "failed", "unconfirmed", "cancelled"]),
   failureReason: Schema.NullOr(Schema.String),
@@ -236,7 +236,7 @@ export const Subscribable = [
 ] as const;
 
 /** The event a member asks for on one endpoint, whatever it subscribes to. */
-export const Test = event("webhook.test", { endpointId: EndpointId });
+const Test = event("webhook.test", { endpointId: EndpointId });
 
 /** An event another model tells, with its data: any but the test. */
 export const Told = Schema.Union([...Subscribable]);

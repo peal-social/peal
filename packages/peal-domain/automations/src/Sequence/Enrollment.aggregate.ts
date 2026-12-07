@@ -20,7 +20,7 @@ import { EnrollmentNotFound } from "./EnrollmentNotFound.rejection.ts";
 import { EnrollmentId, SequenceId } from "./Sequence.id.ts";
 
 /** Internal state of the `Enrollment` aggregate (opaque contactId only, zero PII). */
-export const EnrollmentState = Schema.Union([
+const EnrollmentState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Present", {
     enrollmentId: EnrollmentId,
@@ -40,7 +40,7 @@ export const EnrollmentState = Schema.Union([
   }),
   Schema.TaggedStruct("Erased", {}),
 ]);
-export type EnrollmentState = typeof EnrollmentState.Type;
+type EnrollmentState = typeof EnrollmentState.Type;
 
 const cycleOf = (s: Extract<EnrollmentState, { readonly _tag: "Present" }>): number => s.cycle ?? 1;
 

@@ -10,6 +10,3 @@ export const BoostId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,64
   Schema.brand("BoostId"),
 );
 export type BoostId = typeof BoostId.Type;
-
-/** The name every object of a boost carries at its network. It names nothing of the post. */
-export const networkNameOf = (boostId: BoostId): string => `Peal boost ${boostId}`;

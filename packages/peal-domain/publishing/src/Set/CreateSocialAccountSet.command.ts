@@ -15,22 +15,22 @@ import { SocialAccountSetId } from "./SocialAccountSet.id.ts";
 // The old server's limits (`domain/channel-set.ts` on main).
 
 /** The longest name a social account set has. */
-export const maxSetNameLength = 60;
+const maxSetNameLength = 60;
 
 /** The most social accounts one set holds. */
-export const maxSocialAccountsPerSet = 50;
+const maxSocialAccountsPerSet = 50;
 
 const eachOnce = (ids: ReadonlyArray<string>): boolean => new Set(ids).size === ids.length;
 
 /** A set's accounts: one at least, each once. */
-export const SetSocialAccounts = Schema.Array(SocialAccountId).check(
+const SetSocialAccounts = Schema.Array(SocialAccountId).check(
   Schema.isMinLength(1),
   Schema.isMaxLength(maxSocialAccountsPerSet),
   Schema.makeFilter(eachOnce, { expected: "each social account once" }),
 );
 
 /** The options posts take on some of a set's accounts: one entry per social account at most. */
-export const SetOptions = Schema.Array(SocialAccountOptions).check(
+const SetOptions = Schema.Array(SocialAccountOptions).check(
   Schema.isMaxLength(maxSocialAccountsPerSet),
   Schema.makeFilter(
     (entries: ReadonlyArray<SocialAccountOptions>) =>

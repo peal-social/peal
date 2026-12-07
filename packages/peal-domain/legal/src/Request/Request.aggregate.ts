@@ -34,8 +34,8 @@ const Answered = Schema.TaggedStruct("Answered", {
 });
 export type Answered = typeof Answered.Type;
 
-export const RequestState = Schema.Union([Schema.TaggedStruct("Absent", {}), Answered]);
-export type RequestState = typeof RequestState.Type;
+const RequestState = Schema.Union([Schema.TaggedStruct("Absent", {}), Answered]);
+type RequestState = typeof RequestState.Type;
 
 const whileAnswered = (s: RequestState, f: (answered: Answered) => Answered): RequestState =>
   s._tag === "Answered" ? f(s) : s;

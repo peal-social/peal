@@ -40,7 +40,7 @@ export const TextUnitSchema = Schema.Literals([
   description: "How a platform measures the length of a post's text.",
 });
 
-export const ValidatePostSchema = Schema.Struct({
+const ValidatePostSchema = Schema.Struct({
   content: ContentSchema,
   targets: Schema.Array(NewTargetSchema).check(
     Schema.isMinLength(1),
@@ -54,19 +54,19 @@ export const ValidatePostSchema = Schema.Struct({
   postId: Schema.optionalKey(Schema.String),
 }).annotate({ identifier: "ValidatePost" });
 
-export const ViolationRecordSchema = Schema.Record(Schema.String, Schema.Unknown).annotate({
+const ViolationRecordSchema = Schema.Record(Schema.String, Schema.Unknown).annotate({
   identifier: "ValidationViolation",
   description:
     "A single rule violation (`_tag`, `platform`, `socialAccountId`, optional `part` and rule-specific fields).",
 });
 
-export const TargetValidationSchema = Schema.Struct({
+const TargetValidationSchema = Schema.Struct({
   socialAccountId: Schema.String,
   valid: Schema.Boolean,
   violations: Schema.Array(ViolationRecordSchema),
 }).annotate({ identifier: "TargetValidation" });
 
-export const TimeValidationSchema = Schema.Union([
+const TimeValidationSchema = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("kept"),
     at: Schema.DateTimeUtc,
@@ -81,7 +81,7 @@ export const TimeValidationSchema = Schema.Union([
   description: "Where the requested schedule stands: the resolved UTC instant, or in the past.",
 });
 
-export const QueueValidationSchema = Schema.Union([
+const QueueValidationSchema = Schema.Union([
   Schema.Struct({ status: Schema.Literal("slot"), at: Schema.DateTimeUtc }),
   Schema.Struct({ status: Schema.Literal("notFound") }),
   Schema.Struct({
@@ -122,7 +122,7 @@ export const PostValidationSchema = Schema.Struct({
   awaitsApproval: Schema.Boolean,
 }).annotate({ identifier: "PostValidation" });
 
-export const ValidatePostLengthSchema = Schema.Struct({
+const ValidatePostLengthSchema = Schema.Struct({
   text: Schema.String.check(Schema.isMaxLength(maxTextLength)).annotate({
     description: "The text to measure against each platform's character rules.",
   }),
@@ -136,7 +136,7 @@ export const ValidatePostLengthSchema = Schema.Struct({
   options: Schema.optionalKey(Schema.Record(Schema.String, TargetOptionsSchema)),
 }).annotate({ identifier: "ValidatePostLength" });
 
-export const TextLimitCheckSchema = Schema.Struct({
+const TextLimitCheckSchema = Schema.Struct({
   unit: TextUnitSchema,
   length: Schema.Int,
   maximum: Schema.Int,
@@ -144,7 +144,7 @@ export const TextLimitCheckSchema = Schema.Struct({
   exceeds: Schema.Boolean,
 }).annotate({ identifier: "TextLimitCheck" });
 
-export const PlatformLengthSchema = Schema.Struct({
+const PlatformLengthSchema = Schema.Struct({
   platform: PlatformSchema,
   sendsText: Schema.Boolean,
   valid: Schema.Boolean,
@@ -155,14 +155,14 @@ export const PlatformLengthSchema = Schema.Struct({
   maxLinks: Schema.NullOr(Schema.Int),
 }).annotate({ identifier: "PlatformLength" });
 
-export const PostLengthValidationSchema = Schema.Struct({
+const PostLengthValidationSchema = Schema.Struct({
   hashtags: Schema.Int,
   mentions: Schema.Int,
   links: Schema.Int,
   platforms: Schema.Array(PlatformLengthSchema),
 }).annotate({ identifier: "PostLengthValidation" });
 
-export const ValidateMediaSchema = Schema.Struct({
+const ValidateMediaSchema = Schema.Struct({
   /** An uploaded workspace media id to validate using its probed metadata. */
   mediaId: Schema.optionalKey(Schema.String),
   /** A public HTTPS URL to fetch and inspect without storing it. */
@@ -187,7 +187,7 @@ export const ValidateMediaSchema = Schema.Struct({
   format: Schema.optionalKey(Schema.Literals(["feed", "story", "reel"])),
 }).annotate({ identifier: "ValidateMedia" });
 
-export const InspectedMediaSchema = Schema.Struct({
+const InspectedMediaSchema = Schema.Struct({
   contentType: Schema.String,
   kind: MediaKindSchema,
   byteSize: Schema.Int,
@@ -196,13 +196,13 @@ export const InspectedMediaSchema = Schema.Struct({
   durationMs: Schema.NullOr(Schema.Int),
 }).annotate({ identifier: "InspectedMedia" });
 
-export const PlatformMediaValidationSchema = Schema.Struct({
+const PlatformMediaValidationSchema = Schema.Struct({
   platform: PlatformSchema,
   valid: Schema.Boolean,
   violations: Schema.Array(ViolationRecordSchema),
 }).annotate({ identifier: "PlatformMediaValidation" });
 
-export const MediaValidationSchema = Schema.Struct({
+const MediaValidationSchema = Schema.Struct({
   valid: Schema.Boolean,
   media: InspectedMediaSchema,
   platforms: Schema.Array(PlatformMediaValidationSchema),

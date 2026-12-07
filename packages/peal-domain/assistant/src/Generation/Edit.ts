@@ -27,18 +27,18 @@ import * as Schema from "effect/Schema";
  */
 
 /** How an edit names a file of the workspace's library. */
-export const mediaReferencePrefix = "peal:media/";
+const mediaReferencePrefix = "peal:media/";
 
 /** The one address a font may come from: Google's font files. */
-export const googleFontsPrefix = "https://fonts.gstatic.com/";
+const googleFontsPrefix = "https://fonts.gstatic.com/";
 
 /** What an edit may hold: every clip whose start and length are numbers ends by 300 seconds, in 20 tracks and 200 clips. */
-export const maxEditSeconds = 300;
-export const maxEditTracks = 20;
-export const maxEditClips = 200;
+const maxEditSeconds = 300;
+const maxEditTracks = 20;
+const maxEditClips = 200;
 
 /** The most frames a second Peal renders. */
-export const maxEditFps = 30;
+const maxEditFps = 30;
 
 /** Why an edit is refused. Persisted names: add, never rename. */
 export type EditProblem =
@@ -119,7 +119,7 @@ const mapStrings = (value: Schema.Json, map: (text: string) => string): Schema.J
 };
 
 /** The object with each value given set, the others kept. */
-export const withValues = (
+const withValues = (
   object: Schema.JsonObject,
   values: Readonly<Record<string, Schema.Json | undefined>>,
 ): Schema.JsonObject =>
@@ -234,7 +234,7 @@ export const editFilesOf = (edit: Schema.JsonObject): ReadonlyArray<EditFile> | 
 };
 
 /** The library files an edit names, once each, in order. */
-export const editAssetIdsOf = (edit: Schema.JsonObject): ReadonlyArray<string> => {
+const editAssetIdsOf = (edit: Schema.JsonObject): ReadonlyArray<string> => {
   const ids = new Set<string>();
   mapEditSources(edit, (src) => {
     if (src.startsWith(mediaReferencePrefix)) ids.add(src.slice(mediaReferencePrefix.length));
@@ -319,7 +319,7 @@ const refusedOutputKeys = ["size", "range", "scaleTo", "repeat", "poster", "thum
 const toMillis = (seconds: number): number => Math.round(seconds * 1000) / 1000;
 
 /** What an edit Peal renders comes to: its aspect and its length as far as numbers say. */
-export interface EditVideo {
+interface EditVideo {
   readonly aspect: "16:9" | "1:1" | "9:16";
   readonly durationSeconds: number;
 }
@@ -333,7 +333,7 @@ export interface EditVideo {
  * by 300 seconds (`editTooLong`). A clip that starts or lasts `auto`,
  * `end` or as another clip is bounded by the composer's own render.
  */
-export const editVideoOf = (edit: Schema.JsonObject): EditVideo | EditProblem => {
+const editVideoOf = (edit: Schema.JsonObject): EditVideo | EditProblem => {
   const output = objectAt(edit, "output") ?? {};
   const aspect = stringAt(output, "aspectRatio") ?? "16:9";
   const fps = Option.getOrUndefined(decodeNumber(output["fps"]));
@@ -365,12 +365,6 @@ export const editVideoOf = (edit: Schema.JsonObject): EditVideo | EditProblem =>
     }
   }
   return { aspect: aspect as EditVideo["aspect"], durationSeconds: end };
-};
-
-/** The aspect an edit renders in, 16:9 where its output names none Peal renders. */
-export const editAspectOf = (edit: Schema.JsonObject): EditVideo["aspect"] => {
-  const video = editVideoOf(edit);
-  return typeof video === "string" ? "16:9" : video.aspect;
 };
 
 /**

@@ -3,11 +3,11 @@ import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { EraseWorkspace, WorkspaceErased } from "./EraseWorkspace.command.ts";
 
-export const WorkspaceState = Schema.Union([
+const WorkspaceState = Schema.Union([
   Schema.TaggedStruct("Active", {}),
   Schema.TaggedStruct("Erased", {}),
 ]);
-export type WorkspaceState = typeof WorkspaceState.Type;
+type WorkspaceState = typeof WorkspaceState.Type;
 
 /**
  * Whether a workspace's analytics were erased: every decision that starts

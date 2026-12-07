@@ -9,7 +9,7 @@ import { Partner } from "./Partner.aggregate.ts";
  * opening, where its hosted pages may send people back, and the workspaces
  * it owns, each with the partner's own id for it; or not open.
  */
-export const Tenant = Schema.Union([
+const Tenant = Schema.Union([
   Schema.TaggedStruct("Open", {
     generation: Schema.Int,
     name: Schema.String,

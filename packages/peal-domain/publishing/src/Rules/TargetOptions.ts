@@ -49,21 +49,17 @@ export const maxYouTubeThumbnailByteSize = 8 * 1024 * 1024;
 /** The types a YouTube thumbnail may be. */
 export const youTubeThumbnailTypes = ["image/jpeg", "image/png"] as const;
 
-export const YouTubeLicenseSchema = Schema.Literals(["youtube", "creativeCommon"]).annotate({
+const YouTubeLicenseSchema = Schema.Literals(["youtube", "creativeCommon"]).annotate({
   description:
     "Under which licence a YouTube video is published. `youtube`: the standard YouTube licence. `creativeCommon`: Creative Commons.",
   identifier: "YouTubeLicense",
 });
 
-export type YouTubeLicense = typeof YouTubeLicenseSchema.Type;
-
-export const YouTubePrivacySchema = Schema.Literals(["public", "unlisted", "private"]).annotate({
+const YouTubePrivacySchema = Schema.Literals(["public", "unlisted", "private"]).annotate({
   description:
     "Who can watch a YouTube video. `public`: anyone. `unlisted`: anyone with its link. `private`: only the channel and the people it shares the video with.",
   identifier: "YouTubePrivacy",
 });
-
-export type YouTubePrivacy = typeof YouTubePrivacySchema.Type;
 
 /** The `platform` field of a platform's options. */
 const platformTag = <Name extends string>(name: Name) =>
@@ -71,7 +67,7 @@ const platformTag = <Name extends string>(name: Name) =>
     description: `The platform the options are for: \`${name}\`.`,
   });
 
-export const YouTubeOptionsSchema = Schema.Struct({
+const YouTubeOptionsSchema = Schema.Struct({
   categoryId: Schema.optionalKey(OptionTextSchema).annotateKey({
     description:
       'The id of the video\'s category, as the `youtubeVideoCategories` lookup answers it: digits, such as "22".',
@@ -144,7 +140,7 @@ export type TikTokPrivacyLevel = typeof TikTokPrivacyLevelSchema.Type;
 /** The longest title of a TikTok photo post, in UTF-16 units. */
 export const maxTikTokPhotoTitleLength = 90;
 
-export const TikTokOptionsSchema = Schema.Struct({
+const TikTokOptionsSchema = Schema.Struct({
   aiGenerated: Schema.optionalKey(Schema.Boolean).annotateKey({
     description: "Labels the post as AI-generated content. False when left out.",
   }),
@@ -206,7 +202,7 @@ export const maxPinterestTitleLength = 100;
 /** The longest link Pinterest takes, in characters (code points). */
 export const maxPinterestLinkLength = 2048;
 
-export const PinterestOptionsSchema = Schema.Struct({
+const PinterestOptionsSchema = Schema.Struct({
   boardId: Schema.optionalKey(OptionTextSchema).annotateKey({
     description:
       "The id of the board the Pin is saved to, as the `pinterestBoards` lookup answers it: digits. Needed to schedule.",
@@ -237,19 +233,13 @@ export const PinterestOptionsSchema = Schema.Struct({
 
 export type PinterestOptions = typeof PinterestOptionsSchema.Type;
 
-export const GoogleBusinessPostTypeSchema = Schema.Literals([
-  "standard",
-  "event",
-  "offer",
-]).annotate({
+const GoogleBusinessPostTypeSchema = Schema.Literals(["standard", "event", "offer"]).annotate({
   description:
     "What kind of post goes out on a Google Business Profile location: a `standard` update, an `event` or an `offer`.",
   identifier: "GoogleBusinessPostType",
 });
 
-export type GoogleBusinessPostType = typeof GoogleBusinessPostTypeSchema.Type;
-
-export const GoogleBusinessCallToActionSchema = Schema.Literals([
+const GoogleBusinessCallToActionSchema = Schema.Literals([
   "book",
   "order",
   "shop",
@@ -261,8 +251,6 @@ export const GoogleBusinessCallToActionSchema = Schema.Literals([
     "The button under a Google Business Profile post. Every one opens `callToActionUrl`, except `call`, which rings the location's own number.",
   identifier: "GoogleBusinessCallToAction",
 });
-
-export type GoogleBusinessCallToAction = typeof GoogleBusinessCallToActionSchema.Type;
 
 /**
  * The longest title of a Google Business Profile event or offer, in
@@ -277,7 +265,7 @@ export const maxGoogleBusinessTitleLength = 58;
 export const googleBusinessLocalTimePattern =
   /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})T(?<hours>\d{2}):(?<minutes>\d{2})$/u;
 
-export const GoogleBusinessOptionsSchema = Schema.Struct({
+const GoogleBusinessOptionsSchema = Schema.Struct({
   callToAction: Schema.optionalKey(GoogleBusinessCallToActionSchema).annotateKey({
     description: "The button under a standard post or an event. An offer shows Google's own.",
   }),
@@ -317,17 +305,11 @@ export const GoogleBusinessOptionsSchema = Schema.Struct({
 
 export type GoogleBusinessOptions = typeof GoogleBusinessOptionsSchema.Type;
 
-export const LinkedInVisibilitySchema = Schema.Literals([
-  "public",
-  "connections",
-  "loggedIn",
-]).annotate({
+const LinkedInVisibilitySchema = Schema.Literals(["public", "connections", "loggedIn"]).annotate({
   description:
     "Who sees a LinkedIn post. `public`: anyone. `connections`: the member's connections, for a member's profile. `loggedIn`: anyone signed in to LinkedIn.",
   identifier: "LinkedInVisibility",
 });
-
-export type LinkedInVisibility = typeof LinkedInVisibilitySchema.Type;
 
 /** The longest title of a LinkedIn document Peal takes, in characters. */
 export const maxLinkedInDocumentTitleLength = 400;
@@ -345,7 +327,7 @@ export const maxLinkedInLinkUrlLength = 2000;
 export const maxLinkedInMentions = 30;
 
 /** The longest name a mention holds, in UTF-16 code units. */
-export const maxLinkedInMentionNameLength = 200;
+const maxLinkedInMentionNameLength = 200;
 
 export const LinkedInMentionSchema = Schema.Struct({
   name: Schema.String.check(
@@ -367,7 +349,7 @@ export const LinkedInMentionSchema = Schema.Struct({
 
 export type LinkedInMention = typeof LinkedInMentionSchema.Type;
 
-export const LinkedInOptionsSchema = Schema.Struct({
+const LinkedInOptionsSchema = Schema.Struct({
   disableReshare: Schema.optionalKey(Schema.Boolean).annotateKey({
     description: "Keeps others from resharing the post.",
   }),
@@ -407,28 +389,18 @@ export type LinkedInOptions = typeof LinkedInOptionsSchema.Type;
  */
 export const maxMastodonContentWarningLength = 500;
 
-export const MastodonVisibilitySchema = Schema.Literals(["public", "unlisted", "private"]).annotate(
-  {
-    description:
-      "Who sees a Mastodon post. `public`: everyone, on the public timelines. `unlisted`: everyone, off the public timelines. `private`: the social account's followers. A private mention (`direct`) is not offered.",
-    identifier: "MastodonVisibility",
-  },
-);
+const MastodonVisibilitySchema = Schema.Literals(["public", "unlisted", "private"]).annotate({
+  description:
+    "Who sees a Mastodon post. `public`: everyone, on the public timelines. `unlisted`: everyone, off the public timelines. `private`: the social account's followers. A private mention (`direct`) is not offered.",
+  identifier: "MastodonVisibility",
+});
 
-export type MastodonVisibility = typeof MastodonVisibilitySchema.Type;
-
-export const MastodonQuotePolicySchema = Schema.Literals([
-  "public",
-  "followers",
-  "nobody",
-]).annotate({
+const MastodonQuotePolicySchema = Schema.Literals(["public", "followers", "nobody"]).annotate({
   description: "Who may quote a Mastodon post: anyone, the social account's followers, or nobody.",
   identifier: "MastodonQuotePolicy",
 });
 
-export type MastodonQuotePolicy = typeof MastodonQuotePolicySchema.Type;
-
-export const MastodonOptionsSchema = Schema.Struct({
+const MastodonOptionsSchema = Schema.Struct({
   contentWarning: Schema.optionalKey(OptionTextSchema).annotateKey({
     description: `A warning shown before the text, which is folded behind it: one line of ${String(maxMastodonContentWarningLength)} characters at most, counted in the text's limit.`,
   }),
@@ -459,7 +431,7 @@ export type MastodonOptions = typeof MastodonOptionsSchema.Type;
 /** The most languages a Bluesky post names. */
 export const maxBlueskyLanguages = 3;
 
-export const BlueskyContentLabelSchema = Schema.Literals([
+const BlueskyContentLabelSchema = Schema.Literals([
   "sexual",
   "nudity",
   "porn",
@@ -470,17 +442,13 @@ export const BlueskyContentLabelSchema = Schema.Literals([
   identifier: "BlueskyContentLabel",
 });
 
-export type BlueskyContentLabel = typeof BlueskyContentLabelSchema.Type;
-
-export const BlueskyRepliesSchema = Schema.Literals(["everyone", "nobody", "limited"]).annotate({
+const BlueskyRepliesSchema = Schema.Literals(["everyone", "nobody", "limited"]).annotate({
   description:
     "Who may reply to a Bluesky thread: `everyone`, `nobody`, or those its `reply…` options name (`limited`).",
   identifier: "BlueskyReplies",
 });
 
-export type BlueskyReplies = typeof BlueskyRepliesSchema.Type;
-
-export const BlueskyOptionsSchema = Schema.Struct({
+const BlueskyOptionsSchema = Schema.Struct({
   contentLabel: Schema.optionalKey(BlueskyContentLabelSchema).annotateKey({
     description: "Labels the media of each part that has any.",
   }),
@@ -524,7 +492,7 @@ export const maxThreadsTopicTagLength = 50;
  */
 export const maxThreadsLinkLength = 2048;
 
-export const ThreadsReplyControlSchema = Schema.Literals([
+const ThreadsReplyControlSchema = Schema.Literals([
   "everyone",
   "accounts_you_follow",
   "mentioned_only",
@@ -536,9 +504,7 @@ export const ThreadsReplyControlSchema = Schema.Literals([
   identifier: "ThreadsReplyControl",
 });
 
-export type ThreadsReplyControl = typeof ThreadsReplyControlSchema.Type;
-
-export const ThreadsOptionsSchema = Schema.Struct({
+const ThreadsOptionsSchema = Schema.Struct({
   linkAttachment: Schema.optionalKey(OptionTextSchema).annotateKey({
     description: `The https address Threads previews under a post of text alone, ${String(maxThreadsLinkLength)} characters at most. Refused on a post with media.`,
   }),
@@ -557,7 +523,7 @@ export const ThreadsOptionsSchema = Schema.Struct({
 
 export type ThreadsOptions = typeof ThreadsOptionsSchema.Type;
 
-export const XReplySettingsSchema = Schema.Literals([
+const XReplySettingsSchema = Schema.Literals([
   "following",
   "mentionedUsers",
   "subscribers",
@@ -568,9 +534,7 @@ export const XReplySettingsSchema = Schema.Literals([
   identifier: "XReplySettings",
 });
 
-export type XReplySettings = typeof XReplySettingsSchema.Type;
-
-export const XOptionsSchema = Schema.Struct({
+const XOptionsSchema = Schema.Struct({
   communityId: Schema.optionalKey(OptionTextSchema).annotateKey({
     description: "The id of the community the post goes to, as X gives it: digits.",
   }),
@@ -608,23 +572,19 @@ export const maxInstagramCoverByteSize = 8 * 1024 * 1024;
 /** The types an Instagram reel's cover may be. */
 export const instagramCoverTypes = ["image/jpeg"] as const;
 
-export const InstagramTrialReelSchema = Schema.Literals(["manual", "performance"]).annotate({
+const InstagramTrialReelSchema = Schema.Literals(["manual", "performance"]).annotate({
   description:
     "How an Instagram trial reel graduates to the social account's followers: by hand (`manual`), or by its performance.",
   identifier: "InstagramTrialReel",
 });
 
-export type InstagramTrialReel = typeof InstagramTrialReelSchema.Type;
-
-export const InstagramFormatSchema = Schema.Literals(["feed", "story"]).annotate({
+const InstagramFormatSchema = Schema.Literals(["feed", "story"]).annotate({
   description:
     "What kind of post goes out on an Instagram account: a `feed` post, a post of one video being a reel, or a `story`.",
   identifier: "InstagramFormat",
 });
 
-export type InstagramFormat = typeof InstagramFormatSchema.Type;
-
-export const InstagramOptionsSchema = Schema.Struct({
+const InstagramOptionsSchema = Schema.Struct({
   audioName: Schema.optionalKey(OptionTextSchema).annotateKey({
     description: `For a reel: the name of its audio, on one line, ${String(maxInstagramAudioNameLength)} characters at most. Instagram lets it be renamed once.`,
   }),
@@ -666,15 +626,13 @@ export type InstagramOptions = typeof InstagramOptionsSchema.Type;
 /** The longest title of a Facebook Page's video: Peal's ceiling. */
 export const maxFacebookVideoTitleLength = 255;
 
-export const FacebookFormatSchema = Schema.Literals(["feed", "story", "reel"]).annotate({
+const FacebookFormatSchema = Schema.Literals(["feed", "story", "reel"]).annotate({
   description:
     "What kind of post goes out on a Facebook Page: a `feed` post, a `story`, or a `reel`.",
   identifier: "FacebookFormat",
 });
 
-export type FacebookFormat = typeof FacebookFormatSchema.Type;
-
-export const FacebookOptionsSchema = Schema.Struct({
+const FacebookOptionsSchema = Schema.Struct({
   format: Schema.optionalKey(FacebookFormatSchema).annotateKey({
     description:
       "`story`: one image or video, shown for 24 hours, sent without the post's text. `reel`: one vertical video. A feed post when left out or `feed`.",
@@ -705,7 +663,7 @@ export const countedText = (text: string, options: TargetOptions | undefined): s
 /** The longest name of a Discord forum post, in characters. */
 export const maxDiscordThreadNameLength = 100;
 
-export const DiscordOptionsSchema = Schema.Struct({
+const DiscordOptionsSchema = Schema.Struct({
   mentions: Schema.optionalKey(Schema.Boolean).annotateKey({
     description:
       "Notifies whoever the text mentions: people, roles and `@everyone`. Left out, the message notifies nobody it mentions.",
@@ -728,7 +686,7 @@ export const DiscordOptionsSchema = Schema.Struct({
 
 export type DiscordOptions = typeof DiscordOptionsSchema.Type;
 
-export const TelegramOptionsSchema = Schema.Struct({
+const TelegramOptionsSchema = Schema.Struct({
   linkPreview: Schema.optionalKey(Schema.Boolean).annotateKey({
     description:
       "False sends a text alone without its link's preview; a part with media shows none whatever it says. Left out, the preview is shown.",
@@ -743,9 +701,7 @@ export const TelegramOptionsSchema = Schema.Struct({
   identifier: "TelegramOptions",
 });
 
-export type TelegramOptions = typeof TelegramOptionsSchema.Type;
-
-export const SlackOptionsSchema = Schema.Struct({
+const SlackOptionsSchema = Schema.Struct({
   platform: platformTag("slack"),
   unfurlLinks: Schema.optionalKey(Schema.Boolean).annotateKey({
     description:
@@ -757,9 +713,7 @@ export const SlackOptionsSchema = Schema.Struct({
   identifier: "SlackOptions",
 });
 
-export type SlackOptions = typeof SlackOptionsSchema.Type;
-
-export const SnapchatOptionsSchema = Schema.Struct({
+const SnapchatOptionsSchema = Schema.Struct({
   locale: Schema.optionalKey(OptionTextSchema).annotateKey({
     description:
       "The Spotlight's language and country, as Snap's `locale` takes them: `en_US`. `en_US` when left out.",
@@ -770,8 +724,6 @@ export const SnapchatOptionsSchema = Schema.Struct({
     "How a post goes out on a Snapchat Public Profile, as a Spotlight whose description is the post's text. Scheduling needs none of them; `locale` is the Spotlight's language and country, as Snap's `locale` takes them (`en_US`), and `en_US` when left out.",
   identifier: "SnapchatOptions",
 });
-
-export type SnapchatOptions = typeof SnapchatOptionsSchema.Type;
 
 export const TargetOptionsSchema = Schema.Union([
   YouTubeOptionsSchema,

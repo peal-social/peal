@@ -7,11 +7,11 @@ import { FollowUp } from "../FollowUps/FollowUp.aggregate.ts";
 import { FollowUpId } from "../FollowUps/FollowUp.id.ts";
 import type { FollowUpDayTurned } from "../FollowUps/StartFollowUpCall.command.ts";
 
-export const FollowUpDaysState = Schema.Struct({
+const FollowUpDaysState = Schema.Struct({
   socialAccountId: Schema.NullOr(SocialAccountId),
   days: Schema.Array(Schema.String),
 });
-export type FollowUpDaysState = typeof FollowUpDaysState.Type;
+type FollowUpDaysState = typeof FollowUpDaysState.Type;
 
 const added = (days: ReadonlyArray<string>, day: string): ReadonlyArray<string> =>
   days.includes(day) ? days : [...days, day];

@@ -15,12 +15,12 @@ import { Post } from "./Post.aggregate.ts";
 import { PostNotFound } from "./PostNotFound.rejection.ts";
 
 /** What made a post: a member (none here), a recycling rule's occurrence, or a feed's item. */
-export const MakerState = Schema.Union([
+const MakerState = Schema.Union([
   Schema.TaggedStruct("None", {}),
   Schema.TaggedStruct("Recycling", { ruleId: RecyclingRuleId, occurrence: Schema.Int }),
   Schema.TaggedStruct("Feed", { feedId: FeedId }),
 ]);
-export type MakerState = typeof MakerState.Type;
+type MakerState = typeof MakerState.Type;
 
 // An item's key is `<feedId>/<digest>`: its feed is what comes before the last slash.
 const feedOfItem = (itemKey: string): FeedId =>

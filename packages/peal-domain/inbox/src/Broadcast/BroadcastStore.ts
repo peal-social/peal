@@ -15,7 +15,7 @@ import { Platform } from "../Platform.ts";
 import { BroadcastId } from "./Broadcast.id.ts";
 
 /** Lifecycle status of a broadcast campaign. */
-export const BroadcastStatus = Schema.Literals([
+const BroadcastStatus = Schema.Literals([
   "draft",
   "scheduled",
   "sending",
@@ -23,20 +23,20 @@ export const BroadcastStatus = Schema.Literals([
   "failed",
   "cancelled",
 ]);
-export type BroadcastStatus = typeof BroadcastStatus.Type;
+type BroadcastStatus = typeof BroadcastStatus.Type;
 
 /** Delivery status of a single broadcast recipient. */
-export const BroadcastRecipientStatus = Schema.Literals([
+const BroadcastRecipientStatus = Schema.Literals([
   "pending",
   "sending",
   "sent",
   "failed",
   "skipped",
 ]);
-export type BroadcastRecipientStatus = typeof BroadcastRecipientStatus.Type;
+type BroadcastRecipientStatus = typeof BroadcastRecipientStatus.Type;
 
 /** Summary delivery counts for a broadcast. */
-export const BroadcastCounts = Schema.Struct({
+const BroadcastCounts = Schema.Struct({
   total: Schema.Int,
   pending: Schema.Int,
   sending: Schema.Int,
@@ -50,7 +50,7 @@ export type BroadcastCounts = typeof BroadcastCounts.Type;
  * A multi-recipient messaging broadcast campaign kept outside the event log.
  * Message copy and recipient metadata never reach audit logs or webhooks.
  */
-export const BroadcastFact = Schema.Struct({
+const BroadcastFact = Schema.Struct({
   broadcastId: BroadcastId,
   workspaceId: WorkspaceId,
   socialAccountId: SocialAccountId,
@@ -70,7 +70,7 @@ export const BroadcastFact = Schema.Struct({
 export type BroadcastFact = typeof BroadcastFact.Type;
 
 /** One recipient row of a broadcast, unique per `(broadcastId, contactId)`. */
-export const BroadcastRecipientFact = Schema.Struct({
+const BroadcastRecipientFact = Schema.Struct({
   broadcastId: BroadcastId,
   workspaceId: WorkspaceId,
   contactId: ContactId,
@@ -84,20 +84,20 @@ export const BroadcastRecipientFact = Schema.Struct({
 });
 export type BroadcastRecipientFact = typeof BroadcastRecipientFact.Type;
 
-export interface BroadcastFilter {
+interface BroadcastFilter {
   readonly status?: BroadcastStatus;
   readonly socialAccountId?: SocialAccountId;
   readonly platform?: Platform;
 }
 
-export interface BroadcastPatch {
+interface BroadcastPatch {
   readonly name?: string;
   readonly text?: string;
   readonly template?: MessageTemplate | null;
   readonly tags?: ReadonlyArray<string>;
 }
 
-export interface BroadcastRecipientFilter {
+interface BroadcastRecipientFilter {
   readonly status?: BroadcastRecipientStatus;
 }
 

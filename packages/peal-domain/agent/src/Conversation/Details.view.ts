@@ -27,7 +27,7 @@ const setApproval = (
 };
 
 /** A conversation as its person reads it: see `Details`. */
-export const DetailsState = Schema.Struct({
+const DetailsState = Schema.Struct({
   workspaceId: Schema.NullOr(WorkspaceId),
   userId: Schema.NullOr(UserId),
   title: Schema.NullOr(Schema.String),

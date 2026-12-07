@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import { patchEntry } from "peal-domain-shared/MemoryIndex";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Platform } from "../Platform.ts";
@@ -41,25 +42,25 @@ export class MailboxIndex extends Context.Service<
   }
 >()("Peal/Inbox/MailboxIndex") {}
 
+/** In-memory `reschedule`, `remove`, and `due` operations over a keyed schedule map. */
+export const memoryScheduleOps = <Row extends { readonly nextReadAt: DateTime.Utc }>(
+  rows: Map<string, Row>,
+) => ({
+  reschedule: (id: string, nextReadAt: DateTime.Utc) =>
+    patchEntry(rows, id, (row) => ({ ...row, nextReadAt })),
+  remove: (id: string) => Effect.sync(() => void rows.delete(id)),
+  due: (before: DateTime.Utc, limit: number) =>
+    Effect.sync(() =>
+      [...rows.values()]
+        .filter((row) => DateTime.toEpochMillis(row.nextReadAt) <= DateTime.toEpochMillis(before))
+        .sort((a, b) => DateTime.toEpochMillis(a.nextReadAt) - DateTime.toEpochMillis(b.nextReadAt))
+        .slice(0, limit),
+    ),
+});
+
 /** An index in memory over `rows`, for stories and tests. */
 export const memoryMailboxIndexOf = (rows: Map<string, MailboxRow>) =>
   Layer.succeed(MailboxIndex, {
     put: (row) => Effect.sync(() => void rows.set(row.socialAccountId, row)),
-    reschedule: (socialAccountId, nextReadAt) =>
-      Effect.sync(() => {
-        const row = rows.get(socialAccountId);
-        if (row !== undefined) rows.set(socialAccountId, { ...row, nextReadAt });
-      }),
-    remove: (socialAccountId) => Effect.sync(() => void rows.delete(socialAccountId)),
-    due: (before, limit) =>
-      Effect.sync(() =>
-        [...rows.values()]
-          .filter((row) => DateTime.toEpochMillis(row.nextReadAt) <= DateTime.toEpochMillis(before))
-          .sort(
-            (a, b) => DateTime.toEpochMillis(a.nextReadAt) - DateTime.toEpochMillis(b.nextReadAt),
-          )
-          .slice(0, limit),
-      ),
+    ...memoryScheduleOps(rows),
   });
-
-export const MemoryMailboxIndex = Layer.suspend(() => memoryMailboxIndexOf(new Map()));

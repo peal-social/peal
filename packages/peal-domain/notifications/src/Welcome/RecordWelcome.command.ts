@@ -21,7 +21,7 @@ export const checks: ReadonlyArray<Duration.Duration> = [
 export const SkipReason = Schema.Literals(["readerGone", "off", "refused"]);
 
 /** How one check ended: the welcome went, there is none to send, or it waits for the next check. */
-export const WelcomeOutcome = Schema.Union([
+const WelcomeOutcome = Schema.Union([
   Schema.TaggedStruct("Sent", {}),
   Schema.TaggedStruct("Skipped", { reason: SkipReason }),
   Schema.TaggedStruct("Wait", {}),

@@ -2,9 +2,10 @@ import type * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { RefusalKind } from "peal-domain-shared/Send";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { RefusalKind, UnconfirmedReason } from "../Post/Target.ts";
+import { UnconfirmedReason } from "../Post/Target.ts";
 import type { FollowUpArmed } from "./ArmFollowUp.command.ts";
 import type { FollowUpCancelled } from "./CancelFollowUp.command.ts";
 import type { FollowUpDue, FollowUpExpired } from "./CheckFollowUp.command.ts";
@@ -37,7 +38,7 @@ export type Hold = typeof Hold.Type;
  * (`unavailable`). Stored: add a name, never rename or remove one.
  */
 export const CancelReason = Schema.Literals(["ruleEnded", "postGone", "unavailable", "notAsked"]);
-export type CancelReason = typeof CancelReason.Type;
+type CancelReason = typeof CancelReason.Type;
 
 /** What a follow-up is about: the rule, the post on one social account, and when it went live there. */
 export const Facts = {
@@ -61,7 +62,7 @@ export const Facts = {
  * code, never words), `Unconfirmed` (it may be live: never sent again),
  * `Expired` when its window passed, `Cancelled` when it was given up.
  */
-export const FollowUpStatus = Schema.Union([
+const FollowUpStatus = Schema.Union([
   Schema.TaggedStruct("Armed", {
     dueAt: Schema.DateTimeUtc,
     attempt: Schema.Int,
@@ -96,7 +97,7 @@ export const FollowUpStatus = Schema.Union([
 ]);
 export type FollowUpStatus = typeof FollowUpStatus.Type;
 
-export const Kept = Schema.TaggedStruct("Kept", {
+const Kept = Schema.TaggedStruct("Kept", {
   ...Facts,
   // How many times it fell due, every arming together: each run is keyed by
   // its attempt, so a follow-up armed again after it was given up never

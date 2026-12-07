@@ -13,15 +13,15 @@ import { Link } from "./Link.aggregate.ts";
 import { Part } from "./Part.ts";
 
 /** The last time staff turned the link off or on: who, why and when. */
-export const Switch = Schema.Struct({
+const Switch = Schema.Struct({
   disabled: Schema.Boolean,
   by: Schema.String,
   reason: StaffReason,
   at: Schema.DateTimeUtc,
 });
-export type Switch = typeof Switch.Type;
+type Switch = typeof Switch.Type;
 
-export const OversightState = Schema.Union([
+const OversightState = Schema.Union([
   Schema.TaggedStruct("Unknown", {}),
   Schema.TaggedStruct("Known", {
     destination: Schema.String,
@@ -35,7 +35,7 @@ export const OversightState = Schema.Union([
     lastSwitch: Schema.NullOr(Switch),
   }),
 ]);
-export type OversightState = typeof OversightState.Type;
+type OversightState = typeof OversightState.Type;
 
 /**
  * A short link as the server's staff see it when someone reports it: where

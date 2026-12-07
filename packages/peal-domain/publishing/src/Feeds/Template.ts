@@ -4,17 +4,17 @@ import type { Entry } from "./Entry.ts";
 // From packages/peal-server/src/publishing/domain/feed-template.ts on main.
 
 /** The longest template a feed keeps, in characters. */
-export const maxTemplateLength = 1000;
+const maxTemplateLength = 1000;
 
 /** What a feed's posts say unless it is told otherwise. */
 export const defaultTemplate = "{title}\n\n{link}";
 
 /** The placeholders a template may name, each replaced by the item's. */
-export const placeholders = ["title", "link", "summary"] as const;
-export type Placeholder = (typeof placeholders)[number];
+const placeholders = ["title", "link", "summary"] as const;
+type Placeholder = (typeof placeholders)[number];
 
 /** The most each placeholder may write: an item's title, link and summary are cut to these when read. */
-export const longest: Readonly<Record<Placeholder, number>> = {
+const longest: Readonly<Record<Placeholder, number>> = {
   link: 2048,
   summary: 280,
   title: 300,

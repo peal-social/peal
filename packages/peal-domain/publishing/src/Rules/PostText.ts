@@ -4,10 +4,6 @@ import type { PlatformName as Platform } from "./PlatformName.ts";
 import type { TargetOptions } from "./TargetOptions.ts";
 import { xLinksIn } from "./XLinks.ts";
 
-export { xLinksIn } from "./XLinks.ts";
-
-export type { XLink } from "./XLinks.ts";
-
 // The rules a post's text and media follow on each platform. Scheduling
 // checks them (`Check.ts`), and clients read the same module, so a composer
 // shows how much room is left on each platform, and which images or videos
@@ -16,17 +12,11 @@ export type { XLink } from "./XLinks.ts";
 /** The most text a post keeps, in UTF-16 code units. */
 export const maxPostTextLength = 65_536;
 
-/** The most alt text an attachment keeps. */
-export const maxAltTextLength = 5000;
-
 /** The most images and videos a post, or one of its parts, holds. */
 export const maxMediaPerPost = 20;
 
 /** The most parts that follow a post's first: 25 parts in all. */
 export const maxFollowUps = 24;
-
-/** The longest wait before a part, in seconds: a day. */
-export const maxPartDelaySeconds = 86_400;
 
 /**
  * How a platform measures text: graphemes (what a reader sees as one
@@ -84,7 +74,7 @@ const codePointWeight = (codePoint: number): number =>
   singleWeightRanges.some(([first, last]) => codePoint >= first && codePoint <= last) ? 1 : 2;
 
 /** What X counts a link as, however long it is. */
-export const weightedLinkLength = 23;
+const weightedLinkLength = 23;
 
 const emojiWeight = 2;
 
@@ -844,7 +834,7 @@ export const platformRules: Readonly<Record<Platform, PlatformRules>> = {
  * The format the options choose on their platform (`story`, `reel`), or
  * none for a feed post, whether `feed` is chosen or nothing is.
  */
-export const postFormatOf = (
+const postFormatOf = (
   platform: Platform,
   options: TargetOptions | undefined,
 ): string | undefined =>
@@ -904,131 +894,4 @@ export const partRulesFor = (platform: Platform, options?: TargetOptions): Platf
   return comment === undefined
     ? rules
     : { maxMedia: 0, mediaRequired: false, textLimits: comment.textLimits };
-};
-
-/** What a server's short addresses look like: its base, then a code. */
-export interface ShortAddresses {
-  /** The base, ending in `/`, as `links.status` answers it. */
-  readonly base: string;
-  /** How many characters a code has. */
-  readonly codeLength: number;
-}
-
-/** Where a link stands in a text, in UTF-16 offsets. */
-export interface LinkPlace {
-  readonly end: number;
-  readonly start: number;
-}
-
-/** A distinct address a post's text goes out with shortened. */
-export interface LinkToShorten {
-  readonly address: string;
-  readonly places: readonly LinkPlace[];
-}
-
-/** The longest address the server shortens, written as its redirect writes it (`URL.href`). */
-export const maxShortenedLinkLength = 2048;
-
-/**
- * The platforms whose posts take their links as written, never shortened:
- * Pinterest, whose help page "Blocked links and websites"
- * (https://help.pinterest.com/en/articles/blocked-links-and-websites,
- * read 2026-11-12) says "we don't allow certain redirects or URL
- * shorteners"; Instagram and TikTok, whose captions make no link
- * clickable, so a short address would only be less readable and could
- * count no click.
- */
-const linksAsWritten: ReadonlySet<Platform> = new Set(["pinterest", "instagram", "tiktok"]);
-
-/** Whether a platform's posts take their links as written. */
-export const keepsLinksAsWritten = (platform: Platform): boolean => linksAsWritten.has(platform);
-
-/**
- * The hosts of each platform's own pages: a link to one is left as
- * written on a social account of that platform, which shows it natively (a post
- * of X quoted, a video of YouTube played), where a short address would
- * hide it. Mastodon's servers are many, and Google Business Profile's
- * local posts link out: neither has hosts here.
- */
-const ownHosts: Readonly<Record<Platform, readonly string[]>> = {
-  bluesky: ["bsky.app"],
-  discord: [],
-  facebook: ["facebook.com", "fb.com", "fb.me", "fb.watch"],
-  googleBusiness: [],
-  instagram: ["instagram.com"],
-  linkedin: ["linkedin.com", "lnkd.in"],
-  mastodon: [],
-  pinterest: ["pinterest.com", "pin.it"],
-  slack: ["slack.com"],
-  snapchat: ["snapchat.com"],
-  telegram: [],
-  threads: ["threads.net", "threads.com"],
-  tiktok: ["tiktok.com"],
-  x: ["x.com", "twitter.com"],
-  youtube: ["youtube.com", "youtu.be"],
-};
-
-// Whether the address is on one of the platform's own hosts, or under one.
-const isOwnLink = (address: string, platform: Platform): boolean => {
-  const host = URL.parse(address)?.hostname.toLowerCase();
-
-  return (
-    host !== undefined && ownHosts[platform].some((own) => host === own || host.endsWith(`.${own}`))
-  );
-};
-
-const hasLinkScheme = (address: string) => /^https?:\/\//iu.test(address);
-
-// An absolute http or https address of 2,048 characters at most, naming
-// no user or password, on another host than the short links' own.
-const isShortenable = (address: string, addresses: ShortAddresses) => {
-  const parsed = URL.parse(address);
-  const base = URL.parse(addresses.base);
-
-  // Written as its redirect writes it (`URL.href`: ASCII, as a header
-  // takes it), of 2,048 characters at most.
-  return (
-    parsed !== null &&
-    (parsed.protocol === "https:" || parsed.protocol === "http:") &&
-    parsed.username === "" &&
-    parsed.password === "" &&
-    parsed.host !== base?.host &&
-    parsed.href.length <= maxShortenedLinkLength &&
-    /^[\u0021-\u007E]+$/u.test(parsed.href)
-  );
-};
-
-/**
- * The links of `text` a post that asks for short links sends shortened on
- * `platform`, as the server decides it: those written with `http://` or
- * `https://` and longer than a short address (`base` and a code), one
- * entry per distinct address with every place it stands; none on a
- * platform that keeps links as written. The composer counts them.
- */
-export const linksToShorten = (
-  text: string,
-  platform: Platform,
-  addresses: ShortAddresses,
-): readonly LinkToShorten[] => {
-  if (keepsLinksAsWritten(platform)) {
-    return [];
-  }
-
-  const shortLength = addresses.base.length + addresses.codeLength;
-  const found = new Map<string, LinkPlace[]>();
-
-  for (const { end, start } of xLinksIn(text)) {
-    const address = text.slice(start, end);
-
-    if (
-      hasLinkScheme(address) &&
-      address.length > shortLength &&
-      !isOwnLink(address, platform) &&
-      isShortenable(address, addresses)
-    ) {
-      found.set(address, [...(found.get(address) ?? []), { end, start }]);
-    }
-  }
-
-  return Array.from(found, ([address, places]) => ({ address, places }));
 };

@@ -6,14 +6,14 @@ import { type Content, maxTextLength, type Override } from "../Post/Content.ts";
 // recycling-rule.ts (`variantFor`) on main.
 
 /** The most text variants a rule takes turns with. */
-export const maxVariants = 10;
+const maxVariants = 10;
 
 /**
  * A text an occurrence says instead of the source's: it replaces the first
  * part's text, and its texts on some social accounts, and leaves the files, the
  * later parts, the poll and the options as the source has them.
  */
-export const Variant = Schema.Struct({
+const Variant = Schema.Struct({
   text: Schema.String.check(Schema.isMaxLength(maxTextLength)),
   overrides: Schema.Array(
     Schema.Struct({

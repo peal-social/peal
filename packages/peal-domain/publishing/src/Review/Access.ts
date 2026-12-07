@@ -15,7 +15,7 @@ const levels: Readonly<Record<Access, number>> = { view: 0, comment: 1, approve:
 export const allows = (access: Access, needed: Access): boolean => levels[access] >= levels[needed];
 
 /** How long a link works when nobody says: 14 days. */
-export const defaultLifetimeHours = 14 * 24;
+const defaultLifetimeHours = 14 * 24;
 
 /** The shortest a link works: an hour. The longest: 90 days. */
 export const minLifetimeHours = 1;

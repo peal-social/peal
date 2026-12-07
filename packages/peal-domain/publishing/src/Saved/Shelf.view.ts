@@ -14,10 +14,10 @@ import { RecyclingRules } from "../Recycling/RecyclingRules.aggregate.ts";
 import { Saved, Shelved, Unshelved } from "./Saved.aggregate.ts";
 
 /** The default signature of one scope (`workspace`, `platform:<name>`, `social-account:<id>`). */
-export const DefaultSignature = Schema.Struct({ scope: Schema.String, signatureId: Schema.String });
-export type DefaultSignature = typeof DefaultSignature.Type;
+const DefaultSignature = Schema.Struct({ scope: Schema.String, signatureId: Schema.String });
+type DefaultSignature = typeof DefaultSignature.Type;
 
-export const ShelfState = Schema.Struct({
+const ShelfState = Schema.Struct({
   queue: Schema.Array(Schema.String),
   tag: Schema.Array(Schema.String),
   signature: Schema.Array(Schema.String),

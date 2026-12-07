@@ -43,7 +43,7 @@ export class RecordItem extends Domain.Command(
   },
 ) {}
 
-export const ItemState = Schema.Union([
+const ItemState = Schema.Union([
   Schema.TaggedStruct("Unseen", {}),
   Schema.TaggedStruct("Claimed", { at: Schema.DateTimeUtc }),
   Schema.TaggedStruct("Done", {

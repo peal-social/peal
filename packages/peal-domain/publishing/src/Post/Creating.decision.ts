@@ -15,7 +15,7 @@ import {
   PostExists,
   repeats,
 } from "./CreatePost.command.ts";
-import { viaOf } from "./Origin.ts";
+import { originOf } from "./Origin.ts";
 import { standingOf } from "./Placement.ts";
 import { Post } from "./Post.aggregate.ts";
 import type { Destination } from "./Target.ts";
@@ -75,6 +75,7 @@ export class Creating extends Domain.Decision(CreatePost, {
     const violations = draftViolations(content, cmd.targets);
     if (violations.length > 0) return yield* ContentRejected.make({ violations });
     const shortened = yield* shortensLinks(cmd.shortenLinks);
+    const via = originOf(actor.via);
     return [
       post.record(
         PostCreated.make({
@@ -82,7 +83,7 @@ export class Creating extends Domain.Decision(CreatePost, {
           authorId: actor.userId,
           content,
           targets: cmd.targets,
-          ...viaOf(actor.via),
+          ...(via === undefined ? {} : { via }),
           ...(shortened ? { shortenLinks: true } : {}),
           ...(textsChanged(cmd.content, content) ? { signed: true } : {}),
         }),

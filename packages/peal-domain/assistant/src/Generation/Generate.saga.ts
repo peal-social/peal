@@ -17,7 +17,7 @@ import { StartGeneration } from "./StartGeneration.command.ts";
 import { Starting } from "./Starting.decision.ts";
 
 /** How long a generation waits before asking again for a slot. */
-export const slotWait = Duration.seconds(10);
+const slotWait = Duration.seconds(10);
 
 /** How a call step ended: a call made and its ending, or nothing to call. */
 const Called = Schema.Union([
