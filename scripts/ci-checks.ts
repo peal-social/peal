@@ -3,6 +3,8 @@
 // failure before exiting non-zero (never stops at the first failure).
 import path from "node:path";
 
+import { syncFallowChurn } from "./fallow-churn.ts";
+
 const repoRoot = path.join(import.meta.dirname, "..");
 const toolsDir = path.join(process.env["HOME"] ?? "", ".cache", "ci-tools");
 
@@ -65,8 +67,14 @@ const nxCheck: CheckSpec = {
   label: "typegen & package checks",
 };
 
+const cachedChurnFile = path.join(repoRoot, ".fallow", "churn.json");
+
 const fallowFull: CheckSpec = {
-  command: ["./node_modules/.bin/fallow", "--fail-on-stale-baseline"],
+  command: [
+    "./node_modules/.bin/fallow",
+    "--fail-on-stale-baseline",
+    `--churn-file=${cachedChurnFile}`,
+  ],
   label: "fallow (dead code, rules, duplication, complexity)",
 };
 
@@ -128,18 +136,46 @@ const runCheck = async (check: CheckSpec): Promise<CheckOutcome> => {
   };
 };
 
-// Run the full Fallow pass first so `.fallow/` is warm before `fallow audit`
-// and `fallow security` read it in parallel.
+// Sync incremental churn history into `.fallow/churn.json` first (single
+// packfile prefetch when cold, <0.1s incremental update when warm), then run
+// full Fallow so `.fallow/` is warm before `fallow audit` and `fallow security`
+// read it in parallel.
 const runFallowTrack = async (): Promise<readonly CheckOutcome[]> => {
+  const syncStart = performance.now();
+  let syncOutcome: CheckOutcome;
+
+  try {
+    const synced = await syncFallowChurn(cachedChurnFile);
+    syncOutcome = {
+      elapsedSeconds: Number(
+        ((performance.now() - syncStart) / 1000).toFixed(2)
+      ),
+      exitCode: 0,
+      label: "fallow churn sync",
+      output: `mode=${synced.mode} total=${synced.total} added=${synced.added}\n`,
+    };
+  } catch (error) {
+    return [
+      {
+        elapsedSeconds: Number(
+          ((performance.now() - syncStart) / 1000).toFixed(2)
+        ),
+        exitCode: 1,
+        label: "fallow churn sync",
+        output: error instanceof Error ? error.message : String(error),
+      },
+    ];
+  }
+
   const fullOutcome = await runCheck(fallowFull);
 
   if (fallowPrChecks.length === 0) {
-    return [fullOutcome];
+    return [syncOutcome, fullOutcome];
   }
 
   const prOutcomes = await Promise.all(fallowPrChecks.map(runCheck));
 
-  return [fullOutcome, ...prOutcomes];
+  return [syncOutcome, fullOutcome, ...prOutcomes];
 };
 
 const reportOutcome = (outcome: CheckOutcome): boolean => {
