@@ -91,7 +91,16 @@ import { cellWords, importRefusalWords, unreadableWords } from "#posts/import-re
 import type { ImportRefusalWords } from "#posts/import-refusal.ts";
 import { checkResultOf, importResultOf } from "#posts/import-result.ts";
 import type { ImportRowResult } from "#posts/import-result.ts";
+import { importFollowFor, importReadEvery, progressWhenDone } from "#posts/import-run.ts";
 import { sampleCsv } from "#posts/import-sample.ts";
+import {
+  canImport,
+  idleImport,
+  isBusy,
+  nextImport,
+  refusedMeanwhile,
+} from "#posts/import-state.ts";
+import type { ImportState } from "#posts/import-state.ts";
 import {
   changesOf,
   deletionWindowPassed,
@@ -2921,6 +2930,19 @@ const downloadSampleCsvCmd = Command.make(
     }),
 );
 
+const followImportProgressCmd = Command.make(
+  "PostImport/FollowProgress",
+  { args: Schema.Struct({ importId: Schema.String }) },
+  ({ importId }) =>
+    progressWhenDone(
+      PublishingUI.ImportProgress.invalidate({ key: ImportId.make(importId) }).pipe(
+        Effect.as(null),
+      ),
+      importReadEvery,
+      importFollowFor,
+    ).pipe(Effect.asVoid),
+);
+
 const runImportPosts = (workspaceId: string, importKey: string, csv: string, commandId?: string) =>
   PublishingUI.ImportPosts.make({
     commandId,
@@ -3062,7 +3084,7 @@ export const PostImportPage = Html.component({
         activeImportId: importId,
         importFailure: null,
         importing: false,
-      }),
+      }).run(followImportProgressCmd.make({ importId }).pipe(Command.asNoop)),
     ImportFailed: ($, { failure }) => {
       if (failure._tag === "TimedOut") {
         return $.evolve({
@@ -3097,10 +3119,12 @@ export const PostImportPage = Html.component({
     });
 
     const checking = model.readingFile || (model.checkedCsv !== null && h.queries.check.waiting);
-    const checkedRows = Option.match(AsyncResult.value(h.queries.check), {
+    const rawCheckedResult = Option.map(AsyncResult.value(h.queries.check), (response) =>
+      checkResultOf(response.rows),
+    );
+    const checkedRows = Option.match(rawCheckedResult, {
       onNone: () => [] as readonly (typeof ImportPreviewRowSchema.Type)[],
-      onSome: (response) =>
-        checkResultOf(response.rows).rows.map((row) => describeImportRow(tr, row)),
+      onSome: (result) => result.rows.map((row) => describeImportRow(tr, row)),
     });
     const validCount = checkedRows.filter((r) => r.state === "valid").length;
     const checkFailureOpt = AsyncResult.error(h.queries.check);
@@ -3127,7 +3151,42 @@ export const PostImportPage = Html.component({
       },
     });
     const displayCheckError = model.checkError ?? queryCheckError;
-    const allValid = checkedRows.length > 0 && validCount === checkedRows.length;
+
+    // Derive canonical state-machine view via `#posts/import-state.ts`.
+    let importState: ImportState = idleImport;
+
+    if (model.fileRefusal !== null) {
+      importState = nextImport(importState, {
+        _tag: "chosen",
+        file: { _tag: "refused", reason: model.fileRefusal },
+      });
+    } else if (model.checkedCsv !== null) {
+      importState = nextImport(importState, {
+        _tag: "chosen",
+        file: { _tag: "read", csv: model.checkedCsv },
+      });
+
+      if (unreadableInfo !== null) {
+        importState = nextImport(importState, {
+          _tag: "unreadable",
+          column: unreadableInfo.column,
+          problem: unreadableInfo.problem,
+        });
+      } else if (Option.isSome(rawCheckedResult) && model.checkedKey !== null) {
+        importState = nextImport(importState, {
+          _tag: "checked",
+          key: model.checkedKey,
+          result: rawCheckedResult.value,
+        });
+
+        if (model.importing || model.activeImportId !== null) {
+          importState = nextImport(importState, { _tag: "confirmed" });
+        }
+      }
+    }
+
+    const importBusy = model.readingFile || checking || isBusy(importState);
+    const allValid = canImport(importState);
     const invalidCount = checkedRows.length - validCount;
 
     return h.div.class("mx-auto flex max-w-3xl flex-col gap-5 p-6").children(
@@ -3175,7 +3234,7 @@ export const PostImportPage = Html.component({
                 length: maxImportLength,
                 rows: maxImportRows,
               }),
-              disabled: checking || model.importing,
+              disabled: importBusy,
               key: "posts-import-csv-drop",
               label: tr.t("Posts.Import.file"),
               multiple: false,
@@ -3274,7 +3333,7 @@ export const PostImportPage = Html.component({
                 }
 
                 const progressRows = converted.rows.map((r) => describeImportRow(tr, r));
-                const refusedCount = progressRows.filter((r) => r.state === "refused").length;
+                const refusedCount = refusedMeanwhile(converted.rows).length;
 
                 return h.div.class("flex flex-col gap-3").children(
                   accepted.done
