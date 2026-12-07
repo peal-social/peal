@@ -10,6 +10,7 @@ import { uiShortcutSheet } from "peal-ui/effect/keyboard/shortcut-sheet";
 import { uiCommand, withTooltips } from "peal-ui/effect/overlays";
 import { uiAlert, uiButton, uiLinkButton } from "peal-ui/effect/primitives";
 import { withToasts } from "peal-ui/effect/toast";
+import { listenToSupportUnread, openSupportChat } from "peal-ui/lib/support/events";
 import { getThemePreference, setThemePreference, subscribeTheme } from "peal-ui/lib/theme";
 import type { ThemePreference } from "peal-ui/lib/theme";
 import { AccessUI, NotificationsUI, workspaceDomainLayer } from "#api/domain-ui.ts";
@@ -19,6 +20,8 @@ import {
   effectiveLocale,
   fetchSignedInUserId,
   loadAnew,
+  MeasurementSettingsSchema,
+  SaveMeasurementChoiceCommand,
   SessionUserSchema,
   ShowToastCommand,
   SignOutCommand,
@@ -30,6 +33,13 @@ import { takeSignIn } from "#auth/sign-in-arrival.ts";
 import { tabStorage } from "#auth/signed-out-notice.ts";
 import { isLeaving, resetTabPerson, showPerson, tabPerson } from "#auth/tab-person.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import { asksConsent } from "#measurement/asks.ts";
+import {
+  browserPrivacySignals,
+  parkBrowserMeasurement,
+  syncBrowserMeasurement,
+} from "#measurement/runtime.ts";
+import { consentNow, tabNewsOf, tabsKey } from "#measurement/tabs.ts";
 import { AdsPage } from "#pages/ads.ts";
 import { AgentPage } from "#pages/agent.ts";
 import { AnalyticsPage } from "#pages/analytics.ts";
@@ -117,6 +127,7 @@ const CommandSubpageSchema = Schema.Literals(["post-filters", "theme", "workspac
 const WorkspaceMsg = UiSchema.TaggedEnum({
   ChangedCommandQuery: { query: Schema.String },
   ChangedTheme: { preference: ThemePrefSchema },
+  ChosenMeasurement: { choice: Schema.Literals(["granted", "refused"]) },
   ClickedSignOut: {},
   ClickedStopImpersonating: {},
   ClosedAccountMenu: {},
@@ -126,6 +137,12 @@ const WorkspaceMsg = UiSchema.TaggedEnum({
   ClosedShortcuts: {},
   ClosedSwitcher: {},
   DismissedTwoStepBanner: {},
+  HeardSupportUnread: { count: Schema.Number },
+  MeasurementChoiceSaved: {
+    choice: Schema.Literals(["granted", "refused"]),
+    decidedAt: Schema.String,
+    ok: Schema.Boolean,
+  },
   NavigatedToPath: { path: Schema.String },
   OpenedAccountMenu: {},
   OpenedCommandMenu: {},
@@ -196,6 +213,63 @@ const twoStepRefusalStream = Stream.callback<void>((queue) =>
   ),
 );
 
+const OpenSupportChatCmd = Command.make("WorkspaceOpenSupportChat", {}, () =>
+  Effect.sync(() => {
+    if (typeof globalThis.document !== "undefined") {
+      openSupportChat();
+    }
+
+    return Component.noop;
+  }),
+);
+
+const supportUnreadStream = Stream.callback<number>((queue) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      if (typeof globalThis.document === "undefined") {
+        return () => {};
+      }
+
+      return listenToSupportUnread((count) => {
+        Queue.offerUnsafe(queue, count);
+      });
+    }),
+    (stop) => Effect.sync(stop),
+  ),
+);
+
+const measurementTabNewsStream = Stream.callback<{
+  readonly choice: "granted" | "refused";
+  readonly decidedAt: string;
+}>((queue) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      if (typeof globalThis.window === "undefined") {
+        return () => {};
+      }
+
+      const listener = (event: StorageEvent) => {
+        if (event.key !== tabsKey) {
+          return;
+        }
+
+        Option.map(tabNewsOf(event.newValue), (news) => {
+          if (news.kind === "chosen") {
+            Queue.offerUnsafe(queue, { choice: news.consent, decidedAt: news.decidedAt });
+          }
+        });
+      };
+
+      globalThis.window.addEventListener("storage", listener);
+
+      return () => {
+        globalThis.window.removeEventListener("storage", listener);
+      };
+    }),
+    (stop) => Effect.sync(stop),
+  ),
+);
+
 const workspaceThemeStream = Stream.callback<ThemePreference>((queue) =>
   Effect.acquireRelease(
     Effect.sync(() => {
@@ -227,10 +301,19 @@ const WorkspaceArea = Html.component({
     commandOpen: Schema.Boolean,
     commandQuery: Schema.String,
     commandSubpage: Schema.NullOr(CommandSubpageSchema),
+    measurementChosen: Schema.Struct({
+      consent: Schema.Literals(["granted", "refused"]),
+      decidedAt: Schema.String,
+      overConsent: Schema.Literals(["granted", "refused", "undecided"]),
+      overDecidedAt: Schema.NullOr(Schema.String),
+    }).pipe(Schema.NullOr),
+    measurementError: Schema.Boolean,
+    measurementSaving: Schema.Boolean,
     mobileMenuOpen: Schema.Boolean,
     shortcutsOpen: Schema.Boolean,
     sidebarCollapsed: Schema.Boolean,
     stoppingImpersonation: Schema.Boolean,
+    supportUnread: Schema.Number,
     switcherOpen: Schema.Boolean,
     theme: ThemePrefSchema,
     twoStepRequired: Schema.Boolean,
@@ -238,6 +321,7 @@ const WorkspaceArea = Html.component({
   name: "WorkspaceArea",
   props: Schema.Struct({
     locale: Schema.Literals(["en", "fr"]),
+    measurement: MeasurementSettingsSchema.pipe(Schema.NullOr, Schema.optionalKey),
     origin: Schema.String,
     route: AppRoute,
     user: SessionUserSchema,
@@ -276,10 +360,14 @@ const WorkspaceArea = Html.component({
       commandOpen: false,
       commandQuery: "",
       commandSubpage: null,
+      measurementChosen: null,
+      measurementError: false,
+      measurementSaving: false,
       mobileMenuOpen: false,
       shortcutsOpen: false,
       sidebarCollapsed: false,
       stoppingImpersonation: false,
+      supportUnread: 0,
       switcherOpen: false,
       theme: "system" as const,
       twoStepRequired: false,
@@ -293,20 +381,90 @@ const WorkspaceArea = Html.component({
           ]
         : []),
     ),
-  subscriptions: ({ props }) => [
-    Subscription.make("two-step-refusal", props.workspaceId, () =>
-      twoStepRefusalStream.pipe(Stream.as(WorkspaceMsg.TwoStepRequired())),
-    ),
-    Subscription.make("workspace-theme", "global", () =>
-      workspaceThemeStream.pipe(
-        Stream.map((preference) => WorkspaceMsg.SyncedTheme({ preference })),
+  subscriptions: ({ model, props, queries }) => {
+    const serverMeasurement = props.measurement ?? null;
+    const effectiveMeasurement =
+      serverMeasurement === null
+        ? null
+        : {
+            ...serverMeasurement,
+            ...consentNow(
+              { consent: serverMeasurement.consent, decidedAt: serverMeasurement.decidedAt },
+              model.measurementChosen === null
+                ? null
+                : {
+                    consent: model.measurementChosen.consent,
+                    decidedAt: model.measurementChosen.decidedAt,
+                    over: {
+                      consent: model.measurementChosen.overConsent,
+                      decidedAt: model.measurementChosen.overDecidedAt,
+                    },
+                  },
+            ),
+          };
+    const pathname = AppRoute.print(props.route);
+    const workspacesList = Option.match(AsyncResult.value(queries.workspaces), {
+      onNone: () => [],
+      onSome: (w) => w.workspaces.map((ws) => ({ id: ws.workspaceId, slug: ws.slug })),
+    });
+
+    return [
+      Subscription.make("two-step-refusal", props.workspaceId, () =>
+        twoStepRefusalStream.pipe(Stream.as(WorkspaceMsg.TwoStepRequired())),
       ),
-    ),
-  ],
+      Subscription.make("workspace-theme", "global", () =>
+        workspaceThemeStream.pipe(
+          Stream.map((preference) => WorkspaceMsg.SyncedTheme({ preference })),
+        ),
+      ),
+      Subscription.make("support-unread", "global", () =>
+        supportUnreadStream.pipe(Stream.map((count) => WorkspaceMsg.HeardSupportUnread({ count }))),
+      ),
+      Subscription.make("measurement-tab-news", "global", () =>
+        measurementTabNewsStream.pipe(
+          Stream.map(({ choice, decidedAt }) =>
+            WorkspaceMsg.MeasurementChoiceSaved({ choice, decidedAt, ok: true }),
+          ),
+        ),
+      ),
+      Subscription.make(
+        "measurement-sync",
+        `${props.user.id}:${props.workspaceId}:${pathname}:${effectiveMeasurement?.consent ?? "none"}`,
+        () =>
+          Stream.callback<typeof WorkspaceMsg.Type>(() =>
+            Effect.acquireRelease(
+              Effect.sync(() => {
+                syncBrowserMeasurement({
+                  pathname,
+                  settings: effectiveMeasurement,
+                  userId: props.user.id,
+                  workspaces: workspacesList,
+                });
+              }),
+              () => Effect.sync(parkBrowserMeasurement),
+            ),
+          ),
+      ),
+    ];
+  },
   update: {
     ChangedCommandQuery: ($, { query }) => $.evolve({ commandQuery: query }),
     ChangedTheme: ($, { preference }) =>
       $.evolve({ theme: preference }).run(ApplyWorkspaceThemeCmd.make({ preference })),
+    ChosenMeasurement: ($, { choice }) =>
+      $.model.measurementSaving
+        ? $.model
+        : $.evolve({ measurementError: false, measurementSaving: true }).run(
+            SaveMeasurementChoiceCommand.make({ choice }).pipe(
+              Command.map((res) =>
+                WorkspaceMsg.MeasurementChoiceSaved({
+                  choice: res.choice,
+                  decidedAt: res.decidedAt,
+                  ok: res.ok,
+                }),
+              ),
+            ),
+          ),
     ClickedSignOut: ($) =>
       $.run(SignOutCommand.make({ redirectTo: "/login" }).pipe(Command.asNoop)),
     ClickedStopImpersonating: ($) =>
@@ -323,6 +481,25 @@ const WorkspaceArea = Html.component({
     ClosedShortcuts: ($) => $.evolve({ shortcutsOpen: false }),
     ClosedSwitcher: ($) => $.evolve({ switcherOpen: false }),
     DismissedTwoStepBanner: ($) => $.evolve({ twoStepRequired: false }),
+    HeardSupportUnread: ($, { count }) => $.evolve({ supportUnread: count }),
+    MeasurementChoiceSaved: ($, { choice, decidedAt, ok }) => {
+      if (!ok) {
+        return $.evolve({ measurementError: true, measurementSaving: false });
+      }
+
+      const server = $.props.measurement ?? null;
+
+      return $.evolve({
+        measurementChosen: {
+          consent: choice,
+          decidedAt,
+          overConsent: server?.consent ?? "undecided",
+          overDecidedAt: server?.decidedAt ?? null,
+        },
+        measurementError: false,
+        measurementSaving: false,
+      });
+    },
     NavigatedToPath: ($, { path }) => {
       const cmd = pushRouteForPath(path, $.props.locale);
 
@@ -358,6 +535,10 @@ const WorkspaceArea = Html.component({
 
       if (action === "action:agent") {
         return $.evolve({ accountMenuOpen: false, agentPanelOpen: (open) => !open });
+      }
+
+      if (action === "action:support") {
+        return $.evolve({ accountMenuOpen: false }).run(OpenSupportChatCmd.make({}));
       }
 
       if (action === "external:docs") {
@@ -609,6 +790,33 @@ const WorkspaceArea = Html.component({
       workspaceId: wsId,
     });
 
+    const serverMeasurement = h.props.measurement ?? null;
+    const effectiveConsent =
+      serverMeasurement === null
+        ? null
+        : consentNow(
+            { consent: serverMeasurement.consent, decidedAt: serverMeasurement.decidedAt },
+            model.measurementChosen === null
+              ? null
+              : {
+                  consent: model.measurementChosen.consent,
+                  decidedAt: model.measurementChosen.decidedAt,
+                  over: {
+                    consent: model.measurementChosen.overConsent,
+                    decidedAt: model.measurementChosen.overDecidedAt,
+                  },
+                },
+          );
+    const privacySignals = browserPrivacySignals();
+    const showConsentCard = asksConsent(
+      effectiveConsent === null
+        ? null
+        : {
+            consent: effectiveConsent.consent,
+            untracked: privacySignals.doNotTrack || privacySignals.globalPrivacyControl,
+          },
+    );
+
     const wrap = <R>(
       inner: View.Content<typeof WorkspaceMsg.Type, R>,
       actions?: View.Content<typeof WorkspaceMsg.Type, R>,
@@ -654,6 +862,42 @@ const WorkspaceArea = Html.component({
                 ...(canAskAgent ? { onToggleAgentPanel: WorkspaceMsg.ToggledAgentPanel() } : {}),
                 onToggleSidebar: WorkspaceMsg.ToggledSidebar(),
                 overlays: [
+                  showConsentCard &&
+                    h.aside
+                      .attrs({
+                        "aria-label": tr.t("Measurement.card.title"),
+                        role: "region",
+                      })
+                      .class(
+                        "hairline-strong rounded-dialog fixed right-4 bottom-4 z-30 flex max-w-sm flex-col gap-3 bg-popover p-4 text-xs shadow-dialog",
+                      )
+                      .children(
+                        h.p
+                          .class("font-medium text-foreground")
+                          .children(tr.t("Measurement.card.title")),
+                        h.p
+                          .class("leading-relaxed text-ink-tertiary")
+                          .children(tr.t("Measurement.card.text")),
+                        model.measurementError &&
+                          uiAlert(h, {
+                            description: tr.t("Measurement.card.failed"),
+                            variant: "destructive",
+                          }),
+                        h.div.class("flex flex-wrap items-center justify-end gap-2").children(
+                          uiButton(h, {
+                            disabled: model.measurementSaving,
+                            onPress: WorkspaceMsg.ChosenMeasurement({ choice: "refused" }),
+                            size: "xs",
+                            variant: "outline",
+                          }).children(tr.t("Measurement.card.refuse")),
+                          uiButton(h, {
+                            disabled: model.measurementSaving,
+                            onPress: WorkspaceMsg.ChosenMeasurement({ choice: "granted" }),
+                            size: "xs",
+                            variant: "brand",
+                          }).children(tr.t("Measurement.card.allow")),
+                        ),
+                      ),
                   uiCommand(h, {
                     emptyText:
                       model.commandQuery.trim() === ""
@@ -686,6 +930,7 @@ const WorkspaceArea = Html.component({
                 permissionsPending,
                 sidebarCollapsed: model.sidebarCollapsed,
                 stoppingImpersonation: model.stoppingImpersonation,
+                supportUnread: model.supportUnread,
                 switcherOpen: model.switcherOpen,
                 theme: model.theme,
                 tr,
@@ -1413,11 +1658,12 @@ export const App = Html.component({
 
     const sessionState = Option.getOrElse(sessionOption, () => ({
       hasPassword: false,
+      measurement: null,
       origin: "https://app.peal.social",
       user: null,
     }));
 
-    const { origin, user } = sessionState;
+    const { measurement, origin, user } = sessionState;
     const locale = effectiveLocale(urlLocale, user);
     const tr = createTranslator(locale);
     const wsId = workspaceIdOf(route);
@@ -1756,6 +2002,7 @@ export const App = Html.component({
               key: `workspace-${user.activeWorkspaceId}`,
               props: {
                 locale,
+                measurement: measurement ?? null,
                 origin,
                 route,
                 user,
@@ -1837,6 +2084,7 @@ export const App = Html.component({
             key: `workspace-${wsId}`,
             props: {
               locale,
+              measurement: measurement ?? null,
               origin,
               route,
               user,

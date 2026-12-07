@@ -11,6 +11,7 @@ import {
   CurrentCalendarDayQuery,
   CurrentSessionQuery,
   fetchSignedInUserId,
+  SaveMeasurementChoiceCommand,
   ShowToastCommand,
   SignInSettingsQuery,
   SignOutCommand,
@@ -457,6 +458,11 @@ describe("mounting multi-tab storage and pageshow listeners", () => {
       StaffHttpQueriesLayer,
       signedInSession,
       SignOutCommand.toLayer(Effect.succeed(() => Effect.void)),
+      SaveMeasurementChoiceCommand.toLayer(
+        Effect.succeed(({ choice }) =>
+          Effect.succeed({ choice, decidedAt: "2026-12-08T00:00:00.000Z", ok: true }),
+        ),
+      ),
       Layer.mergeAll(AuthCommandsLayer, BrowserStorageCommandsLayer).pipe(
         Layer.provide(
           Layer.mergeAll(AuthService.ssrLayer, BrowserStorage.memoryLayer, FetchHttpClient.layer),

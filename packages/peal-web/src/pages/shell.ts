@@ -49,6 +49,7 @@ import { goKeys } from "#shell/keys.ts";
 import { crumbHrefOf, navigationOf } from "#shell/navigation.ts";
 import type { Navigation, Page } from "#shell/navigation.ts";
 import { pageLabelOf } from "#shell/workspace-commands.ts";
+import { PealSupport } from "#ui/widgets.ts";
 
 export { pealMark } from "peal-ui/effect/peal-mark";
 
@@ -202,6 +203,7 @@ export interface WorkspaceFrameOptions<Msg, R = never> {
   readonly onOpenShortcuts?: Msg;
   readonly onStopImpersonating?: Msg;
   readonly stoppingImpersonation?: boolean;
+  readonly supportUnread?: number;
   readonly theme?: ThemePreference;
   readonly onChangeTheme?: (preference: ThemePreference) => Msg;
   readonly actions?: View.Content<Msg, R>;
@@ -263,6 +265,13 @@ export const workspaceFrame = <Msg, R = never>(
       label: options.tr.t("WorkspaceShell.shortcuts"),
       shortcut: "?",
       value: "action:shortcuts",
+    },
+    {
+      label:
+        (options.supportUnread ?? 0) > 0
+          ? `${options.tr.t("UserMenu.support")} (${String(options.supportUnread)})`
+          : options.tr.t("UserMenu.support"),
+      value: "action:support",
     },
     {
       label: options.tr.t("WorkspaceShell.docs"),
@@ -605,7 +614,9 @@ export const workspaceFrame = <Msg, R = never>(
     onCloseMobile: options.onCloseMobileMenu,
     onOpenMobile: options.onOpenMobileMenu,
     onToggleCollapsed: options.onToggleSidebar,
-    overlays: h.div.class("contents").children(agentFloatingPanel, options.overlays),
+    overlays: h.div
+      .class("contents")
+      .children(agentFloatingPanel, PealSupport(h), options.overlays),
     sidebar,
     sidebarBottom,
     title: activeTitle,
