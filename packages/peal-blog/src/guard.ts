@@ -1,4 +1,4 @@
-// Which paths the blog refuses before EmDash sees them.
+// Which paths the blog refuses before EmDash handles them.
 //
 // EmDash serves its admin and API at the origin's root, /_emdash/…, whatever
 // Astro's base, and the pages under the base. Astro's router also matches a
