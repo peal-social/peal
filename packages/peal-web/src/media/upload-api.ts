@@ -1,4 +1,5 @@
 import { DateTime, Duration, Effect, Match, Option, Predicate, Schedule, Schema } from "effect";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import { contentTypeOf, kindOf } from "peal-domain-media/Asset/Format";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -85,7 +86,7 @@ export const failureOf = (error: { readonly _tag: string }): UploadFailed =>
 
 const sendOnce = <A, E, R>(
   send: (commandId: string) => Effect.Effect<A, E, R>,
-  commandId: string = globalThis.crypto.randomUUID(),
+  commandId: string = SecureRandom.uuidV4Unsafe(),
 ): Effect.Effect<A, E | UnknownOutcome, R> =>
   send(commandId).pipe(
     Effect.retry({
@@ -127,7 +128,7 @@ export const uploadApiOf = (client: Client, workspaceId: string): UploadApi => {
     complete: (mediaId) =>
       Effect.gen(function* complete() {
         const assetId = MediaAssetId.make(mediaId);
-        const commandId = completeCommandIds.get(mediaId) ?? globalThis.crypto.randomUUID();
+        const commandId = completeCommandIds.get(mediaId) ?? SecureRandom.uuidV4Unsafe();
 
         completeCommandIds.set(mediaId, commandId);
 
@@ -198,7 +199,7 @@ export const uploadApiOf = (client: Client, workspaceId: string): UploadApi => {
           return yield* UploadFailed.make({ reason: "unsupportedType" });
         }
 
-        const assetId = MediaAssetId.make(globalThis.crypto.randomUUID());
+        const assetId = MediaAssetId.make(SecureRandom.uuidV4Unsafe());
 
         const declared = {
           assetId,

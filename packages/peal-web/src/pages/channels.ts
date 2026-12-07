@@ -952,9 +952,7 @@ export const NewChannelPage = Html.component({
         error: message === "" ? null : message,
       }),
     RedirectReady: ($, { url }) =>
-      $.evolve({ connecting: false }).run(
-        navigateChannelExternalCmd.make({ url }).pipe(Command.asNoop),
-      ),
+      $.run(navigateChannelExternalCmd.make({ url }).pipe(Command.asNoop)),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);

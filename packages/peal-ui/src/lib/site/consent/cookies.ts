@@ -1,3 +1,4 @@
+import { DateTime, Effect } from "effect";
 import { answerCookieName, consentDays } from "./answer";
 
 // The cookies the consent notice and measurement write, apart from
@@ -12,8 +13,6 @@ export interface CookieAttributes {
   readonly sameSite?: "lax" | "strict" | "none";
   readonly secure?: boolean;
 }
-
-const msPerDay = 86_400_000;
 
 const decodePart = (part: string): string =>
   part.replaceAll(/(%[\da-f]{2})+/giu, decodeURIComponent);
@@ -76,12 +75,15 @@ export const writeCookie = (
   name: string,
   value: string,
   attributes: CookieAttributes = {},
-  nowMs: number = Date.now(),
+  nowMs?: number,
 ): void => {
   const parts = [`${encodeName(name)}=${encodeValue(value)}`];
 
   if (attributes.expires !== undefined) {
-    parts.push(`expires=${new Date(nowMs + attributes.expires * msPerDay).toUTCString()}`);
+    const base = nowMs === undefined ? Effect.runSync(DateTime.now) : DateTime.makeUnsafe(nowMs);
+    const expiresAt = DateTime.add(base, { days: attributes.expires });
+
+    parts.push(`expires=${DateTime.toDateUtc(expiresAt).toUTCString()}`);
   }
 
   if (attributes.path !== undefined) {

@@ -1,4 +1,4 @@
-import { Option, Schema } from "effect";
+import { DateTime, Option, Schema } from "effect";
 import { Cover, Covers, Subject } from "peal-domain-legal/Request/Scope";
 
 /** What a legal request names: closed accounts by address, or an id. */
@@ -68,7 +68,7 @@ const endOf = (value: string, time: string): Option.Option<Option.Option<string>
 
   const instant = `${value}T${time}Z`;
 
-  return day.test(value) && !Number.isNaN(Date.parse(instant))
+  return day.test(value) && Option.isSome(DateTime.make(instant))
     ? Option.some(Option.some(instant))
     : Option.none();
 };

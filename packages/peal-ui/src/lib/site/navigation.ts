@@ -1,4 +1,4 @@
-import { DateTime } from "effect";
+import { DateTime, Effect } from "effect";
 import type {
   SiteFooterColumn,
   SiteFooterProps,
@@ -374,7 +374,10 @@ export const footerProps = (
   pages: PageLinks,
   settings: SiteSettings,
   accounts: readonly SocialAccount[],
-  year: number = DateTime.getPartUtc(DateTime.nowUnsafe(), "year"),
+  year: number = DateTime.now.pipe(
+    Effect.map((now) => DateTime.getPartUtc(now, "year")),
+    Effect.runSync,
+  ),
 ): SiteFooterProps => {
   const t = messages.footer;
 

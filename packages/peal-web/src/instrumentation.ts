@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { DateTime, Effect } from "effect";
 import { parseTraceId } from "#errors/trace-context.ts";
 
 const histogramBounds = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10] as const;
@@ -163,7 +164,9 @@ const resourceAttributes = (): ReadonlyArray<OtlpAttr> => [
   strAttr("service.version", process.env["OTEL_SERVICE_VERSION"]?.trim() || "dev"),
 ];
 
-const startedNano = `${Date.now()}000000`;
+const startedNano = `${String(
+  DateTime.now.pipe(Effect.map(DateTime.toEpochMillis), Effect.runSync),
+)}000000`;
 const pendingSpans: Array<PendingSpan> = [];
 const pendingLogs: Array<PendingLog> = [];
 const requestCounters = new Map<string, CounterBucket>();
@@ -199,7 +202,9 @@ export const flushWebTelemetry = async (): Promise<void> => {
 
   const resource = { attributes: resourceAttributes() };
   const scope = { name: "peal-web" };
-  const nowNano = `${Date.now()}000000`;
+  const nowNano = `${String(
+    DateTime.now.pipe(Effect.map(DateTime.toEpochMillis), Effect.runSync),
+  )}000000`;
   const tasks: Array<Promise<void>> = [];
 
   if (pendingSpans.length > 0) {

@@ -1,3 +1,4 @@
+import { DateTime, Option } from "effect";
 import enMessages from "#messages/en.json" with { type: "json" };
 import frMessages from "#messages/fr.json" with { type: "json" };
 import type { Locale } from "#routes.ts";
@@ -116,7 +117,13 @@ const formatIcu = (template: string, values: MessageValues | undefined, locale: 
           } else if (kind === "number") {
             out += new Intl.NumberFormat(locale).format(Number(rawVal));
           } else {
-            const date = rawVal instanceof Date ? rawVal : new Date(rawVal);
+            const date =
+              rawVal instanceof Date
+                ? rawVal
+                : Option.match(DateTime.make(rawVal), {
+                    onNone: () => DateTime.toDateUtc(DateTime.makeUnsafe(0)),
+                    onSome: DateTime.toDateUtc,
+                  });
             const validStyle =
               style === "short" || style === "medium" || style === "long" || style === "full"
                 ? style
@@ -253,7 +260,13 @@ export const createTranslator = (
       resolve(`${namespace}.${key}`, values);
 
   const dateTime = (value: Date | number | string, fmt?: Intl.DateTimeFormatOptions): string => {
-    const date = value instanceof Date ? value : new Date(value);
+    const date =
+      value instanceof Date
+        ? value
+        : Option.match(DateTime.make(value), {
+            onNone: () => DateTime.toDateUtc(DateTime.makeUnsafe(0)),
+            onSome: DateTime.toDateUtc,
+          });
 
     return new Intl.DateTimeFormat(locale, {
       hour12,

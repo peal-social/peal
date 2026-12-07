@@ -1,4 +1,4 @@
-import { Clock, Context, Effect } from "effect";
+import { Context, DateTime, Effect } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
 // The ids the web app makes for the agent model: a conversation's, before
@@ -46,7 +46,7 @@ export const uuidV7Of = (millis: number, random: Uint8Array): string => {
 };
 
 const nextUuidV7: Effect.Effect<string> = Effect.gen(function* generateUuidV7() {
-  const millis = yield* Clock.currentTimeMillis;
+  const millis = DateTime.toEpochMillis(yield* DateTime.now);
   const drawRandom = yield* AgentRandomBytes;
   const random = yield* drawRandom;
 

@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Layer } from "effect";
+import { DateTime, Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import {
   AgentRandomBytes,
@@ -15,7 +15,7 @@ describe("Effect Clock / DateTime / deterministic IDs", () => {
   it.effect("generates deterministic, time-ordered UUIDv7s driven by TestClock", () =>
     Effect.gen(function* () {
       const fixedRandom = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-      const baseMillis = Date.UTC(2026, 11, 7, 12, 0, 0);
+      const baseMillis = DateTime.makeUnsafe("2026-12-07T12:00:00Z").pipe(DateTime.toEpochMillis);
 
       yield* TestClock.setTime(baseMillis);
 
@@ -44,7 +44,10 @@ describe("Effect Clock / DateTime / deterministic IDs", () => {
   it.effect("resolves todayInEffect from TestClock in named zones and UTC fallback", () =>
     Effect.gen(function* () {
       // 2026-12-07T23:30:00Z is already Dec 8 in Tokyo, still Dec 7 in New York and UTC.
-      yield* TestClock.setTime(Date.UTC(2026, 11, 7, 23, 30, 0));
+      yield* DateTime.makeUnsafe("2026-12-07T23:30:00Z").pipe(
+        DateTime.toEpochMillis,
+        TestClock.setTime,
+      );
 
       assert.deepStrictEqual(yield* todayInEffect("Asia/Tokyo"), {
         day: 8,

@@ -1192,7 +1192,8 @@ export const OAuthWorkspacePage = Html.component({
         : $.evolve({ error: null, submittingId: workspaceId }).run(
             AuthOAuthContinueCommand.make({ workspaceId }).pipe(
               Command.match({
-                onFailure: (error) => OAuthWorkspaceMsg.Failed({ message: error.message }),
+                onFailure: () =>
+                  OAuthWorkspaceMsg.Failed({ message: "Could not continue authorization." }),
                 onSuccess: ({ redirectUri }) => OAuthWorkspaceMsg.Redirecting({ url: redirectUri }),
               }),
             ),
@@ -1327,7 +1328,8 @@ export const OAuthConsentPage = Html.component({
               scopes: $.model.scopes,
             }).pipe(
               Command.match({
-                onFailure: (error) => OAuthConsentMsg.Failed({ message: error.message }),
+                onFailure: () =>
+                  OAuthConsentMsg.Failed({ message: "Could not complete authorization." }),
                 onSuccess: ({ redirectUrl }) =>
                   OAuthConsentMsg.Succeeded(redirectUrl === undefined ? {} : { redirectUrl }),
               }),
@@ -1345,7 +1347,8 @@ export const OAuthConsentPage = Html.component({
               scopes: $.model.scopes,
             }).pipe(
               Command.match({
-                onFailure: (error) => OAuthConsentMsg.Failed({ message: error.message }),
+                onFailure: () =>
+                  OAuthConsentMsg.Failed({ message: "Could not complete authorization." }),
                 onSuccess: ({ redirectUrl }) =>
                   OAuthConsentMsg.Succeeded(redirectUrl === undefined ? {} : { redirectUrl }),
               }),
