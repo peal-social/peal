@@ -114,7 +114,7 @@ jobs:
           CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
           FALLOW_AUDIT_ACCEPTED: ${{ contains(github.event.pull_request.labels.*.name, 'fallow-accepted') }}
           GH_TOKEN: ${{ github.token }}
-        run: bun scripts/ci-budget.ts --job="checks" --budget=75 -- bun scripts/ci-checks.ts
+        run: bun scripts/ci-budget.ts --job="checks" --budget=45 -- bun scripts/ci-checks.ts
       - if: github.ref == 'refs/heads/main' && steps.fallow-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
@@ -133,27 +133,27 @@ jobs:
         include:
           - part: ultracite
             plan_key: lint_ultracite
-            budget: 30
+            budget: 25
             node: "true"
           - part: effect-server
             plan_key: lint_server
-            budget: 60
+            budget: 70
             node: "false"
           - part: effect-ui
             plan_key: lint_ui
-            budget: 25
+            budget: 20
             node: "false"
           - part: effect-web
             plan_key: lint_web
-            budget: 50
+            budget: 55
             node: "false"
           - part: effect-domain
             plan_key: lint_domain
-            budget: 55
+            budget: 70
             node: "false"
           - part: effect-stacks
             plan_key: lint_stacks
-            budget: 45
+            budget: 35
             node: "true"
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -219,22 +219,22 @@ jobs:
         include:
           - part: server
             plan_key: typecheck_server
-            budget: 55
+            budget: 65
           - part: web
             plan_key: typecheck_web
             budget: 45
           - part: stacks
             plan_key: typecheck_stacks
-            budget: 45
+            budget: 85
           - part: domain
             plan_key: typecheck_domain
-            budget: 60
+            budget: 55
           - part: docs
             plan_key: typecheck_docs
-            budget: 65
+            budget: 35
           - part: packages
             plan_key: typecheck_packages
-            budget: 45
+            budget: 55
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -297,7 +297,7 @@ jobs:
             budget: 60
           - part: apps
             plan_key: build_apps
-            budget: 45
+            budget: 40
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -401,11 +401,11 @@ jobs:
           mkdir -p .ci-timings
           slug="${SHARD//\//-}"
           if [ "$IS_MAIN" = "true" ]; then
-            bun scripts/ci-budget.ts --job="test unit ($SHARD)" --budget=55 -- bun scripts/run-tests.ts --group=unit --shard="$SHARD" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings --write-timings=".ci-timings/unit-${slug}.json"
+            bun scripts/ci-budget.ts --job="test unit ($SHARD)" --budget=45 -- bun scripts/run-tests.ts --group=unit --shard="$SHARD" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings --write-timings=".ci-timings/unit-${slug}.json"
           elif [ "$FULL" = "true" ]; then
-            bun scripts/ci-budget.ts --job="test unit ($SHARD)" --budget=55 -- bun scripts/run-tests.ts --group=unit --shard="$SHARD" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings
+            bun scripts/ci-budget.ts --job="test unit ($SHARD)" --budget=45 -- bun scripts/run-tests.ts --group=unit --shard="$SHARD" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings
           else
-            bun scripts/ci-budget.ts --job="test unit ($SHARD)" --budget=55 -- bun scripts/run-tests.ts --group=unit --shard="$SHARD" --projects="$AFFECTED" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings
+            bun scripts/ci-budget.ts --job="test unit ($SHARD)" --budget=45 -- bun scripts/run-tests.ts --group=unit --shard="$SHARD" --projects="$AFFECTED" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings
           fi
         env:
           AFFECTED: ${{ steps.plan.outputs.affected }}
@@ -491,9 +491,9 @@ jobs:
           mkdir -p .ci-timings
           slug="${SHARD//\//-}"
           if [ "$IS_MAIN" = "true" ]; then
-            bun scripts/ci-budget.ts --job="test server ($SHARD)" --budget=70 -- bun scripts/run-tests.ts --group=server --shard="$SHARD" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings --write-timings=".ci-timings/server-${slug}.json"
+            bun scripts/ci-budget.ts --job="test server ($SHARD)" --budget=60 -- bun scripts/run-tests.ts --group=server --shard="$SHARD" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings --write-timings=".ci-timings/server-${slug}.json"
           else
-            bun scripts/ci-budget.ts --job="test server ($SHARD)" --budget=70 -- bun scripts/run-tests.ts --group=server --shard="$SHARD" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings
+            bun scripts/ci-budget.ts --job="test server ($SHARD)" --budget=60 -- bun scripts/run-tests.ts --group=server --shard="$SHARD" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings
           fi
         env:
           IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
@@ -533,7 +533,7 @@ jobs:
         with:
           bun: "false"
       - if: steps.plan.outputs.test_docs == 'true'
-        run: bun scripts/ci-budget.ts --job="test-docs" --budget=35 -- bun nx run peal-docs:test
+        run: bun scripts/ci-budget.ts --job="test-docs" --budget=20 -- bun nx run peal-docs:test
 
   # SMT solver proofs (*.prove.test.ts), split across 3 parallel shards.
   # Nightly runs also enable PEAL_PROVE_SLOW=1 (billing's forgiveness proof).
@@ -580,11 +580,11 @@ jobs:
           mkdir -p .ci-timings
           slug="${SHARD//\//-}"
           if [ "$IS_MAIN" = "true" ]; then
-            bun scripts/ci-budget.ts --job="test prove ($SHARD)" --budget=210 -- bun scripts/run-tests.ts --group=prove --shard="$SHARD" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings --write-timings=".ci-timings/prove-${slug}.json"
+            bun scripts/ci-budget.ts --job="test prove ($SHARD)" --budget=150 -- bun scripts/run-tests.ts --group=prove --shard="$SHARD" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings --write-timings=".ci-timings/prove-${slug}.json"
           elif [ "$FULL" = "true" ]; then
-            bun scripts/ci-budget.ts --job="test prove ($SHARD)" --budget=210 -- bun scripts/run-tests.ts --group=prove --shard="$SHARD" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings
+            bun scripts/ci-budget.ts --job="test prove ($SHARD)" --budget=150 -- bun scripts/run-tests.ts --group=prove --shard="$SHARD" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings
           else
-            bun scripts/ci-budget.ts --job="test prove ($SHARD)" --budget=210 -- bun scripts/run-tests.ts --group=prove --shard="$SHARD" --projects="$AFFECTED" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings
+            bun scripts/ci-budget.ts --job="test prove ($SHARD)" --budget=150 -- bun scripts/run-tests.ts --group=prove --shard="$SHARD" --projects="$AFFECTED" --timings=.github/ci-test-timings.json --timings-dir=.ci-timings
           fi
         env:
           AFFECTED: ${{ steps.plan.outputs.affected }}
@@ -775,7 +775,7 @@ jobs:
           exit 1
       # Chromium's shard of the suite.
       - if: steps.plan.outputs.e2e == 'true'
-        run: bun scripts/ci-budget.ts --job="e2e ($PART)" --budget=120 -- bun nx run "peal-e2e:$TARGET" ${SHARD:+"--shard=$SHARD"}
+        run: bun scripts/ci-budget.ts --job="e2e ($PART)" --budget=75 -- bun nx run "peal-e2e:$TARGET" ${SHARD:+"--shard=$SHARD"}
         env:
           MAILPIT_URL: http://localhost:8025
           PART: ${{ matrix.part }}
@@ -859,7 +859,7 @@ jobs:
           echo "Postgres or SeaweedFS did not become ready" >&2
           exit 1
       - if: steps.plan.outputs.blog == 'true'
-        run: bun scripts/ci-budget.ts --job="blog" --budget=60 -- bun nx run peal-blog:smoke
+        run: bun scripts/ci-budget.ts --job="blog" --budget=30 -- bun nx run peal-blog:smoke
 
   # The n8n node in a real n8n (n8nio/n8n, pinned by digest, in Docker),
   # against the server's local entry: packages/peal-n8n/e2e/n8n.mts.
@@ -891,7 +891,7 @@ jobs:
           bun: "false"
           nx-cache: build
       - if: steps.plan.outputs.n8n == 'true'
-        run: bun scripts/ci-budget.ts --job="n8n" --budget=90 -- bun nx run peal-n8n:e2e
+        run: bun scripts/ci-budget.ts --job="n8n" --budget=75 -- bun nx run peal-n8n:e2e
 
   # The one check the main branch's ruleset requires: it passes when every
   # job above passed or was not needed, so a job can be split, skipped or

@@ -185,6 +185,80 @@ const isAlchemyProject = (name: string): boolean =>
   name.startsWith("peal-stacks-") ||
   domainLintProjects.has(name);
 
+interface CrossPackageRule {
+  readonly matches: (file: string) => boolean;
+  readonly projects: readonly string[];
+}
+
+const cssVarRoots = [
+  "packages/peal-web/src/",
+  "packages/peal-site/src/styles/",
+  "packages/peal-blog/src/styles/",
+  "packages/peal-docs/",
+] as const;
+
+const seoGuardrailReadmes = new Set([
+  "README.md",
+  "packages/peal-sdk/README.md",
+  "packages/peal-cli/README.md",
+  "packages/peal-mcp/README.md",
+  "packages/peal-n8n/README.md",
+  "packages/peal-skills/README.md",
+]);
+
+const crossPackageFileRules: readonly CrossPackageRule[] = [
+  {
+    matches: (file) => file === "packages/peal-ui/src/lib/design-tokens.ts",
+    projects: ["peal-emails", "peal-ui"],
+  },
+  {
+    matches: (file) =>
+      file === "packages/peal-web/vite.config.ts" ||
+      (file.startsWith("packages/") && file.endsWith("/package.json")),
+    projects: ["peal-docker"],
+  },
+  {
+    matches: (file) =>
+      file.startsWith("packages/peal-stacks/app/") ||
+      file === "packages/peal-web/src/instrumentation.ts" ||
+      file === "packages/peal-stacks/telemetry/src/Dashboards.ts" ||
+      file === "packages/peal-stacks/uptime/src/Uptime.ts",
+    projects: ["peal-server"],
+  },
+  {
+    matches: (file) => file.startsWith("packages/peal-docs/docs/"),
+    projects: ["peal-ui", "peal-site"],
+  },
+  {
+    matches: (file) => file.startsWith("packages/peal-docker/"),
+    projects: [
+      "peal-stacks-app",
+      "peal-stacks-app-images",
+      "peal-stacks-environment",
+    ],
+  },
+  {
+    matches: (file) =>
+      file === "packages/peal-web/public/robots.txt" ||
+      seoGuardrailReadmes.has(file),
+    projects: ["peal-site"],
+  },
+  {
+    matches: (file) =>
+      file === "packages/peal-server/src/ProductAnalytics/ProductEvent.ts",
+    projects: ["peal-ui", "peal-web"],
+  },
+  {
+    matches: (file) =>
+      file === "DESIGN.md" ||
+      file === "INTERACTIONS.md" ||
+      file.startsWith("packages/peal-site/src/content/legal/") ||
+      (file.endsWith(".css") &&
+        cssVarRoots.some((prefix) => file.startsWith(prefix))),
+    projects: ["peal-ui"],
+  },
+];
+
 /**
  * Cross-package file reads that tests perform directly from disk without a
  * package import (audited across `packages/**\/test/`).
@@ -193,34 +267,12 @@ const extraAffectedForFiles = (files: readonly string[]): readonly string[] => {
   const extra = new Set<string>();
 
   for (const file of files) {
-    if (file === "packages/peal-ui/src/lib/design-tokens.ts") {
-      extra.add("peal-emails");
-      extra.add("peal-ui");
-    }
-
-    if (file === "packages/peal-web/vite.config.ts") {
-      extra.add("peal-docker");
-    }
-
-    if (
-      file.startsWith("packages/peal-stacks/app/") ||
-      file === "packages/peal-web/src/instrumentation.ts" ||
-      file === "packages/peal-stacks/telemetry/src/Dashboards.ts"
-    ) {
-      extra.add("peal-server");
-    }
-
-    if (file.startsWith("packages/peal-docs/docs/")) {
-      extra.add("peal-ui");
-      extra.add("peal-site");
-    }
-
-    if (file.startsWith("packages/peal-docker/")) {
-      extra.add("peal-stacks-environment");
-    }
-
-    if (file.startsWith("packages/") && file.endsWith("/package.json")) {
-      extra.add("peal-docker");
+    for (const rule of crossPackageFileRules) {
+      if (rule.matches(file)) {
+        for (const project of rule.projects) {
+          extra.add(project);
+        }
+      }
     }
   }
 
