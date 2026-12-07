@@ -1,0 +1,80 @@
+---
+title: Inbox & automations
+description: "Answer comments, reviews, mentions, and direct messages across 13 platform adapters and 9 DM networks, manage CRM contacts, and run broadcasts, sequences, and chat workflows."
+sidebar:
+  icon: inbox
+---
+
+The unified **Inbox** (**Inbox** in the workspace sidebar) brings together comments, reviews, mentions, direct messages, contacts, broadcasts, drip sequences, and multi-step chat workflows across **13 platform adapters** and **9 direct-messaging networks**.
+
+Every member can read inbox threads. Editors, Admins, and Owners can reply, moderate, manage contacts/labels, and send broadcasts; Owners and Admins configure automation rules and ad/messaging channels.
+
+## Comments, reviews & mentions [#comments]
+
+Peal syncs replies, comments, reviews, and mentions across connected channels (`PEAL_INBOX_PLATFORMS`):
+
+| Platform                   | Comments / reviews                                    | Moderation & automations                                               |
+| -------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------- |
+| Facebook Pages & Instagram | Post comments (plus private DM replies within 7 days) | Reply, hide/delete moderation, public + private-DM comment automations |
+| Threads                    | Post replies                                          | Public reply + comment automations                                     |
+| Bluesky & Mastodon         | Post replies & mentions                               | Reply, hide/moderate (where supported), Mastodon comment automations   |
+| X                          | Post replies & mentions                               | Reply (metered under X API billing on Peal Cloud)                      |
+| LinkedIn company pages     | Page post comments                                    | Public reply + comment automations                                     |
+| YouTube                    | Video comments                                        | Public reply + comment automations                                     |
+| TikTok Business            | Video comments                                        | Public reply + comment automations                                     |
+| Google Business Profile    | Location reviews (comments not supported by GBP)      | Public review reply                                                    |
+
+Synced inbox items are retained for {{keep-inbox-en}} after collection (sync window: {{keep-inbox-window-en}}). Unpublishing a post stops future comment syncing while keeping previously collected threads.
+
+## Direct messages (9 networks) [#messages]
+
+Peal handles inbound and outbound direct messages across **9 networks**, enforcing each platform's reply-window rules:
+
+| Network                                                       | Inbound & outbound DMs                                                 | Reply window & cold-start rules                                                                                                          |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| **Mastodon**, **Bluesky**, **Telegram Bot**, **X**, **Slack** | Yes                                                                    | Cold-start outbound messages allowed; Slack also captures bot mention threads via Events API; X DMs count under X API billing            |
+| **Facebook Messenger** & **Instagram**                        | Yes (Instagram must be connected via a Page, not a business portfolio) | 24-hour standard reply window; optional 7-day human-agent extension in web app where enabled; 1 private reply to a comment within 7 days |
+| **WhatsApp Business**                                         | Yes (inbox-only channel; no feed posting)                              | 24-hour customer service window; approved Meta message templates outside 24 hours                                                        |
+| **TikTok Business**                                           | Yes                                                                    | 48-hour reply window, up to 10 consecutive outbound messages                                                                             |
+
+<Callout
+  type="warning"
+  title="Never resend an unconfirmed outbound message blindly"
+>
+  When a messaging platform times out after a send request, Peal marks the
+  outbound message `unconfirmed` instead of resending automatically. Check the
+  thread on the platform before sending again.
+</Callout>
+
+Delivery, read, and failure receipts update thread state automatically and emit `message.received`, `message.delivered`, `message.read`, `message.failed`, `mention.received`, and `review.received` webhook events.
+
+## Contacts CRM & labels [#contacts]
+
+Every person who messages or interacts with a channel resolves into a workspace **Contact** with:
+
+- Unified profile identities across connected channels
+- Custom fields (`/api/v1/custom-fields`) for structured attributes (CRM IDs, tier, opt-in status)
+- Conversation and Messenger Page **labels** (`/api/v1/labels`) for routing, filtering, and broadcast segmentation
+- Built-in **Inbox Analytics** (`/api/v1/inbox-analytics`) tracking response times, volume, and resolution rates
+
+## Broadcasts [#broadcasts]
+
+Send one-to-many outbound direct messages to filtered contact segments on supported messaging networks from **Inbox -> Broadcasts** (or `/api/v1/broadcasts`). Broadcasts respect per-platform windows (for example, approved templates on WhatsApp outside 24 hours) and count toward your workspace's outbound message meter on billing-enabled instances.
+
+## Comment rules, sequences & chat workflows [#automations]
+
+Automate recurring inbox responses with three built-in engines:
+
+- **Comment automations**: match keywords or intents on comments across **7 platforms** (Facebook, Instagram, LinkedIn, Mastodon, Threads, TikTok, YouTube) to send public replies — and private DM follow-ups on Facebook and Instagram.
+- **Drip sequences** (`/api/v1/sequences`): enroll contacts in timed multi-step follow-up messages with automatic exit conditions.
+- **Multi-step chat workflows** (`/api/v1/workflows`): build versioned conversational flows with branching, dry-run testing, version restore, and execution telemetry (`workflow.run.started`, `workflow.run.completed`, `workflow.run.failed`).
+- **Workspace automations** (`/api/v1/automations`): event- and schedule-driven rules with approval gates and reusable templates.
+
+## Public HTTP API (89 endpoints) [#api]
+
+Every inbox, contact, label, mention, review, broadcast, sequence, workflow, and inbox analytics surface is exposed under `/api/v1` (**89 inbox/CRM/broadcast operations** plus **56 automation/sequence/workflow operations** in the [API Reference](/reference)):
+
+- Comments, reviews & mentions: `/api/v1/comments`, `/api/v1/reviews`, `/api/v1/mentions`, `/api/v1/comment-automations`
+- Direct messages & broadcasts: `/api/v1/messages`, `/api/v1/broadcasts`
+- Contacts & labels: `/api/v1/contacts`, `/api/v1/custom-fields`, `/api/v1/labels`, `/api/v1/inbox-analytics`
+- Automations: `/api/v1/automations`, `/api/v1/sequences`, `/api/v1/workflows` (see [PealAPI automations](/pealapi/automations))

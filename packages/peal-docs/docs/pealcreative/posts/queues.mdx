@@ -1,0 +1,69 @@
+---
+title: Queues, recycling & feeds
+description: "Schedule automatically with weekly queues, recycle evergreen posts with text variants, trigger like-based follow-ups, and publish from RSS, Atom, or JSON feeds."
+sidebar:
+  icon: list-ordered
+---
+
+Automate recurring publishing without picking every date by hand using **queues**, **evergreen recycling**, **like-triggered follow-ups**, and **web feeds**.
+
+## Queues [#queues]
+
+A **queue** defines weekly time slots in a workspace time zone (up to 20 queues per workspace, 100 slots per queue) bound to selected channels or one [channel set](/pealcreative/posts/organise#sets). Manage queues under **Settings -> Queues**.
+
+Contributors and above can manage queues (`post:update`). Scheduling into a queue requires scheduling rights (`post:schedule`).
+
+### Add a post to a queue [#add-to-queue]
+
+In the composer, open **When -> Add to queue** and choose a queue (the default queue is preselected). Peal assigns the next free slot atomically at submission time so concurrent additions never collide.
+
+- Slots follow the queue's time zone and daylight saving rules.
+- Unscheduling, cancelling, or manually moving a queued post frees its slot immediately.
+- Queued posts count toward the billing month of their assigned slot; Peal refuses the post if no slot is free within 366 days.
+
+### Reshuffle waiting posts [#reshuffle]
+
+After editing a queue's slots or time zone, select **Move the waiting posts onto the new slots** in **Settings -> Queues** (or call `POST /api/v1/queues/{queueId}/reshuffle`). Every waiting post shifts in chronological order onto the updated slots while keeping its copy, targets, and pending approval status.
+
+Programmatic queue endpoints (`/api/v1/queues`, `next-slot`, `preview`, `reshuffle`) are documented in [PealAPI queues](/pealapi/posting/queues).
+
+## Evergreen recycling [#recycling]
+
+Open any scheduled or published post and select **Repeat** to create a recycling rule (up to 100 active rules per workspace, one per source post). Manage rules in **Settings -> Repeating posts** or via `/api/v1/recycling` (7 endpoints in [API Reference](/reference)).
+
+| Setting        | Options                                                                    |
+| -------------- | -------------------------------------------------------------------------- |
+| Interval       | Every `1`–`365` days, `1`–`52` weeks, or `1`–`12` months                   |
+| Stop condition | After `2`–`100` total posts or on an end date (100 posts max)              |
+| Queue          | Optional — place each generated post on a queue's next free slot           |
+| Text variants  | Up to 10 rotating opening-part variants to avoid platform duplicate blocks |
+
+Peal generates the next post as soon as the previous one's time passes so the calendar always shows one occurrence ahead. Rules stop automatically (with a notification) if the starter loses permissions, all channels disconnect, a platform rejects the variant, quota runs out, or the queue is deleted. Fix the cause and select **Resume**.
+
+## Like-triggered follow-ups [#follow-ups]
+
+A **follow-up rule** posts a reply comment under your post or reposts it once its analytics count reaches your chosen like threshold within 7 days of publishing. Create rules on a specific post (**Follow up**) or for every future post on a channel in **Settings -> Follow-ups**.
+
+| Platform | Auto-reply comment                                       | Auto-repost                               |
+| -------- | -------------------------------------------------------- | ----------------------------------------- |
+| Bluesky  | Yes                                                      | Yes (requires reconnect for repost scope) |
+| Mastodon | Yes                                                      | Yes (boost)                               |
+| X        | Yes (when `X_THREADS` is enabled; X meters it as a post) | No                                        |
+| LinkedIn | No (forbidden by platform terms)                         | No                                        |
+
+Rules trigger off Peal's regular [analytics](/pealcreative/engage/analytics) sync (hourly for 48 hours, then daily), cap at 10 follow-ups per channel per day, respect workspace approval policies, and never double-send an `unconfirmed` reply.
+
+## RSS, Atom & JSON feeds [#feeds]
+
+Connect up to **10 public HTTPS feeds** (RSS 2.0, Atom 1.0, JSON Feed 1.1) under **Settings -> Feeds** or via `/api/v1/feeds` (10 endpoints in [API Reference](/reference)):
+
+- **Template**: compose post copy from `{title}`, `{link}`, and `{summary}` (plain text, max 280 characters). Select **Preview** to inspect the latest 3 items without creating posts.
+- **Image import**: optionally import each item's enclosure or media image into the Media library with the item title as alt text.
+- **Mode**: create **drafts** (default) or assign straight to a **queue** (items refused by a channel fall back to drafts with the reason). Feeds never publish immediately.
+- **Polling & safety**: Peal polls hourly with conditional requests (`ETag`/`Last-Modified`), imports only items published after the feed was added, caps at 3 posts per run / 12 per day, and stops after 7 consecutive days of errors or `410 Gone`.
+
+<Callout type="warning" title="Queue-mode feeds schedule items unread">
+  Items routed to a queue enter your schedule automatically (subject to your
+  workspace approval policy). Pause a feed before migrating a blog's item IDs so
+  existing posts are not re-imported.
+</Callout>

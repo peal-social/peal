@@ -1,0 +1,39 @@
+---
+title: Notifications
+description: "Configurez vos notifications dans l'application, vos alertes par e-mail, le routage par rôle et le résumé hebdomadaire du lundi sur tous vos espaces."
+sidebar:
+  icon: bell
+---
+
+**Notifications** regroupe dans un fil personnel les événements de tous vos espaces de travail (**Avatar -> Notifications** ou **Paramètres -> Personnel -> Notifications**). La pastille se rafraîchit toutes les 30 secondes et au retour sur l'onglet.
+
+## Routage des événements par rôle [#events]
+
+| Domaine                             | Événements couverts                                                                                                                                          | Destinataires                                                                                                                                                                   |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Publications et automatisations** | Publiée, échouée, `unconfirmed` (à vérifier), arrêt d'une règle de répétition, flux, suivi ou réponse                                                        | Auteur de la publication/règle + éditeurs/administrateurs/propriétaires abonnés à toutes les publications (les publications créées par API préviennent tous les planificateurs) |
+| **Relecture et approbations**       | Demande d'approbation, approuvée, modifications demandées, commentaire                                                                                       | Approbateurs (Propriétaire/Administrateur/Éditeur) pour les demandes ; auteur, demandeur et commentateurs pour le suivi                                                         |
+| **Canaux et webhooks**              | Jeton expiré ou proche d'expiration, messages privés désactivés, échecs définitifs ou désactivation automatique d'un webhook (`410 Gone` / 5 jours d'échecs) | Propriétaires et administrateurs                                                                                                                                                |
+| **Publicités et mises en avant**    | État d'une mise en avant, dépense `unconfirmed`, reconnexion d'une régie publicitaire                                                                        | Propriétaires (mises en avant) ; propriétaires et administrateurs (reconnexion régie)                                                                                           |
+| **Commentaires boîte de réception** | Nouveaux commentaires sous une publication (1 alerte/publication/jour max, nombre uniquement)                                                                | Auteur + personnes chargées des commentaires abonnées à toutes les publications                                                                                                 |
+
+Clôturer ou republier une publication `unconfirmed` marque automatiquement ses notifications lues et annule les e-mails non encore partis.
+
+## Préférences d'e-mail [#email]
+
+Réglez vos alertes personnelles dans **Paramètres -> Personnel -> Notifications par e-mail** (appliqué à tous vos espaces, dans la langue de votre compte) :
+
+- **Activées par défaut** : publications échouées ou `unconfirmed`, arrêt d'une règle de répétition/flux/suivi/commentaire, approbations et commentaires de relecture, reconnexions de canaux et échecs définitifs de livraisons webhook (1/jour max par endpoint).
+- **Désactivées par défaut** : publications réussies, alertes quotidiennes de nouveaux commentaires, **suivre toutes les publications** (pas seulement les vôtres) et résumé hebdomadaire.
+- **Toujours envoyées (non désactivables)** : désactivation automatique d'un endpoint webhook, alertes de dépenses/mises en avant et reconnexion de régie publicitaire.
+
+## Résumé hebdomadaire [#digest]
+
+Activez **Début de semaine** pour recevoir chaque lundi (à partir de `06:19 UTC`) un bilan pour chaque espace consultable ayant eu une activité la semaine passée ou à venir : compteurs publiées/échouées/planifiées/en attente, aperçus des premières publications et engagement total. Désabonnez-vous en un clic depuis le pied de l'e-mail ou vos préférences.
+
+## Accès en ligne de commande [#api]
+
+Les notifications étant personnelles (hors espace), elles ne figurent ni dans `/api/v1` ni dans MCP. Gérez-les en CLI après `peal login` :
+
+- `peal notifications list` / `unread` / `mark-read` / `mark-all-read`
+- `peal notifications choices get` / `choose-preferences`

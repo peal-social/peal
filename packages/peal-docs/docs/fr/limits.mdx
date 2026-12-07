@@ -1,0 +1,60 @@
+---
+title: Capacités et limites
+description: "Couverture des plateformes, limites de téléversement média, plafonds Studio, limites de débit API, webhooks et quotas de stockage."
+sidebar:
+  icon: gauge
+  order: 5
+---
+
+Peal applique les mêmes limites techniques dans PealCreative et PealAPI. Les règles propres à chaque réseau (longueur de texte, médias, formats) sont directement générées depuis le contrat de publication sur les pages [Plateformes](/pealcreative/channels/platforms).
+
+## Couverture des plateformes [#platforms]
+
+| Surface                                                  | Réseaux pris en charge                                                                                                                                |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Publication sociale et discussion (15)                   | Mastodon, Bluesky, Threads, X, LinkedIn, Facebook, Instagram, TikTok, YouTube, Pinterest, Snapchat, Google Business Profile, Discord, Telegram, Slack |
+| Articles de blog et sites web (4)                        | WordPress auto-hébergé, WordPress.com, DEV, Hashnode (application web, CLI et MCP)                                                                    |
+| Messagerie directe (9)                                   | Mastodon, Bluesky, Facebook Messenger, Instagram, WhatsApp Business, Telegram, X, TikTok Business, Slack                                              |
+| Boîte de réception commentaires et avis (13 adaptateurs) | Bluesky, Mastodon, Facebook, Instagram, Threads, X, LinkedIn, YouTube, Google Business Profile (avis), TikTok, ainsi que WhatsApp, Telegram et Slack  |
+| Régies publicitaires (9)                                 | Meta, Google, LinkedIn, TikTok, Pinterest, X, Reddit, Snapchat, Microsoft                                                                             |
+
+WhatsApp Business se connecte uniquement comme canal de boîte de réception (sans publication de fil).
+
+## Limites médiathèque et Studio [#media]
+
+| Type de fichier               | Formats                            | Limite                                     |
+| ----------------------------- | ---------------------------------- | ------------------------------------------ |
+| Images                        | JPEG, PNG, GIF, WebP               | 16 Mio                                     |
+| Vidéos                        | MP4, QuickTime (`.mov`)            | 1 Gio                                      |
+| Documents (LinkedIn)          | PDF                                | 100 Mio, jusqu'à 300 pages                 |
+| Audio                         | MP3, M4A, WAV                      | 100 Mio                                    |
+| Texte alternatif              | Texte brut                         | 2 000 caractères                           |
+| Rendu chronologique Studio    | JSON Shotstack Edit                | Jusqu'à 20 pistes, 200 clips, 300 secondes |
+| Créateur de vidéo diaporama   | Images + voix off                  | 2 à 10 images                              |
+| Import par URL distante       | HTTPS port par défaut, hôte public | Délai de 90 secondes, 3 redirections max   |
+| Analyses / imports simultanés | Par espace / par serveur           | 2 par espace, 8 par serveur                |
+
+## API, webhooks et import groupé [#api]
+
+| Surface                                                      | Limite                                                                                                            |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| Débit API (avec moyen de paiement ou facturation désactivée) | {{api-with-fr}} requêtes/minute partagées entre API HTTP, CLI et MCP (jusqu'à {{api-on-request-fr}} sur demande)  |
+| Débit API (espace gratuit sans carte)                        | {{api-without-fr}} requêtes/minute                                                                                |
+| Conservation des clés d'idempotence                          | 30 jours après exécution, verrou en cours de 60 secondes (`1` à `255` caractères)                                 |
+| Protection anti-doublon                                      | 23 heures par canal et empreinte de contenu                                                                       |
+| Import groupé CSV                                            | Jusqu'à 100 lignes par fichier                                                                                    |
+| Points de terminaison webhook                                | 10 par espace, 5 en-têtes personnalisés, 50 filtres de comptes sociaux                                            |
+| Livraison webhook                                            | Délai de 15 secondes, 8 tentatives sur ~24 heures, désactivation automatique après 5 jours d'échecs ou `410 Gone` |
+
+## Facturation et quotas de stockage [#billing]
+
+Sur une instance facturée, les tarifs et quotas proviennent de la [grille tarifaire](/pealcreative/workspace/billing) :
+
+- **Palier gratuit** : jusqu'à {{free-accounts}} comptes connectés, {{free-storage-fr}} de stockage média, {{messages-allowance-fr}} messages sortants par mois et {{ads-allowance-fr}} publicités gérées par mois sans moyen de paiement.
+- **Avec moyen de paiement** : {{storage-per-account-fr}} de stockage média par compte connecté (minimum {{storage-minimum-fr}} sur le compte de facturation), facturé par compte-jour sur un mois de {{days-per-month}} jours.
+
+## Étapes suivantes [#next]
+
+- Comparez les limites de texte et de médias par réseau dans [Plateformes](/pealcreative/channels/platforms).
+- Consultez les en-têtes de limite de débit dans [Conventions de l'API](/pealapi/conventions).
+- Consultez les règles de facturation à l'usage dans [Forfaits et facturation](/pealcreative/workspace/billing).

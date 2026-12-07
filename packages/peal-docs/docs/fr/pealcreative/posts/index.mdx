@@ -1,0 +1,80 @@
+---
+title: Rédiger une publication
+description: "Composez une publication une fois, adaptez le texte, les médias ou les options par canal, ajoutez fils, premiers commentaires, sondages, stories ou reels, et prévisualisez chaque cible."
+sidebar:
+  icon: square-pen
+---
+
+Une **publication** rassemble un texte, des médias et des options communs à un ou plusieurs canaux, avec des variantes facultatives par canal. Peal vérifie les limites des plateformes lors de la planification ou dans **Aperçu**, afin que vos brouillons restent libres d'édition.
+
+## Rôles et permissions [#roles]
+
+| Rôle                                  | Droits sur les publications                                                                                                                              |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Propriétaire, Administrateur, Éditeur | Créer, modifier, planifier, déplacer, annuler, dépublier, republier, clôturer un statut `unconfirmed` et supprimer tout brouillon                        |
+| Contributeur                          | Créer et modifier des brouillons, supprimer les siens et soumettre pour approbation lorsque les [approbations](/pealcreative/posts/review) sont activées |
+| Lecteur                               | Lecture seule                                                                                                                                            |
+
+Tous les rôles sauf Lecteur peuvent utiliser l'[assistant de rédaction](/pealcreative/posts/assistant).
+
+## Rédiger et personnaliser par canal [#write]
+
+Ouvrez **Publications -> Nouvelle publication** pour créer un brouillon :
+
+- **Canaux** : sélectionnez des comptes individuels, une plateforme ou un [groupe de canaux](/pealcreative/posts/organise#sets). Les canaux désactivés ou à reconnecter sont exclus.
+- **Texte commun et variantes** : rédigez dans **Texte pour tous les canaux**. Sous **Chaque canal**, choisissez **Écrire son propre texte** pour personnaliser un canal, ou cochez **Ses propres médias** pour lui associer des fichiers distincts.
+- **Médias** : joignez des fichiers prêts de la [Médiathèque](/pealcreative/media) ou collez/déposez directement vos fichiers dans le compositeur.
+- **Aperçus en direct** : activez **Aperçu** pour lancer la validation serveur (identique à `POST /api/v1/validate`) et contrôler le texte final, la signature, les médias et les compteurs. Consultez les règles exactes par réseau sur [Plateformes](/pealcreative/channels/platforms).
+
+<Callout type="info" title="Les brouillons ne bloquent pas sur les limites">
+  Enregistrez librement un brouillon même s'il dépasse une limite ou manque une
+  option obligatoire. Peal contrôle toutes les règles au moment de la
+  planification ou de la publication.
+</Callout>
+
+## Fils (threads) [#threads]
+
+Sélectionnez **Ajouter une partie** pour ajouter jusqu'à 24 parties après la publication initiale. Chaque partie possède son texte, ses médias et un délai facultatif (de 1 minute à 24 heures).
+
+- **Réseaux compatibles** : **X**, **Bluesky** et **Mastodon** publient chaque partie en réponse à la précédente. (Sur X, les applications en libre-service peuvent exiger une mention ou citation sauf si l'opérateur désactive `X_THREADS`.)
+- **Sécurité en cas d'échec** : les parties partent dans l'ordre. Si une partie échoue, Peal s'arrête et **Republier** ne renvoie que les parties non publiées. Si une partie passe à `unconfirmed` et que vous la confirmez manuellement, Peal arrête la suite (`target_status_conflict`) faute d'identifiant distant pour y répondre.
+
+Les statistiques et le permalien suivent la première partie.
+
+## Premiers commentaires [#first-comment]
+
+Sur les **Pages Facebook**, **Instagram**, les **pages entreprise LinkedIn** (connectées par un administrateur) et **YouTube** (vidéos hors contenu pour enfants), une unique partie suivante est publiée en **premier commentaire** texte seul (sans média, incompatible avec les stories et reels).
+
+Les premiers commentaires utilisent la permission de réponse aux commentaires (`PEAL_INBOX_PLATFORMS`). Si la publication réussit mais que le commentaire échoue, la publication reste en ligne (**Partiellement publiée**) et vous pouvez soit **Republier** le commentaire seul, soit **Publier sans premier commentaire**.
+
+## Sondages [#polls]
+
+Sélectionnez **Ajouter un sondage** pour joindre 2 à 4 choix à la première partie (incompatible avec des médias) :
+
+| Plateforme | Choix                        | Durée                                  | Choix multiples |
+| ---------- | ---------------------------- | -------------------------------------- | --------------- |
+| X          | 2 à 4 (25 caractères chacun) | 5 minutes à 7 jours                    | Non             |
+| Mastodon   | 2 à 4 (50 caractères chacun) | 5 minutes à ~30 jours (défaut serveur) | Oui             |
+| Threads    | 2 à 4 (25 caractères chacun) | Définie par Threads                    | Non             |
+
+## Options plateforme et miniatures [#options]
+
+Lorsqu'un réseau demande des champs supplémentaires (titre YouTube et **Pour les enfants**, confidentialité TikTok ou tableau Pinterest), la ligne du canal signale les champs requis manquants. Copiez vos réglages vers les autres canaux de la même plateforme en un clic (les réglages TikTok et les ressources propres à un compte comme les tableaux Pinterest restent par canal).
+
+Chaque page [Plateformes](/pealcreative/channels/platforms) détaille toutes ses options. Les miniatures et couvertures personnalisées doivent être des fichiers prêts de la médiathèque et ne peuvent pas être supprimées tant qu'une publication planifiée les utilise.
+
+## Stories et reels [#formats]
+
+Sur Instagram et Facebook, choisissez explicitement **Format** — Peal ne devine jamais le format d'après le ratio :
+
+| Format    | Réseau    | Médias acceptés                                                      | Texte envoyé ?         |
+| --------- | --------- | -------------------------------------------------------------------- | ---------------------- |
+| **Story** | Instagram | 1 JPEG (8 Mio max) ou 1 vidéo MP4/MOV (3–60 s, 100 Mio max)          | Non                    |
+| **Story** | Facebook  | 1 JPEG/PNG/GIF (10 Mio max) ou 1 MP4 vertical 9:16 (540 px+, 3–60 s) | Non                    |
+| **Reel**  | Facebook  | 1 MP4 vertical 9:16 (540 px+, 3–90 s)                                | Oui (avec Titre vidéo) |
+
+Les stories expirent après 24 heures, n'ont ni légende, ni fil, ni statistiques, ni commentaires, ni mise en avant, et sont dédupliquées sur le seul fichier. Meta exige 24 à 60 ips et limite à 30 reels par Page sur 24 heures ; Peal surveille le traitement Meta jusqu'à 10 minutes puis passe la cible à `unconfirmed` plutôt que de renvoyer.
+
+## Publication programmatique [#api]
+
+L'[API HTTP](/pealapi/posting) (`POST /api/v1/posts`), le SDK TypeScript, la CLI et MCP appliquent exactement les mêmes validations et politiques d'approbation. Voir [Publier avec PealAPI](/pealapi/posting).

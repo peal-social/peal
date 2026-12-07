@@ -1,0 +1,43 @@
+---
+title: Websites & articles
+description: "Connect WordPress, WordPress.com, DEV, or Hashnode and publish formatted articles with featured images, tags, and categories."
+sidebar:
+  icon: newspaper
+---
+
+Connect a **website** to publish long-form **articles** (title, rich body, excerpt, tags, categories, and featured image) under **Blogs** in the workspace sidebar. Each connected website counts as one account on per-account billing.
+
+## Supported platforms & limits [#sites]
+
+| Platform                                                                          | Connection method                          | Title     | Tags             | Categories | Target states                                  | Unpublish behavior       |
+| --------------------------------------------------------------------------------- | ------------------------------------------ | --------- | ---------------- | ---------- | ---------------------------------------------- | ------------------------ |
+| Self-hosted [WordPress](/pealcreative/channels/platforms/wordpress) (5.7+, HTTPS) | Site URL + username + Application Password | 500 chars | 20               | 20         | Publish, draft, or schedule on site            | Moves to site trash      |
+| [WordPress.com](/pealcreative/channels/platforms/wordpress-com) (& Jetpack)       | WordPress.com OAuth                        | 500 chars | 20               | 20         | Publish, draft, or schedule on site            | Moves to site trash      |
+| [DEV](/pealcreative/channels/platforms/devto)                                     | API key                                    | 128 chars | 4 (alphanumeric) | None       | Publish, draft, or schedule on site            | Reverts to draft on DEV  |
+| [Hashnode](/pealcreative/channels/platforms/hashnode) (Pro plan)                  | Personal access token + publication URL    | 500 chars | 15               | None       | Publish or draft (schedule via Peal send time) | Removes from publication |
+
+WordPress receives sanitized HTML generated from the editor; DEV and Hashnode receive Markdown. Peal uploads embedded and featured images to the target site once before publishing.
+
+## Connect a self-hosted WordPress site [#connect]
+
+1. In WordPress (5.7+ over public HTTPS), open **Users -> Profile** for an **Author**, **Editor**, or **Administrator** and create an **Application Password** named `Peal`.
+2. In Peal under **Channels -> WordPress website**, enter the site home URL (`https://blog.example.com`), username, and application password.
+
+Peal discovers the REST API from the home page, verifies publish/upload rights, and stores the password encrypted (never sent off-origin). If your host strips HTTP `Authorization` headers, enable header passthrough. On self-hosted Peal instances reaching private blogs, configure `PEAL_OUTBOUND_ALLOWED_HOSTS` ([Environment variables](/pealapi/self-hosting/environment-variables)).
+
+## Write, schedule & update articles [#send]
+
+Open **Blogs**, select a connected website, and select **New article**.
+
+- **Target state**: publish immediately on the site, save as a remote draft, or schedule remotely on the site (for Hashnode, pick **Published at once** with a Peal send time).
+- **Updates & unpublishing**: **Update on the site** overwrites remote content in place without re-uploading existing images. **Unpublish** removes or trashes the remote post according to the table above. Deleting an article in Peal leaves the live remote post intact.
+- **Safety & rate limits**: if a remote response drops, Peal searches the user's posts by exact title and marks ambiguous results **To check** instead of double-posting. DEV writes are paced at 1/second (10 image uploads/hour default).
+- **Approvals**: articles do not support review links yet; in workspaces with approvals enabled, members whose posts require approval can draft articles only.
+
+## CLI, MCP & webhooks [#api]
+
+Articles do not have `/api/v1` REST endpoints yet. Automate articles via:
+
+- **CLI**: `peal blogs` (`create-article`, `edit-article`, `schedule-article`, `retry-article`, `unschedule-article`, `delete-article`, `update-article`, `unpublish-article`, `list`, `details get`)
+- **MCP**: `blogs_*` tools (create, schedule, retry, unschedule, update; never delete or unpublish)
+- **Webhooks**: `article.published` and `article.failed`

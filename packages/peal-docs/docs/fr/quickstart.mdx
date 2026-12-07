@@ -1,71 +1,67 @@
 ---
 title: Démarrage rapide
-description: Créer un espace de travail, connecter un compte, puis écrire, programmer et suivre votre première publication, dans l’application.
+description: "Planifiez votre première publication dans PealCreative ou automatisez-la avec PealAPI en cinq minutes."
 sidebar:
   icon: rocket
   order: 2
 ---
 
-Vous allez passer d’un nouveau compte à votre première publication programmée, dans l’application web. Il vous faut un compte sur l’une des [plateformes](/platforms) où Peal publie. Chaque étape renvoie au guide qui en dit plus.
+Passez d'un nouvel espace de travail à votre première publication planifiée dans l'application web (`PealCreative`), ou démarrez directement par le code avec `PealAPI`. Il vous faut au moins un compte sur l'une des [15 plateformes de publication](/pealcreative/channels/platforms).
+
+## Application web (PealCreative) [#web-app]
 
 <Steps>
   <Step title="Créer un espace de travail">
-    Cliquez sur **Créer un compte**, ou connectez-vous. Peal crée votre premier
-    espace de travail et l’ouvre. Un espace de travail réunit les canaux, les
-    publications et les membres d’une équipe, et vous pourrez y inviter des
-    personnes plus tard ([Paramètres de l’espace de
-    travail](/guides/workspace)).
+    Créez un compte ou connectez-vous. Peal crée automatiquement votre premier
+    espace. Invitez vos collègues et gérez les rôles plus tard dans
+    [Paramètres de l'espace](/pealcreative/workspace).
   </Step>
   <Step title="Connecter un canal">
-    Cliquez sur **Canaux** dans la barre latérale de l’espace de travail, puis
-    sur le bouton **Connecter** de la plateforme, comme **Connecter Bluesky**.
-    Connectez-vous sur la plateforme et autorisez Peal. Le compte devient un
-    canal sur lequel l’espace de travail publie. La [page de chaque
-    plateforme](/platforms) dit ce qu’elle demande.
+    Ouvrez **Canaux** dans la barre latérale (ou appuyez sur `⌘K`) et choisissez
+    une plateforme. Autorisez Peal sur le réseau pour ajouter le compte comme
+    canal ([Connecter des canaux](/pealcreative/channels)).
   </Step>
-  <Step title="Écrire une publication">
-    Cliquez sur **Publications** dans la barre latérale, puis sur **Nouvelle
-    publication**. Sélectionnez les canaux où elle part, et saisissez son texte.
-    Vous voyez la limite de chaque plateforme et un aperçu par canal pendant la
-    saisie, et vous pouvez donner à un canal son propre texte ([Écrire une
-    publication](/guides/posts)).
+  <Step title="Rédiger une publication">
+    Ouvrez **Publications -> Nouvelle publication**, choisissez vos canaux et
+    saisissez votre texte. Les compteurs appliquent les limites de chaque réseau
+    et vous pouvez personnaliser le texte, les médias ou les options par canal
+    ([Rédiger une publication](/pealcreative/posts)).
   </Step>
-  <Step title="La programmer">
-    Cliquez sur **Quand**, réglez la date, l’heure et le fuseau horaire, puis
-    cliquez sur **Programmer**. Pour l’envoyer tout de suite, cliquez plutôt sur
-    **Publier maintenant**. La publication apparaît sur le calendrier, que
-    **Publications** affiche depuis **Affichage** ([Programmer une
-    publication](/guides/posts/schedule#calendar)).
+  <Step title="Planifier ou publier">
+    Ouvrez **Quand**, choisissez la date, l'heure et le fuseau horaire, puis
+    validez **Planifier** (ou **Publier maintenant**). Les publications
+    apparaissent sur le calendrier
+    ([Planifier des publications](/pealcreative/posts/schedule)).
   </Step>
-  <Step title="La suivre">
-    Une fois la publication partie, ouvrez-la depuis le calendrier. Pour chaque
-    canal, sa page montre son état, l’adresse de la publication sur la
-    plateforme, ou pourquoi elle a échoué ([Suivre une
-    publication](/guides/posts/schedule#follow-up)). La cloche vous dit comment
-    elle s’est passée, et un e-mail aussi si vous le demandez
-    ([Notifications](/guides/workspace/notifications)).
+  <Step title="Suivre les résultats">
+    Ouvrez la publication après l'envoi pour consulter le permalien, le statut ou
+    la raison d'échec de chaque cible, puis suivez les performances dans
+    [Statistiques](/pealcreative/engage/analytics).
   </Step>
 </Steps>
 
-## Ensuite [#next]
+## Code et agents (PealAPI) [#api]
 
-Vous pouvez maintenant laisser Peal remplir vos créneaux, obtenir l’accord d’un client, ou publier depuis votre propre code :
+Pour planifier des publications, envoyer des médias, répondre aux messages ou gérer des publicités par code, créez une clé d'API dans **Paramètres -> Clés d'API** (`peal_...`) puis suivez le [Démarrage rapide PealAPI](/pealapi/quickstart).
 
 <CardGroup cols={2}>
-  <Card title="Files" href="/guides/posts/queues" icon="list-ordered">
-    Remplir pour vous les créneaux d’un canal.
+  <Card title="Démarrage rapide API" href="/pealapi/quickstart" icon="terminal">
+    Authentifiez-vous, envoyez un média et planifiez votre première publication
+    avec `@peal-social/sdk` ou `curl`.
+  </Card>
+  <Card title="Connecter des canaux" href="/pealcreative/channels" icon="cable">
+    Connectez des comptes sociaux, des blogs ou WhatsApp Business, ou partagez
+    un lien de connexion hébergé.
   </Card>
   <Card
-    title="Relecture et approbation"
-    href="/guides/posts/review"
-    icon="circle-check"
+    title="Files et recyclage"
+    href="/pealcreative/posts/queues"
+    icon="list-ordered"
   >
-    Montrer une publication à un client avant qu’elle parte.
+    Remplissez automatiquement des créneaux hebdomadaires, recyclez vos
+    publications ou importez des flux RSS/Atom/JSON.
   </Card>
-  <Card title="Statistiques" href="/guides/engage/analytics" icon="chart-line">
-    Voir comment vos publications se sont passées.
-  </Card>
-  <Card title="Démarrage rapide de l’API" href="/api-quickstart" icon="code">
-    Publier depuis votre propre code.
+  <Card title="MCP et agents IA" href="/pealapi/mcp" icon="bot">
+    Connectez Claude, Cursor, Codex ou vos agents en MCP Streamable HTTP.
   </Card>
 </CardGroup>

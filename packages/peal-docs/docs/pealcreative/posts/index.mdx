@@ -1,0 +1,80 @@
+---
+title: Write a post
+description: "Compose a post once, override copy, media, or options per channel, add threads, first comments, polls, or stories/reels, and preview every target."
+sidebar:
+  icon: square-pen
+---
+
+A **post** carries shared text, media, and options across one or more connected channels, with optional per-channel overrides. Peal validates platform limits when you schedule or open **Preview**, so drafts stay free to edit.
+
+## Roles & permissions [#roles]
+
+| Role                 | Post permissions                                                                                                                       |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Owner, Admin, Editor | Create, edit, schedule, reschedule, cancel, unpublish, repost, settle `unconfirmed`, and discard any draft                             |
+| Contributor          | Create and edit drafts, discard own drafts, and submit for approval when workspace [approvals](/pealcreative/posts/review) are enabled |
+| Viewer               | Read only                                                                                                                              |
+
+Every role except Viewer can use the [writing assistant](/pealcreative/posts/assistant).
+
+## Compose & override per channel [#write]
+
+Open **Posts -> New post** to start a draft:
+
+- **Channels**: select individual accounts, a platform group, or a saved [channel set](/pealcreative/posts/organise#sets). Disabled channels and channels needing reconnection are excluded.
+- **Shared copy & per-channel overrides**: write once in **Text for all channels**. Under **Each channel**, select **Write its own** to customize text for a single channel, or tick **Its own, instead of the post's** to give that channel distinct media.
+- **Media**: attach ready files from the [Media library](/pealcreative/media) or paste/drop files straight into the composer.
+- **Live previews**: toggle **Preview** to run server-side validation (matching `POST /api/v1/validate`) and inspect each channel's exact text, signature, media, and platform limit counts. Check per-network text and media rules on [Platforms](/pealcreative/channels/platforms).
+
+<Callout type="info" title="Drafts skip platform validation until scheduling">
+  Save drafts freely even when text exceeds a network's limit or required
+  options are missing. Peal enforces all platform rules when you schedule or
+  publish.
+</Callout>
+
+## Threads [#threads]
+
+Select **Add a part** to attach up to 24 follow-up parts after the opening post. Each part has its own text, media, and optional delay (1 minute to 24 hours).
+
+- **Thread networks**: **X**, **Bluesky**, and **Mastodon** publish each part as a reply to the previous part. (On X, self-serve apps may require author mention/quote permissions unless the operator disables `X_THREADS`.)
+- **Failure safety**: parts publish sequentially. If a part fails, Peal stops and lets you **Post again** from the failed part only — never reposting live parts. If a part becomes `unconfirmed` and you confirm it manually, Peal stops the remaining parts (`target_status_conflict`) because no remote parent ID exists to reply to.
+
+Analytics and the post permalink track the first part.
+
+## First comments [#first-comment]
+
+On **Facebook Pages**, **Instagram**, **LinkedIn company pages** (connected by a page administrator), and **YouTube** (non-kids videos), a single follow-up part publishes as a text-only **first comment** under the post (no media, not supported on stories or reels).
+
+First comments use the inbox comment-reply scope (`PEAL_INBOX_PLATFORMS`). If the post publishes but the first comment fails, the post stays live (**Partly published**) and you can either **Post again** for the comment alone or **Publish without the first comment**.
+
+## Polls [#polls]
+
+Select **Add a poll** to attach 2–4 poll choices to the opening part (cannot be combined with media):
+
+| Platform | Choices             | Duration                               | Multi-select |
+| -------- | ------------------- | -------------------------------------- | ------------ |
+| X        | 2–4 (25 chars each) | 5 minutes to 7 days                    | No           |
+| Mastodon | 2–4 (50 chars each) | 5 minutes to ~30 days (server default) | Yes          |
+| Threads  | 2–4 (25 chars each) | Controlled by Threads                  | No           |
+
+## Platform options & thumbnails [#options]
+
+When a channel requires extra fields (such as YouTube title and **Made for kids**, TikTok visibility, or Pinterest board), its row under **Each channel** flags missing required fields. Copy shared options across multiple channels on the same network in one click (TikTok options and account-specific resources like Pinterest boards stay per channel).
+
+Full option lists live on each [platform page](/pealcreative/channels/platforms). Custom thumbnails and covers must be ready library files; they cannot be deleted while referenced by a scheduled post.
+
+## Stories & reels [#formats]
+
+On Instagram and Facebook, select **Format** explicitly — Peal never guesses format from aspect ratio:
+
+| Format    | Network   | Media accepted                                                     | Caption sent?          |
+| --------- | --------- | ------------------------------------------------------------------ | ---------------------- |
+| **Story** | Instagram | 1 JPEG (max 8 MiB) or 1 MP4/MOV video (3–60s, max 100 MiB)         | No                     |
+| **Story** | Facebook  | 1 JPEG/PNG/GIF (max 10 MiB) or 1 vertical 9:16 MP4 (540px+, 3–60s) | No                     |
+| **Reel**  | Facebook  | 1 vertical 9:16 MP4 (540px+, 3–90s)                                | Yes (plus Video title) |
+
+Stories expire after 24 hours, carry no caption, thread parts, analytics, comments, or boosts, and are deduplicated by file alone. Meta enforces 24–60 fps and a 30-reel/24h API limit per Page; Peal polls Meta processing for up to 10 minutes and marks unresolved renders `unconfirmed` instead of resending.
+
+## Programmatic posting [#api]
+
+The [HTTP API](/pealapi/posting) (`POST /api/v1/posts`), TypeScript SDK, CLI, and MCP enforce the same validation rules and approval policies. For automated workflows, see [PealAPI posting](/pealapi/posting).

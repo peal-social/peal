@@ -1,0 +1,47 @@
+---
+title: Workspace agent
+description: "Chat with Peal's in-app workspace AI agent, save reusable workspace skills, and approve every public mutation before it runs."
+sidebar:
+  icon: bot
+---
+
+The **workspace agent** (`/:workspaceId/agent`) is an in-app chat that reads your workspace, drafts posts, and executes approved actions under your exact workspace role.
+
+## Open & use the agent [#chat]
+
+- Open **Agent** in the workspace sidebar for a full-screen view, or press `⌘J` (`Ctrl+J`) from any page to dock the agent beside your current work.
+- Messages accept up to 8,000 characters. Use `+` -> **File** (`⌘⇧U`) to upload images, videos, or PDFs straight into the Media library and attach them to your prompt.
+- Each tool step appears live while the agent works; select the stop button to halt mid-run while keeping partial output.
+
+## Reusable skills [#skills]
+
+A **skill** saves a name (up to 60 characters) and instructions (up to 8,000 characters) for recurring tasks such as brand voice, review replies, or weekly content plans. Type `/` in the chat box (or open `+` -> **Skill**) to attach up to 3 skills per message; the agent can also load relevant skills automatically.
+
+- **Personal skills**: visible and usable only by you.
+- **Workspace skills**: managed by Owners and Admins in **Settings -> Agent** (`/:workspaceId/settings/agent/skills/:skillId`) and available read-only to all workspace members with agent access.
+
+A member can access up to 100 combined personal and workspace skills per workspace. Deleting a skill is permanent.
+
+## Human-in-the-loop approvals [#changes]
+
+The agent reads workspace data freely (posts, channels, queues, tags, signatures, channel sets, media, analytics, comments, reviews) and creates or edits private drafts.
+
+Before performing any public, irreversible, or externally visible mutation, the agent stops and renders an **approval card**:
+
+- Scheduling, publishing, unpublishing, or deleting a post
+- Replying to a comment or review, moderating a comment, or sending a direct message
+- Approving a post or requesting changes
+
+The card renders exact workspace state (copy, attached media and alt text, polls, thread parts, channel overrides, target channels, and local scheduled time) — not a summary invented by the model. Select **Approve** or **Decline**. If someone edits the underlying post before you click **Approve**, Peal aborts the action and refreshes the card. Pending cards expire after 24 hours or when you send another message.
+
+<Callout type="warning" title="Review every approval card carefully">
+  Approved posts publish to live channels and unpublishing cannot be undone. The
+  agent never manages members, API keys, webhooks, feeds, automations, channel
+  connections, or paid ad spend.
+</Callout>
+
+## Models, limits & privacy [#privacy]
+
+The agent uses your workspace's configured [text provider](/pealcreative/workspace#providers) first, falling back to the instance AI model (which requires a payment method on Peal Cloud). One answer may make up to 8 model calls while inspecting workspace data and retains roughly the latest 120,000 characters of conversation context — start a new chat for a fresh task.
+
+Chats are private to you (invisible to teammates and staff), auto-deleted 90 days after the last message, and deleted immediately when you remove the chat, leave the workspace, or close your account. The in-app agent is available to signed-in web users only — for external AI assistants, connect via [MCP](/pealapi/mcp).

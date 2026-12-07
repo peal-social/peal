@@ -1,0 +1,84 @@
+---
+title: Workspace settings
+description: "Manage workspace roles, invitations, mandatory 2FA, API keys, webhooks, BYO AI & Shotstack providers, audit logs, partner accounts, and workspace deletion."
+sidebar:
+  icon: settings
+---
+
+Each **workspace** isolates its channels, posts, media, inbox, analytics, ads, automations, members, API keys, and webhooks. Open **Settings** in the workspace sidebar to manage workspace configuration (switch the sidebar switcher to **PealAPI** for **API keys**, **Webhooks**, and **Partner** settings).
+
+## Roles & permissions [#roles]
+
+| Role            | Workspace settings & administration                                                                                                                                                              |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Owner**       | Full control: rename, manage all members and owners, invitations, API keys, webhooks, AI/Studio providers, enforce workspace 2FA, read audit logs, authorize ad spend, transfer/delete workspace |
+| **Admin**       | Rename, manage non-owner members, invitations, API keys, webhooks, AI/Studio providers, connect channels/ad accounts, manage billing (except transferring/deleting workspace or enforcing 2FA)   |
+| **Editor**      | View members; create, schedule, approve, and manage posts and inbox replies                                                                                                                      |
+| **Contributor** | View members; write drafts, upload media, and submit posts when approvals are enabled                                                                                                            |
+| **Viewer**      | Read-only access                                                                                                                                                                                 |
+
+A workspace always keeps at least one Owner.
+
+## Members & invitations [#members]
+
+Manage roles and removals under **Settings -> Members**. Invitations (**Invite someone**) expire after 7 days, can be resent or copied, and are rate-limited (100/day per inviter and per workspace, 3/day per workspace to the same address, 20/day global per address).
+
+When a member leaves, is removed, or has their role downgraded, any API keys or partner keys they created that exceed their new permissions are revoked immediately and recorded in the audit log.
+
+## Enforce two-step verification [#require-two-step]
+
+Under **Settings -> Security**, a workspace Owner (signed in personally with TOTP 2FA already enabled on their own account) can require [two-step verification](/pealcreative/workspace/account#two-step) for all members.
+
+<Callout
+  type="warning"
+  title="Members without 2FA lose workspace access immediately"
+>
+  Before activating enforcement, Peal lists all members who have not enrolled
+  2FA. They lose access to the workspace across web, CLI, and MCP
+  (`twoStepRequired`) until they enroll TOTP in their personal account settings.
+  Workspace API keys and partner keys are unaffected.
+</Callout>
+
+## API keys & webhooks [#api-keys]
+
+Under **PealAPI -> Build -> API keys**, Owners and Admins create scoped `peal_` keys (30, 90, or 365 days, or non-expiring; secret shown once). A key can never hold permissions above its creator's role. Keys holding `post:schedule`, `post:publish`, or `post:approve` are flagged **Can schedule and publish posts**.
+
+Under **PealAPI -> Build -> Webhooks**, configure up to **10 HTTPS webhook endpoints** per workspace, inspect 30-day delivery logs, rotate secrets, and resend deliveries ([Webhooks](/pealapi/webhooks)).
+
+## BYO AI & Shotstack providers [#providers]
+
+Under **Settings -> Assistant**, Owners and Admins (or keys with `assistant:configure`) connect workspace-owned provider keys for text, images, video, voice-overs, transcription, and Studio renders:
+
+- **Supported presets**: Anthropic, OpenAI, Google Gemini, Mistral, xAI, Groq, Together AI, DeepSeek, OpenRouter, Cerebras, Fireworks AI, ElevenLabs, fal, **Shotstack** (Production or watermarked Sandbox), plus **Another provider** (any public HTTPS OpenAI-compatible endpoint).
+- **Per-capability model routing**: assign a connected provider and model independently for **Text** (500 req/day, 4 concurrent), **Images** (50/day), **Video** (Google Gemini Veo or xAI Grok Imagine, 20/day), **Voice** (50/day), **Transcription** (50/day), and **Slide videos / Studio** (Shotstack, 20/day).
+- **Strict key isolation**: keys are encrypted per workspace, provider, and exact URL (changing the URL requires re-entering the key). Peal never falls back to the instance model if your provider refuses a request, never logs keys, and exposes zero MCP tools for provider keys.
+
+## Audit logs [#activity]
+
+Peal records every workspace mutation (and refused attempt) across `api`, `rpc` (web app and CLI), `mcp`, and `internal` surfaces — including `action`, `actor`, `targets`, `result`, `reason`, and `requestId` (never post copy or private payloads).
+
+Owners (and keys with `audit-logs:read`) can inspect audit logs in four ways:
+
+- **Web app**: **Settings -> Audit log** (`/:workspaceId/settings/audit-log`)
+- **HTTP API**: `GET /api/v1/audit-logs` (filter by `action` and `actor`, up to 100 per page)
+- **CLI**: `peal audit-logs list`
+- **MCP**: `audit-logs_List_ask`
+
+Audit logs are retained for {{keep-audit-en}}; workspace activity logs are retained for {{keep-activity-en}}.
+
+## Partner accounts & workspace deletion [#partner]
+
+Owners and Admins configure multi-tenant branding (name, logo URL, accent color, allowed return origins) and partner keys under **PealAPI -> Partners -> Partner** ([Embedding Peal](/pealapi/embedding)).
+
+To delete a workspace, an Owner opens **Settings -> Workspace -> Danger zone** and confirms by typing the workspace name.
+
+<Callout type="warning" title="Deleting a workspace is permanent">
+  Channels, posts, media, analytics, inbox history, API keys, and usage records
+  are deleted permanently, and any active Stripe subscription cancels
+  immediately without prorated refund (consumers within 14 days should withdraw
+  first on **Billing**). Download Stripe invoices before deleting.
+</Callout>
+
+## Programmatic workspace reads [#api]
+
+`GET /api/v1/workspace` returns workspace metadata and `GET /api/v1/members` lists workspace members and roles. Workspace creation, renaming, membership changes, and deletion require interactive sessions.

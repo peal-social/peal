@@ -1,127 +1,127 @@
 ---
 title: Glossaire
-description: Les mots qu’emploie Peal, dans l’application, l’API et cette documentation, chacun avec où en lire plus.
+description: "Définitions de référence pour les espaces de travail, canaux, publications, Studio, boîte de réception, automatisations, régies publicitaires et primitives API de Peal."
 sidebar:
   icon: book-a
-  order: 4
+  order: 6
 ---
 
-Chaque mot ci-dessous a le même sens dans l’application, l’API et la documentation, et son entrée se termine par un lien vers la page qui en dit plus.
+Chaque terme ci-dessous a le même sens dans PealCreative, PealAPI et la Référence de l'API.
 
 ## Espaces de travail et personnes [#people]
 
 ### Espace de travail [#workspace]
 
-Ce qu’une équipe partage : ses canaux, publications, médias, membres, clés d’API et webhooks. Une personne peut appartenir à plusieurs. [Paramètres de l’espace de travail](/guides/workspace).
+Conteneur isolé d'une équipe regroupant ses canaux, publications, médias, conversations, publicités, automatisations, membres, clés d'API et webhooks. Une même personne peut appartenir à plusieurs espaces ([Paramètres de l'espace](/pealcreative/workspace)).
 
 ### Membre et rôle [#member]
 
-Une personne dans un espace de travail. Son rôle dit ce qu’elle peut faire : propriétaire, administrateur, éditeur, contributeur ou lecteur. [Qui peut faire quoi](/guides/posts#roles).
+Personne appartenant à un espace avec l'un des cinq rôles : **Propriétaire**, **Administrateur**, **Éditeur**, **Contributeur** ou **Lecteur** ([Rôles](/pealcreative/workspace#roles)).
 
 ### Compte de facturation [#billing-account]
 
-Qui paie un espace de travail. Les espaces de travail qu’une personne crée partagent son compte de facturation. [Comptes de facturation](/guides/workspace/billing#accounts).
-
-### Équipe [#staff]
-
-Les personnes qui font tourner un serveur Peal. Elles ont leur propre console, à `/admin`. [Console de l’équipe](/self-hosting/staff).
-
-## Canaux [#channels]
-
-### Plateforme [#platform]
-
-Un réseau social sur lequel Peal publie, comme Bluesky ou Instagram. [Plateformes](/platforms).
-
-### Canal [#channel]
-
-Un compte sur une plateforme, connecté à un espace de travail, où partent les publications de cet espace. L’API, le SDK, la ligne de commande et MCP l’appellent un compte social (`socialAccountId`). [Connecter des canaux](/guides/channels).
-
-### Groupe de canaux [#channel-set]
-
-Une sélection de canaux enregistrée, pour commencer une publication. [Groupes de canaux](/guides/posts/organise#sets).
-
-### Options par défaut [#default-options]
-
-Les options qu’un canal donne à chaque nouvelle publication, comme une visibilité. [Options par défaut d’un canal](/guides/posts/organise#defaults).
-
-## Publications [#posts]
-
-### Publication [#post]
-
-Un texte, avec ses médias et ses options, envoyé sur un ou plusieurs canaux à un moment donné. [Écrire une publication](/guides/posts).
-
-### Cible [#target]
-
-Une publication sur l’un de ses canaux, avec son propre état, son adresse et ses tentatives. L’API les liste dans les `targets` d’une publication.
-
-### Brouillon [#draft]
-
-Une publication sans heure. Elle ne part nulle part. [Brouillons](/guides/posts/drafts#drafts).
-
-### Partie et fil [#thread]
-
-Les parties qui suivent la première d’une publication. Elles partent en réponses sur les plateformes qui prennent les fils. [Fils](/guides/posts#threads).
-
-### Options des plateformes [#options]
-
-Ce qu’une plateforme demande à une publication en plus de son texte et de ses médias, comme un titre YouTube. La [page de chaque plateforme](/platforms) liste les siennes.
-
-### Format [#format]
-
-La sorte de publication qu’un canal reçoit sur Instagram et Facebook : une publication du fil, une story ou un reel. [Stories et reels](/guides/posts#formats).
-
-### File [#queue]
-
-Les créneaux d’un canal. Les publications que vous ajoutez à la file les remplissent dans l’ordre. [Files](/guides/posts/queues#queues).
-
-### Flux [#feed]
-
-Un flux web (RSS, Atom ou JSON Feed), comme celui d’un blog. Chacun de ses nouveaux éléments devient une publication. [Publier depuis un flux](/guides/posts/queues#feeds).
-
-### Étiquette et signature [#tag]
-
-Une étiquette est un libellé coloré qui classe les publications. Une signature est un texte qui les termine. [Étiquettes, signatures et groupes de canaux](/guides/posts/organise).
-
-### Approbation [#approval]
-
-Une publication qui attend que quelqu’un l’approuve avant de pouvoir partir. Un **lien de relecture** la montre à des personnes qui n’ont pas de compte Peal. [Relecture et approbation](/guides/posts/review).
-
-### Médiathèque [#media-library]
-
-Les images et vidéos d’un espace de travail, prêtes à joindre aux publications, chacune avec son texte alternatif. [Images et vidéos](/guides/media).
-
-## Après la publication [#after]
-
-### Boîte de réception [#inbox]
-
-Les commentaires laissés sous vos publications en ligne. Vous y répondez depuis Peal. [Boîte de réception](/guides/engage/inbox).
-
-### Mise en avant [#boost]
-
-Une publication en ligne promue sur Facebook ou Instagram, payée par un compte publicitaire connecté. [Mettre en avant une publication](/guides/engage/boosts).
-
-## Construire sur Peal [#building]
-
-### Clé d’API [#api-key]
-
-L’identifiant d’un espace de travail pour les programmes, avec les permissions qu’on lui a données. Elle commence par `peal_`. [Clés d’API](/guides/workspace#api-keys).
+Entité qui règle l'ensemble des espaces de travail créés par son propriétaire ([Forfaits et facturation](/pealcreative/workspace/billing#accounts)).
 
 ### Compte partenaire [#partner]
 
-Un compte qui donne à chacun de ses propres clients un espace de travail, par l’API. [Intégrer Peal](/developers/embedding).
+Compte autorisé à créer et gérer des espaces de travail clients isolés via l'API partenaire ([Intégrer Peal](/pealapi/embedding)).
+
+### Équipe serveur (Staff) [#staff]
+
+Opérateurs de l'instance qui administrent les comptes, espaces, limites de débit et contrats dans la console `/admin` ([Console d'administration](/pealapi/self-hosting/staff)).
+
+## Canaux et plateformes [#channels]
+
+### Plateforme [#platform]
+
+Réseau social, service de discussion, messagerie ou plateforme de blog intégré à Peal ([Plateformes](/pealcreative/channels/platforms)).
+
+### Canal [#channel]
+
+Compte unique sur une plateforme connecté à un espace de travail. PealAPI, le SDK, la CLI et MCP le nomment **compte social** (`socialAccountId`) ([Connecter des canaux](/pealcreative/channels)).
+
+### Groupe de canaux [#channel-set]
+
+Sélection enregistrée de canaux chargeable en un clic dans le compositeur ([Organiser les publications](/pealcreative/posts/organise#sets)).
+
+### Options par défaut [#default-options]
+
+Options préremplies pour chaque nouvelle publication d'un canal, configurables dans l'application et via `/api/v1/social-accounts/{id}/defaults` ([Organiser les publications](/pealcreative/posts/organise#defaults)).
 
 ### Lien de connexion [#connect-link]
 
-Une page hébergée où quelqu’un connecte ses comptes à un espace de travail sans compte Peal. [Laisser quelqu’un d’autre connecter son compte](/guides/channels#connect-links).
+URL hébergée permettant à un collègue ou un client de connecter ses comptes à un espace sans créer de compte Peal ([Connecter des canaux](/pealcreative/channels#connect-links)).
 
-### Point de réception de webhooks [#webhook]
+## Publication et création [#posts]
 
-Une adresse de votre serveur à laquelle Peal envoie des événements, signés avec le secret de ce point de réception. Chaque envoi est une **livraison**. [Webhooks](/developers/webhooks).
+### Publication et cible [#post]
 
-### Clé d’idempotence [#idempotency]
+Une **publication** rassemble un contenu, des médias et des options envoyés à un ou plusieurs canaux. Chaque canal visé est une **cible** dotée de son propre statut, permalien et historique de tentatives ([Rédiger une publication](/pealcreative/posts)).
 
-Une clé qui permet de renvoyer une requête sans risque. Pendant 24 heures, la même clé et le même corps reçoivent la réponse de la première requête, et ne créent rien de plus. [Idempotence](/developers/conventions/idempotency).
+### Cible non confirmée (`unconfirmed`) [#unconfirmed]
+
+Cible dont la plateforme n'a pas confirmé l'envoi à temps. Peal ne renvoie jamais automatiquement une cible `unconfirmed` ; vérifiez le réseau avant de la clôturer ([Planifier des publications](/pealcreative/posts/schedule#follow-up)).
+
+### Brouillon [#draft]
+
+Publication sans horaire planifié. Peal n'exécute la validation plateforme qu'au moment de la planification ou d'un appel à `/api/v1/validate` ([Planifier des publications](/pealcreative/posts/schedule#drafts)).
+
+### Partie et fil [#thread]
+
+Parties ajoutées après la première d'une publication, publiées en réponses chaînées sur les réseaux qui prennent en charge les fils ([Rédiger une publication](/pealcreative/posts#threads)).
+
+### Format [#format]
+
+Emplacement choisi sur les réseaux à plusieurs surfaces — publication de fil, story ou reel sur Instagram et Facebook ([Rédiger une publication](/pealcreative/posts#formats)).
+
+### File, recyclage et flux [#queue]
+
+Une **file** affecte les publications à des créneaux hebdomadaires récurrents. Le **recyclage permanent** republie des contenus sélectionnés selon un rythme défini. Un **flux** transforme les nouveaux articles d'une URL RSS, Atom ou JSON Feed en brouillons ou publications planifiées ([Files, recyclage et flux](/pealcreative/posts/queues)).
+
+### Étiquette et signature [#tag]
+
+Une **étiquette** classe les publications pour le filtrage ; une **signature** ajoute un bloc de fin réutilisable ([Organiser les publications](/pealcreative/posts/organise)).
+
+### Approbation et lien de relecture [#approval]
+
+Une **approbation** retient une publication jusqu'à validation par un relecteur autorisé. Un **lien de relecture** permet à des personnes externes de commenter et d'approuver sans compte Peal ([Relecture et approbation](/pealcreative/posts/review)).
+
+### Médiathèque et Studio [#media-library]
+
+La **médiathèque** stocke les images, vidéos, PDF et fichiers audio de l'espace avec leur texte alternatif ([Médiathèque](/pealcreative/media)). **Studio** (`Studio -> Éditeur`) est l'éditeur vidéo chronologique et l'atelier média IA intégré à Peal ([Peal Studio et médias IA](/pealcreative/studio)).
+
+## Boîte de réception, automatisations et publicités [#after]
+
+### Boîte de réception et contact [#inbox]
+
+La **boîte de réception** unifiée regroupe commentaires, avis, mentions et messages privés sur 13 adaptateurs et 9 réseaux de messagerie directe. Un **contact** réunit les profils, champs personnalisés, libellés et l'historique d'une personne ([Boîte de réception](/pealcreative/engage/inbox)).
+
+### Diffusion (`broadcast`) [#broadcast]
+
+Campagne d'envoi de message direct vers un segment filtré de contacts sur les messageries prises en charge ([Boîte de réception](/pealcreative/engage/inbox#broadcasts)).
+
+### Automatisation, séquence et workflow [#automation]
+
+Une **automatisation** déclenche des actions sur événement ou horaire (dont les réponses aux commentaires). Une **séquence** envoie une série cadencée de messages. Un **workflow** exécute un graphe conversationnel versionné avec mode test ([Boîte de réception](/pealcreative/engage/inbox#automations), [API Automatisations](/pealapi/automations)).
+
+### Régie publicitaire et mise en avant (`boost`) [#ads]
+
+Une **régie publicitaire** est l'une des 9 plateformes connectées par Peal (Meta, Google, LinkedIn, TikTok, Pinterest, X, Reddit, Snapchat, Microsoft) pour gérer campagnes, ensembles, annonces, créations, audiences, prospects, conversions et règles ([Publicités](/pealcreative/engage/ads)). Une **mise en avant** promeut une publication existante sous plafond mensuel ([Mises en avant](/pealcreative/engage/boosts)).
+
+## Développeurs et API [#building]
+
+### Clé d'API [#api-key]
+
+Identifiant d'espace préfixé par `peal_` assorti de permissions explicites ([Paramètres de l'espace](/pealcreative/workspace#api-keys)).
+
+### Point de terminaison webhook et livraison [#webhook]
+
+URL HTTPS abonnée aux événements de l'espace et signée en HMAC-SHA256. Chaque tentative d'envoi est une **livraison** ([Webhooks](/pealapi/webhooks)).
+
+### Clé d'idempotence [#idempotency]
+
+En-tête `Idempotency-Key` envoyé sur les requêtes d'écriture afin que les relances réutilisent le résultat initial sans doublon ; réutiliser une clé avec un corps différent renvoie `409 idempotency_key_reused` ([Idempotence](/pealapi/conventions/idempotency)).
 
 ### MCP [#mcp]
 
-Le protocole par lequel les assistants IA appellent les outils de Peal. [Connecter un client MCP](/developers/mcp).
+Model Context Protocol — interface Streamable HTTP exposée sur `/api/mcp` qui met les outils Peal à disposition des assistants IA ([MCP](/pealapi/mcp)).

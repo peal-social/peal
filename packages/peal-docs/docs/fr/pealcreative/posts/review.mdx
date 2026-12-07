@@ -1,0 +1,61 @@
+---
+title: Relecture et approbation
+description: "Exigez une validation interne ou client avant publication, partagez des liens de relecture protégés par jeton et recueillez des commentaires."
+sidebar:
+  icon: circle-check
+---
+
+Exigez une validation d'équipe ou client avant la mise en ligne grâce aux **politiques d'approbation**, aux **commentaires** et aux **liens de relecture** sans compte.
+
+## Politiques d'approbation [#policy]
+
+Les propriétaires et administrateurs choisissent la politique dans **Paramètres -> Espace -> Approbations** :
+
+| Politique                                            | Publications retenues pour approbation                                                                                         |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **Jamais** (défaut)                                  | Aucune — éditeurs et rôles supérieurs planifient directement ; contributeurs enregistrent des brouillons                       |
+| **Quand un contributeur ou une application demande** | Soumissions des contributeurs, clés d'API, CLI et MCP ; éditeurs et rôles supérieurs planifient directement dans l'application |
+| **Toujours**                                         | Toutes les soumissions quels que soient le rôle ou le client                                                                   |
+
+La politique s'applique uniformément à l'application web, l'API HTTP, la CLI et MCP.
+
+## Approuver, refuser et approbation tardive [#approve]
+
+Les publications en attente apparaissent sous **Publications -> À approuver** (`g` puis `a`) et sur le calendrier avec le statut **En attente d'approbation** et un texte verrouillé.
+
+- **Approuver ou refuser** : propriétaires, administrateurs et éditeurs peuvent approuver (`v`) ou demander des modifications (`r`) à l'unité ou en lot. Un relecteur externe approuve via un lien autorisé.
+- **Protection contre la modification** : chaque approbation est liée à l'empreinte exacte du contenu (`subjectHash`). Si la publication change entre-temps, l'action échoue proprement et recharge la nouvelle version.
+- **Garde applicative** : les clés d'API, la CLI et MCP ne peuvent ni approuver une demande soumise par une application, ni créer de lien de relecture autorisant l'approbation.
+- **Ce qui annule l'approbation** : modifier le texte, les médias, le texte alternatif, les canaux ou les options plateforme réinitialise l'approbation. Changer uniquement l'horaire conserve l'approbation.
+- **Approbation tardive** : si l'approbation arrive après l'heure prévue, Peal renvoie la publication en brouillon _en conservant son approbation_ au lieu de la publier en retard. Choisir un nouvel horaire futur la planifie aussitôt sans nouvelle validation tant que le contenu ne change pas.
+
+## Liens de relecture externes [#links]
+
+Sur tout brouillon, publication en attente ou planifiée, les approbateurs peuvent créer jusqu'à **20 liens de relecture** sous **Liens de relecture** :
+
+- **Permissions** : **Lecture seule**, **Lecture et commentaires** ou **Lecture, commentaires et approbation**.
+- **Expiration** : 14 jours par défaut, 90 jours max. Un lien cesse de fonctionner dès expiration, révocation, publication, annulation ou suppression (il reste actif après une demande de modification).
+- **Affichage unique et jeton en fragment** : le format `PUBLIC_URL/review#<token>` empêche le navigateur d'envoyer le jeton dans les en-têtes `Referer`. Peal ne stocke qu'une empreinte et affiche l'URL une seule fois.
+- **Vue isolée** : les relecteurs voient l'aperçu exact par canal, les médias, les textes alternatifs, les options et l'horaire local — rien d'autre de votre espace.
+
+<Callout type="warning" title="Toute personne possédant le lien peut l'ouvrir">
+  Partagez les liens uniquement avec les relecteurs concernés et révoquez-les
+  immédiatement en cas de partage involontaire.
+</Callout>
+
+## Commentaires et confidentialité des relecteurs [#comments]
+
+Les membres (contributeurs et rôles supérieurs) et les relecteurs externes peuvent commenter la publication entière ou surligner un passage précis dans l'aperçu (2 000 caractères max, texte brut). Les fils peuvent être résolus et rouverts.
+
+Les relecteurs externes indiquent uniquement un nom d'affichage (aucun e-mail ni compte requis ; contrôle Turnstile facultatif à l'écriture, limité à 20 actions / 10 min par IP et 60 / heure par lien). Peal conserve les noms des relecteurs externes 24 mois avant anonymisation, ou les supprime plus tôt si la publication ou l'espace est supprimé.
+
+## Approbations via l'API [#api]
+
+| Endpoint                               | Rôle                                                                                       |
+| -------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `GET`, `PUT /api/v1/approval-settings` | Lire ou modifier la politique (`never`, `contributorsAndApplications`, `always`)           |
+| `GET /api/v1/approvals`                | Lister les publications en statut `pendingApproval`                                        |
+| `POST /api/v1/posts/{postId}/approve`  | Approuver avec `requestId` et `subjectHash` (renvoie `409 ApprovalChanged` en cas d'écart) |
+| `POST /api/v1/posts/{postId}/reject`   | Renvoyer en brouillon avec commentaire                                                     |
+
+Les liens de relecture et commentaires sont réservés à l'application web. MCP propose uniquement la lecture (`publishing_Approvals_get`, `publishing_ApprovalHistory_get`) et n'approuve jamais.

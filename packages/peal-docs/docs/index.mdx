@@ -1,89 +1,68 @@
 ---
 title: Introduction
-description: "Peal is a social media scheduling platform: write a post once, schedule it across platforms, and see how it performs."
+description: "Write, schedule, edit video, answer messages, run ads, and automate social channels from PealCreative or PealAPI."
 sidebar:
   icon: house
   order: 1
 ---
 
-You write a post once in Peal, adjust it where a platform needs something different, and Peal sends it to each of your channels at the time you set. Then each platform's numbers come back, so you can see what worked without opening every app.
+Peal is an open-source social media platform for teams and developers. Write a post once, adapt it per network, publish across 15 social and chat platforms and 4 blog platforms, answer inbox messages across 9 messaging networks, edit video in the built-in Studio, manage campaigns across 9 ad networks, and automate everything over a 418-operation HTTP API.
 
-Here's what works today:
+<Diagram
+  variant="platform-architecture"
+  caption="PealCreative and PealAPI share one Effect-powered domain core, Postgres ledger, S3 media store, and platform connectors."
+/>
 
-- Workspaces, with members and roles.
-- Accounts on [fifteen platforms](/platforms), from Mastodon and Bluesky to YouTube and Google Business Profile, channels on Discord, Telegram and Slack, and articles on websites.
-- Posts with images and videos, scheduled on a calendar and published.
-- A notice of how each post went, and how it did on its platforms.
-- A writing assistant.
-
-## What Peal does [#what-it-does]
-
-Each task below is one part of the app:
-
-| Task                      | What Peal does                                                                                                                                        |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Write once                | You draft a post in one editor, then give it its own text on each channel where it needs to differ. Counters show how much room each platform leaves. |
-| Schedule across platforms | You pick the accounts and the time. Peal publishes each post when it's due, in the time zone you scheduled it in, daylight saving included.           |
-| See results               | Peal reads back each post's likes, reposts, replies and quotes for a month, so you can see what worked in one place.                                  |
-| Work as a team            | Workspaces have members and roles, so several people can write, review and schedule together.                                                         |
-
-<Callout
-  type="info"
-  title="Peal doesn't post again when a platform doesn't confirm"
+<Prompt
+  description="Using a coding agent? Point it at Peal's machine-readable docs."
+  actions={["copy"]}
 >
-  When a platform doesn't confirm that a post went out, Peal checks again only
-  in ways that can't post it twice. If that still settles nothing, it marks the
-  post unconfirmed and asks you to check the platform before you post again.
-</Callout>
+  Read https://docs.peal.social/llms.txt first, then follow
+  https://docs.peal.social/pealapi/quickstart.md. Read PEAL_API_KEY from the
+  environment and ask for confirmation before scheduling or publishing any
+  public post.
+</Prompt>
 
-## Where to start [#guides]
-
-Pick the page that matches what you came to do:
+## Choose your path [#paths]
 
 <CardGroup cols={2}>
-  <Card title="Quickstart" href="/quickstart" icon="rocket">
-    Connect an account, then write and schedule your first post in the app.
+  <Card title="PealCreative" href="/pealcreative" icon="sparkles">
+    Run workspaces in the web app: connect channels, compose and schedule posts,
+    edit video in Studio, reply in the inbox, and track analytics and ads.
   </Card>
-  <Card title="API quickstart" href="/api-quickstart" icon="code">
-    From an API key to a published post and a webhook, in five requests.
+  <Card title="PealAPI" href="/pealapi" icon="code-xml">
+    Build integrations with the `/api/v1` HTTP API, TypeScript SDK, CLI, MCP
+    server, n8n nodes, webhooks, partner embedding, and self-hosting.
   </Card>
-  <Card title="Platforms" href="/platforms" icon="globe">
-    What a post may hold on each of the fifteen platforms, and their options.
+  <Card title="API Reference" href="/reference" icon="braces">
+    Browse all 418 OpenAPI 3.1 operations, request schemas, error envelopes, and
+    response examples.
   </Card>
-  <Card title="Self-hosting" href="/self-hosting" icon="server">
-    Run Peal on your own server, with Postgres and an S3-compatible store.
+  <Card title="Changelog" href="/changelog" icon="history">
+    Follow product, API, SDK, CLI, and platform releases, or subscribe via RSS.
   </Card>
 </CardGroup>
 
-The tabs at the top split the rest of the docs by reader:
+## What Peal ships [#capabilities]
 
-- **Guides**: running a workspace in the app.
-- **Developers**: building on the API, the command line, MCP and webhooks.
-- **Self-hosting**: running a server.
+| Area                | Included today                                                                                                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Publishing          | 15 social and chat platforms, 4 blog platforms (WordPress, WordPress.com, DEV, Hashnode), threads, polls, queues, evergreen recycling, RSS/Atom/JSON feeds, approvals, and external review links       |
+| Media & Studio      | S3-backed media library, Shotstack Studio timeline video editor, and BYO AI image, video, voice-over, and transcription providers                                                                      |
+| Inbox & Automations | Unified inbox across 13 adapters and 9 DM networks (including WhatsApp Business, Telegram, X, TikTok, and Slack), CRM contacts, labels, mentions, broadcasts, drip sequences, and multi-step workflows |
+| Analytics & Ads     | Cross-platform analytics, CSV/NDJSON exports, post boosts, and full campaign management across 9 ad networks (Meta, Google, LinkedIn, TikTok, Pinterest, X, Reddit, Snapchat, Microsoft)               |
+| Developers & AI     | 418-operation `/api/v1` REST API, zero-dependency TypeScript SDK (`@peal-social/sdk`), 240-command CLI, Streamable HTTP MCP server, n8n nodes, webhooks, and in-app workspace AI agent                 |
 
-If a word is new to you, the [glossary](/glossary) says what it means.
+<Callout type="info" title="Peal never double-posts on an unconfirmed delivery">
+  When a platform times out after a publish request, Peal runs read-only checks.
+  If delivery remains unconfirmed, Peal marks the target `unconfirmed` instead
+  of retrying blindly so you can verify it on the network first.
+</Callout>
 
-## Run it yourself [#self-hostable]
+## Start fast or self-host [#start]
 
-Every outside service Peal relies on has a default you can host yourself. A self-hosted instance needs three things:
-
-- Postgres.
-- An S3-compatible store.
-- A way to send email.
-
-Billing, captcha, AI and telemetry are optional. [Self-hosting](/self-hosting) explains how to run it, and [Environment variables](/self-hosting/environment-variables) lists every setting. The people who run the server find accounts and workspaces in the [staff console](/self-hosting/staff).
-
-## Open source [#open-source]
-
-Peal is open source under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). Here's what it lets you do:
-
-- Use, modify, self-host and share Peal for any purpose, a commercial one included.
-- Build on the server, the web app, the command line, the SDK and the API contract alike: they're all under the same licence.
-
-## Licensing [#licensing]
-
-Peal publishes the source on [GitHub](https://github.com/peal-social/peal) under one licence, the Apache License 2.0, in `LICENSE.md`, with a `NOTICE` that names Peal as the copyright holder. A folder that's installed or copied on its own, such as the API contract or an agent skill, has its own copy in a `LICENSE` file.
-
-## Build on the API [#api]
-
-The HTTP API schedules posts, uploads their media and reads what went out, under `/api/v1`, with a TypeScript SDK generated from it. [The API overview](/developers) explains how it's organised and how to authenticate, and the [API reference](/reference) lists every endpoint. The command line and MCP reach more of Peal, through the same rules.
+- Follow the [Quickstart](/quickstart) to publish your first post from the web app or the API.
+- Review [Security & privacy](/security) for authentication, RBAC, audit logs, webhook signing, and data retention.
+- Check [Capabilities & limits](/limits) for media upload sizes, rate limits, and storage rules.
+- Look up shared Peal terms in the [Glossary](/glossary).
+- Run Peal on your own Postgres, S3-compatible storage, and email stack with [Self-hosting](/pealapi/self-hosting). Source is published under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) on [GitHub](https://github.com/peal-social/peal) (`peal-n8n` is MIT).

@@ -1,0 +1,61 @@
+---
+title: Review & approval
+description: "Require internal or client approval before publishing, share token-protected external review links, and collect inline comments."
+sidebar:
+  icon: circle-check
+---
+
+Require team or client sign-off before posts go live using workspace **approval policies**, inline **comments**, and account-free **review links**.
+
+## Approval policies [#policy]
+
+Owners and Admins set the workspace policy in **Settings -> Workspace -> Approvals**:
+
+| Policy                                        | Posts held for approval                                                                                   |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| **Never** (default)                           | None — Editors and above schedule directly; Contributors save drafts                                      |
+| **When a contributor or an application asks** | Submissions from Contributors, API keys, CLI, and MCP; Editors and above schedule directly in the web app |
+| **Always**                                    | Every submission regardless of role or client                                                             |
+
+The policy applies uniformly across the web app, HTTP API, CLI, and MCP.
+
+## Approving, rejecting & late approvals [#approve]
+
+Waiting posts appear under **Posts -> Needs approval** (`g` then `a`) and on the calendar as **Awaiting approval**, with their text locked.
+
+- **Approve or reject**: Owners, Admins, and Editors can approve (`v`) or request changes (`r`) singly or in bulk. External reviewers approve through a review link with approval enabled.
+- **Anti-tamper check**: approvals bind to the exact content hash (`subjectHash`). If the post changes while open, approval fails safely and reloads the updated post.
+- **Application guard**: API keys, CLI, and MCP cannot self-approve posts submitted by an application, and cannot generate approval-enabled review links.
+- **What voids an approval**: editing copy, media, alt text, target channels, or platform options resets approval. Rescheduling the time alone keeps approval valid.
+- **Late approvals**: if approval arrives after the post's scheduled time, Peal returns the post to draft _still approved_ instead of publishing late. Assigning a future time schedules it immediately without re-approval unless content changes.
+
+## External review links [#links]
+
+On any draft, waiting, or scheduled post, approvers can create up to **20 review links** under **Review links**:
+
+- **Permissions**: **View only**, **View and comment**, or **View, comment and approve**.
+- **Expiry**: default 14 days, max 90 days. Links stop working immediately on expiry, revocation, publish, cancellation, or deletion (and stay active when changes are requested).
+- **One-time display & fragment token**: links use the format `PUBLIC_URL/review#<token>` so browsers never send the token in `Referer` headers. Peal stores only a hash and displays the URL once on creation.
+- **Isolated view**: reviewers see exact per-channel previews, media, alt text, options, and local time — nothing else about your workspace.
+
+<Callout type="warning" title="Anyone with a review link can open it">
+  Share links only with intended reviewers and revoke them immediately if
+  forwarded by mistake.
+</Callout>
+
+## Inline comments & reviewer privacy [#comments]
+
+Members (Contributors and above) and external reviewers can comment on the whole post or highlight specific text ranges in the preview (up to 2,000 characters, plain text). Threads can be resolved and reopened.
+
+External reviewers enter a display name only (no email or login required; optional Turnstile verification on write, rate-limited to 20 actions/10 min per IP and 60/hour per link). Peal keeps external reviewer names for 24 months before anonymizing them, or deletes them earlier if the post or workspace is deleted.
+
+## Programmatic approvals [#api]
+
+| Endpoint                               | Purpose                                                                                |
+| -------------------------------------- | -------------------------------------------------------------------------------------- |
+| `GET`, `PUT /api/v1/approval-settings` | Read or update policy (`never`, `contributorsAndApplications`, `always`)               |
+| `GET /api/v1/approvals`                | List posts in `pendingApproval` state                                                  |
+| `POST /api/v1/posts/{postId}/approve`  | Approve with `requestId` and `subjectHash` (returns `409 ApprovalChanged` on mismatch) |
+| `POST /api/v1/posts/{postId}/reject`   | Return post to draft with feedback                                                     |
+
+Review links and comments are web-app only. MCP exposes read-only approval inspection (`publishing_Approvals_get`, `publishing_ApprovalHistory_get`) and never approves posts.

@@ -1,0 +1,101 @@
+---
+title: Schedule, drafts & CSV import
+description: "Schedule posts in any time zone, manage drafts and the calendar, import up to 100 posts from CSV, and follow publish outcomes and retries."
+sidebar:
+  icon: calendar-days
+---
+
+Schedule a post for a fixed date and time, publish immediately, manage drafts on the calendar or list view, or bulk-import up to 100 posts from CSV.
+
+Editors, Admins, and Owners can schedule, reschedule, cancel, and import posts. Contributors create drafts and request approval when workspace approvals are active.
+
+## Schedule or publish now [#schedule]
+
+<Tabs syncKey="ui-surface">
+<Tab title="Web app">
+
+Open **When** in the composer, pick a date, time, and time zone (defaulting to your browser's), and select **Schedule** or **Publish now**.
+
+</Tab>
+<Tab title="CLI">
+
+```sh
+peal publishing schedule-post --post-id 0190f3a0-0000-7000-8000-00000000d010 --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --when '{"_tag":"WallClock","date":"2026-11-20","time":"10:00","timeZone":"Europe/Paris"}' \
+  --queue-id null
+```
+
+</Tab>
+</Tabs>
+
+Peal evaluates wall-clock times in the chosen time zone including daylight saving: skipped times move forward to the jump time, repeated fall-back times fire once on the first occurrence, and times less than 60 seconds in the past publish immediately.
+
+**Publish now** asks for confirmation, names any disabled or disconnected channels, and is hidden when workspace approvals are required.
+
+### Reschedule, edit or cancel [#move-cancel]
+
+Scheduled posts lock their copy until you take them back to draft:
+
+- **Move**: update the time in the composer (**Move to this time**) or drag the post on the calendar. Moving keeps the post's time zone and does not re-validate copy.
+- **Back to draft**: unlocks copy and media; scheduling again re-validates every channel.
+- **Remove a channel**: removes one target without cancelling the rest (voids active approval and drops channel-specific overrides if returned to draft).
+- **Cancel**: permanently stops the post on every channel.
+
+## Drafts & calendar [#calendar]
+
+Switch between **List** and **Calendar** (**Day**, **Week**, **Month**) under **Posts -> Display** (`?layout=calendar&date=YYYY-MM-DD`). Use **All**, **Drafts** (`g` then `d`), **Scheduled**, and **Needs approval** (`g` then `a`) tabs, or filter by tag and channel.
+
+### Drafts [#drafts]
+
+Drafts hold no scheduled time and never appear on the calendar. Discard a draft from the composer (**Discard the draft**); attached media remains in the Media library.
+
+```sh
+peal publishing list --status draft --take 20
+peal publishing delete-post --post-id 0190f3a0-0000-7000-8000-00000000d010
+```
+
+## Bulk CSV import [#import-screen]
+
+Open **Posts -> Import from a file** to schedule up to **100 posts** from a CSV file (one row per post). The screen provides a template CSV plus copyable channel IDs and channel set names.
+
+1. Upload your CSV to validate every row (nothing is created yet).
+2. Fix any invalid or refused rows — web import unlocks only when every row validates.
+3. Confirm **Import** to create and schedule all rows in order.
+
+<Callout
+  type="warning"
+  title="Rows dated now publish immediately; never re-import succeeded rows"
+>
+  A row dated `now` goes live immediately. If a row fails mid-import (for
+  example, due to a quota change), place only the refused rows in a new CSV —
+  re-importing the full file creates duplicate posts for rows that already
+  succeeded.
+</Callout>
+
+On the CLI, pass `--import-key` to keep retries idempotent:
+
+```sh
+peal publishing check-import --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --import-key spring-campaign-2026-11 --csv "$(cat posts.csv)"
+peal publishing import-posts --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --import-key spring-campaign-2026-11 --csv "$(cat posts.csv)"
+```
+
+## Publishing, outcomes & retries [#follow-up]
+
+At publish time, Peal dispatches each target independently (one active send per account) and records every attempt:
+
+| Target state                 | Meaning & action                                                                                                                                                            |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Published**                | Confirmed by the platform with permalink (when available)                                                                                                                   |
+| **Failed**                   | Rejected by the platform, channel disconnected, or missed its 1-hour start window; select **Post again** after fixing                                                       |
+| **To check** (`unconfirmed`) | Platform timed out and read-only verification could not confirm delivery; verify on the network, then select **Say what you found** (**It is live** or **It is not there**) |
+| **Cancelled**                | Cancelled before publish                                                                                                                                                    |
+
+### Retry & missed-window rules [#retries]
+
+- **Transient failures**: retried at `1`, `5`, `15`, `60`, and `60` minutes before failing.
+- **Rate limits**: retried at the platform's reset time, up to 8 attempts within 24 hours.
+- **Video processing**: polled for up to 15 minutes before retrying.
+- **Missed window**: a post that cannot start within **1 hour** of its scheduled time (for example, during server downtime) is marked **Failed (missed)** instead of publishing unexpectedly late.
+- **Unconfirmed checks**: when a publish call drops, Peal runs read-only checks (3 attempts over ~2.5 minutes) on every platform that supports safe lookup (LinkedIn personal profiles and Snapchat cannot be verified safely and move straight to **To check**).
