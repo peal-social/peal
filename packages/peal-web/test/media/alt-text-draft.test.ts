@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { carriedOver, emptyDraft, hasChange, savedAs, saveFailed } from "#media/alt-text-draft.ts";
+import { carriedOver, emptyDraft, hasChange, savedAs } from "#media/alt-text-draft.ts";
 import type { AltTextDraft } from "#media/alt-text-draft.ts";
 
 const typed = (text: string): AltTextDraft => ({ ...emptyDraft, text });
@@ -36,22 +36,6 @@ describe(savedAs, () => {
       text: "A cat on a mat",
     });
     expect(hasChange(next)).toBeTruthy();
-  });
-});
-
-describe(saveFailed, () => {
-  it("keeps what was typed, to save again", () => {
-    const meanwhile: AltTextDraft = {
-      saved: "A dog",
-      saving: "saving",
-      text: "A cat on a mat",
-    };
-
-    expect(saveFailed(meanwhile)).toStrictEqual({
-      saved: "A dog",
-      saving: "failed",
-      text: "A cat on a mat",
-    });
   });
 });
 

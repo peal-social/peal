@@ -92,6 +92,9 @@ describe("taking a social account off a post that waits", () => {
       as(scheduler),
       Story.when(DropTarget.make({ postId, targetId: t2 })),
       Story.rejected(InvalidTransition.make({ status: "Draft", action: "drop" })),
+      Story.given(post, scheduled(noon), started()),
+      Story.when(DropTarget.make({ postId, targetId: t2 })),
+      Story.rejected(InvalidTransition.make({ status: "Publishing", action: "drop" })),
     ),
   );
 

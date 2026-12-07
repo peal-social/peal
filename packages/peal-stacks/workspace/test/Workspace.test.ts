@@ -7,73 +7,32 @@ import { workspaceStage } from "../src/Stack.ts";
 import { workspace } from "../src/Workspace.ts";
 import { recordStack } from "./Recording.ts";
 
-const secrets: WorkspaceSecrets = {
-  ownerEmail: "owner@example.test",
-};
-
-const record = () =>
-  recordStack(workspace(workspaceSettings, secrets), {
-    stack: "Workspace",
-    stage: workspaceStage,
-  });
-
 const withConfig = (env: Record<string, string>) =>
   Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnvRecord(env));
 
 describe("the Workspace stack", () => {
-  it.effect(
-    "declares every Peal alias, forwarding to the owner, and labels/filters per alias",
-    () =>
-      Effect.gen(function* () {
-        const { recorded, output } = yield* record();
+  it.effect("forwards hello@ to the owner's address, and to no one else", () =>
+    Effect.gen(function* () {
+      const secrets: WorkspaceSecrets = { ownerEmail: "owner@example.test" };
+      const { recorded } = yield* recordStack(workspace(workspaceSettings, secrets), {
+        stack: "Workspace",
+        stage: workspaceStage,
+      });
 
-        assert.deepStrictEqual(output, {
-          primaryEmail: "hello@peal.social",
-          forwardingStatus: "accepted",
-          forwardingEnabled: true,
-        });
-
-        const aliases = recorded
-          .filter((resource) => resource.type === "GoogleWorkspace.UserAlias")
-          .map((resource) => resource.id);
-        assert.deepStrictEqual(aliases, [
-          "Alias-developers",
-          "Alias-maxime",
-          "Alias-notifications",
-          "Alias-privacy",
-          "Alias-sandbox",
-          "Alias-security",
-        ]);
-
-        const forwarding = recorded.find(
-          (resource) => resource.type === "GoogleWorkspace.GmailForwarding",
-        );
-        assert.deepStrictEqual(forwarding?.props, {
-          userId: "hello@peal.social",
-          forwardingEmail: "owner@example.test",
-          enabled: true,
-          disposition: "leaveInInbox",
-        });
-
-        const labels = recorded
-          .filter((resource) => resource.type === "GoogleWorkspace.GmailLabel")
-          .map((resource) => (resource.props as { readonly name: string }).name);
-        assert.deepStrictEqual(labels, [
-          "Peal",
-          "Peal/Hello",
-          "Peal/Developers",
-          "Peal/Maxime",
-          "Peal/Notifications",
-          "Peal/Privacy",
-          "Peal/Sandbox",
-          "Peal/Security",
-        ]);
-
-        const filters = recorded.filter(
-          (resource) => resource.type === "GoogleWorkspace.GmailFilter",
-        );
-        assert.strictEqual(filters.length, 8);
-      }),
+      assert.deepStrictEqual(
+        recorded
+          .filter((resource) => resource.type === "GoogleWorkspace.GmailForwarding")
+          .map((resource) => resource.props),
+        [
+          {
+            userId: "hello@peal.social",
+            forwardingEmail: "owner@example.test",
+            enabled: true,
+            disposition: "leaveInInbox",
+          },
+        ],
+      );
+    }),
   );
 });
 

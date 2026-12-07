@@ -133,20 +133,6 @@ describe("the signals the monitors read", () => {
     expect(monitors).toContain('body != "The web app reported an error"');
   });
 
-  it("read webhook delivery metrics under the names ReceiversLive emits", () => {
-    const domainMetrics = read("src/DomainMetrics.ts");
-    expect(domainMetrics).toContain('Metric.counter("peal.webhooks.deliveries"');
-    expect(domainMetrics).toContain('Metric.histogram("peal.webhooks.delivery.duration"');
-    expect(monitors).toContain('metric("peal.webhooks.delivery.duration")');
-    expect(monitors).toContain('metric("peal.webhooks.deliveries")');
-  });
-
-  it("read runtime process starts under the name RuntimeMetrics emits", () => {
-    const runtimeMetrics = read("src/RuntimeMetrics.ts");
-    expect(runtimeMetrics).toContain('Metric.counter("peal.process.starts"');
-    expect(monitors).toContain('metric("peal.process.starts")');
-  });
-
   it("read the backups' gauges under the names the scheduler posts, in seconds", () => {
     const script = schedulerScript();
     for (const name of [

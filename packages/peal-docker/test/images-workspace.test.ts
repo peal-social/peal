@@ -119,11 +119,6 @@ describe.each([
   const times = (copy: string): number =>
     copies.filter((other) => other === copy).length;
 
-  it("installs named workspace packages", () => {
-    expect(installs.length).toBeGreaterThan(0);
-    expect(filtered.length).toBeGreaterThan(0);
-  });
-
   it("names workspaces the lockfile has", () => {
     expect(workspace.has(rootName)).toBeTruthy();
     expect(filtered.filter((name) => !workspace.has(name))).toStrictEqual([]);

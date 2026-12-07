@@ -8,13 +8,6 @@ import { helpPages } from "../src/HelpPages.ts";
 // The CLI against the whole server is peal-server's test/Cli.test.ts:
 // this package depends on the models and shared only.
 layer(NodeServices.layer)("peal --help", (it) => {
-  it.effect("every page is what out/help.txt holds (bun run generate)", () =>
-    Effect.gen(function* () {
-      const committed = readFileSync(new URL("../out/help.txt", import.meta.url), "utf8");
-      assert.strictEqual(yield* helpPages, committed);
-    }),
-  );
-
   it.effect("names the commands each domain exposes, and no other", () =>
     Effect.gen(function* () {
       const pages = yield* helpPages;

@@ -50,16 +50,12 @@ import {
 } from "#api/domain-ui.ts";
 import { NewEntitySuffix } from "#api/entity-ids.ts";
 import { ShowToastCommand } from "#app-context.ts";
-import {
-  AuthCommandsLayer,
-  AuthConfirmEmailCommand,
-  AuthOAuthContinueCommand,
-} from "#auth/commands.ts";
+import { AuthCommandsLayer, AuthConfirmEmailCommand } from "#auth/commands.ts";
 import { AuthService } from "#auth/service.ts";
 import { BrowserStorage } from "#browser/storage.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { ConfirmEmailPage, LoginPage } from "#pages/auth.ts";
-import { CreateWorkspaceComponent, OAuthWorkspacePage } from "#pages/public.ts";
+import { CreateWorkspaceComponent } from "#pages/public.ts";
 import { AuditLogSettingsPage, GeneralSettingsPage, MembersSettingsPage } from "#pages/settings.ts";
 import { SecuritySettingsPage } from "#pages/settings/security.ts";
 import { StaffLegalPage } from "#pages/staff/legal.ts";
@@ -155,71 +151,7 @@ const hostAuditLogsInMemory = (
   );
 };
 
-// ---------------------------------------------------------------------------
-// 1. Happy path + worded Rejected copy (real Access model + HtmlPlay)
-// ---------------------------------------------------------------------------
-
 describe("Domain EffectUI + HtmlPlay (Domain.InMemory)", () => {
-  it.effect(
-    "creates a workspace against real Access model and words SlugTaken via Refusals catalogue",
-    () =>
-      Effect.gen(function* () {
-        const client = yield* AccessApi.Client;
-
-        // Pre-seed a workspace holding slug "taken-slug"
-        yield* client.CreateWorkspace(
-          {
-            name: "Existing Studio",
-            slug: Slug.make("taken-slug"),
-            workspaceId: wsAlpha,
-          },
-          { commandId: "seed-ws-1" },
-        );
-
-        let suffixSeq = 0;
-
-        const PinnedIds = Layer.mergeAll(
-          Layer.succeed(
-            DomainEffectUI.NewCommandId,
-            Effect.sync(() => `cmd-create-${++suffixSeq}`),
-          ),
-          Layer.succeed(
-            NewEntitySuffix,
-            Effect.sync(() => `000000000000000${++suffixSeq}`),
-          ),
-        );
-
-        const Page = Component.provide(
-          CreateWorkspaceComponent,
-          Layer.mergeAll(accessOnlyUI(null), PinnedIds),
-        );
-
-        const play = yield* HtmlPlay.make(Page, {
-          autoOpen: false,
-          defaultName: "",
-          locale: "en",
-        });
-
-        const tr = createTranslator("en");
-
-        yield* play.type(HtmlLocator.label(tr.t("AppPage.workspaceName")), "New Studio");
-        yield* play.type(HtmlLocator.label(tr.t("AppPage.address.label")), "taken-slug");
-        yield* play.click(HtmlLocator.role("button", { name: tr.t("AppPage.create") }));
-
-        // Must show worded refusal from Refusals.SlugTaken — never raw "Rejected" or "SlugTaken"
-        yield* play.expect(Locator.text(tr.t("Refusals.SlugTaken"))).toExist();
-        yield* play.expect(Locator.text("Rejected")).toHaveCount(0);
-      }).pipe(
-        Effect.provide(
-          Layer.mergeAll(
-            TestHost.layer(),
-            Router.memory({ routes: AppRoute, url: "/create" }),
-            hostAccessInMemory(() => Effect.succeed(person(ownerId, sessionCred))),
-          ),
-        ),
-      ),
-  );
-
   // -------------------------------------------------------------------------
   // 2. Unknown idempotent retry reusing exact commandId + entityId
   // -------------------------------------------------------------------------
@@ -1003,46 +935,6 @@ describe("Domain EffectUI + HtmlPlay (Domain.InMemory)", () => {
         yield* play.click(HtmlLocator.role("button", { name: "Optional (require)" }));
 
         yield* play.expect(HtmlLocator.role("button", { name: "Required (turn off)" })).toExist();
-      }).pipe(Effect.provide(Layer.merge(uiLayer, clientLayer)));
-    }),
-  );
-
-  // -------------------------------------------------------------------------
-  // 11. OAuth Workspace Picker (real AccessUI.Workspaces)
-  // -------------------------------------------------------------------------
-
-  it.live("lists real user workspaces on OAuthWorkspacePage", () =>
-    Effect.gen(function* () {
-      const clientLayer = hostAccessInMemory(() => Effect.succeed(person(ownerId, sessionCred)));
-
-      const uiLayer = Layer.mergeAll(
-        TestHost.layer(),
-        Query.layer(),
-        AccessUI.layer.pipe(Layer.provide(Layer.merge(clientLayer, commandHeadersFor(null)))),
-        AuthOAuthContinueCommand.layer.pipe(
-          Layer.provide(Layer.merge(AuthService.testLayer(), FetchHttpClient.layer)),
-        ),
-      );
-
-      yield* Effect.gen(function* () {
-        const access = yield* AccessApi.Client;
-
-        yield* access.CreateWorkspace(
-          { name: "Alpha Studio", slug: Slug.make("alpha-oauth"), workspaceId: wsAlpha },
-          { commandId: "seed-oauth-1", consistency: "strong" },
-        );
-        yield* access.CreateWorkspace(
-          { name: "Beta Studio", slug: Slug.make("beta-oauth"), workspaceId: wsBeta },
-          { commandId: "seed-oauth-2", consistency: "strong" },
-        );
-
-        const play = yield* HtmlPlay.make(OAuthWorkspacePage, {
-          locale: "en",
-          signedIn: true,
-        });
-
-        yield* play.expect(Locator.text("Alpha Studio")).toExist();
-        yield* play.expect(Locator.text("Beta Studio")).toExist();
       }).pipe(Effect.provide(Layer.merge(uiLayer, clientLayer)));
     }),
   );

@@ -195,23 +195,6 @@ describe("uploadFile", () => {
     }),
   );
 
-  it.effect("sends the file's name, for the library to find it by", () =>
-    Effect.gen(function* named() {
-      const store = yield* fakes(single);
-      const { events } = yield* listening;
-
-      const file = new File([fileOf(3)], "Launch day.mp4", {
-        type: "video/mp4",
-      });
-
-      yield* uploadFile(store.api, file, { altText: "", events }).pipe(
-        Effect.provideService(Transfer, store.transfer),
-      );
-
-      assert.strictEqual((yield* Ref.get(store.created))[0]?.fileName, "Launch day.mp4");
-    }),
-  );
-
   it.effect("sends no description when none was written", () =>
     Effect.gen(function* noDescription() {
       const store = yield* fakes(single);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Option } from "effect";
-import { checkBoost, emptyBoostDraft, parseCountries, targetsEu } from "#ads/boost-draft.ts";
+import { checkBoost, emptyBoostDraft, parseCountries } from "#ads/boost-draft.ts";
 import type { BoostContext, BoostDraft } from "#ads/boost-draft.ts";
 import { euroAccount, yenAccount } from "./fixtures.ts";
 
@@ -41,15 +41,6 @@ describe(parseCountries, () => {
 
     expect(Option.isSome(parseCountries(codes.slice(0, 25).join(",")))).toBeTruthy();
     expect(parseCountries(codes.join(","))).toStrictEqual(Option.none());
-  });
-});
-
-describe(targetsEu, () => {
-  it("knows the member states of the European Union", () => {
-    expect(targetsEu("US, FR")).toBeTruthy();
-    expect(targetsEu("HR")).toBeTruthy();
-    expect(targetsEu("US, GB, CH, NO")).toBeFalsy();
-    expect(targetsEu("")).toBeFalsy();
   });
 });
 

@@ -14,7 +14,7 @@ import { pealInMemory } from "../src/PealLive.ts";
 import { ProductAnalytics } from "../src/ProductAnalytics/ProductAnalytics.ts";
 import { ProductAnalyticsErasureFailed } from "../src/ProductAnalytics/ProductAnalyticsErasureFailed.ts";
 import { workspaceSubject } from "../src/ProductAnalytics/ProductEvent.ts";
-import { browser, join, signUp } from "./accounts.ts";
+import { browser, signUp } from "./accounts.ts";
 import { ports } from "./support.ts";
 
 const servedWith = (productAnalytics: Layer.Layer<ProductAnalytics>) => {
@@ -90,60 +90,6 @@ describe("ErasureLive product analytics wiring", () => {
             (ids) => ids.includes(workspaceId) && ids.includes(workspaceSubject(workspaceId)),
           ),
           `expected workspaceId and workspace:<id> to be forgotten, got ${JSON.stringify(calls)}`,
-        );
-      }).pipe(Effect.provide(servedWith(spy)));
-    }),
-  );
-
-  it.live("invokes ProductAnalytics.forget on account erasure", () =>
-    Effect.gen(function* () {
-      const calls: Array<ReadonlyArray<string>> = [];
-      const spy = Layer.succeed(
-        ProductAnalytics,
-        ProductAnalytics.of({
-          enabled: true,
-          capture: () => Effect.void,
-          identifyGroup: () => Effect.void,
-          forget: (distinctIds) =>
-            Effect.sync(() => {
-              calls.push([...distinctIds]);
-              return "deleted" as const;
-            }),
-        }),
-      );
-
-      yield* Effect.gen(function* () {
-        const owner = yield* signUp("owner-acct-pa");
-        const workspaceId = WorkspaceId.make("ws-acct-pa");
-        const access = yield* AccessApi.Client;
-        yield* access
-          .CreateWorkspace(
-            { workspaceId, name: "Synthetic workspace", slug: Slug.make("ws-acct-pa") },
-            { headers: browser(owner), consistency: "strong" },
-          )
-          .pipe(Effect.orDie);
-        const member = yield* join(workspaceId, "editor", "editor-acct-pa");
-
-        yield* access
-          .CloseAccount(
-            { userId: UserId.make(member.userId) },
-            { headers: browser(member), consistency: "strong" },
-          )
-          .pipe(Effect.orDie);
-
-        const internal = yield* AccessInternalApi.Client;
-        yield* waitFor(
-          internal.Standing.get(workspaceId, { atLeast: [] }),
-          (roster) => roster?.members[member.userId] === undefined,
-        );
-        yield* waitFor(
-          Effect.sync(() => calls.some((ids) => ids.includes(member.userId))),
-          (found) => found,
-          40,
-        );
-        assert.isTrue(
-          calls.some((ids) => ids.includes(member.userId)),
-          `expected userId ${member.userId} to be forgotten, got ${JSON.stringify(calls)}`,
         );
       }).pipe(Effect.provide(servedWith(spy)));
     }),

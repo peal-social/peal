@@ -1,11 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Option } from "effect";
 import {
-  defaultQueueOf,
   previewOf,
   queueDetailsOf,
   queueDraftOf,
-  slotsInWeek,
   timetableChanged,
   withoutSlot,
   withSlot,
@@ -24,22 +22,6 @@ const queue = (fields: Partial<Queue>): Queue => ({
 });
 
 const at = (iso: string) => DateTime.makeUnsafe(iso);
-
-describe(slotsInWeek, () => {
-  it("orders a week's slots by day from Monday, then by time", () => {
-    expect(
-      slotsInWeek([
-        { day: "sunday", time: "08:00" },
-        { day: "monday", time: "17:30" },
-        { day: "monday", time: "09:00" },
-      ]),
-    ).toStrictEqual([
-      { day: "monday", time: "09:00" },
-      { day: "monday", time: "17:30" },
-      { day: "sunday", time: "08:00" },
-    ]);
-  });
-});
 
 describe(withSlot, () => {
   it("adds a slot once, and takes one out", () => {
@@ -95,17 +77,6 @@ describe(queueDetailsOf, () => {
       slots: [],
       timeZone: "Europe/Paris",
     });
-  });
-});
-
-describe(defaultQueueOf, () => {
-  it("takes the default queue, or the first", () => {
-    const first = queue({ id: "a" });
-    const preferred = queue({ id: "b", isDefault: true });
-
-    expect(defaultQueueOf([first, preferred])).toStrictEqual(Option.some(preferred));
-    expect(defaultQueueOf([first])).toStrictEqual(Option.some(first));
-    expect(defaultQueueOf([])).toStrictEqual(Option.none());
   });
 });
 

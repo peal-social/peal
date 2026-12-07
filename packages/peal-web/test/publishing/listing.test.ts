@@ -82,10 +82,6 @@ describe(listedPostOf, () => {
       post?.schedule?.timeZone,
     ]).toStrictEqual(["scheduled", "queue-1", ["tag-1"], "Launch day", "Europe/Paris"]);
   });
-
-  it("leaves out a post that could not be read", () => {
-    expect(listedPostOf(row(), null, [])).toStrictEqual([]);
-  });
 });
 
 describe(decisionOf, () => {

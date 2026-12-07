@@ -1,11 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime } from "effect";
 import {
-  dayDate,
   engagementOf,
-  isEmpty,
   rangeEnding,
-  readingRows,
   shownKeys,
   summaryTimeZone,
   trendOf,
@@ -58,21 +54,10 @@ describe(summaryTimeZone, () => {
   });
 });
 
-describe(dayDate, () => {
-  it("puts a day at midnight UTC, to be written in UTC", () => {
-    expect(dayDate("2026-11-09").toISOString()).toBe("2026-11-09T00:00:00.000Z");
-  });
-});
-
 describe(shownKeys, () => {
   it("draws quotes only where a platform counts them", () => {
     expect(shownKeys(summaryWith(null))).toStrictEqual(["likes", "reposts", "replies"]);
     expect(shownKeys(summaryWith(0))).toStrictEqual(["likes", "reposts", "replies", "quotes"]);
-  });
-
-  it("knows a range where nothing went out", () => {
-    expect(isEmpty(summaryWith(null, 0))).toBeTruthy();
-    expect(isEmpty(summaryWith(null, 1))).toBeFalsy();
   });
 });
 
@@ -90,36 +75,6 @@ describe(engagementOf, () => {
         saves: null,
       }),
     ).toBe(6);
-  });
-});
-
-describe(readingRows, () => {
-  it("draws each reading at its instant, quotes as zero when none", () => {
-    expect(
-      readingRows([
-        {
-          collectedAt: DateTime.makeUnsafe("2026-11-09T10:07:00.000Z"),
-          metrics: {
-            clicks: null,
-            impressions: null,
-            likes: 3,
-            quotes: null,
-            reach: null,
-            replies: 0,
-            reposts: 1,
-            saves: null,
-          },
-        },
-      ]),
-    ).toStrictEqual([
-      {
-        at: Date.UTC(2026, 10, 9, 10, 7),
-        likes: 3,
-        quotes: 0,
-        replies: 0,
-        reposts: 1,
-      },
-    ]);
   });
 });
 

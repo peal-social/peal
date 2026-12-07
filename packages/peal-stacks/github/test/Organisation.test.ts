@@ -12,22 +12,6 @@ const byId = (recorded: ReadonlyArray<Recorded>, id: string) =>
   recorded.find((resource) => resource.id === id);
 
 describe("the GitHub stack", () => {
-  it.effect("makes the tap, its rule and the release's variable, nothing else", () =>
-    Effect.gen(function* () {
-      const { recorded, output } = yield* record();
-
-      assert.deepStrictEqual(recorded.map(({ type, id }) => `${type} ${id}`).toSorted(), [
-        "GitHub.Environment Release",
-        "GitHub.Repository HomebrewTap",
-        "GitHub.Ruleset HomebrewTapMain",
-        "GitHub.Variable CliNpm",
-      ]);
-      assert.deepStrictEqual(output, {
-        tapUrl: "https://github.test/peal-social/homebrew-tap",
-      });
-    }),
-  );
-
   it.effect("names the tap as Homebrew reads it, public, and protects it", () =>
     Effect.gen(function* () {
       const { recorded } = yield* record();
@@ -80,22 +64,5 @@ describe("the GitHub stack", () => {
         deploymentBranchPolicy: { customBranchPolicies: ["main"] },
       });
     }),
-  );
-
-  it.effect(
-    "publishes the command line to npm, @peal-social/cli having its trusted publisher",
-    () =>
-      Effect.gen(function* () {
-        const on = byId((yield* record()).recorded, "CliNpm");
-        const off = byId((yield* record({ ...gitHubSettings, cliNpm: "off" })).recorded, "CliNpm");
-
-        assert.deepInclude(on?.props, {
-          owner: "peal-social",
-          repository: "peal",
-          name: "CLI_NPM",
-          value: "on",
-        });
-        assert.deepInclude(off?.props, { value: "off" });
-      }),
   );
 });

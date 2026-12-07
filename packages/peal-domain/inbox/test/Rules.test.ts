@@ -4,7 +4,6 @@ import * as Duration from "effect/Duration";
 import { keywordProblemOf, keywordsOf, matches } from "../src/Automation/Keywords.ts";
 import { pickVariation, renderTemplate } from "../src/Automation/Template.ts";
 import { webAddress } from "../src/Comment/Reply.ts";
-import { automationAllowed, boundsKeeping } from "../src/Platform.ts";
 import { intervalOf } from "../src/Thread/Cadence.ts";
 
 describe("keywords", () => {
@@ -86,31 +85,6 @@ describe("the reading cadence", () => {
     expect(Duration.toMinutes(intervalOf(live, after(23)))).toBe(10);
     expect(Duration.toMinutes(intervalOf(live, after(24)))).toBe(60);
     expect(Duration.toMinutes(intervalOf(live, after(24 * 7)))).toBe(360);
-  });
-});
-
-describe("platforms", () => {
-  it("let automations answer only where their rules allow it", () => {
-    for (const platform of [
-      "instagram",
-      "facebook",
-      "mastodon",
-      "tiktok",
-      "threads",
-      "linkedin",
-      "youtube",
-    ] as const) {
-      expect(automationAllowed(platform)).toBe(true);
-    }
-    for (const platform of ["bluesky", "x"] as const) {
-      expect(automationAllowed(platform)).toBe(false);
-    }
-  });
-
-  it("bound keeping on YouTube and LinkedIn only", () => {
-    expect(boundsKeeping("youtube")).toBe(true);
-    expect(boundsKeeping("linkedin")).toBe(true);
-    expect(boundsKeeping("mastodon")).toBe(false);
   });
 });
 

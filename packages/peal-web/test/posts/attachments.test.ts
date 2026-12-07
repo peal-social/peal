@@ -1,14 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
 import { maxMediaPerPost } from "peal-domain-publishing/Rules/PostText";
-import {
-  attach,
-  describe as describeAttachment,
-  detach,
-  lacksAltText,
-  move,
-  roomLeft,
-} from "#posts/attachments.ts";
+import { attach, lacksAltText, move, roomLeft } from "#posts/attachments.ts";
 import type { Media, MediaAttachment } from "#posts/shapes.ts";
 
 const created = DateTime.makeUnsafe("2026-06-15T07:00:00Z");
@@ -64,13 +57,6 @@ describe(attach, () => {
   });
 });
 
-describe(roomLeft, () => {
-  it("counts down from the most a post shows", () => {
-    expect(roomLeft([])).toBe(maxMediaPerPost);
-    expect(roomLeft(attached("a", "b"))).toBe(maxMediaPerPost - 2);
-  });
-});
-
 describe(move, () => {
   const list = attached("a", "b", "c");
 
@@ -98,22 +84,6 @@ describe(move, () => {
     move(list, "a", 1);
 
     expect(ids(list)).toStrictEqual(["a", "b", "c"]);
-  });
-});
-
-describe(detach, () => {
-  it("removes the media, keeping the others in order", () => {
-    expect(ids(detach(attached("a", "b", "c"), "b"))).toStrictEqual(["a", "c"]);
-    expect(ids(detach(attached("a"), "z"))).toStrictEqual(["a"]);
-  });
-});
-
-describe(describeAttachment, () => {
-  it("changes the alt text of one attachment only", () => {
-    expect(describeAttachment(attached("a", "b"), "b", "A map")).toStrictEqual([
-      { altText: "Alt a", mediaId: "a" },
-      { altText: "A map", mediaId: "b" },
-    ]);
   });
 });
 

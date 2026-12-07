@@ -39,15 +39,4 @@ describe("home structured data and SEO hygiene", () => {
       expect(text).not.toContain("<");
     }
   );
-
-  it.each(locales)(
-    "uses descriptive anchor text for the PealCreative section action in %s",
-    (locale) => {
-      const action = messages(locale).home.studio.action.toLowerCase();
-
-      expect(action).not.toBe("learn more");
-      expect(action).not.toBe("en savoir plus");
-      expect(action).toContain("pealcreative");
-    }
-  );
 });

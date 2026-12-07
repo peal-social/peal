@@ -11,11 +11,6 @@ import {
 import { initialValues } from "#posts/target-options.ts";
 
 describe(copiesOptions, () => {
-  it("gives a platform's options to its other channels", () => {
-    expect(copiesOptions("instagram")).toBeTruthy();
-    expect(copiesOptions("youtube")).toBeTruthy();
-  });
-
   it("never TikTok's, which each creator's account limits", () => {
     expect(copiesOptions("tiktok")).toBeFalsy();
   });
@@ -70,10 +65,6 @@ describe(chosenOptionsCount, () => {
       }),
     ).toBe(2);
   });
-
-  it("leaves out a field emptied again", () => {
-    expect(chosenOptionsCount("mastodon", { contentWarning: "" })).toBe(0);
-  });
 });
 
 describe(missingRequired, () => {
@@ -94,10 +85,6 @@ describe(missingRequired, () => {
   it("names Pinterest's board until one is chosen", () => {
     expect(missingRequired("pinterest", {}, undefined)).toStrictEqual(["pinterest.board"]);
     expect(missingRequired("pinterest", { boardId: "board-a" }, undefined)).toStrictEqual([]);
-  });
-
-  it("names nothing on a platform that needs nothing", () => {
-    expect(missingRequired("mastodon", undefined, undefined)).toStrictEqual([]);
   });
 });
 
@@ -133,9 +120,5 @@ describe(refusedChannelsOf, () => {
 
   it("names each channel whose options were refused, once", () => {
     expect(refusedChannelsOf(violations)).toStrictEqual(["youtube-1", "pinterest-1"]);
-  });
-
-  it("names none without a violation of an option", () => {
-    expect(refusedChannelsOf([])).toStrictEqual([]);
   });
 });

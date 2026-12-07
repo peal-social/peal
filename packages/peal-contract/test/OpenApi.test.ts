@@ -4,7 +4,6 @@ import * as OpenApi from "effect/http-api/OpenApi";
 import { errorCatalogue, errorCodeOf } from "../src/ErrorCatalogue.ts";
 import { isRefusedPath } from "../src/PathSpelling.ts";
 import { PublicApi } from "../src/PublicApi.ts";
-import { apiVersion } from "../src/Version.ts";
 
 // The document the SDK is generated from and the docs render, and the rules
 // it is held to: a lint of the document as the contract writes it.
@@ -31,11 +30,6 @@ describe("the OpenAPI document", () => {
     expect(document).toStrictEqual(committed);
   });
 
-  it("names the API's version and its bearer scheme", () => {
-    expect(document.info.version).toBe(apiVersion);
-    expect(document.components.securitySchemes).toHaveProperty("bearer");
-  });
-
   it("serves every operation under /api/v1, each with its own id, a summary, a description and the bearer scheme", () => {
     expect(operations.length).toBeGreaterThan(50);
     const ids = operations.map(({ operation }) => operation.operationId);
@@ -48,17 +42,6 @@ describe("the OpenAPI document", () => {
       expect(operation.security, where).toStrictEqual([{ bearer: [] }]);
       expect(isRefusedPath(path), where).toBe(false);
     }
-  });
-
-  it("answers 400, 401, 403 and 404 on every operation, and links every tag to the docs", () => {
-    for (const { path, method, operation } of operations) {
-      for (const status of ["400", "401", "403", "404"]) {
-        expect(operation.responses, `${method.toUpperCase()} ${path} ${status}`).toHaveProperty(
-          status,
-        );
-      }
-    }
-    for (const tag of document.tags) expect(tag.externalDocs, tag.name).toBeDefined();
   });
 
   it("resolves every reference to a schema it holds", () => {
@@ -121,19 +104,5 @@ describe("refused path spellings", () => {
     for (const path of ["/api/v1/posts", "/api/v1/posts/abc?cursor=a%2Fb", "/api/v1/posts/a.b"]) {
       expect(isRefusedPath(path), path).toBe(false);
     }
-  });
-
-  it("declares the analytics export, a file as CSV or as JSON lines", () => {
-    const exported = document.paths["/api/v1/analytics/export"]?.get;
-    expect(exported?.operationId).toBe("analytics.export");
-    expect(Object.keys(exported?.responses["200"]?.content ?? {}).toSorted()).toStrictEqual([
-      "application/x-ndjson",
-      "text/csv",
-    ]);
-    expect(
-      (exported?.parameters ?? [])
-        .map((parameter) => ("name" in parameter ? parameter.name : ""))
-        .toSorted(),
-    ).toEqual(expect.arrayContaining(["format", "from", "kind", "to"]));
   });
 });

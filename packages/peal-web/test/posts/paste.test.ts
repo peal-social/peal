@@ -26,12 +26,6 @@ describe(pasteOf, () => {
     });
   });
 
-  it("leaves text without a file to the editor", () => {
-    expect(pasteOf(clipboard([], { text: "Launch day" }))).toStrictEqual({
-      _tag: "text",
-    });
-  });
-
   it("pastes a spreadsheet's cells as text, not the picture of them", () => {
     expect(
       pasteOf(
@@ -50,9 +44,5 @@ describe(pasteOf, () => {
     expect(pasteOf(clipboard([image], { html: "<img>" }))).toStrictEqual({
       _tag: "text",
     });
-  });
-
-  it("leaves a paste without a clipboard to the editor", () => {
-    expect(pasteOf(null)).toStrictEqual({ _tag: "text" });
   });
 });

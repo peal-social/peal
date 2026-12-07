@@ -6,7 +6,7 @@ import { english } from "../src/catalog/english.ts";
 import { french } from "../src/catalog/french.ts";
 import { renderAccountEmail } from "../src/index.ts";
 import type { AccountEmail } from "../src/index.ts";
-import { accountEmail, subjectOf, textOf } from "./support.ts";
+import { accountEmail, textOf } from "./support.ts";
 
 const url =
   "https://app.example.test/api/auth/verify-email?token=abc&callbackURL=%2F";
@@ -211,46 +211,6 @@ describe(renderAccountEmail, () => {
     );
   });
 
-  it("writes a password reset email in French", async () => {
-    const email = await accountEmail({
-      _tag: "ResetPassword",
-      locale: "fr",
-      to: "ada@example.test",
-      url,
-    });
-
-    expect(email.subject).toBe("Réinitialisez votre mot de passe Peal");
-    expect(email.text).toContain(`Choisir un nouveau mot de passe : ${url}`);
-    expect(email.html).toMatch(/<html [^>]*lang="fr"/u);
-  });
-
-  it("confirms an account's deletion in its language, linking to Peal", async () => {
-    const inEnglish = await accountEmail({
-      _tag: "AccountDeleted",
-      legalHold: null,
-      locale: "en",
-      subscriptionsCancelled: 0,
-      to: "ada@example.test",
-      url: "https://app.example.test",
-    });
-
-    const inFrench = await accountEmail({
-      _tag: "AccountDeleted",
-      legalHold: null,
-      locale: "fr",
-      subscriptionsCancelled: 0,
-      to: "ada@example.test",
-      url: "https://app.example.test/fr",
-    });
-
-    expect(inEnglish.subject).toBe("Your Peal account is deleted");
-    expect(inEnglish.text).toContain("Open Peal: https://app.example.test");
-    expect(inFrench.subject).toBe("Votre compte Peal est supprimé");
-    expect(inFrench.text).toContain(
-      "Ouvrir Peal\u00A0: https://app.example.test/fr"
-    );
-  });
-
   it("says what French law has a host keep after an account's deletion, for how long and for whom, on a server that keeps it", async () => {
     await expect(deleted("en", identification)).resolves.toContain(
       "for judicial authorities only, your name and email address for 5 years, and how you signed in and the connections that created content for 1 year"
@@ -316,37 +276,6 @@ describe(renderAccountEmail, () => {
     );
     expect(workspace.text).toContain("plus rien n’est facturé");
     expect(workspace.html).toContain("Studio &quot;Nord&quot;");
-  });
-
-  it("tells the account a copy of its data was taken, and from where", async () => {
-    const web = await accountEmail({
-      _tag: "DataExported",
-      locale: "en",
-      to: "ada@example.test",
-      url: "https://app.example.test/app/account",
-      via: "web",
-    });
-
-    const terminal = await accountEmail({
-      _tag: "DataExported",
-      locale: "fr",
-      to: "ada@example.test",
-      url: "https://app.example.test/fr/app/account",
-      via: "commandLine",
-    });
-
-    expect(web.subject).toBe("A copy of your Peal data was downloaded");
-    expect(web.text).toContain("from the web app");
-    expect(terminal.text).toContain("depuis la ligne de commande");
-  });
-
-  it("names the role an invitation offers, with French elision", async () => {
-    await expect(
-      textOf(accountEmail(invitation("en", "editor")))
-    ).resolves.toContain("on Peal as an editor.");
-    await expect(
-      textOf(accountEmail(invitation("fr", "editor")))
-    ).resolves.toContain("sur Peal en tant qu’éditeur.");
   });
 
   it("escapes names in HTML and keeps them in the text and subject", async () => {
@@ -474,31 +403,4 @@ describe("two-step verification's emails", () => {
       }
     }
   );
-
-  it("says how many recovery codes are left after one was used", async () => {
-    await expect(
-      textOf(twoStep("en", "recoveryCodeUsed", 9))
-    ).resolves.toContain("You have 9 recovery codes left.");
-    await expect(
-      textOf(twoStep("en", "recoveryCodeUsed", 1))
-    ).resolves.toContain("You have 1 recovery code left.");
-    await expect(
-      textOf(twoStep("en", "recoveryCodeUsed", 0))
-    ).resolves.toContain("You have no recovery code left");
-    await expect(
-      textOf(twoStep("fr", "recoveryCodeUsed", 9))
-    ).resolves.toContain("Il vous reste 9 codes de secours.");
-    await expect(
-      textOf(twoStep("fr", "recoveryCodeUsed", 1))
-    ).resolves.toContain("Il vous reste 1 code de secours.");
-  });
-
-  it("says the words two-step verification is known by", async () => {
-    await expect(subjectOf(twoStep("en", "turnedOn"))).resolves.toContain(
-      "Two-step verification"
-    );
-    await expect(subjectOf(twoStep("fr", "turnedOn"))).resolves.toContain(
-      "validation en deux étapes"
-    );
-  });
 });

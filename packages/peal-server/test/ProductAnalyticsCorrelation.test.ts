@@ -31,7 +31,6 @@ import {
   posthogSessionHeader,
   productAnalyticsCorrelation,
   productSurfaceOf,
-  telemetryAttributesOf,
   withCorrelation,
 } from "../src/ProductAnalytics/Correlation.ts";
 import {
@@ -480,31 +479,6 @@ describe("ProductAnalytics correlation spine", () => {
         }
       }),
   );
-
-  it("builds non-PII telemetry attributes with exact OTel/Axiom attribute names", () => {
-    assert.deepStrictEqual(
-      telemetryAttributesOf({
-        workspaceId,
-        billingAccountId,
-        surface: "web",
-        plan: "payAsYouGo",
-        sessionId: consentedSessionId,
-        stripeEventId: "evt_synthetic_1",
-        stripeCustomerId: "cus_synthetic_1",
-        stripeSubscriptionId: "sub_synthetic_1",
-      }),
-      {
-        "peal.workspace_id": workspaceId,
-        "peal.billing_account_id": billingAccountId,
-        "peal.surface": "web",
-        "peal.plan": "payAsYouGo",
-        "posthog.session_id": consentedSessionId,
-        "stripe.event_id": "evt_synthetic_1",
-        "stripe.customer_id": "cus_synthetic_1",
-        "stripe.subscription_id": "sub_synthetic_1",
-      },
-    );
-  });
 
   it.live(
     "logs consented posthog.session_id on /api/client-errors and omits it when unconsented or malformed",

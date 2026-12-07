@@ -4,7 +4,6 @@ import {
   channelTextsOf,
   mediaWaitingForText,
   overridesFrom,
-  withChannelMedia,
 } from "#posts/channel-media.ts";
 import type { MediaAttachment, PostContent } from "#posts/shapes.ts";
 
@@ -85,14 +84,5 @@ describe(overridesFrom, () => {
     expect(overridesFrom(blank)).toStrictEqual([]);
     expect(mediaWaitingForText(blank)).toStrictEqual(["bluesky"]);
     expect(mediaWaitingForText({ ...blank, overrides: { bluesky: "Here" } })).toStrictEqual([]);
-  });
-});
-
-describe(withChannelMedia, () => {
-  it("gives a channel media of its own, or takes them back", () => {
-    const own = withChannelMedia({}, "bluesky", [photo("m1")]);
-
-    expect(own).toStrictEqual({ bluesky: [photo("m1")] });
-    expect(withChannelMedia(own, "bluesky", undefined)).toStrictEqual({});
   });
 });

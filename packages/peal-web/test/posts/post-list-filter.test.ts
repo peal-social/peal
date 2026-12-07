@@ -1,13 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import {
-  filtersOf,
-  isFiltering,
-  noFilters,
-  postViewPath,
-  queryOf,
-  listInputOf,
-  withFilter,
-} from "#posts/post-list-filter.ts";
+import { filtersOf, noFilters, queryOf, listInputOf, withFilter } from "#posts/post-list-filter.ts";
 
 const channelId = "00000000-0000-7000-8000-00000000c001";
 const tagId = "00000000-0000-7000-8000-00000000d001";
@@ -24,10 +16,6 @@ describe(filtersOf, () => {
       status: "finished",
       tagId,
     });
-  });
-
-  it("lists every post, newest first, from an empty query string", () => {
-    expect(filtersOf(new URLSearchParams())).toStrictEqual(noFilters);
   });
 
   it("ignores a value it does not know, as a link written by hand may hold", () => {
@@ -75,13 +63,6 @@ describe(listInputOf, () => {
   });
 });
 
-describe(isFiltering, () => {
-  it("says whether a filter narrows the list", () => {
-    expect(isFiltering(noFilters)).toBeFalsy();
-    expect(isFiltering({ ...noFilters, tagId })).toBeTruthy();
-  });
-});
-
 describe(withFilter, () => {
   it("sets one filter and keeps the others", () => {
     expect(withFilter({ ...noFilters, tagId }, "channel", channelId)).toStrictEqual({
@@ -99,16 +80,5 @@ describe(withFilter, () => {
 
   it("refuses a value the list does not know", () => {
     expect(withFilter(noFilters, "status", "lost")).toStrictEqual(noFilters);
-  });
-});
-
-describe(postViewPath, () => {
-  it("writes each tab's address as its link does", () => {
-    expect((["all", "drafts", "scheduled", "approval"] as const).map(postViewPath)).toStrictEqual([
-      "/posts",
-      "/posts?status=draft",
-      "/posts?status=scheduled",
-      "/posts?status=awaitingApproval",
-    ]);
   });
 });

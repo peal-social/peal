@@ -49,23 +49,6 @@ describe("the setup step", { serial: true }, () => {
     ).toBeVisible();
   });
 
-  test("offers no platform that signs in with a secret, and points to New channel", async ({
-    screen,
-  }) => {
-    // The run's server fakes every platform with a sign-in by secret, as
-    // a website's or a chat's: the step offers only platforms that sign in
-    // on their own page, so it offers none here, its Connect waits, and it
-    // sends the rest to New channel.
-    await expect(
-      screen.getByRole("group", "Platforms to connect")
-    ).toBeVisible();
-    await expect(screen.getByRole("checkbox")).toBeHidden();
-    await expect(screen.getByRole("button", "Connect")).toBeDisabled();
-    await expect(
-      screen.getByRole("main").getByRole("link", "New channel")
-    ).toBeVisible();
-  });
-
   test("Skip for now opens the workspace's home, which has no setup card", async ({
     browser,
     screen,

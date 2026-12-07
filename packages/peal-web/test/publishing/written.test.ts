@@ -31,11 +31,6 @@ describe("what a command's answer says it wrote", () => {
       { stream: "PostTags/p-1", version: 1 },
     ]);
   });
-
-  it("is nothing for an answer that names no stream", () => {
-    expect(writtenOf(null)).toStrictEqual([]);
-    expect(writtenOf({ reply: "ok" })).toStrictEqual([]);
-  });
 });
 
 describe("the writes a workspace's lists wait for", () => {

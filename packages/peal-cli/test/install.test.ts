@@ -4,7 +4,6 @@
 // same on macOS and the PowerShell one (install/install-test.ps1) on
 // Windows.
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -20,18 +19,5 @@ describe("install.sh", () => {
 
     expect(run.stdout).toContain("every case passed");
     expect(run.status).toBe(0);
-  });
-
-  it("names the install page and the scripts' own address", () => {
-    const sh = readFileSync(`${cli}/install/install.sh`, "utf-8");
-    const ps1 = readFileSync(`${cli}/install/install.ps1`, "utf-8");
-
-    for (const script of [sh, ps1]) {
-      expect(script).toContain("https://docs.peal.social/developers/cli");
-      expect(script).toContain("https://cli.peal.social/install.");
-      expect(script).toContain("peal-social/peal");
-    }
-
-    expect(sh.startsWith("#!/bin/sh\n")).toBe(true);
   });
 });

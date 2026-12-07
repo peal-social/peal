@@ -11,7 +11,6 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
-  descriptionOf,
   indexText,
   linkedFiles,
   servedSkills,
@@ -66,26 +65,6 @@ describe("the agent skills the site serves", () => {
       indexText(skills)
     );
   });
-
-  it("lists the skill as the discovery draft asks", () => {
-    const [entry] = index.skills;
-
-    expect(index.$schema).toBe(
-      "https://schemas.agentskills.io/discovery/0.2.0/schema.json"
-    );
-    expect(index.skills).toHaveLength(1);
-    expect(Object.keys(entry ?? {}).toSorted()).toStrictEqual([
-      "description",
-      "digest",
-      "name",
-      "type",
-      "url",
-    ]);
-    expect(entry?.name).toBe("peal");
-    expect(entry?.type).toBe("skill-md");
-    expect(entry?.url).toBe("/.well-known/agent-skills/peal/SKILL.md");
-  });
-
   it("gives the digest of the bytes it serves", () => {
     const [entry] = index.skills;
 
@@ -93,19 +72,5 @@ describe("the agent skills the site serves", () => {
     expect(entry?.digest).toBe(
       `sha256:${createHash("sha256").update(servedDocument("peal")).digest("hex")}`
     );
-  });
-
-  it("describes the skill as its frontmatter does", () => {
-    const [entry] = index.skills;
-
-    const [, description = ""] =
-      /^description: (?<description>.+)$/mu.exec(
-        source("peal").toString("utf-8")
-      ) ?? [];
-
-    expect(description.length).toBeGreaterThan(0);
-    expect(description.length).toBeLessThanOrEqual(1024);
-    expect(entry?.description).toBe(description);
-    expect(descriptionOf("no frontmatter")).toBe("");
   });
 });

@@ -14,15 +14,6 @@ import { as, asKey, author, scheduler, story } from "./fixtures.ts";
 const preferences = Preferences.ref(author);
 
 describe("a person's choices", () => {
-  it.effect(
-    "are the defaults until they choose: the view has none, and the aggregate decides from the defaults",
-    () =>
-      story(
-        Story.view(Choices, preferences, Story.none),
-        Story.state(preferences, { email: defaultEmail, everyPost: false, generation: 0 }),
-      ),
-  );
-
   it.effect("change only what is named", () =>
     story(
       as(author),

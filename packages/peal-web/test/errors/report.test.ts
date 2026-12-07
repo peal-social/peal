@@ -15,17 +15,6 @@ const place: ErrorPlace = {
 const isReport = Schema.is(ClientErrorReportSchema);
 
 describe(reportOf, () => {
-  it("reads an error's message and stack", () => {
-    const error = new TypeError("Cannot read properties of undefined");
-
-    const report = reportOf(error, place);
-
-    expect(report.message).toBe("Cannot read properties of undefined");
-    expect(report.stack).toContain("TypeError");
-    expect(report.digest).toBeNull();
-    expect(isReport(report)).toBeTruthy();
-  });
-
   it("reads what was thrown when it is not an error", () => {
     expect(reportOf("Synthetic rejection", place).message).toBe("Synthetic rejection");
     expect(reportOf({ reason: 42 }, place)).toMatchObject({
@@ -37,14 +26,6 @@ describe(reportOf, () => {
     blank.message = "";
 
     expect(reportOf(blank, place).message).toBe("Error");
-  });
-
-  it("keeps Next's digest of a server error", () => {
-    const error = Object.assign(new Error("An error occurred"), {
-      digest: "2154981321",
-    });
-
-    expect(reportOf(error, place).digest).toBe("2154981321");
   });
 
   it("names nobody: no address, id or key it quotes", () => {

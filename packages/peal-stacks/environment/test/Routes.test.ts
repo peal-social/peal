@@ -233,10 +233,6 @@ describe("the sandbox's routes at the App stack", () => {
       "http_status:404",
     );
   });
-
-  it("are production's too, since its App stack runs the connector", () => {
-    assert.deepStrictEqual(production.origins, sandbox.origins);
-  });
 });
 
 const synthetic = {

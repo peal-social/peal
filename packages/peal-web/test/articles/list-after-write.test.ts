@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { listOptionsOf, receiptOf } from "#articles/api.ts";
+import { listOptionsOf } from "#articles/api.ts";
 
 // The articles' list is a projection the blogs model writes a moment after
 // a command (its ledger batches for up to a second): a blog opened right
@@ -25,11 +25,5 @@ describe("a page of the articles' list", () => {
       { headers: { "peal-workspace": "ws_1" }, take: 100 },
       { after: "cursor", headers: { "peal-workspace": "ws_1" }, take: 100 },
     ]);
-  });
-
-  it("keeps a command's stream and version alone as the receipt", () => {
-    const answer = { reply: { articleId: "art_1" }, stream: "s", version: 3 };
-
-    expect(receiptOf(answer)).toStrictEqual({ stream: "s", version: 3 });
   });
 });

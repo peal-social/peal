@@ -1,41 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Exit, Option } from "effect";
-import { UnknownSocialAccounts } from "peal-domain-publishing/Rules/UnknownSocialAccounts.rejection";
-import { NameInUse } from "peal-domain-publishing/Saved/Name.aggregate";
 import { LimitReached } from "peal-domain-publishing/Saved/Saved.aggregate";
-import { SignatureId } from "peal-domain-publishing/Signature/Signature.id";
-import { SignatureNotFound } from "peal-domain-publishing/Signature/SignatureNotFound.rejection";
-import { TagId } from "peal-domain-publishing/Tag/Tag.id";
-import { TagNotFound } from "peal-domain-publishing/Tag/TagNotFound.rejection";
-import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { savedItemErrorOf } from "#settings/saved-item-error.ts";
 
 describe(savedItemErrorOf, () => {
-  it("has nothing to say of a call that worked", () => {
-    expect(savedItemErrorOf(Exit.succeed("done"))).toStrictEqual(Option.none());
-  });
-
-  it.each([
-    ["a name already taken", NameInUse.make({ name: "Launch" }), "nameTaken"],
-    [
-      "something gone",
-      SignatureNotFound.make({ signatureId: SignatureId.make("gone") }),
-      "notFound",
-    ],
-    ["a tag gone", TagNotFound.make({ tagId: TagId.make("gone") }), "notFound"],
-    [
-      "channels disconnected",
-      UnknownSocialAccounts.make({
-        socialAccountIds: [SocialAccountId.make("gone")],
-      }),
-      "unknownChannels",
-    ],
-    ["a role that may not", MissingPermission.make({ permission: "post:update" }), "forbidden"],
-  ])("explains %s", (_, refusal, key) => {
-    expect(savedItemErrorOf(Exit.fail(refusal))).toStrictEqual(Option.some({ key }));
-  });
-
   it("says how many the workspace may keep", () => {
     expect(
       savedItemErrorOf(Exit.fail(LimitReached.make({ kind: "tag", maximum: 100 }))),

@@ -117,14 +117,6 @@ describe("what decides that a server's image is built and sent again", () => {
     },
   };
 
-  it("is the same for the same sources, settings and server: a second plan sees nothing to do", () => {
-    expect(
-      shipProps("peal-sandbox-webimage:0123456789abcdef", props, "peal-sandbox", "linux/amd64"),
-    ).toEqual(
-      shipProps("peal-sandbox-webimage:0123456789abcdef", props, "peal-sandbox", "linux/amd64"),
-    );
-  });
-
   it("holds nothing a build produces, only what the image is built from", () => {
     const shipped = shipProps(
       "peal-sandbox-webimage:0123456789abcdef",

@@ -3,9 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { llmsTxt, siteSitemapRoutes } from "../src/machine-readable.ts";
 import {
-  buildCountingSchemes,
   buildPlatformLimitRows,
-  platformSpecsJsonLdText,
   platformSpecsMarkdown,
   platformSpecsPage,
 } from "../src/platform-specs.ts";
@@ -24,27 +22,6 @@ describe("2026 Platform Specs & API Limits flagship reference", () => {
         (row) => row.platform === "bluesky" && row.textLimitNumeric === 300
       )
     ).toBe(true);
-  });
-
-  it("groups all distinct PostText counting schemes", () => {
-    const schemes = buildCountingSchemes("en");
-    const units = schemes.map((scheme) => scheme.unit);
-
-    expect(units).toContain("weighted");
-    expect(units).toContain("graphemes");
-    expect(units).toContain("utf16Units");
-    expect(units).toContain("codePoints");
-    expect(units).toContain("escapedUtf16Units");
-  });
-
-  it("emits valid Dataset, TechArticle, and FAQPage JSON-LD in EN and FR", () => {
-    const enJson = platformSpecsJsonLdText("en", "https://peal.social");
-    const frJson = platformSpecsJsonLdText("fr", "https://peal.social");
-
-    expect(enJson).toContain('"@type":"Dataset"');
-    expect(enJson).toContain('"@type":"TechArticle"');
-    expect(enJson).toContain('"@type":"FAQPage"');
-    expect(frJson).toContain("/fr/platform-specs/");
   });
 
   it("produces a clean Markdown mirror and is wired into sitemap and llms.txt", () => {

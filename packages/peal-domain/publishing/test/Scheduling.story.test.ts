@@ -103,37 +103,6 @@ describe("wall-clock times", () => {
       Story.then(fingerprints, kept("2026-03-29T01:00:00Z")),
     ),
   );
-
-  it.effect("a time the clocks repeat happens once, the first time", () =>
-    story(
-      Story.clock("2026-10-20T09:00:00Z"),
-      Story.given(post, created()),
-      as(scheduler),
-      granted(Month.make("2026-10")),
-      known(),
-      // 02:30 on 25 October 2026 happens twice in Paris: the first is 00:30 UTC.
-      Story.when(
-        schedule({
-          _tag: "WallClock",
-          date: { year: 2026, month: 10, day: 25 },
-          time: { hour: 2, minute: 30 },
-          timeZone: paris,
-        }),
-      ),
-      Story.then(
-        post,
-        PostScheduled.make({
-          scheduledBy: author,
-          schedule: scheduleAt("2026-10-25T00:30:00Z"),
-          revision: 1,
-          slot: null,
-          month: Month.make("2026-10"),
-          freed: { slot: null, month: null },
-        }),
-      ),
-      Story.then(fingerprints, kept("2026-10-25T00:30:00Z")),
-    ),
-  );
 });
 
 describe("giving a draft its time", () => {

@@ -7,11 +7,7 @@ import { describe, expect, it } from "vitest";
 import { locales } from "../src/i18n/locales.ts";
 import {
   platformBySlug,
-  platformHubOverview,
-  platformJsonLd,
   platformLimitsSummary,
-  platformPageData,
-  platformPageMarkdown,
   platformProfiles,
   platformSlugs,
 } from "../src/platform-pages.ts";
@@ -46,22 +42,4 @@ describe("platform-specific landing pages", () => {
       }
     }
   );
-
-  it("builds valid JSON-LD, Markdown mirrors, and hub overview", () => {
-    const instagram = platformPageData("instagram", "en");
-    const doc = platformJsonLd("en", instagram, "https://peal.social");
-    const md = platformPageMarkdown("instagram", "https://peal.social");
-    const hub = platformHubOverview();
-
-    expect(doc["@graph"].map((node) => node["@type"])).toStrictEqual([
-      "TechArticle",
-      "BreadcrumbList",
-      "FAQPage",
-    ]);
-    expect(md).toContain("media required");
-    expect(md).toContain("https://docs.peal.social/platforms/instagram");
-    expect(hub.publishingPlatforms).toHaveLength(
-      PlatformSchema.literals.length
-    );
-  });
 });

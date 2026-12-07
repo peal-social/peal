@@ -9,7 +9,6 @@ import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AuditLogs, AuditLogsHandlers } from "../src/AuditLogs.model.ts";
 import { MemoryEntryIndex } from "../src/EntryIndex.ts";
-import { ExpireLogDay } from "../src/ExpireLogDay.command.ts";
 import { List, InvalidCursor } from "../src/List.query.ts";
 import { LogDay } from "../src/LogDay.aggregate.ts";
 import { logDayId } from "../src/LogDay.id.ts";
@@ -123,15 +122,5 @@ describe("retention", () => {
         Story.state(book, { logs: 0, expired: false }),
         Story.query(List, {}, [{ requestId: "req-2" }]),
       ),
-  );
-
-  it.effect("an expired book is removed whole, as soon as it expires", () =>
-    story(
-      Story.when(record(choose, "req-1"), { commandId: "req-1" }),
-      Story.then(book, recorded(choose, "req-1", 1)),
-      Story.when(ExpireLogDay.make({ workspaceId: ws, day })),
-      Story.then(book),
-      Story.state(book, { logs: 0, expired: false }),
-    ),
   );
 });

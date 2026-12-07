@@ -96,7 +96,13 @@ const config: KnipConfig = {
       entry: ["e2e.config.ts", "tests/**/*.e2e.ts", "scripts/*.ts"],
     },
     "packages/peal-n8n": {
-      entry: ["test/**/*.test.ts"],
+      // n8n loads the nodes and credentials package.json's `n8n` field lists,
+      // built from these sources; nothing imports them.
+      entry: [
+        "test/**/*.test.ts",
+        "nodes/**/*.node.ts",
+        "credentials/**/*.credentials.ts",
+      ],
       // The Release workflow runs n8n's scanner from node_modules/.bin, and
       // n8n-workflow's declarations import `express`, whose types they need.
       ignoreDependencies: ["@n8n/scan-community-package", "@types/express"],

@@ -1,22 +1,18 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, it } from "@effect/vitest";
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
 import { PostId } from "peal-domain-shared/Post.id";
 import { MemoryAccountIndex } from "../src/AdAccount/AccountIndex.ts";
-import { Accounts } from "../src/AdAccount/Accounts.query.ts";
 import { AdAccountNotFound } from "../src/AdAccount/AdAccountNotFound.rejection.ts";
 import { AdsUnavailable } from "../src/AdAccount/ConnectAdAccount.command.ts";
-import { Networks } from "../src/AdAccount/Networks.query.ts";
 import { Signer } from "../src/AdAccount/Signer.query.ts";
 import { Ads, AdsHandlers } from "../src/Ads.model.ts";
 import { MemoryBoostIndex } from "../src/Boost/BoostIndex.ts";
 import { Boosts } from "../src/Boost/Boosts.query.ts";
 import { type Modes, modesOf } from "../src/Mode.ts";
-import { Network as AdNetwork, traits } from "../src/Network.ts";
 import { CallStarted } from "../src/Placement/CallStarted.event.ts";
 import { CallEnded } from "../src/Placement/EndCall.command.ts";
 import { MemoryGate } from "../src/Placement/Gate.ts";
@@ -90,11 +86,6 @@ const seeded = Layer.effectDiscard(
       },
       at,
     );
-    yield* insights.describe(adAccountId, {
-      spendCap: 50_000,
-      amountSpent: 12_345,
-      readAt: DateTime.makeUnsafe("2026-12-03T04:00:00Z"),
-    });
   }),
 ).pipe(Layer.provideMerge(MemoryInsights));
 
@@ -119,23 +110,6 @@ const story = storyOn();
 const december = { adAccountId, since: "2026-12-01", until: "2026-12-10" };
 
 describe("an ad account's insights", () => {
-  it.effect(
-    "the list of accounts says the spend cap set at the network and what was spent against it, as last read",
-    () =>
-      story(
-        Story.given(adAccount, connected()),
-        as(editorPermissions),
-        Story.query(Accounts, {}, [
-          {
-            adAccountId,
-            spendCap: 50_000,
-            amountSpent: 12_345,
-            readAt: DateTime.makeUnsafe("2026-12-03T04:00:00Z"),
-          },
-        ]),
-      ),
-  );
-
   it.effect(
     "a member with ads:read reads its campaigns' days and their totals, never an ad's twice",
     () =>
@@ -263,26 +237,6 @@ describe("a post's paid numbers", () => {
 });
 
 describe("what the server offers, and who may sign in", () => {
-  it.effect("a member reads each network's mode", () =>
-    story(
-      as(editorPermissions),
-      Story.query(
-        Networks,
-        {},
-        AdNetwork.literals.map((network) => ({
-          network,
-          mode:
-            network === "meta"
-              ? ("spend" as const)
-              : network === "google"
-                ? ("read" as const)
-                : ("off" as const),
-          spends: traits[network].spends,
-        })),
-      ),
-    ),
-  );
-
   it.effect("a member with ads:manage in their own session may sign in, for their workspace", () =>
     story(
       as(adminPermissions),

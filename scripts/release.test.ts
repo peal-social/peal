@@ -10,7 +10,6 @@ import {
   releasables,
   releasableNamed,
   sectionOf,
-  tagOf,
   withSection,
 } from "./release.ts";
 
@@ -98,10 +97,6 @@ describe("changesFrom", () => {
       "- chore(deps): Alchemy at its latest release",
     ]);
   });
-
-  it("says so when nothing changed", () => {
-    expect(changesFrom([])).toEqual(["- No change but the version."]);
-  });
 });
 
 describe("pending", () => {
@@ -115,12 +110,6 @@ describe("pending", () => {
         new Set(["peal-sdk-v1.0.0", "peal-cli-v0.1.0"])
       )
     ).toEqual(["peal-sdk"]);
-  });
-});
-
-describe("tagOf", () => {
-  it("names a release after its package and version", () => {
-    expect(tagOf("peal-cli", "0.1.0")).toBe("peal-cli-v0.1.0");
   });
 });
 

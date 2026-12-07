@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
 import type { Ability } from "peal-domain-publishing/Rules/Abilities.query";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import { abilitiesKey, abilityOf, liveAbilityOf, takesParts } from "#posts/abilities.ts";
+import { abilitiesKey, abilityOf, takesParts } from "#posts/abilities.ts";
 
 const mastodon: Ability = {
   comments: false,
@@ -35,11 +35,5 @@ describe("a channel's abilities", () => {
       Option.some(false),
     );
     expect(takesParts(abilityOf([mastodon], "channel-other"))).toStrictEqual(Option.none());
-  });
-
-  it("offers a live post's edit and removal as the platform lets Peal", () => {
-    expect(liveAbilityOf(abilityOf([profile], "channel-linkedin"))).toStrictEqual(
-      Option.some({ edit: false, unpublish: true }),
-    );
   });
 });

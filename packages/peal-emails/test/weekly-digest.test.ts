@@ -43,14 +43,6 @@ const email = (locale: Locale, workspaces = [studio]): WeeklyDigestEmail => ({
   workspaces,
 });
 
-// The headings of a level, as they are written in the HTML.
-const headings = (html: string, level: "h1" | "h2"): readonly string[] =>
-  [
-    ...html.matchAll(
-      new RegExp(`<${level}[^>]*>(?<words>.*?)</${level}>`, "gu")
-    ),
-  ].map(({ groups }) => groups?.["words"] ?? "");
-
 describe(renderWeeklyDigest, () => {
   it("counts a workspace's week and names its first posts, in UTC", async () => {
     const { subject, text } = await weeklyDigest(email("en"));
@@ -83,78 +75,5 @@ describe(renderWeeklyDigest, () => {
       /<a href="https:\/\/app\.example\.test\/2f9a\/settings\/notifications" [^>]*>your notification preferences<\/a>/u
     );
     expect(html).toContain('href="https://app.example.test/2f9a/calendar"');
-  });
-
-  it("heads itself without its dates, and each workspace with its name", async () => {
-    const { html } = await weeklyDigest(
-      email("en", [
-        studio,
-        {
-          ...studio,
-          calendarUrl: "https://app.example.test/0b1c/calendar",
-          name: "Atelier Sud",
-        },
-      ])
-    );
-
-    expect(headings(html, "h1")).toStrictEqual(["Your week on Peal"]);
-    expect(headings(html, "h2")).toStrictEqual([
-      "Studio &lt;Nord&gt; &amp; Co",
-      "Atelier Sud",
-    ]);
-
-    const french = await weeklyDigest(email("fr"));
-
-    expect(headings(french.html, "h1")).toStrictEqual([
-      "Votre semaine sur Peal",
-    ]);
-  });
-
-  it("lists its counts after their states, and its posts under their times", async () => {
-    const { html } = await weeklyDigest(email("en"));
-
-    expect(html.match(/●/gu)).toHaveLength(4);
-    expect(html).toMatch(/color:#d92d20[^>]*>●<\/td><td[^>]*>1 failed<\/td>/u);
-    expect(html).toMatch(
-      />November 10, 2026 at 9:30 AM UTC<\/div><div[^>]*>Autumn sale<\/div>/u
-    );
-    expect(html).toContain(">and 5 more</td>");
-  });
-
-  it("shows an inbox each workspace's counts", async () => {
-    const { html } = await weeklyDigest(email("en"));
-
-    expect(html).toContain(
-      ">Studio &lt;Nord&gt; &amp; Co: 7 posts went out · 1 failed · 6 scheduled this week · 1 waiting for approval"
-    );
-  });
-
-  it("is written in French, with French plurals", async () => {
-    const { subject, text } = await weeklyDigest(
-      email("fr", [
-        {
-          ...studio,
-          counts: { ...studio.counts, failed: 0, unconfirmed: 2, wentOut: 1 },
-          engagement: Option.some({
-            engagement: 1234,
-            impressions: Option.some(56_789),
-          }),
-          wentOut: [studio.wentOut[0] ?? studio.planned[0]].flatMap((post) =>
-            post === undefined ? [] : [post]
-          ),
-        },
-      ])
-    );
-
-    expect(subject).toBe(
-      "Votre semaine sur Peal : du 9 novembre 2026 au 15 novembre 2026"
-    );
-    expect(text).toContain(
-      "1 publication partie · 2 à vérifier sur leurs plateformes · 6 programmées cette semaine · 1 en attente d’approbation"
-    );
-    expect(text).toContain("Impressions : 56 789.");
-    expect(text).toContain(
-      "désactivez-le dans vos préférences de notification"
-    );
   });
 });

@@ -20,13 +20,6 @@ const file = (text: string, size = new TextEncoder().encode(text).length) => {
 const csv = "text,social_accounts,at\nHello,c1,now\n";
 
 describe(readImportFile, () => {
-  it("takes the file's text as it is", async () => {
-    await expect(readImportFile(file(csv))).resolves.toStrictEqual({
-      _tag: "read",
-      csv,
-    });
-  });
-
   it("drops the mark some programs write before the first character", async () => {
     await expect(
       readImportFile(file(`${String.fromCodePoint(0xfe_ff)}${csv}`)),

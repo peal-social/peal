@@ -1,19 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import { defaultCanaryTargets, runCanary } from "../src/CanaryWorker.ts";
+import { runCanary } from "../src/CanaryWorker.ts";
 
 describe("the external Cloudflare Worker canary", () => {
-  it("probes production /api/ready, status.peal.social, and Gatus statuses", () => {
-    const targets = defaultCanaryTargets("https://app.peal.social", "status.peal.social");
-    assert.deepStrictEqual(
-      targets.map((target) => target.url),
-      [
-        "https://app.peal.social/api/ready",
-        "https://status.peal.social/",
-        "https://status.peal.social/api/v1/endpoints/statuses",
-      ],
-    );
-  });
-
   it("retries once before alerting Slack and Telegram with probe names and status only", async () => {
     const calls: Array<{ readonly url: string; readonly body: string | undefined }> = [];
     const fakeFetch = (async (input: string | URL | Request, init?: RequestInit) => {

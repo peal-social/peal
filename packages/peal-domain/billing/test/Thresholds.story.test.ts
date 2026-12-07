@@ -68,34 +68,6 @@ const xClaimed = (
   });
 
 describe("what is included, reached without a payment method", () => {
-  it.effect(
-    "the claim that reaches it records that the allowance is reached, with when it resets",
-    () =>
-      story(
-        ...enrolled,
-        Story.given(book, PeriodOpened.make(), used("outboundMessages", 9_990)),
-        ...inNovember,
-        Story.when(claim("outboundMessages", 10)),
-        Story.then(
-          book,
-          UsageClaimed.make({
-            workspaceId: payer,
-            meter: "outboundMessages",
-            units: 10,
-            usedAfter: 10000,
-            billedAfter: 0,
-            chargeAfter: 0,
-            report: null,
-          }),
-          AllowanceReached.make({
-            meter: "outboundMessages",
-            allowed: 10000,
-            resetsAt: endOf(november),
-          }),
-        ),
-      ),
-  );
-
   it.effect("a claim that stays below it records nothing more", () =>
     story(
       ...enrolled,

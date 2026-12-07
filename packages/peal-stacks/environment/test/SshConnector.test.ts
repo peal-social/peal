@@ -5,7 +5,6 @@ import { environmentSettings } from "../src/Settings.ts";
 import {
   sshConnectorCommand,
   sshConnectorDigest,
-  sshConnectorEngine,
   sshConnectorImage,
   sshConnectorProps,
 } from "../src/SshConnector.ts";
@@ -31,10 +30,6 @@ describe("SSH's own tunnel's connector", () => {
     assert.notInclude(props.command.join(" "), "synthetic");
   });
 
-  it("is deployed over SSH through the SSH name, as the operators sign in", () => {
-    assert.strictEqual(sshConnectorEngine(production), "host=ssh://ops@ssh.peal.social");
-  });
-
   it("is named after what it runs, so a new release starts beside the old one", () => {
     const props = sshConnectorProps(production, token);
     assert.strictEqual(props.name, `peal-production-ssh-connector-${sshConnectorDigest()}`);
@@ -51,14 +46,5 @@ describe("SSH's own tunnel's connector", () => {
       "utf8",
     );
     assert.include(dockerfile, `FROM ${sshConnectorImage}\n`);
-  });
-
-  it("exists where SSH has its own tunnel: both environments", () => {
-    assert.strictEqual(environmentSettings.sandbox.sshTunnel, "serving");
-    assert.notStrictEqual(production.sshTunnel, "none");
-    assert.strictEqual(
-      sshConnectorEngine(environmentSettings.sandbox),
-      "host=ssh://ops@sandbox-ssh.peal.social",
-    );
   });
 });

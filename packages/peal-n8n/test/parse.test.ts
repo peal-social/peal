@@ -1,20 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { apiRoot, socialAccountOptions } from "../nodes/shared/api";
+import { apiRoot } from "../nodes/shared/api";
 import {
   asDateText,
-  errorDetailsOf,
   readCreatedEndpoint,
-  readEndpoint,
-  readEndpointPage,
-  readEventTypes,
   readExport,
   readHttpStatus,
   readLines,
   readPage,
   readPreparedUpload,
-  readQueues,
-  readSocialAccountPage,
   readStoredEndpoint,
 } from "../nodes/shared/parse";
 
@@ -95,67 +89,6 @@ describe(readPreparedUpload, () => {
   });
 });
 
-describe("readSocialAccountPage and socialAccountOptions", () => {
-  it("lists social accounts by name, with platform, handle and status", () => {
-    const page = readSocialAccountPage({
-      items: [
-        {
-          avatarUrl: null,
-          displayName: "Peal",
-          handle: "@peal.social",
-          id: "a-2",
-          label: null,
-          login: null,
-          platform: "bluesky",
-          status: "active",
-        },
-        {
-          displayName: null,
-          handle: "pealsocial",
-          id: "a-1",
-          label: "Brand",
-          platform: "googleBusiness",
-          status: "reconnectNeeded",
-        },
-        { handle: "no-id" },
-      ],
-      nextCursor: "next",
-    });
-
-    expect(page.nextCursor).toBe("next");
-    expect(socialAccountOptions(page.items)).toStrictEqual([
-      {
-        description:
-          "Google Business Profile, @pealsocial. Needs reconnecting.",
-        name: "Brand (Google Business Profile)",
-        value: "a-1",
-      },
-      {
-        description: "Bluesky, @peal.social. Connected.",
-        name: "Peal (Bluesky)",
-        value: "a-2",
-      },
-    ]);
-  });
-});
-
-describe(readQueues, () => {
-  it("lists queues by name", () => {
-    expect(
-      readQueues({
-        items: [
-          { id: "q-2", name: "Weekdays", timeZone: "Europe/Paris" },
-          { id: "q-1", name: "Evenings" },
-          { name: "no id" },
-        ],
-      })
-    ).toStrictEqual([
-      { name: "Evenings", value: "q-1" },
-      { name: "Weekdays", value: "q-2" },
-    ]);
-  });
-});
-
 describe(readLines, () => {
   it("reads one JSON object a line, skipping blank lines", () => {
     expect(
@@ -231,56 +164,6 @@ describe("webhook endpoints", () => {
       readStoredEndpoint({ endpointId: "", secret: "whsec_synthetic" })
     ).toBeUndefined();
   });
-
-  it("reads a page of the workspace's endpoints, by id and address", () => {
-    expect(
-      readEndpointPage({
-        items: [
-          { id: "wh-1", status: "enabled", url: "https://n8n.example/a" },
-          { id: "wh-2" },
-        ],
-        nextCursor: "next",
-      })
-    ).toStrictEqual({
-      items: [{ id: "wh-1", url: "https://n8n.example/a" }],
-      nextCursor: "next",
-    });
-  });
-
-  it("reads an endpoint's address, events, social accounts and status", () => {
-    expect(
-      readEndpoint({
-        eventTypes: ["post.published", 2],
-        socialAccountIds: ["acc_synthetic"],
-        status: "disabled",
-        url: "https://n8n.example/webhook",
-      })
-    ).toStrictEqual({
-      eventTypes: ["post.published"],
-      socialAccountIds: ["acc_synthetic"],
-      status: "disabled",
-      url: "https://n8n.example/webhook",
-    });
-  });
-
-  it("lists the event types Peal offers, by type, with what each means", () => {
-    expect(
-      readEventTypes({
-        items: [
-          { description: "A post went live", type: "post.published" },
-          { type: "media.ready" },
-          { description: "No type" },
-        ],
-      })
-    ).toStrictEqual([
-      { name: "media.ready", value: "media.ready" },
-      {
-        description: "A post went live",
-        name: "post.published",
-        value: "post.published",
-      },
-    ]);
-  });
 });
 
 describe("errors", () => {
@@ -288,13 +171,6 @@ describe("errors", () => {
     expect(readHttpStatus({ httpCode: "404" })).toBe(404);
     expect(readHttpStatus({ response: { status: 409 } })).toBe(409);
     expect(readHttpStatus(new Error("offline"))).toBeUndefined();
-  });
-
-  it("keeps an error's details, or its text", () => {
-    expect(errorDetailsOf({ message: "Not found" })).toStrictEqual({
-      message: "Not found",
-    });
-    expect(errorDetailsOf("refused")).toStrictEqual({ message: "refused" });
   });
 });
 

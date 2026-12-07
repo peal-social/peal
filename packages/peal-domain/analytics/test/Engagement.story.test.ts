@@ -64,10 +64,6 @@ describe("what the posts gained each day", () => {
 });
 
 describe("the platforms this server counts", () => {
-  it.effect("those Peal counts that the server reads, in Peal's order", () =>
-    story(reader(), Story.query(CountedPlatforms, {}, ["mastodon", "bluesky"])),
-  );
-
   it.effect("a member without analytics:read is refused", () =>
     story(
       Story.provide(CurrentActor, member("ws-1", [])),

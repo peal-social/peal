@@ -12,7 +12,6 @@ import { servePeal } from "../src/Http.ts";
 import { outsideInMemory } from "../src/Outside.ts";
 import { hostPeal, MemoryStores } from "../src/PealLive.ts";
 import { RateWindows, windowOf } from "../src/Public/RateLimit.ts";
-import { callerOf } from "../src/Public/StaffRateLimits.ts";
 import { browser, signUp } from "./accounts.ts";
 import { code1 } from "./fixtures.ts";
 import { unique } from "./stores/support.ts";
@@ -170,19 +169,4 @@ describe("the server's health, for staff", () => {
         );
       }).pipe(Effect.provide(served())),
   );
-
-  it("names a caller by its key, or by its application and person", () => {
-    assert.deepStrictEqual(callerOf("key:key_synthetic_1"), {
-      kind: "key",
-      keyId: "key_synthetic_1",
-      clientId: null,
-      userId: null,
-    });
-    assert.deepStrictEqual(callerOf("app:client-1:user-1"), {
-      kind: "application",
-      keyId: null,
-      clientId: "client-1",
-      userId: "user-1",
-    });
-  });
 });

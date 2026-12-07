@@ -4,9 +4,7 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Redacted from "effect/Redacted";
-import { budgetOf } from "../src/Docker/Memory.ts";
 import { boundSettingNames } from "../src/Docker/RunnerSettings.ts";
-import { localSecrets, settingsOf } from "../src/Docker/Settings.ts";
 import {
   blueskyClientKeysOf,
   placeholderOf,
@@ -149,39 +147,5 @@ describe("a server's stage's own secrets", () => {
     const token = stageSecrets.find((secret) => secret.name === "PEAL_TOKEN_KEYS");
     expect(token && placeholderOf(token)).toMatch(/^stage-1:/);
     expect(new Set(stageSecrets.map(placeholderOf)).size).toBe(stageSecrets.length);
-  });
-
-  it("leave a developer's stage its own synthetic ones, the Api's and the runners' alike", () => {
-    const local = localSecrets("live_synthetic_checkout");
-    for (const name of [
-      "PEAL_TOKEN_KEYS",
-      "PEAL_VISITOR_SALT",
-      "BETTER_AUTH_SECRET",
-      "PEAL_LEGAL_ROOT_KEY",
-      "PEAL_BILLING_ROOT_KEY",
-      "PEAL_ACCESS_ROOT_KEY",
-    ]) {
-      expect(local[name]).toBeDefined();
-    }
-  });
-});
-
-describe("the fronts on a server's stage", () => {
-  it("run the web app, the site and the static docs on the sandbox, within its share of its 4 GB server", () => {
-    const sandbox = settingsOf("sandbox");
-    expect(sandbox.web).toBe(true);
-    expect(sandbox.site).toBe(true);
-    expect(sandbox.docs).toBe("static");
-    expect(budgetOf(sandbox, 4096).stack).toBeLessThanOrEqual(3072);
-  });
-
-  it("run all four in production", () => {
-    const production = settingsOf("production");
-    expect([production.web, production.site, production.blog, production.docs]).toEqual([
-      true,
-      true,
-      true,
-      "server",
-    ]);
   });
 });

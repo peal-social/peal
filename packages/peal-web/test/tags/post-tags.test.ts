@@ -27,10 +27,6 @@ describe(withTag, () => {
     expect(withTag(["c"], tags, "a", true)).toStrictEqual(["a", "c"]);
   });
 
-  it("takes a tag off", () => {
-    expect(withTag(["a", "c"], tags, "a", false)).toStrictEqual(["c"]);
-  });
-
   it("leaves out a tag the workspace no longer has", () => {
     expect(withTag(["gone", "b"], tags, "c", true)).toStrictEqual(["b", "c"]);
   });

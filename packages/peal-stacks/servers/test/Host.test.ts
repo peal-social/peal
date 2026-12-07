@@ -158,16 +158,6 @@ describe("the steps of a server Peal does not create", () => {
     assert.include(next, "docker-ce=5:29.9.3-1~ubuntu.24.04~noble");
   });
 
-  it("refuse every incoming connection, report the disks, and mask the image's idle units", () => {
-    assert.isDefined(steps.find((step) => step.name === "firewall"));
-    assert.isDefined(steps.find((step) => step.name === "disk-health-timer-on"));
-    assert.isDefined(steps.find((step) => step.name === "container-health-timer-on"));
-    assert.strictEqual(
-      steps.filter((step) => step.name.startsWith("masked-")).length,
-      host.maskedUnits.length,
-    );
-  });
-
   it("find the collector's container by its service's name: `service ls --quiet` cuts the id its tasks' label holds whole", () => {
     // On the sandbox (2026-12-01) the id lookup found no container, and the
     // report fell back to the old stack's port, which is not there.

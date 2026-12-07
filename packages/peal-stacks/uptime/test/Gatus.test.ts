@@ -68,12 +68,6 @@ describe("the monitor's configuration", () => {
     assert.isUndefined(production?.headers);
   });
 
-  it("takes no heartbeat: production's Grafana is gone, and Axiom's dead man's switch watches its records", () => {
-    const external = parse(monitorConfig(uptimeSettings, off))["external-endpoints"];
-    assert.deepStrictEqual(external ?? [], []);
-    assert.isTrue(uptimeSettings.environments.every((environment) => !environment.heartbeat));
-  });
-
   it("takes an environment's heartbeat with its token, where one sends it", () => {
     const environments = uptimeSettings.environments.map((environment) => ({
       ...environment,

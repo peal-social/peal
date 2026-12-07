@@ -9,7 +9,6 @@ import {
   inboxStateOf,
   inboxStateOfParams,
   knownThreadFilter,
-  threadsInput,
   withInboxQuery,
 } from "#inbox/inbox-query.ts";
 import type { PageQuery } from "#inbox/inbox-query.ts";
@@ -98,22 +97,6 @@ describe(knownThreadFilter, () => {
     ]).toStrictEqual([
       { channelId: null, unanswered: true },
       { channelId: "c1", unanswered: false },
-    ]);
-  });
-});
-
-describe(threadsInput, () => {
-  it("asks the model for the account chosen, and those waiting when asked", () => {
-    expect([
-      threadsInput({ channelId: null, unanswered: false }),
-      threadsInput({ channelId: "c1", unanswered: false }),
-      threadsInput({ channelId: null, unanswered: true }),
-      threadsInput({ channelId: "c1", unanswered: true }),
-    ]).toStrictEqual([
-      {},
-      { socialAccountId: "c1" },
-      { waiting: true },
-      { socialAccountId: "c1", waiting: true },
     ]);
   });
 });

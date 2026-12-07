@@ -2,7 +2,6 @@ import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
 import {
   maxMediaQueryLength,
-  isNarrowed,
   libraryQueryStringOf,
   librarySearchOf,
   pageKeyOf,
@@ -58,14 +57,6 @@ describe(queryOf, () => {
 
     expect(query.name?.length).toBe(maxMediaQueryLength);
     expect(query.name?.isWellFormed()).toBeTruthy();
-  });
-});
-
-describe(isNarrowed, () => {
-  it("says whether a text or a kind narrows the library", () => {
-    expect(isNarrowed({ kind: null, text: " " })).toBeFalsy();
-    expect(isNarrowed({ kind: "image", text: "" })).toBeTruthy();
-    expect(isNarrowed({ kind: null, text: "a" })).toBeTruthy();
   });
 });
 

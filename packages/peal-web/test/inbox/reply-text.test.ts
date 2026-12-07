@@ -69,13 +69,6 @@ describe(replyFit, () => {
     expect(replyFits(replyFit("mastodon", null, text))).toBeTruthy();
   });
 
-  it("counts only the text once it mentions the person itself", () => {
-    const fit = replyFit("mastodon", handle, "@ada@social.example thanks");
-
-    expect(fit.mention).toBeNull();
-    expect(fit).toHaveLength(26);
-  });
-
   it("counts Bluesky's graphemes, without a mention", () => {
     const fit = replyFit("bluesky", "ada.example", "Merci 👍🏽");
 

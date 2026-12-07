@@ -53,22 +53,6 @@ describe("the parts of an entitlement", () => {
       expect(billedAsOf(customer)).toBe(entitlement.billedAs ?? "");
     }
   });
-
-  it("are the same for the same customer, called again", () => {
-    for (const customer of customers) {
-      expect([
-        standingOf(customer),
-        planOf(customer),
-        billsUsage(customer),
-        billedAsOf(customer),
-      ]).toEqual([
-        standingOf(customer),
-        planOf(customer),
-        billsUsage(customer),
-        billedAsOf(customer),
-      ]);
-    }
-  });
 });
 
 describe("a charge", () => {

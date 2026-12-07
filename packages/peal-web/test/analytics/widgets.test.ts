@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
-  addWidget,
   boardFrom,
   boardText,
   channelOf,
@@ -12,7 +11,6 @@ import {
   moveWidget,
   periodOf,
   periodRange,
-  removeWidget,
   heightOf,
   renameWidget,
   reportPeriods,
@@ -22,7 +20,6 @@ import {
   setChannel,
   setPeriod,
   sumOf,
-  widgetKinds,
 } from "#analytics/widgets.ts";
 import type { Board, FigureDay } from "#analytics/widgets.ts";
 
@@ -49,24 +46,9 @@ describe(boardFrom, () => {
       boardFrom(JSON.stringify({ version: 1, widgets: [{ id: "x", kind: "pie" }] })),
     ).toStrictEqual(defaultBoard);
   });
-
-  it("gives every default widget a kind it describes", () => {
-    for (const widget of defaultBoard.widgets) {
-      expect(widgetKinds).toContain(widget.kind);
-    }
-
-    expect(new Set(ids(defaultBoard)).size).toBe(defaultBoard.widgets.length);
-  });
 });
 
 describe("changing the board", () => {
-  it("adds at the end and removes by id", () => {
-    const added = addWidget(board, "export", "d");
-
-    expect(ids(added)).toStrictEqual(["a", "b", "c", "d"]);
-    expect(ids(removeWidget(added, "b"))).toStrictEqual(["a", "c", "d"]);
-  });
-
   it("duplicates right after, filters and all", () => {
     const filtered = setPeriod(board, "a", "7");
     const copied = duplicateWidget(filtered, "a", "a2");

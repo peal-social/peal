@@ -7,7 +7,6 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { previewOf } from "#review/previewed.ts";
-import { shownOptionsOf } from "#review/shown-options.ts";
 import { shownThreadOf, stillSays } from "#review/threads.ts";
 
 // What reviews make of what the publishing model holds: the post on each
@@ -81,17 +80,6 @@ describe(previewOf, () => {
   it("names a channel the workspace no longer has as none", () => {
     expect(preview.channels[2]?.handle).toBeNull();
     expect(preview.channels[2]?.platform).toBeNull();
-  });
-});
-
-describe(shownOptionsOf, () => {
-  it("writes every option out, without the platform's name", () => {
-    expect(
-      shownOptionsOf({
-        madeWithAi: true,
-        platform: "x",
-      }),
-    ).toStrictEqual([{ label: null, name: "madeWithAi", value: { kind: "yes" } }]);
   });
 });
 

@@ -26,6 +26,7 @@ import {
   as,
   connected,
   editorPermissions,
+  otherAdAccountId,
   otherWs,
   spendMeta,
   ws,
@@ -90,6 +91,9 @@ describe("what was read from the network is read from the insights store", () =>
         as([]),
         Story.query(Campaigns, { adAccountId }),
         Story.rejected(MissingPermission.make({ permission: "ads:read" })),
+        as(editorPermissions, { _tag: "Session", secondFactor: false }, otherWs),
+        Story.query(Campaigns, { adAccountId: otherAdAccountId }),
+        Story.rejected(AdAccountNotFound.make({ adAccountId: otherAdAccountId })),
       ),
   );
 

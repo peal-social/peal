@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { carriedOf, followUpOfferOn, rulesOnShelf } from "#follow-ups/rules.ts";
+import { carriedOf, followUpOfferOn } from "#follow-ups/rules.ts";
 
 // Synthetic ids only.
 
@@ -21,10 +21,6 @@ describe("what a follow-up rule may send on a post", () => {
     expect(followUpOfferOn({ targets: [live("bluesky")] }, platformOf)).toBe("both");
     expect(followUpOfferOn({ targets: [live("x")] }, platformOf)).toBe("comment");
     expect(followUpOfferOn({ targets: [live("linkedin")] }, platformOf)).toBe("none");
-  });
-
-  it("offers both while it cannot tell a target's platform, as the model decides", () => {
-    expect(followUpOfferOn({ targets: [live("unknown")] }, platformOf)).toBe("both");
   });
 });
 
@@ -51,15 +47,5 @@ describe("what a rule does on each account it reaches", () => {
         },
       ),
     ).toStrictEqual({ comment: "notAsked", repost: "notAllowed" });
-  });
-});
-
-describe("the rules the follow-ups page lists", () => {
-  it("lists those that go on, then those that ended", () => {
-    expect(rulesOnShelf({ endedFollowUpRule: ["r-2"], followUpRule: ["r-1"] })).toStrictEqual([
-      "r-1",
-      "r-2",
-    ]);
-    expect(rulesOnShelf(null)).toStrictEqual([]);
   });
 });

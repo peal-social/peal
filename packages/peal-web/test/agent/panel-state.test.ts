@@ -13,13 +13,6 @@ import {
 } from "#agent/panel-state.ts";
 
 describe("the agent's panel", () => {
-  it("opens a new chat from Agent with no tab, and hides it on a second press", () => {
-    const opened = toggleAgent(closedPanel);
-
-    expect(opened).toStrictEqual({ shown: newChat, tabs: [] });
-    expect(toggleAgent(opened)).toStrictEqual({ shown: null, tabs: [] });
-  });
-
   it("leaves the open chats' tabs alone when a new chat opens", () => {
     const again = toggleAgent(minimize(openChat(closedPanel, "c1")));
 

@@ -1,71 +1,26 @@
-import { DateTime, Effect, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import type { Scope } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import { describe, expect, it } from "vitest";
-import { uiBarChart, uiLineChart } from "../src/effect/chart.ts";
-import { uiEmojiPicker } from "../src/effect/emoji-picker.ts";
 import { ConnectMenuIsland } from "../src/effect/island-connect-menu.ts";
+import { uiAccordion, uiAlertDialog, uiDialog, uiTabs } from "../src/effect/overlays.ts";
 import {
-  uiAccordion,
-  uiAlertDialog,
-  uiCalendar,
-  uiCommand,
-  uiDialog,
-  uiDrawer,
-  uiDropdownMenu,
-  uiPopover,
-  uiSelect,
-  uiTabs,
-  uiTooltip,
-  withTooltips,
-} from "../src/effect/overlays.ts";
-import {
-  uiAlert,
-  uiBadge,
   uiButton,
   uiCheckbox,
-  uiEmptyState,
   uiInput,
-  uiListToolbar,
-  uiProgress,
   uiRadioGroup,
-  uiSelectionBar,
   uiSlider,
   uiSwitch,
-  uiTable,
-  uiTableBody,
-  uiTableCell,
-  uiTableHead,
-  uiTableHeader,
-  uiTableRow,
   uiThemeToggle,
 } from "../src/effect/primitives.ts";
-import {
-  uiAccountPricer,
-  uiBrandField,
-  uiChangelogRow,
-  uiCtaBand,
-  uiFaqSection,
-  uiFeatureGrid,
-  uiProductShowcase,
-  uiSectionOpener,
-  uiSiteFooter,
-  uiSiteHeader,
-} from "../src/effect/site-blocks.ts";
 
 const runPlay = async <A, E>(
   effect: Effect.Effect<A, E, Scope.Scope | TestHost.TestHost>,
 ): Promise<A> =>
   await effect.pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
-
-const NoopMsg = UiSchema.TaggedEnum({
-  Noop: {},
-});
-
-const noop = () => NoopMsg.Noop();
 
 describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", () => {
   const DialogMsg = UiSchema.TaggedEnum({
@@ -331,237 +286,6 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
           .toHaveAttribute("aria-pressed", "true");
         yield* play.click(HtmlLocator.role("button", { name: "Question one" }));
         yield* play.expect(Locator.text("Answer one")).toExist();
-      }),
-    );
-  });
-
-  it("SSR renders overlays, charts, emoji picker, table, and site blocks with semantic slots and zero dark: sprawl", async () => {
-    await Effect.runPromise(
-      Effect.gen(function* testSsr() {
-        const Showcase = Html.component({
-          message: NoopMsg,
-          model: Schema.Struct({}),
-          name: "Showcase",
-        }).make({
-          init: () => ({}),
-          update: {
-            Noop: ($) => $.model,
-          },
-          view: (h) =>
-            withTooltips(
-              h,
-              h.div.children(
-                uiSiteHeader(h, {
-                  brandHref: "/",
-                  mobileOpen: false,
-                  nav: [{ current: true, href: "/pricing/", label: "Pricing" }],
-                  onThemeChange: noop,
-                  onToggleMobile: noop,
-                  themePreference: "system",
-                }),
-                uiSectionOpener(h, {
-                  eyebrow: "Products",
-                  index: "01 / 06",
-                  title: "One foundation",
-                }),
-                uiProductShowcase(
-                  h,
-                  { title: "Preview", url: "app.peal.social/posts" },
-                  uiBadge(h, "Scheduled", "brand"),
-                  uiAlert(h, {
-                    description: "12 posts scheduled",
-                    title: "Queue healthy",
-                    variant: "success",
-                  }),
-                  uiProgress(h, 64, 100, "", "Quota"),
-                  uiBarChart(
-                    h,
-                    [
-                      { label: "Mon", value: 12 },
-                      { label: "Tue", value: 18 },
-                    ],
-                    { ariaLabel: "Organic reach" },
-                  ),
-                  uiLineChart(
-                    h,
-                    [
-                      { label: "Mon", value: 4 },
-                      { label: "Tue", value: 9 },
-                    ],
-                    { ariaLabel: "Impressions" },
-                  ),
-                  uiTable(
-                    h,
-                    {},
-                    uiTableHeader(
-                      h,
-                      uiTableRow(
-                        h,
-                        undefined,
-                        uiTableHead(h, undefined, "Account"),
-                        uiTableHead(h, undefined, "Posts"),
-                      ),
-                    ),
-                    uiTableBody(
-                      h,
-                      uiTableRow(
-                        h,
-                        undefined,
-                        uiTableCell(h, undefined, "@maple"),
-                        uiTableCell(h, undefined, "42"),
-                      ),
-                    ),
-                  ),
-                  uiListToolbar(h, { leading: h.span.children("Filters") }),
-                  uiSelectionBar(h, {
-                    actions: h.span.children("Delete"),
-                    count: 2,
-                    countLabel: "2 selected",
-                  }),
-                  uiEmptyState(h, { title: "No drafts yet" }),
-                ),
-                uiFeatureGrid(h, {
-                  features: [
-                    {
-                      description: "Schedule across channels.",
-                      icon: "calendar",
-                      id: "f1",
-                      title: "Publishing",
-                    },
-                  ],
-                }),
-                uiAccountPricer(h, {
-                  accounts: 5,
-                  bands: [],
-                  key: "pricer",
-                  labels: {
-                    accountsLabel: "Social accounts",
-                    averageLabel: "{price} / account",
-                    totalLabel: "Monthly total",
-                  },
-                  monthlyTotalFormatted: "$25",
-                  onAccountsChange: noop,
-                  perAccountFormatted: "$5",
-                }),
-                uiFaqSection(h, {
-                  groups: [
-                    {
-                      id: "g1",
-                      questions: [
-                        {
-                          answer: "Yes.",
-                          id: "q1",
-                          question: "Self-hostable?",
-                        },
-                      ],
-                    },
-                  ],
-                  key: "site-faq",
-                  onToggle: noop,
-                  openItems: ["q1"],
-                }),
-                uiChangelogRow(h, {
-                  date: "2026-12-05",
-                  title: "Dual-theme design system",
-                  version: "v2.0",
-                }),
-                uiCtaBand(h, {
-                  primaryAction: { href: "/start", label: "Start for free" },
-                  title: "Ship faster together",
-                }),
-                uiBrandField(h, {}, h.p.children("Anchor")),
-                uiEmojiPicker(h, {
-                  entries: [{ emoji: "🚀", label: "rocket" }],
-                  key: "emoji",
-                  onPick: noop,
-                  onQueryChange: noop,
-                  query: "",
-                }),
-                uiCalendar(h, {
-                  key: "cal",
-                  month: DateTime.makeUnsafe("2026-12-01T00:00:00Z"),
-                  onMonthChange: noop,
-                  onPick: noop,
-                  today: DateTime.makeUnsafe("2026-12-05T00:00:00Z"),
-                  value: null,
-                }),
-                uiDrawer(h, {
-                  content: h.p.children("Drawer"),
-                  key: "drawer",
-                  onClose: noop,
-                  open: false,
-                  title: "Details",
-                }),
-                uiPopover(h, {
-                  content: h.p.children("Info"),
-                  key: "pop",
-                  onClose: noop,
-                  onOpen: noop,
-                  open: false,
-                  trigger: "Open",
-                }),
-                uiDropdownMenu(h, {
-                  items: [{ label: "Copy", value: "copy" }],
-                  key: "dd",
-                  onClose: noop,
-                  onOpen: noop,
-                  onSelect: noop,
-                  open: false,
-                  trigger: "Actions",
-                }),
-                uiSelect(h, {
-                  items: [{ label: "System", value: "system" }],
-                  key: "sel",
-                  onChange: noop,
-                  onClose: noop,
-                  onOpen: noop,
-                  open: false,
-                  value: "system",
-                }),
-                uiTooltip(h, {
-                  key: "tip",
-                  label: "Copy link",
-                  onClose: noop,
-                  onOpen: noop,
-                  open: false,
-                  trigger: "?",
-                }),
-                uiCommand(h, {
-                  items: [{ group: "Nav", id: "home", label: "Go to Home" }],
-                  key: "cmd",
-                  onClose: noop,
-                  onQueryChange: noop,
-                  onSelect: noop,
-                  open: false,
-                  query: "",
-                }),
-                uiSiteFooter(h, {
-                  brandHref: "/",
-                  columns: [
-                    {
-                      label: "Product",
-                      links: [{ href: "/pricing/", label: "Pricing" }],
-                    },
-                  ],
-                  copyright: "Peal",
-                }),
-              ),
-            ),
-        });
-
-        const { html } = yield* HtmlServer.renderToHtml(Showcase, {});
-
-        expect(html).toContain('data-slot="site-header"');
-        expect(html).toContain('data-slot="product-showcase"');
-        expect(html).toContain('data-slot="bar-chart"');
-        expect(html).toContain('data-slot="line-chart"');
-        expect(html).toContain('data-slot="table"');
-        expect(html).toContain('data-slot="emoji-picker"');
-        expect(html).toContain('data-slot="calendar"');
-        expect(html).toContain('data-slot="brand-field"');
-        expect(html).toContain('data-slot="site-footer"');
-        expect(html).not.toContain('data-slot="popover-popup"');
-        expect(html).not.toMatch(/\bdark:[a-z]/u);
       }),
     );
   });

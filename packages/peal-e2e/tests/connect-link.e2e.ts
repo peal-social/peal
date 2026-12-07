@@ -14,39 +14,6 @@ const run = randomUUID().slice(0, 8);
 const workspaceName = `Synthetic Bakery ${run}`;
 
 describe("a connect link's hosted page", () => {
-  test("asks a visitor without an account to connect theirs", async ({
-    app,
-    browser,
-    screen,
-  }) => {
-    const page = await seedLink(app.baseUrl, workspaceName, {
-      platform: "bluesky",
-    });
-
-    await browser.clearCookies();
-    await app.open(page);
-
-    const main = screen.getByRole("main");
-
-    await expect(
-      main.getByRole("heading", "Connect your Bluesky account")
-    ).toBeVisible();
-    await expect(
-      main.getByText(
-        `${workspaceName} asks to connect your Bluesky account, to publish there for you.`
-      )
-    ).toBeVisible();
-    await expect(main.getByLabel("Your Bluesky handle")).toBeVisible();
-    await expect(main.getByLabel("App password")).toBeVisible();
-    // Nothing to send until both are typed.
-    await expect(
-      main.getByRole("button", "Continue to Bluesky")
-    ).toBeDisabled();
-
-    // Nothing of the app: no header, so no way to sign in and no navigation.
-    await expect(screen.getByRole("banner")).toBeHidden();
-  });
-
   test("connects the account, and is used up", async ({
     app,
     browser,

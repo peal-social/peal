@@ -1,15 +1,16 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Redacted from "effect/Redacted";
 import { modesOf } from "peal-domain-ads/Mode";
 import { NetworkAccountId } from "peal-domain-ads/Network";
+import { NetworkRefused } from "peal-domain-ads/Placement/NetworkErrors";
 import { modesConfig } from "../../src/Ads/AdsSettings.ts";
-import { hashAudienceUser, hashConversionEvent } from "../../src/Ads/AudienceHashing.ts";
-import { microsOfMinorUnits } from "../../src/Platforms/GoogleAds/GoogleAdsManagement.ts";
-import { googleAdsNetwork } from "../../src/Platforms/GoogleAds/GoogleAdsNetwork.ts";
+import {
+  makeGoogleAdsManagement,
+  microsOfMinorUnits,
+} from "../../src/Platforms/GoogleAds/GoogleAdsManagement.ts";
 import { PlatformHttp } from "../../src/Platforms/PlatformHttp.ts";
 
 describe("Phase D1 — Google Ads Write (operator switch, micros math & write guard)", () => {
@@ -41,60 +42,44 @@ describe("Phase D1 — Google Ads Write (operator switch, micros math & write gu
     assert.strictEqual(microsOfMinorUnits(0, "EUR"), "0");
   });
 
-  it.live(
-    "refuses Google Ads writes when writeEnabled is false and exposes SHA-256 hashed Customer Match & conversions",
+  it.effect(
+    "refuses every write as readOnly, before reaching Google, unless writes are enabled",
     () =>
       Effect.gen(function* () {
-        const httpStub = PlatformHttp.of({
-          execute: () => Effect.die("unexpected network call while readOnly"),
-        } as never);
-        const adapter = yield* googleAdsNetwork({
-          client: {
-            clientId: "synthetic-client-id",
-            clientSecret: Redacted.make("synthetic-secret"),
-          },
-          developerToken: Redacted.make("synthetic-dev-token"),
-          writeEnabled: false,
-        }).pipe(Effect.provideService(PlatformHttp, httpStub));
-
+        const reached: Array<string> = [];
+        const management = (writeEnabled: boolean) =>
+          makeGoogleAdsManagement({
+            http: PlatformHttp.of({ send: () => Effect.die("no network in this test") }),
+            headers: {},
+            writeEnabled,
+            accessFor: () => Effect.sync(() => (reached.push("access"), "synthetic-access")),
+          });
         const reach = {
           networkAccountId: NetworkAccountId.make("google:1234567890"),
           token: Redacted.make("synthetic-refresh-token"),
         };
-        const refusedCampaign = yield* Effect.exit(
-          adapter.management!.createCampaign!({
-            ...reach,
-            name: "Blocked Campaign",
-            objective: "traffic",
-          }),
-        );
-        assert.isTrue(Exit.isFailure(refusedCampaign));
+        const writes = (writeEnabled: boolean): ReadonlyArray<Effect.Effect<unknown, unknown>> => {
+          const m = management(writeEnabled);
+          return [
+            m.createCampaign!({ ...reach, name: "Blocked", objective: "traffic" }),
+            m.addAudienceUsers!({
+              ...reach,
+              audienceId: "99",
+              customerFileSource: "USER_PROVIDED_ONLY",
+              users: [],
+            }),
+            m.sendConversionEvents!({ ...reach, tagId: "55", events: [] }),
+          ];
+        };
 
-        const hashed = hashAudienceUser({ email: "google.buyer@example.invalid" })!;
-        const refusedMatch = yield* Effect.exit(
-          adapter.management!.addAudienceUsers!({
-            ...reach,
-            audienceId: "99",
-            customerFileSource: "USER_PROVIDED_ONLY",
-            users: [hashed],
-          }),
-        );
-        assert.isTrue(Exit.isFailure(refusedMatch));
+        const readOnly = NetworkRefused.make({ kind: "other", code: "readOnly" });
+        for (const write of writes(false)) {
+          assert.deepStrictEqual(yield* Effect.exit(write), Exit.fail(readOnly));
+        }
+        assert.deepStrictEqual(reached, []);
 
-        const hashedConv = hashConversionEvent({
-          eventId: "g-evt-1",
-          eventName: "Purchase",
-          eventTime: DateTime.nowUnsafe(),
-          userData: { email: "google.buyer@example.invalid", clickId: "gclid-synthetic-1" },
-        });
-        const refusedConv = yield* Effect.exit(
-          adapter.management!.sendConversionEvents!({
-            ...reach,
-            tagId: "55",
-            events: [hashedConv],
-          }),
-        );
-        assert.isTrue(Exit.isFailure(refusedConv));
+        for (const write of writes(true)) yield* Effect.exit(write);
+        assert.deepStrictEqual(reached, ["access", "access", "access"]);
       }),
   );
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-import { personOfNews, sessionNewsKey, sessionNewsOf, tellOtherTabs } from "#auth/session-news.ts";
+import { sessionNewsKey, sessionNewsOf, tellOtherTabs } from "#auth/session-news.ts";
 
 // A tab's `localStorage`, which writes down what is done to it and what
 // it holds, as the browser tells the other tabs of each change.
@@ -57,13 +57,6 @@ describe("the news of a session, from one tab to the others", () => {
     expect(changes.map((change) => sessionNewsOf(change))[0]).toStrictEqual(
       Option.some({ kind: "signedIn", userId: "user_synthetic_ada" }),
     );
-  });
-
-  it("names who is signed in now, nobody once signed out", () => {
-    expect(personOfNews({ kind: "signedIn", userId: "user_synthetic_ada" })).toStrictEqual(
-      Option.some("user_synthetic_ada"),
-    );
-    expect(personOfNews({ kind: "signedOut" })).toStrictEqual(Option.none());
   });
 
   it("is nothing for another key, or for what is not news", () => {

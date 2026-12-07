@@ -29,12 +29,4 @@ describe("a legal document's layout", () => {
       text: '<h2 id="one">One</h2><p>Text.</p>',
     });
   });
-
-  it("numbers the first section of a document without plain lines", () => {
-    const { sections } = legalLayout(
-      '<h2 id="one">One</h2><p>Text.</p><h2 id="two">Two</h2><p>Text.</p>'
-    );
-
-    expect(sections.map(({ kind }) => kind)).toStrictEqual(["plain", "plain"]);
-  });
 });

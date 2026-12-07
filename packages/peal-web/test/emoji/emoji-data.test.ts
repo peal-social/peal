@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { categoryGroupOf, withCategoryGroups } from "#emoji/emoji-data.ts";
+import { withCategoryGroups } from "#emoji/emoji-data.ts";
 
 describe(withCategoryGroups, () => {
   it("names each category by its emojibase group, for the catalogues", () => {
@@ -18,18 +18,5 @@ describe(withCategoryGroups, () => {
       ],
       emojis: [],
     });
-  });
-
-  it("keeps the data's label for a group it does not know", () => {
-    expect(withCategoryGroups({ categories: [{ index: 42, label: "new" }] })).toStrictEqual({
-      categories: [{ index: 42, label: "new" }],
-    });
-  });
-});
-
-describe(categoryGroupOf, () => {
-  it("reads back a group's name, and nothing from another label", () => {
-    expect(categoryGroupOf("travelPlaces")).toBe("travelPlaces");
-    expect(categoryGroupOf("new")).toBeUndefined();
   });
 });

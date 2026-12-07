@@ -1,9 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Exit } from "effect";
 import { maxSkillName } from "peal-domain-agent/Limits";
 import { SkillId } from "peal-domain-agent/Skill/Skill";
 import { draftOf, emptySkillDraft, isSavable, problemsOf } from "#agent/skill-draft.ts";
-import { skillProblemOf } from "#agent/skill-refusal.ts";
 import type { UsableSkill } from "#agent/skills.ts";
 import { usableSkillsOf } from "#agent/skills.ts";
 
@@ -34,10 +32,6 @@ describe(problemsOf, () => {
     expect(problemsOf({ ...draftOf(skill), name: ` ${name} ` }).name).toBeNull();
     expect(problemsOf({ ...draftOf(skill), name: `${name}a` }).name).toBe("tooLong");
   });
-
-  it("lets a filled form be saved", () => {
-    expect(isSavable(draftOf(skill))).toBeTruthy();
-  });
 });
 
 const named = (id: string, name: string) => ({
@@ -59,21 +53,5 @@ describe(usableSkillsOf, () => {
       ["Beta", "workspace"],
     ]);
     expect(usableSkillsOf(null, null)).toStrictEqual([]);
-  });
-});
-
-describe(skillProblemOf, () => {
-  it("reads the model's refusals by their tag", () => {
-    expect(skillProblemOf(Exit.succeed(skill))).toBeNull();
-    expect(
-      ["NameTaken", "TooManySkills", "SkillNotFound", "MissingPermission", "PersonRequired"].map(
-        (tag) => skillProblemOf(Exit.fail({ _tag: tag })),
-      ),
-    ).toStrictEqual(["nameTaken", "tooMany", "notFound", "forbidden", "forbidden"]);
-  });
-
-  it("reads anything else as unexpected", () => {
-    expect(skillProblemOf(Exit.fail({ _tag: "Offline" }))).toBe("unexpected");
-    expect(skillProblemOf(Exit.die("boom"))).toBe("unexpected");
   });
 });

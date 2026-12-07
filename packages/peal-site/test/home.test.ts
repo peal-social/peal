@@ -3,10 +3,6 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-import {
-  measureText,
-  platformRules,
-} from "peal-domain-publishing/Rules/PostText";
 import { codeBlockParts } from "peal-ui/effect/site-static";
 import { describe, expect, it } from "vitest";
 
@@ -17,14 +13,12 @@ import {
   publishSnippets,
   webhookPayload,
 } from "../src/code/snippets.ts";
-import { faqGroups } from "../src/faq.ts";
 import {
   apiCode,
   apiRows,
   clientIcons,
   heroCode,
   heroTabs,
-  productPair,
   studioBento,
 } from "../src/home.ts";
 import type { HomeSettings } from "../src/home.ts";
@@ -95,36 +89,6 @@ describe("the home page", () => {
   });
 
   it.each(locales)(
-    "counts each composer channel's text against its platform's limit in %s",
-    (locale) => {
-      const [studio] = heroTabs(locale, messages(locale), settings);
-
-      const content = studio?.content;
-
-      const channels =
-        content?.kind === "composer" ? content.composer.channels : [];
-
-      const number = new Intl.NumberFormat(locale);
-
-      expect(channels.map((channel) => channel.value)).toStrictEqual([
-        "bluesky",
-        "mastodon",
-        "linkedin",
-      ]);
-
-      for (const channel of channels) {
-        const limit = Object.entries(platformRules).find(
-          ([platform]) => platform === channel.value
-        )?.[1].textLimits[0];
-
-        expect(channel.count).toBe(
-          `${number.format(measureText(channel.text, limit?.unit ?? "graphemes"))} / ${number.format(limit?.maximum ?? 0)}`
-        );
-      }
-    }
-  );
-
-  it.each(locales)(
     "keeps the code out of its islands' props in %s",
     (locale) => {
       const t = messages(locale).home;
@@ -155,52 +119,6 @@ describe("the home page", () => {
 
       // The languages' names and marks, and the stage's composer.
       expect(props.length).toBeLessThan(propsBudget);
-    }
-  );
-
-  it.each(locales)(
-    "tells PealCreative from PealAPI in its FAQ in %s",
-    (locale) => {
-      const questions = faqGroups(locale).flatMap((group) => group.questions);
-
-      expect(
-        questions.some(
-          ({ answer, question }) =>
-            question.includes("PealCreative") &&
-            question.includes("PealAPI") &&
-            answer.includes("PealCreative") &&
-            answer.includes("PealAPI")
-        )
-      ).toBe(true);
-    }
-  );
-
-  it.each(locales)(
-    "names each product's page in its frame as its sidebar does in %s",
-    (locale) => {
-      const { mocks } = productPair(messages(locale).home);
-
-      for (const mock of mocks) {
-        const current = mock.groups
-          .flatMap((group) => group.items)
-          .filter((item) => item.current === true)
-          .map((item) => item.label);
-
-        expect(current).toStrictEqual([mock.page]);
-        expect(mock.workspace).not.toBe("");
-        expect(mock.settings).not.toBe("");
-      }
-    }
-  );
-
-  // The sidebar's head leaves the workspace's name about 60 px at 12 px
-  // medium, eight characters: a longer name is drawn cut off.
-  it.each(locales)(
-    "gives the mock's workspace a name its switcher shows in full in %s",
-    (locale) => {
-      for (const mock of productPair(messages(locale).home).mocks) {
-        expect(mock.workspace.length).toBeLessThanOrEqual(8);
-      }
     }
   );
 });

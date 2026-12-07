@@ -3,10 +3,9 @@
  * light and dark surface/ink/hairline/brand/semantic ladders, brand-field
  * geometry, syntax colours, radii, typography, and control heights.
  *
- * `packages/peal-ui/test/tokens.test.ts`, `heights.test.ts`, and
- * `packages/peal-emails/test/theme.test.ts` assert that `DESIGN.md`,
- * `tokens.css`, UI primitives/recipes, dual-mode WCAG AA contrast ratios,
- * and email inline styles stay in lockstep with these typed values.
+ * `packages/peal-ui/test/tokens.test.ts` checks that the neutrals match
+ * `tokens.css` (the browser theme-color reads them) and that both modes meet
+ * WCAG AA contrast.
  */
 
 export const neutrals = {

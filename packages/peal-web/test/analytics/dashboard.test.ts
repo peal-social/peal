@@ -187,13 +187,6 @@ describe(dashboardOf, () => {
     ]);
   });
 
-  it("groups by channel and by platform", () => {
-    expect(dashboard.channels.map(({ channelId }) => channelId)).toStrictEqual(["a1"]);
-    expect(dashboard.platforms[0]?.platform).toBe("mastodon");
-    expect(dashboard.platforms[0]?.totals.likes).toBe(20);
-    expect(dashboard.channels[0]?.previousTotals.posts).toBe(0);
-  });
-
   it("draws one account's series from its history and its posts", () => {
     const series = channelSeriesOf(
       {

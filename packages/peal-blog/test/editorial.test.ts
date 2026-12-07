@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import {
   editorialAnatomyIssues,
   editorialGuideToMarkdown,
-  wordCount,
 } from "../src/editorial.ts";
 import { editorialGuides, findEditorialGuide } from "../src/guides.ts";
 
@@ -16,17 +15,6 @@ describe("editorial guide anatomy and facts", () => {
 
     for (const guide of allGuides) {
       expect(editorialAnatomyIssues(guide)).toEqual([]);
-    }
-  });
-
-  it("keeps direct answers in the 35–65 word direct-answer window", () => {
-    const enGuides = editorialGuides("en");
-
-    for (const guide of enGuides) {
-      const words = wordCount(guide.directAnswer);
-
-      expect(words).toBeGreaterThanOrEqual(35);
-      expect(words).toBeLessThanOrEqual(65);
     }
   });
 

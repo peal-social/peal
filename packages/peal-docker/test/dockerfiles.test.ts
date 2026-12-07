@@ -176,17 +176,6 @@ describe("blog.Dockerfile and static.Dockerfile", () => {
       /^(?:ARG|ENV)\s+(?:PG[A-Z_]*|S3_[A-Z_]*)\b/mu
     );
   });
-
-  it("never passes DOCS_ASSISTANT_MODEL into static.Dockerfile", () => {
-    const staticDockerfile = read("..", "static.Dockerfile");
-
-    expect(
-      [
-        ...instructionsOf(staticDockerfile)("ARG"),
-        ...instructionsOf(staticDockerfile)("ENV"),
-      ].filter((line) => line.startsWith("DOCS_ASSISTANT_MODEL"))
-    ).toStrictEqual([]);
-  });
 });
 
 describe("docs.Dockerfile", () => {

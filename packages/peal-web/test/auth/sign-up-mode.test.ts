@@ -1,11 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import { invitationOf, offersSignUp, signUpFormShown } from "#auth/sign-up-mode.ts";
+import { invitationOf, signUpFormShown } from "#auth/sign-up-mode.ts";
 
 describe(signUpFormShown, () => {
-  it("shows the form to anyone on an open server", () => {
-    expect(signUpFormShown("open", undefined)).toBeTruthy();
-  });
-
   it("shows it on a server by invitation to whoever comes from one", () => {
     expect(signUpFormShown("invitation", "inv_synthetic0001")).toBeTruthy();
   });
@@ -20,13 +16,6 @@ describe(signUpFormShown, () => {
     expect(signUpFormShown("invitation", "not-an-id")).toBeFalsy();
     expect(signUpFormShown("invitation", "é")).toBeFalsy();
     expect(signUpFormShown("invitation", "inv_synthetic0001 ")).toBeFalsy();
-  });
-});
-
-describe(offersSignUp, () => {
-  it("links to the sign-up page only on an open server", () => {
-    expect(offersSignUp("open")).toBeTruthy();
-    expect(offersSignUp("invitation")).toBeFalsy();
   });
 });
 

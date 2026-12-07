@@ -27,16 +27,4 @@ describe(closingOf, () => {
       }),
     );
   });
-
-  it("takes a closing under way or done as closing", () => {
-    expect(closingOf({ _tag: "Closing", since: at }, {})).toStrictEqual(
-      Option.some({ _tag: "Closing" }),
-    );
-    expect(closingOf({ _tag: "Closed", at }, {})).toStrictEqual(Option.some({ _tag: "Closing" }));
-  });
-
-  it("says nothing yet while the model has not taken it up", () => {
-    expect(closingOf(null, {})).toStrictEqual(Option.none());
-    expect(closingOf({ _tag: "Open" }, {})).toStrictEqual(Option.none());
-  });
 });

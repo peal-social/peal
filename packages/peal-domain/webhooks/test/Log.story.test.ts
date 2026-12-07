@@ -4,6 +4,7 @@ import { MissingPermission } from "peal-domain-shared/MissingPermission.rejectio
 import { DeliveryCreated } from "../src/Delivery/CreateDelivery.command.ts";
 import { Delivery } from "../src/Delivery/Delivery.aggregate.ts";
 import { deliveryIdOf } from "../src/Delivery/Delivery.id.ts";
+import { cursorOf } from "../src/Delivery/DeliveryIndex.ts";
 import { DeliveryResent } from "../src/Delivery/DeliveryResent.event.ts";
 import { InvalidCursor, List } from "../src/Delivery/List.query.ts";
 import { AttemptRecorded } from "../src/Delivery/RecordAttempt.command.ts";
@@ -12,6 +13,7 @@ import { EndpointListed } from "../src/Endpoint/EndpointListed.event.ts";
 import { Endpoints } from "../src/Endpoint/Endpoints.view.ts";
 import { EraseWebhooks, WebhooksErased } from "../src/Endpoint/EraseWebhooks.command.ts";
 import { EndpointDisabled, EndpointFailing } from "../src/Endpoint/ReportAttempt.command.ts";
+import { Event } from "../src/Event/Event.aggregate.ts";
 import { EventId } from "../src/Event/Event.id.ts";
 import { EventPublished } from "../src/Event/PublishEvent.command.ts";
 import { EventRetained, RetainEvent } from "../src/Event/RetainEvent.command.ts";
@@ -29,6 +31,7 @@ import {
   evt1,
   listing,
   manager,
+  mastodon,
   postId,
   publish,
   published,
@@ -43,6 +46,27 @@ import {
 const failed: Outcome = { _tag: "Answered", status: 500, excerpt: "Synthetic refusal" };
 const gone: Outcome = { _tag: "Answered", status: 410, excerpt: null };
 const ok: Outcome = { _tag: "Answered", status: 200, excerpt: null };
+
+// A second event, delivered to the same endpoint an hour after the first.
+const t1 = "2026-11-30T10:00:00.000Z";
+const evt2 = EventId.make("Post/post-1:8");
+const deliveryId2 = deliveryIdOf(evt2, ep1);
+const delivery2 = Delivery.ref(deliveryId2);
+// Where a page of the newer delivery ends.
+const afterNewer = cursorOf({
+  deliveryId: deliveryId2,
+  workspaceId: ws,
+  endpointId: ep1,
+  eventId: evt2,
+  type: "post.published",
+  resourceId: postId,
+  createdAt: at(t1),
+  run: 1,
+  status: "succeeded",
+  reason: null,
+  nextAttemptAt: null,
+  attempts: [],
+});
 
 /** An event published and delivered at t0, as the stories before tell it. */
 const delivered = [
@@ -185,6 +209,52 @@ describe("the delivery log", () => {
   it.effect("pages follow each other, newest first", () =>
     story(
       ...delivered,
+      Story.clock(t1),
+      Story.when(publish(published, [mastodon], evt2)),
+      Story.then(
+        Event.ref(evt2),
+        EventPublished.make({
+          workspaceId: ws,
+          occurredAt: at(t0),
+          resourceId: postId,
+          payload: published,
+          sample: false,
+          endpointIds: [ep1],
+        }),
+      ),
+      Story.then(
+        delivery2,
+        DeliveryCreated.make({
+          workspaceId: ws,
+          endpointId: ep1,
+          eventId: evt2,
+          type: "post.published",
+          resourceId: postId,
+        }),
+      ),
+      Story.call(Receivers.send, { eventId: evt2 }),
+      Story.succeed(Receivers.send, { at: at(t1), durationMs: 75, outcome: ok }),
+      Story.then(
+        delivery2,
+        AttemptRecorded.make({
+          attempt: { run: 1, number: 1, at: at(t1), durationMs: 75, outcome: ok },
+          status: { _tag: "Succeeded", at: at(t1) },
+        }),
+      ),
+      as(reader),
+      Story.query(
+        List,
+        {},
+        (page) => {
+          if (
+            page.entries.map((row) => row.deliveryId).join() !== deliveryId2 ||
+            page.cursor !== afterNewer
+          )
+            throw new Error("the first page holds the newer delivery, and the cursor after it");
+        },
+        { take: 1 },
+      ),
+      Story.query(List, {}, [{ deliveryId: deliveryId1 }], { take: 1, after: afterNewer }),
       as(manager),
       Story.clock("2026-12-01T09:00:00.000Z"),
       Story.when(
@@ -219,7 +289,10 @@ describe("the delivery log", () => {
         }),
       ),
       Story.then(endpoint1, EndpointFailing.make({ since: at("2026-12-01T09:00:00.000Z") })),
-      Story.query(List, {}, [{ deliveryId: deliveryId1, run: 2, status: "pending" }]),
+      Story.query(List, {}, [
+        { deliveryId: deliveryId2 },
+        { deliveryId: deliveryId1, run: 2, status: "pending" },
+      ]),
     ),
   );
 });

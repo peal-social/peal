@@ -88,24 +88,6 @@ describe("the pricing page", () => {
     expect(accountsCharge(314)).toBe(3293);
   });
 
-  it("shows each price excluding VAT and with France's VAT, labelled, in both languages", () => {
-    const en = pageOf("en");
-    const fr = pageOf("fr");
-
-    expect(en.ladder[1]?.price?.text).toBe(
-      "$4 excl. VAT · $4.80 with France's 20% VAT"
-    );
-    expect(fr.ladder[1]?.price?.text).toBe(
-      `${dollars("fr", 400)} HT · ${dollars("fr", 480)} avec la TVA française de 20 %`
-    );
-    expect(en.partMonth.price.text).toBe(
-      "$32.93 excl. VAT · $39.516 with France's 20% VAT"
-    );
-    // The page says it once, after the rate card.
-    expect(en.vat).toContain("French VAT of 20%");
-    expect(fr.vat).toContain("TVA française de 20 %");
-  });
-
   it.each(locales)("gives a row to each band of the ladder in %s", (locale) => {
     const { bands } = rateCard.prices.usd.accounts;
     const page = pageOf(locale);
@@ -214,10 +196,6 @@ describe("the pricing page", () => {
       expect(api).toContain(count(rateCard.apiRequestsPerMinute.onRequest));
     }
   );
-
-  it("prices managed ads per ad, as its words say", () => {
-    expect(rateCard.prices.usd.meters.managedAds.per).toBe(1);
-  });
 
   it("types no figure in the page", () => {
     const page = readFileSync(

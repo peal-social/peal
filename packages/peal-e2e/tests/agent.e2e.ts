@@ -39,22 +39,6 @@ describe("the agent", { serial: true }, () => {
     expect(workspaceId).not.toBe("");
   });
 
-  test("opens the agent's page, its composer ready for a message", async ({
-    app,
-    screen,
-  }) => {
-    await app.open(`/${workspaceId}/agent`);
-
-    const main = screen.getByRole("main");
-
-    // The run's server answers with its own text model, so the agent is
-    // on without a provider of the workspace's.
-    await expect(main.getByLabel("Message to Peal")).toBeEnabled();
-    await expect(
-      main.getByRole("region", "Get started with some examples")
-    ).toBeVisible();
-  });
-
   test("opens the panel from the bottom bar, minimizes it and closes it", async ({
     screen,
   }) => {

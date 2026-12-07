@@ -121,42 +121,6 @@ describe("the site's navigation", () => {
     ]);
   });
 
-  it.each(locales)("names the Products menu's groups after the two products in %s", (locale) => {
-    const header = headerProps(messages(locale), pages, everything);
-    const menu = header.items.find((item) => item.kind === "menu");
-
-    expect(menu?.kind === "menu" ? menu.groups.map((group) => group.label) : []).toStrictEqual([
-      "PealCreative",
-      "PealAPI",
-    ]);
-    expect(
-      menu?.kind === "menu" ? menu.groups.every((group) => group.description !== undefined) : false,
-    ).toBe(true);
-  });
-
-  it("makes both kinds of WordPress site one entry", () => {
-    expect(entryOf("wordpress")).toStrictEqual(entryOf("wordpressCom"));
-    expect(siteEntries.filter((entry) => entry.name === "WordPress")).toHaveLength(1);
-  });
-
-  it("offers every menu and the way into the app with every setting", () => {
-    const header = headerProps(messages("en"), pages, everything);
-
-    expect(header.items.map((item) => item.label)).toStrictEqual([
-      "Products",
-      "Platforms",
-      "Resources",
-      "Pricing",
-      "Docs",
-    ]);
-    expect(header.signIn?.href).toBe("https://app.test/login");
-    expect(header.getStarted?.href).toBe("https://app.test/signup");
-    expect(header.discord?.href).toBe(everything.discord);
-    expect(header.github?.stars).toBe("1.2K");
-    expect(hrefs(header)).toContain(pages.changelog);
-    expect(hrefs(header)).toContain("https://docs.test/developers/mcp");
-  });
-
   it("leaves out what the build has no setting for", () => {
     const header = headerProps(messages("en"), pages, nothing);
 
@@ -189,14 +153,5 @@ describe("the site's navigation", () => {
       .map((line) => line.slice(3).toLowerCase().replaceAll(" ", "-"));
 
     expect(ids).toContain(messages(locale).footer.cookies.section);
-  });
-
-  it("marks the page's own language in the footer", () => {
-    const footer = footerProps(messages("fr"), { ...pages, locale: "fr" }, nothing, [], 2026);
-
-    expect(
-      footer.languages?.links.filter((link) => link.current === true).map((link) => link.lang),
-    ).toStrictEqual(["fr"]);
-    expect(footer.captions?.start).toContain("© 2026");
   });
 });

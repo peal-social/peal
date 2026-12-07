@@ -2,7 +2,6 @@ import { describe, expect, it } from "@effect/vitest";
 import { RequestId } from "peal-domain-publishing/Approval/Request.id";
 import { maxTagsPerPost } from "peal-domain-publishing/Tag/TagPost.command";
 import {
-  allOf,
   decisionsOf,
   extended,
   keptTo,
@@ -12,7 +11,6 @@ import {
   noSelection,
   tagStateOf,
   toggled,
-  withoutTag,
   withRange,
   withTag,
 } from "#posts/bulk.ts";
@@ -100,12 +98,6 @@ describe(decisionsOf, () => {
   });
 });
 
-describe(allOf, () => {
-  it("chooses every listed post", () => {
-    expect(idsOf(allOf(order))).toStrictEqual(order);
-  });
-});
-
 describe(nextFocus, () => {
   it("moves down and up, starts at an end, and stops at the ends", () => {
     expect([
@@ -138,15 +130,6 @@ describe(tagStateOf, () => {
       tagStateOf(posts, "launch"),
       tagStateOf(posts, "event"),
     ]).toStrictEqual(["all", "some", "none"]);
-  });
-});
-
-describe(withoutTag, () => {
-  it("takes a tag off a post that has it", () => {
-    expect([withoutTag(["news", "launch"], "news"), withoutTag(["launch"], "news")]).toStrictEqual([
-      ["launch"],
-      null,
-    ]);
   });
 });
 

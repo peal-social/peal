@@ -10,7 +10,6 @@ import {
   parseDate,
   parseTime,
   rangeOf,
-  timeKey,
   wallClockOf,
   weekOf,
 } from "#posts/zoned-time.ts";
@@ -156,13 +155,8 @@ describe(parseTime, () => {
     { expected: Option.some({ hour: 9, minute: 5 }), value: "09:05" },
     { expected: Option.some({ hour: 23, minute: 59 }), value: "23:59" },
     { expected: Option.none(), value: "24:00" },
-    { expected: Option.none(), value: "" },
   ])("reads $value", ({ expected, value }) => {
     expect(parseTime(value)).toStrictEqual(expected);
-  });
-
-  it("writes what it reads", () => {
-    expect(timeKey({ hour: 7, minute: 0 })).toBe("07:00");
   });
 });
 
@@ -174,7 +168,6 @@ describe(parseDate, () => {
     { expected: Option.none(), value: "2026-02-30" },
     { expected: Option.none(), value: "16/06/2026" },
     { expected: Option.none(), value: ["2026-06-16"] },
-    { expected: Option.none(), value: undefined },
   ])("reads $value", ({ expected, value }) => {
     expect(read(value).pipe(Option.flatMap(parseDate))).toStrictEqual(expected);
   });

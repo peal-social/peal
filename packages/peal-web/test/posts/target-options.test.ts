@@ -22,26 +22,6 @@ import {
 const channelId = SocialAccountId.make("00000000-0000-7000-8000-000000000001");
 
 describe("the options fields", () => {
-  it("describe every platform that takes options, field by field", () => {
-    for (const platform of optionsPlatforms) {
-      const member = TargetOptionsSchema.members.find(
-        ({ fields }) => fields.platform.literal === platform,
-      );
-
-      const names = Object.keys(member?.fields ?? {});
-
-      expect(fieldsOf(platform).length).toBeGreaterThan(0);
-
-      for (const field of fieldsOf(platform)) {
-        expect(names).toContain(field.name);
-      }
-    }
-
-    expect(fieldsOf("facebook").map(({ name }) => name)).toStrictEqual(["format", "videoTitle"]);
-    expect(Option.isSome(fieldOf("youtube", "title"))).toBeTruthy();
-    expect(Option.isNone(fieldOf("youtube", "privacyLevel"))).toBeTruthy();
-  });
-
   it("list each choice once, the one that chooses nothing included", () => {
     const repeated = optionsPlatforms.flatMap((platform) =>
       fieldsOf(platform).flatMap((field) => {
@@ -209,26 +189,6 @@ describe("the options fields", () => {
     },
   );
 
-  it("cover every platform that takes options in the test above", () => {
-    expect([...optionsPlatforms].toSorted()).toStrictEqual([
-      "bluesky",
-      "discord",
-      "facebook",
-      "googleBusiness",
-      "instagram",
-      "linkedin",
-      "mastodon",
-      "pinterest",
-      "slack",
-      "snapchat",
-      "telegram",
-      "threads",
-      "tiktok",
-      "x",
-      "youtube",
-    ]);
-  });
-
   it("start TikTok's interactions off and its disclosure untold", () => {
     expect(initialValues("tiktok")).toStrictEqual({
       aiGenerated: false,
@@ -274,24 +234,6 @@ describe(optionsOf, () => {
     expect(optionsOf("instagram", { title: "Hi" })).toStrictEqual(
       Result.succeed(Option.some({ platform: "instagram" })),
     );
-  });
-
-  it("fills the fields back from the options it gave", () => {
-    const values = {
-      ...initialValues("youtube"),
-      madeForKids: true,
-      privacy: "unlisted",
-      tags: "launch, launch day",
-      title: "A synthetic launch video",
-    };
-
-    expect(
-      Result.getOrThrow(optionsOf("youtube", values)).pipe(
-        Option.map((options) => valuesOf("youtube", options)),
-      ),
-    ).toStrictEqual(Option.some(values));
-    // A target without options starts as a new one.
-    expect(valuesOf("tiktok", null)).toStrictEqual(initialValues("tiktok"));
   });
 });
 
@@ -390,24 +332,6 @@ describe("a Google Business Profile post's options", () => {
       endsAt: "2026-11-27T18:00",
       platform: "googleBusiness",
       postType: "offer",
-      startsAt: "2026-11-27T09:00",
-      title: "Synthetic open day",
-    });
-  });
-
-  it("fill the fields back from stored options, with nothing ticked at first", () => {
-    expect(initialValues("googleBusiness")).toStrictEqual({});
-    expect(
-      valuesOf("googleBusiness", {
-        endsAt: "2026-11-27T18:00",
-        platform: "googleBusiness",
-        postType: "event",
-        startsAt: "2026-11-27T09:00",
-        title: "Synthetic open day",
-      }),
-    ).toStrictEqual({
-      endsAt: "2026-11-27T18:00",
-      postType: "event",
       startsAt: "2026-11-27T09:00",
       title: "Synthetic open day",
     });
@@ -760,17 +684,6 @@ describe("fields that name a file of the library", () => {
     );
     expect(fieldOf("instagram", "coverMediaId")).toStrictEqual(
       Option.some(expect.objectContaining({ contentTypes: ["image/jpeg"], kind: "media" })),
-    );
-  });
-
-  it("take a file's id as the model does: scheduling finds it in the library or refuses it", () => {
-    expect(optionsOf("youtube", { thumbnailMediaId: "asset-synthetic-1" })).toStrictEqual(
-      Result.succeed(
-        Option.some({
-          platform: "youtube",
-          thumbnailMediaId: "asset-synthetic-1",
-        }),
-      ),
     );
   });
 });

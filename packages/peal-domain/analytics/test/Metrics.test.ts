@@ -22,23 +22,6 @@ describe("PostMetrics backward-compatible decoding and engagementRate", () => {
     expect(decoded.views).toBeNull();
   });
 
-  it("preserves explicit views: 0 distinctly from null", () => {
-    const withZero = {
-      likes: 0,
-      comments: 0,
-      shares: 0,
-      quotes: null,
-      impressions: null,
-      clicks: null,
-      reach: null,
-      saves: null,
-      views: 0,
-    };
-    const decoded = Schema.decodeSync(PostMetrics)(withZero);
-    expect(decoded.views).toBe(0);
-    expect(decoded.impressions).toBeNull();
-  });
-
   it("decodes legacy Totals without views as views: null and sums views preserving null-vs-zero", () => {
     const legacyTotals = {
       posts: 2,

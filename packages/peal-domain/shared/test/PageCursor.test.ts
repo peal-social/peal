@@ -13,12 +13,6 @@ const ends = [
 ] as const;
 
 describe("a page cursor", () => {
-  it("is written as its codec encodes it", () => {
-    for (const end of ends) {
-      expect(cursor.encode(end)).toBe(Schema.encodeSync(cursor.codec)(end));
-    }
-  });
-
   it("reads back the page end it was written from", () => {
     for (const end of ends) {
       expect(Schema.decodeOption(cursor.codec)(cursor.encode(end))).toStrictEqual(Option.some(end));

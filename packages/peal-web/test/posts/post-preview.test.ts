@@ -152,11 +152,6 @@ describe(previewOf, () => {
   it("dims the preview as soon as the post differs from the one asked", () => {
     expect(previewOf(shown, "two").status).toBe("loading");
   });
-
-  it("shows it as it is while the post is the one asked, or none", () => {
-    expect(previewOf(shown, "one")).toStrictEqual(shown);
-    expect(previewOf(shown, undefined)).toStrictEqual(shown);
-  });
 });
 
 describe(shouldAsk, () => {

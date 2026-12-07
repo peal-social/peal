@@ -4,7 +4,6 @@ import {
   clientAddressAttributes,
   collectorConfig,
   collectorConfigText,
-  collectorInternalMetrics,
   collectorRedactionRules,
   type CollectorOptions,
   defaultTraceSamplePercent,
@@ -258,16 +257,6 @@ describe("the collector's configuration", () => {
       type: "probabilistic",
       probabilistic: { sampling_percentage: 7 },
     });
-  });
-
-  it("exports filtered collector self-observability metrics over local OTLP without Prometheus", () => {
-    const config = collectorConfig(options());
-    expect(config.service.telemetry.metrics.level).toBe("detailed");
-    expect(config.service.pipelines.metrics.processors).toContain("filter/collector_internal");
-    const filterExpr = config.processors["filter/collector_internal"].metrics.metric[0] ?? "";
-    for (const metricName of collectorInternalMetrics) {
-      expect(filterExpr).toContain(`name == "${metricName}"`);
-    }
   });
 
   it("configures the read-only postgresql receiver using env password indirection when postgres is provided", () => {

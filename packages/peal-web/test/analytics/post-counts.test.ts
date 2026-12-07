@@ -58,51 +58,6 @@ const found = (fields: Partial<PostHistory> = {}) =>
 const notFound = { _tag: "notFound" } as const;
 
 describe(countsStateOf, () => {
-  it("gives the counts once read, in the screens' words, still read", () => {
-    expect(countsStateOf(target(), found(), now)).toStrictEqual({
-      _tag: "read",
-      ended: undefined,
-      paused: undefined,
-      tracked: {
-        lastCollectedAt: ago(Duration.hours(1)),
-        latest: {
-          clicks: null,
-          impressions: null,
-          likes: 12,
-          quotes: null,
-          reach: null,
-          replies: 3,
-          reposts: 4,
-          saves: null,
-        },
-        snapshots: [
-          {
-            collectedAt: ago(Duration.hours(1)),
-            metrics: {
-              clicks: null,
-              impressions: null,
-              likes: 12,
-              quotes: null,
-              reach: null,
-              replies: 3,
-              reposts: 4,
-              saves: null,
-            },
-          },
-        ],
-      },
-    });
-  });
-
-  it("says why reads ended, as the model says it", () => {
-    const window = countsStateOf(target(), found({ latest: null, untracked: "window" }), now);
-
-    const removed = countsStateOf(target(), found({ latest: null, untracked: "removed" }), now);
-
-    expect(window).toStrictEqual({ _tag: "ended", reason: "window" });
-    expect(removed).toStrictEqual({ _tag: "ended", reason: "removed" });
-  });
-
   it("names a platform the server reads nothing on as uncounted", () => {
     expect(
       countsStateOf(

@@ -15,7 +15,6 @@ import {
   entryName,
   refusingPlatforms,
   socialText,
-  textPlatforms,
 } from "../src/changelog/entry.ts";
 import { locales } from "../src/i18n/locales.ts";
 
@@ -34,10 +33,6 @@ const read = (locale: string, file: string) =>
 const english = filesIn("en");
 
 describe("changelog entries", () => {
-  it("has at least one entry", () => {
-    expect(english.length).toBeGreaterThan(0);
-  });
-
   it("has every entry in every language, under the same name", () => {
     for (const locale of locales) {
       expect(filesIn(locale), locale).toStrictEqual(english);
@@ -116,20 +111,6 @@ describe("an entry's front matter", () => {
     expect(entryFrontMatter("No front matter")).toBeUndefined();
   });
 
-  it("takes a post and an image", () => {
-    expect(
-      entryFrontMatter(
-        "---\ntitle: A title\ndate: 2026-11-29\nsummary: One line.\npost: Read it.\nimage: /changelog/a.png\n---\nBody"
-      )
-    ).toStrictEqual({
-      date: "2026-11-29",
-      image: "/changelog/a.png",
-      post: "Read it.",
-      summary: "One line.",
-      title: "A title",
-    });
-  });
-
   it("refuses an image that is not a path of the site", () => {
     for (const image of [
       "changelog/a.png",
@@ -149,13 +130,6 @@ describe("an entry's front matter", () => {
 
 describe("a post's length", () => {
   const link = entryLink(defaultSite, "a-slug");
-
-  it("is checked on the platforms that take text alone, not those that need media", () => {
-    expect(textPlatforms).toContain("x");
-    expect(textPlatforms).toContain("bluesky");
-    expect(textPlatforms).not.toContain("instagram");
-    expect(textPlatforms).not.toContain("youtube");
-  });
 
   it("counts a link as 23 on X and as written on Bluesky", () => {
     // X: 280, the link 23 and its space 1.

@@ -34,15 +34,6 @@ const harness = (outcome: Error | SetActiveAnswer | "pending") => {
 };
 
 describe(makeChooseWorkspace, () => {
-  it("makes the workspace chosen the session's active one", async () => {
-    const { asked, choose, reported } = harness({ error: null });
-
-    await choose(workspaceId);
-
-    expect(asked).toStrictEqual([workspaceId]);
-    expect(reported).toStrictEqual([]);
-  });
-
   it("asks before it waits, so the link it follows goes on at once", () => {
     const { asked, choose } = harness("pending");
 

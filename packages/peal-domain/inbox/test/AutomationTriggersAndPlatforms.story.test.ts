@@ -1,5 +1,6 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, it } from "@effect/vitest";
+import { Effect } from "effect";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { AutomationTriggered } from "../src/Automation/AnswerComment.command.ts";
 import { AutomationDmTriggered } from "../src/Automation/AnswerDirectMessage.command.ts";
@@ -586,104 +587,114 @@ describe("Slice 4: Instagram story/live triggers & cross-platform public auto-re
 
   it.effect(
     "runs public-reply-only comment automations end-to-end on TikTok, Threads, LinkedIn, and YouTube via Delivery",
-    () => {
-      const { story } = makeStory([
-        fact(c2, "link please!", {
-          threadId,
-          socialAccountId: tiktok,
-          authorKey: "u-tt-1",
-          writtenAt: at("2026-11-30T12:15:00Z"),
-        }),
-      ]);
-      const r1 = replyIdOf(c2, 1);
-      return story(
-        Story.clock(published),
-        ...followed("tiktok", tiktok),
-        Story.clock("2026-11-30T12:10:00Z"),
-        as(answerer),
-        Story.when(
-          StartAutomation.make({
-            automationId: a1,
-            workspaceId: ws,
-            scope: { _tag: "SocialAccount", socialAccountId: tiktok },
-            keywords: ["link"],
-            commentReply: { variations: ["Check our bio link!"] },
-          }),
-        ),
-        Story.then(
-          automation,
-          AutomationStarted.make({
-            workspaceId: ws,
-            scope: { _tag: "SocialAccount", socialAccountId: tiktok },
-            keywords: ["link"],
-            reply: "Check our bio link!",
-            startedBy: userId,
-            dm: null,
-            commentReply: { variations: ["Check our bio link!"] },
-            publicReplyPolicy: "always",
-            matchMode: "word",
-            repeatPolicy: { _tag: "Once" },
-            platform: "tiktok",
-          }),
-        ),
-        Story.then(workspace, AutomationListed.make({ automationId: a1 })),
-        Story.then(SocialAccount.ref(tiktok), AutomationAttached.make({ automationId: a1 })),
-        Story.clock("2026-11-30T12:20:00Z"),
-        Story.when(
-          RecordRead.make({
-            threadId,
-            result: { _tag: "Read", complete: true, seen: [c2], refreshBy: null },
-          }),
-        ),
-        Story.then(
-          thread,
-          ThreadRead.make({
-            complete: true,
-            received: [c2],
-            nextReadAt: at("2026-11-30T12:30:00Z"),
-            refreshBy: null,
-          }),
-        ),
-        Story.then(
-          Comment.ref(c2),
-          ReplyWritten.make({
-            replyId: r1,
-            workspaceId: ws,
-            socialAccountId: tiktok,
-            threadId,
-            text: "Check our bio link!",
-            authorId: userId,
-            automationId: a1,
-          }),
-        ),
-        Story.then(
-          automation,
-          AutomationTriggered.make({
-            commentId: c2,
-            replyId: r1,
-            authorKey: "u-tt-1",
-            day: "2026-11-30",
-            repliesToday: 1,
-          }),
-        ),
-        Story.then(
-          SocialAccount.ref(tiktok),
-          SocialAccountReplied.make({ day: "2026-11-30", repliesToday: 1 }),
-        ),
-        Story.call("tt-claim", Allowance.claim, { claimId: `reply:${r1}` }),
-        Story.succeed("tt-claim", Allowance.claim, {}),
-        Story.then(Comment.ref(c2), ReplyAttempted.make({ replyId: r1 })),
-        Story.call("tt-reply", Gate.reply, { commentId: c2, replyId: r1 }),
-        Story.succeed("tt-reply", Gate.reply, {
-          _tag: "Sent",
-          platformReplyId: "tt-r-1",
-          permalink: null,
-        }),
-        Story.then(
-          Comment.ref(c2),
-          ReplySent.make({ replyId: r1, platformReplyId: "tt-r-1", permalink: null }),
-        ),
-      );
-    },
+    () =>
+      Effect.forEach(
+        [
+          ["tiktok", tiktok],
+          ["threads", threads],
+          ["linkedin", linkedin],
+          ["youtube", youtube],
+        ] as const,
+        ([platform, account]) => {
+          const { story } = makeStory([
+            fact(c2, "link please!", {
+              threadId,
+              socialAccountId: account,
+              authorKey: "u-tt-1",
+              writtenAt: at("2026-11-30T12:15:00Z"),
+            }),
+          ]);
+          const r1 = replyIdOf(c2, 1);
+          return story(
+            Story.clock(published),
+            ...followed(platform, account),
+            Story.clock("2026-11-30T12:10:00Z"),
+            as(answerer),
+            Story.when(
+              StartAutomation.make({
+                automationId: a1,
+                workspaceId: ws,
+                scope: { _tag: "SocialAccount", socialAccountId: account },
+                keywords: ["link"],
+                commentReply: { variations: ["Check our bio link!"] },
+              }),
+            ),
+            Story.then(
+              automation,
+              AutomationStarted.make({
+                workspaceId: ws,
+                scope: { _tag: "SocialAccount", socialAccountId: account },
+                keywords: ["link"],
+                reply: "Check our bio link!",
+                startedBy: userId,
+                dm: null,
+                commentReply: { variations: ["Check our bio link!"] },
+                publicReplyPolicy: "always",
+                matchMode: "word",
+                repeatPolicy: { _tag: "Once" },
+                platform,
+              }),
+            ),
+            Story.then(workspace, AutomationListed.make({ automationId: a1 })),
+            Story.then(SocialAccount.ref(account), AutomationAttached.make({ automationId: a1 })),
+            Story.clock("2026-11-30T12:20:00Z"),
+            Story.when(
+              RecordRead.make({
+                threadId,
+                result: { _tag: "Read", complete: true, seen: [c2], refreshBy: null },
+              }),
+            ),
+            Story.then(
+              thread,
+              ThreadRead.make({
+                complete: true,
+                received: [c2],
+                nextReadAt: at("2026-11-30T12:30:00Z"),
+                refreshBy: null,
+              }),
+            ),
+            Story.then(
+              Comment.ref(c2),
+              ReplyWritten.make({
+                replyId: r1,
+                workspaceId: ws,
+                socialAccountId: account,
+                threadId,
+                text: "Check our bio link!",
+                authorId: userId,
+                automationId: a1,
+              }),
+            ),
+            Story.then(
+              automation,
+              AutomationTriggered.make({
+                commentId: c2,
+                replyId: r1,
+                authorKey: "u-tt-1",
+                day: "2026-11-30",
+                repliesToday: 1,
+              }),
+            ),
+            Story.then(
+              SocialAccount.ref(account),
+              SocialAccountReplied.make({ day: "2026-11-30", repliesToday: 1 }),
+            ),
+            Story.call("tt-claim", Allowance.claim, { claimId: `reply:${r1}` }),
+            Story.succeed("tt-claim", Allowance.claim, {}),
+            Story.then(Comment.ref(c2), ReplyAttempted.make({ replyId: r1 })),
+            Story.call("tt-reply", Gate.reply, { commentId: c2, replyId: r1 }),
+            Story.succeed("tt-reply", Gate.reply, {
+              _tag: "Sent",
+              platformReplyId: "tt-r-1",
+              permalink: null,
+            }),
+            Story.then(
+              Comment.ref(c2),
+              ReplySent.make({ replyId: r1, platformReplyId: "tt-r-1", permalink: null }),
+            ),
+          );
+        },
+        { discard: true },
+      ),
   );
 });

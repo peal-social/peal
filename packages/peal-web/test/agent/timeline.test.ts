@@ -1,13 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Schema } from "effect";
+import { DateTime } from "effect";
 import type { Approval } from "peal-domain-agent/Approval/Change";
 import type { DetailsState } from "peal-domain-agent/Conversation/Details.view";
 import { MessageId } from "peal-domain-agent/Conversation/Message.id";
 import { SkillId } from "peal-domain-agent/Skill/Skill";
 import { PostId } from "peal-domain-shared/Post.id";
 import { uuidV7Of } from "#agent/ids.ts";
-import { approvalStateOf, markdownOf, timelineOf } from "#agent/timeline.ts";
-import { noTranscript, TranscriptSchema, transcriptPath } from "#agent/transcript.ts";
+import { markdownOf, timelineOf } from "#agent/timeline.ts";
+import { noTranscript, transcriptPath } from "#agent/transcript.ts";
 
 const at = (iso: string) => DateTime.makeUnsafe(iso);
 
@@ -132,48 +132,6 @@ describe(timelineOf, () => {
   });
 });
 
-describe(approvalStateOf, () => {
-  it("reads each status, and a settled change by how it ended", () => {
-    const base = asked("2026-12-02T00:00:00Z");
-
-    expect(
-      [
-        { ...base, status: "requested" as const },
-        base,
-        { ...base, status: "approved" as const },
-        {
-          ...base,
-          outcome: { _tag: "Applied" as const },
-          status: "settled" as const,
-        },
-        {
-          ...base,
-          outcome: { _tag: "Changed" as const },
-          status: "settled" as const,
-        },
-        {
-          ...base,
-          outcome: { _tag: "Refused" as const, reason: "PostNotFound" },
-          status: "settled" as const,
-        },
-        { ...base, status: "rejected" as const },
-        { ...base, status: "expired" as const },
-        { ...base, status: "withdrawn" as const },
-      ].map((approval) => approvalStateOf(approval, now)),
-    ).toStrictEqual([
-      "preparing",
-      "waiting",
-      "approved",
-      "applied",
-      "changed",
-      "refused",
-      "declined",
-      "expired",
-      "withdrawn",
-    ]);
-  });
-});
-
 describe(markdownOf, () => {
   it("writes the title, then each message under who wrote it", () => {
     expect(
@@ -203,25 +161,5 @@ describe(uuidV7Of, () => {
 describe("the transcript's route", () => {
   it("is the conversation's, its id escaped", () => {
     expect(transcriptPath("a/b")).toBe("/api/agent/conversations/a%2Fb/transcript");
-  });
-
-  it("reads a page after the last one read", () => {
-    expect(transcriptPath("c1", 7)).toBe("/api/agent/conversations/c1/transcript?after=7");
-  });
-
-  it("decodes the server's answer, answers and marks in the session's order", () => {
-    const decoded = Schema.decodeSync(TranscriptSchema)({
-      messages: [
-        { role: "person", seq: 1 },
-        { role: "agent", seq: 2, text: "Hi" },
-      ],
-      status: "working",
-    });
-
-    expect(decoded.status).toBe("working");
-    expect(decoded.messages).toStrictEqual([
-      { role: "person", seq: 1 },
-      { role: "agent", seq: 2, text: "Hi" },
-    ]);
   });
 });

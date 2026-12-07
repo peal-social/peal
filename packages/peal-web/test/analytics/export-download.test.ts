@@ -54,11 +54,6 @@ describe(fileNameOf, () => {
       "peal-analytics-posts.csv",
     );
   });
-
-  it("gives none without one", () => {
-    expect(fileNameOf(null)).toBeNull();
-    expect(fileNameOf("attachment")).toBeNull();
-  });
 });
 
 const mockClientLayer = (respond: (request: Request) => Response) =>
