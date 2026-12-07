@@ -129,8 +129,8 @@ describe("the docs' Node server", () => {
 
   it.each([
     ["/", "/index.md"],
-    ["/pealapi/quickstart", "/pealapi/quickstart.md"],
-    ["/pealapi/quickstart/?tab=cli", "/pealapi/quickstart.md"],
+    ["/peal-api/quickstart", "/peal-api/quickstart.md"],
+    ["/peal-api/quickstart/?tab=cli", "/peal-api/quickstart.md"],
     ["/_astro/app.js", undefined],
     ["/api/chat", undefined],
     ["/.well-known/api-catalog", undefined],
@@ -145,9 +145,9 @@ describe("the docs' Node server", () => {
     const tempClient = mkdtempSync(path.join(tmpdir(), "peal-docs-md-"));
 
     try {
-      mkdirSync(path.join(tempClient, "pealapi"), { recursive: true });
+      mkdirSync(path.join(tempClient, "peal-api"), { recursive: true });
       writeFileSync(
-        path.join(tempClient, "pealapi", "quickstart.md"),
+        path.join(tempClient, "peal-api", "quickstart.md"),
         "# API Quickstart\n\nHello Peal.\n",
         "utf-8"
       );
@@ -161,7 +161,7 @@ describe("the docs' Node server", () => {
       const req = {
         headers: { accept: "text/markdown, text/html;q=0.9" },
         method: "GET",
-        url: "/pealapi/quickstart?lang=ts",
+        url: "/peal-api/quickstart?lang=ts",
       };
 
       const res = {
@@ -174,7 +174,7 @@ describe("the docs' Node server", () => {
       };
 
       expect(negotiateMarkdownRequest(req, res, tempClient)).toBeTruthy();
-      expect(req.url).toBe("/pealapi/quickstart.md?lang=ts");
+      expect(req.url).toBe("/peal-api/quickstart.md?lang=ts");
       expect(Object.fromEntries(headers)).toStrictEqual({
         "content-type": "text/markdown; charset=utf-8",
         vary: "Accept",
@@ -191,9 +191,9 @@ describe("the docs' Node server", () => {
     const tempClient = mkdtempSync(path.join(tmpdir(), "peal-docs-html-"));
 
     try {
-      mkdirSync(path.join(tempClient, "pealapi"), { recursive: true });
+      mkdirSync(path.join(tempClient, "peal-api"), { recursive: true });
       writeFileSync(
-        path.join(tempClient, "pealapi", "quickstart.md"),
+        path.join(tempClient, "peal-api", "quickstart.md"),
         "# API Quickstart\n",
         "utf-8"
       );
@@ -203,7 +203,7 @@ describe("the docs' Node server", () => {
       const htmlReq = {
         headers: { accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
         method: "GET",
-        url: "/pealapi/quickstart",
+        url: "/peal-api/quickstart",
       };
 
       const htmlRes = {
@@ -218,7 +218,7 @@ describe("the docs' Node server", () => {
       expect(
         negotiateMarkdownRequest(htmlReq, htmlRes, tempClient)
       ).toBeFalsy();
-      expect(htmlReq.url).toBe("/pealapi/quickstart");
+      expect(htmlReq.url).toBe("/peal-api/quickstart");
       expect(htmlHeaders.get("vary")).toBe("Accept");
       expect(htmlHeaders.has("x-markdown-tokens")).toBeFalsy();
     } finally {

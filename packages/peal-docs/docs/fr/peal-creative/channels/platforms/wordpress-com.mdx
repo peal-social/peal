@@ -1,0 +1,54 @@
+---
+title: WordPress.com
+description: "Connecter un site WordPress.com à Peal en s’y connectant, et ce qu’un article peut y contenir."
+sidebar:
+  icon: newspaper
+---
+
+Vous pouvez connecter un site hébergé sur WordPress.com, ou un site Jetpack que vous y atteignez. Comme un site WordPress à vous, il prend des [articles](/peal-creative/channels/websites) plutôt que des publications.
+
+## En bref [#at-a-glance]
+
+Voici ce qu’un article sur WordPress.com peut contenir, et ce que Peal peut en faire :
+
+|             |                                                           |
+| ----------- | --------------------------------------------------------- |
+| Titre       | 500 caractères au plus                                    |
+| Étiquettes  | 20 au plus                                                |
+| Catégories  | 20 au plus                                                |
+| Sur le site | Publié aussitôt, un brouillon là-bas, ou programmé là-bas |
+| Dépublier   | Envoie l’article à la corbeille du site                   |
+
+## Connecter un site [#connect]
+
+Dans **Canaux**, sous **WordPress.com**, cliquez sur **Connecter WordPress.com**, connectez-vous sur WordPress.com, et choisissez le site. Vous devez pouvoir y publier des articles et y envoyer des fichiers, comme auteur, éditeur ou administrateur.
+
+Peal ne demande à WordPress.com l’accès qu’à ce site. Il conserve chiffré le jeton que WordPress.com lui donne, et ne voit jamais votre mot de passe.
+
+**Canaux** propose WordPress.com une fois le serveur Peal configuré pour lui (voir [Sur votre propre serveur](#self-hosting)). Reconnecter un canal vous demande de vous connecter de nouveau, et doit atteindre le même site.
+
+## Articles [#articles]
+
+Un site WordPress.com reçoit un article de la même façon qu’un site WordPress à vous :
+
+- Ses images vont une fois à la médiathèque du site.
+- Ses étiquettes et catégories sont retrouvées par leur nom, ou créées.
+- Quand la réponse de WordPress.com se perd, Peal cherche d’abord l’article parmi vos articles.
+
+Voyez [Sites web et articles](/peal-creative/channels/websites#send).
+
+<Callout
+  type="warning"
+  title="Un site qui partage ses nouveaux articles partage aussi ceux de Peal"
+>
+  Un site peut être réglé pour partager ses nouveaux articles sur ses propres
+  comptes sociaux (sur WordPress.com, sous Jetpack Social). Peal ne change pas
+  les réglages du site, si bien que le site partage aussi l’article que Peal y
+  publie. Si ces comptes sociaux sont aussi connectés à Peal et que vous y
+  publiez l’article depuis Peal, ils le reçoivent deux fois. Coupez le partage
+  pour eux, ou laissez-les de côté dans Peal.
+</Callout>
+
+## Sur votre propre serveur [#self-hosting]
+
+Un serveur auto-hébergé propose WordPress.com une fois son application enregistrée : voyez [WordPress.com](/peal-api/self-hosting/platforms#wordpress-com).

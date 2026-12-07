@@ -1,0 +1,85 @@
+---
+title: Paramètres de l'espace
+description: "Gérez rôles, invitations, double authentification obligatoire, clés d'API, webhooks, fournisseurs IA et Shotstack, journaux d'audit, comptes partenaires et suppression d'espace."
+sidebar:
+  icon: settings
+---
+
+Chaque **espace de travail** isole ses canaux, publications, médias, boîte de réception, statistiques, publicités, automatisations, membres, clés d'API et webhooks. Ouvrez **Paramètres** dans la barre latérale (basculez vers **PealAPI** pour **Clés d'API**, **Webhooks** et **Partenaire**).
+
+## Rôles et permissions [#roles]
+
+| Rôle               | Paramètres et administration                                                                                                                                                                                                                    |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Propriétaire**   | Contrôle complet : renommer, gérer tous les membres et propriétaires, invitations, clés d'API, webhooks, fournisseurs IA/Studio, exiger la 2FA, lire le journal d'audit, autoriser les dépenses publicitaires, transférer ou supprimer l'espace |
+| **Administrateur** | Renommer, gérer les membres non propriétaires, invitations, clés d'API, webhooks, fournisseurs IA/Studio, connecter canaux/comptes publicitaires, gérer la facturation (hors transfert/suppression et obligation 2FA)                           |
+| **Éditeur**        | Voir les membres ; créer, planifier, approuver et gérer publications et réponses                                                                                                                                                                |
+| **Contributeur**   | Voir les membres ; rédiger des brouillons, téléverser des médias et soumettre pour approbation                                                                                                                                                  |
+| **Lecteur**        | Accès en lecture seule                                                                                                                                                                                                                          |
+
+Un espace conserve toujours au moins un propriétaire.
+
+## Membres et invitations [#members]
+
+Gérez les rôles et suppressions dans **Paramètres -> Membres**. Les invitations (**Inviter quelqu'un**) expirent au bout de 7 jours, peuvent être renvoyées ou copiées, et sont limitées (100/jour par membre et par espace, 3/jour d'un espace vers une même adresse, 20/jour au global par adresse).
+
+Lorsqu'un membre quitte l'espace, est retiré ou perd des droits, les clés d'API ou clés partenaires qu'il a créées et qui dépassent son nouveau rôle sont révoquées immédiatement et journalisées.
+
+## Exiger la double authentification [#require-two-step]
+
+Sous **Paramètres -> Sécurité**, un propriétaire (connecté personnellement avec la 2FA TOTP déjà active sur son propre compte) peut exiger la [double authentification](/peal-creative/workspace/account#two-step) pour tous les membres.
+
+<Callout
+  type="warning"
+  title="Les membres sans 2FA perdent immédiatement l'accès"
+>
+  Avant l'activation, Peal liste les membres qui n'ont pas encore activé la 2FA.
+  Ils perdent l'accès à l'espace sur le web, la CLI et MCP (`twoStepRequired`)
+  jusqu'à l'activation dans leurs paramètres de compte. Les clés d'API d'espace
+  et clés partenaires ne sont pas affectées.
+</Callout>
+
+## Clés d'API et webhooks [#api-keys]
+
+Sous **PealAPI -> Construire -> Clés d'API**, les propriétaires et administrateurs créent des clés `peal_` ciblées (30, 90 ou 365 jours, ou sans expiration ; secret affiché une seule fois). Une clé ne peut jamais détenir plus de permissions que son créateur. Les clés disposant de `post:schedule`, `post:publish` ou `post:approve` affichent **Peut planifier et publier**.
+
+Sous **PealAPI -> Construire -> Webhooks**, configurez jusqu'à **10 points de terminaison HTTPS** par espace, consultez 30 jours d'historique de livraisons, faites tourner les secrets et renvoyez une livraison ([Webhooks](/peal-api/webhooks)).
+
+## Fournisseurs IA et Shotstack (BYO) [#providers]
+
+Sous **Paramètres -> Assistant**, les propriétaires et administrateurs (ou clés ayant `assistant:configure`) connectent les clés propres de l'espace pour le texte, les images, la vidéo, la voix off, la transcription et les rendus Studio :
+
+- **Fournisseurs intégrés** : Anthropic, OpenAI, Google Gemini, Mistral, xAI, Groq, Together AI, DeepSeek, OpenRouter, Cerebras, Fireworks AI, ElevenLabs, fal, **Shotstack** (Production ou Sandbox filigrané), ainsi qu'**Un autre fournisseur** (tout endpoint public HTTPS compatible OpenAI).
+- **Choix par usage** : associez indépendamment fournisseur et modèle pour **Texte** (500 req/jour, 4 simultanées), **Images** (50/jour), **Vidéo** (Google Gemini Veo ou xAI Grok Imagine, 20/jour), **Voix** (50/jour), **Transcription** (50/jour) et **Diaporamas / Studio** (Shotstack, 20/jour).
+- **Isolation stricte des clés** : chaque clé est chiffrée pour cet espace, ce fournisseur et cette URL exacte (modifier l'URL impose de ressaisir la clé). Peal ne bascule jamais sur le modèle de l'instance en cas de refus, ne journalise jamais les clés et n'expose aucun outil MCP pour les clés fournisseurs.
+
+## Journaux d'audit [#activity]
+
+Peal enregistre chaque mutation d'espace (réussie ou refusée) sur `api`, `rpc` (application web et CLI), `mcp` et `internal` — avec `action`, `actor`, `targets`, `result`, `reason` et `requestId` (jamais le texte des publications ni les contenus privés).
+
+Les propriétaires (et les clés ayant `audit-logs:read`) consultent le journal de quatre façons :
+
+- **Application web** : **Paramètres -> Journal d'audit** (`/:workspaceId/settings/audit-log`)
+- **API HTTP** : `GET /api/v1/audit-logs` (filtrable par `action` et `actor`, 100 par page max)
+- **CLI** : `peal audit-logs list`
+- **MCP** : `audit-logs_List_ask`
+
+Le journal d'audit est conservé {{keep-audit-fr}} ; le journal d'activité d'espace est conservé {{keep-activity-fr}}.
+
+## Comptes partenaires et suppression d'espace [#partner]
+
+Les propriétaires et administrateurs configurent la marque blanche (nom, logo, couleur d'accent, origines de retour) et les clés partenaires dans **PealAPI -> Partenaires -> Partenaire** ([Intégrer Peal](/peal-api/embedding)).
+
+Pour supprimer un espace, un propriétaire ouvre **Paramètres -> Espace -> Zone de danger** et confirme avec le nom de l'espace.
+
+<Callout type="warning" title="La suppression d'un espace est définitive">
+  Canaux, publications, médias, statistiques, boîte de réception, clés d'API et
+  historiques d'usage sont définitivement supprimés, et tout abonnement Stripe
+  actif est résilié aussitôt sans remboursement au prorata (les consommateurs
+  sous 14 jours doivent se rétracter d'abord dans **Facturation**). Téléchargez
+  vos factures Stripe avant suppression.
+</Callout>
+
+## Lecture via l'API [#api]
+
+`GET /api/v1/workspace` renvoie les métadonnées de l'espace et `GET /api/v1/members` liste les membres et leurs rôles. La création, le renommage, la gestion des membres et la suppression exigent une session interactive.

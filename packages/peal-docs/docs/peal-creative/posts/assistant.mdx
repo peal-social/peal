@@ -1,0 +1,33 @@
+---
+title: Writing assistant
+description: "Draft, rewrite, shorten, translate, and suggest hashtags inside the composer without auto-applying changes."
+sidebar:
+  icon: sparkles
+---
+
+The **writing assistant** lives in the composer toolbar under **Assistant** whenever your workspace configures a [text provider](/peal-creative/workspace#providers) or the instance provides an AI model. Every role except Viewer can use it.
+
+## Actions [#actions]
+
+Every action renders a preview first — nothing changes in your post until you select **Use this text** or **Add these hashtags** (or **Discard**).
+
+| Action                | Behavior                                                                                                                                 |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| **Write a post…**     | Drafts opening copy from a brief, with optional tone and platform length target                                                          |
+| **Rewrite in a tone** | Rewrites in professional, friendly, casual, enthusiastic, or witty tone while preserving meaning and language                            |
+| **Shorten to fit**    | Trims copy to fit a selected platform's limit (using caption limits when media is attached, e.g. Telegram's 1,024-character caption cap) |
+| **Translate into**    | Translates into English, French, German, Spanish, Italian, Portuguese, Dutch, Polish, Japanese, or Simplified Chinese                    |
+| **Suggest hashtags**  | Suggests up to 8 new hashtags not already present in the copy                                                                            |
+
+<Callout type="warning" title="Review every suggestion before applying">
+  The assistant is instructed to keep existing links, mentions, and hashtags
+  without inventing facts, but AI output can still be inaccurate.
+</Callout>
+
+To generate images, videos, voice-overs, or transcripts, see [Peal Studio & AI media](/peal-creative/studio).
+
+## Limits & privacy [#limits]
+
+- **Input length**: up to 5,000 characters; 90-second provider timeout.
+- **Daily allowance**: 100 requests/day UTC on the instance model (shared across the workspace, or across the billing account on Peal Cloud). With a workspace BYO text provider, Peal allowances are untouched and the workspace cap is 500 requests/day.
+- **Privacy**: prompts go directly to your configured workspace provider (or the instance AI provider). Peal never stores prompts or suggestions and never writes them to logs.

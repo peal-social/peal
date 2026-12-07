@@ -10,8 +10,8 @@ Peal isolates every **workspace** by membership, enforces role-based access cont
 
 ## Authentication [#authentication]
 
-- **Sign-in methods**: email and password, Google Sign-In, and OpenID Connect (OIDC) SSO configured by the instance operator ([Single sign-on](/pealapi/self-hosting/single-sign-on)). Peal does not ship SAML or SCIM provisioning.
-- **Two-factor authentication (TOTP)**: any user can enroll an authenticator app with recovery codes in [Account settings](/pealcreative/workspace/account). Workspace owners and admins can require 2FA for all workspace members.
+- **Sign-in methods**: email and password, Google Sign-In, and OpenID Connect (OIDC) SSO configured by the instance operator ([Single sign-on](/peal-api/self-hosting/single-sign-on)). Peal does not ship SAML or SCIM provisioning.
+- **Two-factor authentication (TOTP)**: any user can enroll an authenticator app with recovery codes in [Account settings](/peal-creative/workspace/account). Workspace owners and admins can require 2FA for all workspace members.
 - **Programmatic access**: workspace API keys (`peal_...`) carry explicit permissions; OAuth 2.1 with PKCE issues tokens scoped to `workspace:read`, `workspace:write`, `workspace:publish`, and `workspace:ads` (plus `offline_access`).
 
 ## Access control & audit logs [#rbac]
@@ -28,7 +28,7 @@ Peal records security and workspace mutations in an append-only audit log access
 
 ## Privacy, GDPR & data retention [#retention]
 
-Any user can export their personal data archive or close their account directly from [Account settings](/pealcreative/workspace/account#export).
+Any user can export their personal data archive or close their account directly from [Account settings](/peal-creative/workspace/account#export).
 
 Peal stores posts, media, inbox messages, and analytics in your instance's Postgres database and S3-compatible bucket for the retention windows below (sourced from Peal's data-processing registry):
 
@@ -43,4 +43,4 @@ Peal stores posts, media, inbox messages, and analytics in your instance's Postg
 | Account erasure ledger              | {{keep-erasure-ledger-en}}                                                                                                                                              |
 | Legal identity & connection records | Identity {{keep-legal-identity-en}}; connections {{keep-legal-connections-en}}                                                                                          |
 
-For self-hosted operator controls, see [Privacy & retention](/pealapi/self-hosting/privacy). To report a vulnerability, follow `SECURITY.md` in the [GitHub repository](https://github.com/peal-social/peal/blob/main/SECURITY.md).
+For self-hosted operator controls, see [Privacy & retention](/peal-api/self-hosting/privacy). To report a vulnerability, follow `SECURITY.md` in the [GitHub repository](https://github.com/peal-social/peal/blob/main/SECURITY.md).

@@ -108,7 +108,7 @@ const PublicApiBase = HttpApi.make("PealPublic")
       description:
         "Schedule posts across social networks, upload their media, read what went out, and have Peal send your server the workspace's events. Every request sends an API key as `Authorization: Bearer <key>`, acts in the key's workspace (or the one `Peal-Workspace` names), and may send `Peal-Version`. Errors share one envelope: `_tag`, `code`, `message`, `requestId`.",
       license: { name: "Apache-2.0", url: "https://www.apache.org/licenses/LICENSE-2.0" },
-      externalDocs: docsLink("/pealapi", "PealAPI developer docs"),
+      externalDocs: docsLink("/peal-api", "PealAPI developer docs"),
       servers: [{ url: "https://app.peal.social", description: "Peal Cloud" }],
     }),
   );

@@ -1,0 +1,322 @@
+---
+title: Démarrage rapide de l'API
+description: Authentifiez-vous avec une clé API, téléversez une image avec waitForMedia, programmez une publication sur heure locale et relisez son état.
+sidebar:
+  icon: terminal
+  order: 2
+---
+
+Programmez une publication avec une image et relisez son statut par compte en quatre requêtes.
+
+## Prérequis [#prerequisites]
+
+- Un compte social `active` connecté dans [PealCreative](/fr/peal-creative/channels).
+- Une clé API (`PEAL_API_KEY`) créée sous **Paramètres -> Clés API** avec `member:read`, `social-accounts:read`, `media:upload`, `media:read`, `post:create`, `post:schedule` et `post:read`.
+- `@peal-social/sdk` (Node.js/Bun/Deno), la CLI `peal` ou `curl` vers `https://app.peal.social`.
+
+<Prompt
+  description="Vous utilisez un agent de code ? Donnez-lui ce prompt."
+  actions={["copy"]}
+>
+  Integrate Peal using @peal-social/sdk and PEAL_API_KEY from the environment
+  (never hardcode or commit it). Call GET /api/v1/workspace to verify the key,
+  list active accounts with GET /api/v1/social-accounts, upload media with
+  mediaCreate + signed PUT + mediaComplete + waitForMedia, and confirm with me
+  before calling POST /api/v1/posts with an Idempotency-Key header.
+</Prompt>
+
+## 1. Vérifier vos identifiants [#credential]
+
+Une clé API est liée à son espace de travail : omettez `Peal-Workspace`. Vérifiez-la via `GET /api/v1/workspace` (`401 unauthenticated` si la clé est invalide ; `403 forbidden` indique la `permission` manquante).
+
+<Tabs syncKey="api-client">
+<Tab title="TypeScript SDK">
+
+```ts
+import { createPeal, workspaceGet } from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const { data: workspace, error } = await workspaceGet({ client });
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+console.log(workspace.id, workspace.name);
+```
+
+</Tab>
+<Tab title="CLI">
+
+```sh
+export PEAL_API_KEY="peal_example_key"
+export PEAL_WORKSPACE="0190f3a0-0000-7000-8000-00000000a001"
+
+peal social-accounts roster get --key "$PEAL_WORKSPACE"
+```
+
+</Tab>
+<Tab title="cURL">
+
+```bash
+curl https://app.peal.social/api/v1/workspace \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</Tab>
+</Tabs>
+
+## 2. Lister les comptes sociaux actifs [#social-accounts]
+
+Passez le paramètre numérique `limit` pour la taille de page et retenez les comptes où `status === "active"`.
+
+<Tabs syncKey="api-client">
+<Tab title="TypeScript SDK">
+
+```ts
+import { createPeal, socialAccountsList } from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const { data: accounts, error } = await socialAccountsList({
+  client,
+  query: { limit: 20 },
+});
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+const active = accounts.items.filter(({ status }) => status === "active");
+console.log(
+  active.map(({ id, platform, handle }) => ({ id, platform, handle }))
+);
+```
+
+</Tab>
+<Tab title="CLI">
+
+```sh
+peal social-accounts roster get --key "$PEAL_WORKSPACE"
+```
+
+</Tab>
+<Tab title="cURL">
+
+```bash
+curl "https://app.peal.social/api/v1/social-accounts?limit=20" \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</Tab>
+</Tabs>
+
+## 3. Téléverser un média et attendre qu'il soit prêt [#media]
+
+Déclarez le fichier, envoyez les octets en `PUT` vers l'URL signée (ne la journalisez pas avant `expiresAt`), clôturez l'envoi et attendez `waitForMedia`. Pour un fichier HTTPS public, appelez [`POST /api/v1/media/import`](/fr/reference/media/media-import).
+
+<Tabs syncKey="api-client">
+<Tab title="TypeScript SDK">
+
+```ts
+import { readFile } from "node:fs/promises";
+import {
+  createPeal,
+  mediaComplete,
+  mediaCreate,
+  waitForMedia,
+} from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const bytes = await readFile("spring.png");
+
+const { data: created, error } = await mediaCreate({
+  client,
+  headers: { "idempotency-key": crypto.randomUUID() },
+  body: {
+    contentType: "image/png",
+    byteSize: bytes.byteLength,
+    fileName: "spring.png",
+    altText: "Trois vases en céramique sur une étagère",
+  },
+});
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+let offset = 0;
+
+for (const { byteSize, request } of created.upload.requests) {
+  await fetch(request.url, {
+    method: request.method,
+    headers: request.headers,
+    body: bytes.subarray(offset, offset + byteSize),
+  });
+  offset += byteSize;
+}
+
+await mediaComplete({ client, path: { mediaId: created.media.id } });
+const readyMedia = await waitForMedia({ client, mediaId: created.media.id });
+console.log(readyMedia.id, readyMedia.status);
+```
+
+</Tab>
+<Tab title="CLI">
+
+```sh
+peal media create-upload \
+  --asset-id "0190f3a0-0000-7000-8000-00000000b001" \
+  --workspace-id "$PEAL_WORKSPACE" \
+  --content-type "image/png" \
+  --byte-size 482113 \
+  --file-name "spring.png"
+
+peal media complete-upload \
+  --asset-id "0190f3a0-0000-7000-8000-00000000b001" \
+  --workspace-id "$PEAL_WORKSPACE"
+
+peal media details get --key "0190f3a0-0000-7000-8000-00000000b001"
+```
+
+</Tab>
+<Tab title="cURL">
+
+```bash
+curl -X POST https://app.peal.social/api/v1/media \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 7d9e4c1a-8b2f-4e6d-9a3c-1f5b7e2d4a60" \
+  -d '{
+    "contentType": "image/png",
+    "byteSize": 482113,
+    "fileName": "spring.png",
+    "altText": "Trois vases en céramique sur une étagère"
+  }'
+
+# Envoyez les octets vers upload.requests[0].request.url, puis clôturez et vérifiez :
+curl -X POST https://app.peal.social/api/v1/media/0190f3a0-0000-7000-8000-00000000b001/complete \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+
+curl https://app.peal.social/api/v1/media/0190f3a0-0000-7000-8000-00000000b001 \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</Tab>
+</Tabs>
+
+## 4. Programmer la publication et relire son état [#post]
+
+Joignez un nouvel `Idempotency-Key` à chaque écriture et utilisez `wallClock` pour respecter l'heure locale. Omettez `schedule` pour créer un brouillon (une publication sortie sur un réseau y reste si vous la supprimez dans Peal).
+
+<Tabs syncKey="api-client">
+<Tab title="TypeScript SDK">
+
+```ts
+import { createPeal, postsCreate, postsGet } from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+
+const { data: post, error } = await postsCreate({
+  client,
+  headers: { "idempotency-key": "5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90" },
+  body: {
+    content: {
+      parts: [
+        {
+          text: "Notre catalogue de printemps est en ligne : https://example.com/spring",
+          media: ["0190f3a0-0000-7000-8000-00000000b001"],
+        },
+      ],
+    },
+    targets: [{ socialAccountId: "0190f3a0-0000-7000-8000-00000000c001" }],
+    schedule: {
+      type: "wallClock",
+      date: "2026-12-24",
+      time: "09:30",
+      timeZone: "Europe/Paris",
+    },
+  },
+});
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+const { data: latest } = await postsGet({
+  client,
+  path: { postId: post.id },
+});
+
+console.log(latest?.status, latest?.targets);
+```
+
+</Tab>
+<Tab title="CLI">
+
+```sh
+peal publishing send-post --json '{
+  "postId": "0190f3a0-0000-7000-8000-00000000d001",
+  "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+  "content": {
+    "parts": [
+      {
+        "text": "Notre catalogue de printemps est en ligne : https://example.com/spring",
+        "media": ["0190f3a0-0000-7000-8000-00000000b001"],
+        "delaySeconds": 0
+      }
+    ]
+  },
+  "targets": [
+    {
+      "targetId": "0190f3a0-0000-7000-8000-00000000e001",
+      "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001"
+    }
+  ],
+  "when": { "_tag": "WallClock", "date": "2026-12-24", "time": "09:30", "timeZone": "Europe/Paris" },
+  "queueId": null,
+  "allowDuplicate": false
+}'
+
+peal publishing details get --key "0190f3a0-0000-7000-8000-00000000d001"
+```
+
+</Tab>
+<Tab title="cURL">
+
+```bash
+curl -X POST https://app.peal.social/api/v1/posts \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90" \
+  -d '{
+    "content": {
+      "parts": [
+        {
+          "text": "Notre catalogue de printemps est en ligne : https://example.com/spring",
+          "media": ["0190f3a0-0000-7000-8000-00000000b001"]
+        }
+      ]
+    },
+    "targets": [{ "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001" }],
+    "schedule": {
+      "type": "wallClock",
+      "date": "2026-12-24",
+      "time": "09:30",
+      "timeZone": "Europe/Paris"
+    }
+  }'
+
+curl https://app.peal.social/api/v1/posts/0190f3a0-0000-7000-8000-00000000d001 \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</Tab>
+</Tabs>
+
+Un refus de règle plateforme renvoie `422 content_rejected` (`violations`). Les cibles passent par `pending -> publishing -> published | failed | unconfirmed`.
+
+## Étapes suivantes [#next]
+
+- [Idempotence et fiabilité](/fr/peal-api/conventions/idempotency) — reprises et règlement des cibles `unconfirmed`.
+- [Webhooks](/fr/peal-api/webhooks) — événements `post.published` et `post.failed`.
+- [Publication et files](/fr/peal-api/posting) — fils, sondages, files et imports CSV.

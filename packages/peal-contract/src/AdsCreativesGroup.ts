@@ -113,7 +113,7 @@ const spendErrors = [
 ] as const;
 
 const docs = OpenApi.annotations({
-  externalDocs: docsLink("/pealapi/ads#api", "Ads Creatives, Insights & Staged Changes"),
+  externalDocs: docsLink("/peal-api/ads#api", "Ads Creatives, Insights & Staged Changes"),
 });
 
 /**

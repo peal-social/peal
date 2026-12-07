@@ -12,116 +12,116 @@ Every term below uses the same definition across PealCreative, PealAPI, and the 
 
 ### Workspace [#workspace]
 
-A team's isolated container for channels, posts, media, inbox conversations, ads, automations, members, API keys, and webhooks. One person can belong to multiple workspaces ([Workspace settings](/pealcreative/workspace)).
+A team's isolated container for channels, posts, media, inbox conversations, ads, automations, members, API keys, and webhooks. One person can belong to multiple workspaces ([Workspace settings](/peal-creative/workspace)).
 
 ### Member & role [#member]
 
-A person in a workspace with one of five roles: **Owner**, **Admin**, **Editor**, **Contributor**, or **Viewer** ([Roles](/pealcreative/workspace#roles)).
+A person in a workspace with one of five roles: **Owner**, **Admin**, **Editor**, **Contributor**, or **Viewer** ([Roles](/peal-creative/workspace#roles)).
 
 ### Billing account [#billing-account]
 
-The billing entity that pays for all workspaces created by its owner ([Plans & billing](/pealcreative/workspace/billing#accounts)).
+The billing entity that pays for all workspaces created by its owner ([Plans & billing](/peal-creative/workspace/billing#accounts)).
 
 ### Partner account [#partner]
 
-An account authorized to create and manage isolated customer workspaces through the partner API ([Embedding Peal](/pealapi/embedding)).
+An account authorized to create and manage isolated customer workspaces through the partner API ([Embedding Peal](/peal-api/embedding)).
 
 ### Staff [#staff]
 
-Instance operators who manage accounts, workspaces, rate limits, and billing contracts in the `/admin` console ([Staff console](/pealapi/self-hosting/staff)).
+Instance operators who manage accounts, workspaces, rate limits, and billing contracts in the `/admin` console ([Staff console](/peal-api/self-hosting/staff)).
 
 ## Channels & platforms [#channels]
 
 ### Platform [#platform]
 
-A social network, chat service, messaging network, or blog platform integrated with Peal ([Platforms](/pealcreative/channels/platforms)).
+A social network, chat service, messaging network, or blog platform integrated with Peal ([Platforms](/peal-creative/channels/platforms)).
 
 ### Channel [#channel]
 
-A single account on a platform connected to a workspace. PealAPI, the SDK, the CLI, and MCP call it a **social account** (`socialAccountId`) ([Connect channels](/pealcreative/channels)).
+A single account on a platform connected to a workspace. PealAPI, the SDK, the CLI, and MCP call it a **social account** (`socialAccountId`) ([Connect channels](/peal-creative/channels)).
 
 ### Channel set [#channel-set]
 
-A saved group of channels you can load into the composer in one step ([Organise posts](/pealcreative/posts/organise#sets)).
+A saved group of channels you can load into the composer in one step ([Organise posts](/peal-creative/posts/organise#sets)).
 
 ### Default options [#default-options]
 
-Per-channel defaults applied to every new post on that channel, configurable in the app and via `/api/v1/social-accounts/{id}/defaults` ([Organise posts](/pealcreative/posts/organise#defaults)).
+Per-channel defaults applied to every new post on that channel, configurable in the app and via `/api/v1/social-accounts/{id}/defaults` ([Organise posts](/peal-creative/posts/organise#defaults)).
 
 ### Connect link [#connect-link]
 
-A hosted URL where a teammate or client connects their social accounts to a workspace without needing a Peal login ([Connect channels](/pealcreative/channels#connect-links)).
+A hosted URL where a teammate or client connects their social accounts to a workspace without needing a Peal login ([Connect channels](/peal-creative/channels#connect-links)).
 
 ## Publishing & creative [#posts]
 
 ### Post & target [#post]
 
-A **post** holds content parts, media, and options sent to one or more channels. Each channel on a post is a **target** with its own status, permalink, and attempts ([Write a post](/pealcreative/posts)).
+A **post** holds content parts, media, and options sent to one or more channels. Each channel on a post is a **target** with its own status, permalink, and attempts ([Write a post](/peal-creative/posts)).
 
 ### Unconfirmed target [#unconfirmed]
 
-A target whose platform timed out after receiving a publish request. Peal never retries an `unconfirmed` target automatically; verify it on the platform before marking it settled ([Schedule posts](/pealcreative/posts/schedule#follow-up)).
+A target whose platform timed out after receiving a publish request. Peal never retries an `unconfirmed` target automatically; verify it on the platform before marking it settled ([Schedule posts](/peal-creative/posts/schedule#follow-up)).
 
 ### Draft [#draft]
 
-A post without a schedule. Peal validates platform rules only when you schedule it or call `/api/v1/validate` ([Schedule posts](/pealcreative/posts/schedule#drafts)).
+A post without a schedule. Peal validates platform rules only when you schedule it or call `/api/v1/validate` ([Schedule posts](/peal-creative/posts/schedule#drafts)).
 
 ### Part & thread [#thread]
 
-Additional entries attached after a post's opening part, published as connected replies on networks that support threads ([Write a post](/pealcreative/posts#threads)).
+Additional entries attached after a post's opening part, published as connected replies on networks that support threads ([Write a post](/peal-creative/posts#threads)).
 
 ### Format [#format]
 
-The placement kind on networks with multiple surfaces — such as feed post, story, or reel on Instagram and Facebook ([Write a post](/pealcreative/posts#formats)).
+The placement kind on networks with multiple surfaces — such as feed post, story, or reel on Instagram and Facebook ([Write a post](/peal-creative/posts#formats)).
 
 ### Queue, recycling & feed [#queue]
 
-A **queue** assigns posts to recurring weekly slots. **Evergreen recycling** republishes selected posts on a schedule. A **feed** pulls new items from RSS, Atom, or JSON Feed URLs into drafts or scheduled posts ([Queues, recycling & feeds](/pealcreative/posts/queues)).
+A **queue** assigns posts to recurring weekly slots. **Evergreen recycling** republishes selected posts on a schedule. A **feed** pulls new items from RSS, Atom, or JSON Feed URLs into drafts or scheduled posts ([Queues, recycling & feeds](/peal-creative/posts/queues)).
 
 ### Tag & signature [#tag]
 
-A **tag** categorizes posts for filtering; a **signature** appends reusable closing text ([Organise posts](/pealcreative/posts/organise)).
+A **tag** categorizes posts for filtering; a **signature** appends reusable closing text ([Organise posts](/peal-creative/posts/organise)).
 
 ### Approval & review link [#approval]
 
-An **approval** holds a post until an authorized reviewer approves it. A **review link** lets external reviewers comment and approve without a Peal account ([Review & approval](/pealcreative/posts/review)).
+An **approval** holds a post until an authorized reviewer approves it. A **review link** lets external reviewers comment and approve without a Peal account ([Review & approval](/peal-creative/posts/review)).
 
 ### Media library & Studio [#media-library]
 
-The **media library** stores workspace images, videos, PDFs, and audio with alt text ([Media library](/pealcreative/media)). **Studio** (`Studio -> Editor`) is Peal's timeline video editor and AI media workspace ([Peal Studio & AI media](/pealcreative/studio)).
+The **media library** stores workspace images, videos, PDFs, and audio with alt text ([Media library](/peal-creative/media)). **Studio** (`Studio -> Editor`) is Peal's timeline video editor and AI media workspace ([Peal Studio & AI media](/peal-creative/studio)).
 
 ## Inbox, automations & ads [#after]
 
 ### Inbox & contact [#inbox]
 
-The unified **inbox** collects comments, reviews, mentions, and direct messages across 13 platform adapters and 9 DM networks. A **contact** groups a person's profiles, custom fields, labels, and message history ([Inbox](/pealcreative/engage/inbox)).
+The unified **inbox** collects comments, reviews, mentions, and direct messages across 13 platform adapters and 9 DM networks. A **contact** groups a person's profiles, custom fields, labels, and message history ([Inbox](/peal-creative/engage/inbox)).
 
 ### Broadcast [#broadcast]
 
-A one-to-many outbound direct message campaign sent to a filtered set of inbox contacts on supported messaging networks ([Inbox](/pealcreative/engage/inbox#broadcasts)).
+A one-to-many outbound direct message campaign sent to a filtered set of inbox contacts on supported messaging networks ([Inbox](/peal-creative/engage/inbox#broadcasts)).
 
 ### Automation, sequence & workflow [#automation]
 
-An **automation** triggers actions from workspace events or schedules (including comment replies). A **sequence** sends timed multi-step drip messages. A **workflow** runs a versioned multi-step chat graph with dry-run testing ([Inbox](/pealcreative/engage/inbox#automations), [Automations API](/pealapi/automations)).
+An **automation** triggers actions from workspace events or schedules (including comment replies). A **sequence** sends timed multi-step drip messages. A **workflow** runs a versioned multi-step chat graph with dry-run testing ([Inbox](/peal-creative/engage/inbox#automations), [Automations API](/peal-api/automations)).
 
 ### Ad network & boost [#ads]
 
-An **ad network** is one of the 9 paid media providers Peal connects (Meta, Google, LinkedIn, TikTok, Pinterest, X, Reddit, Snapchat, Microsoft) for campaigns, ad sets, ads, creatives, targeting, leads, conversions, and rules ([Ads](/pealcreative/engage/ads)). A **boost** promotes an existing published post under a monthly spend ceiling ([Boosts](/pealcreative/engage/boosts)).
+An **ad network** is one of the 9 paid media providers Peal connects (Meta, Google, LinkedIn, TikTok, Pinterest, X, Reddit, Snapchat, Microsoft) for campaigns, ad sets, ads, creatives, targeting, leads, conversions, and rules ([Ads](/peal-creative/engage/ads)). A **boost** promotes an existing published post under a monthly spend ceiling ([Boosts](/peal-creative/engage/boosts)).
 
 ## Developers & API [#building]
 
 ### API key [#api-key]
 
-A workspace credential prefixed with `peal_` carrying explicit permissions ([Workspace settings](/pealcreative/workspace#api-keys)).
+A workspace credential prefixed with `peal_` carrying explicit permissions ([Workspace settings](/peal-creative/workspace#api-keys)).
 
 ### Webhook endpoint & delivery [#webhook]
 
-An HTTPS URL subscribed to workspace events, signed with HMAC-SHA256. Each send attempt is a **delivery** ([Webhooks](/pealapi/webhooks)).
+An HTTPS URL subscribed to workspace events, signed with HMAC-SHA256. Each send attempt is a **delivery** ([Webhooks](/peal-api/webhooks)).
 
 ### Idempotency key [#idempotency]
 
-An `Idempotency-Key` header sent on write requests so retries reuse the original result instead of duplicating changes; reusing a key with a different payload returns `409 idempotency_key_reused` ([Idempotency](/pealapi/conventions/idempotency)).
+An `Idempotency-Key` header sent on write requests so retries reuse the original result instead of duplicating changes; reusing a key with a different payload returns `409 idempotency_key_reused` ([Idempotency](/peal-api/conventions/idempotency)).
 
 ### MCP [#mcp]
 
-Model Context Protocol — the Streamable HTTP interface at `/api/mcp` that exposes Peal tools to AI assistants ([MCP](/pealapi/mcp)).
+Model Context Protocol — the Streamable HTTP interface at `/api/mcp` that exposes Peal tools to AI assistants ([MCP](/peal-api/mcp)).

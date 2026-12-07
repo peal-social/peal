@@ -391,6 +391,6 @@ export class BroadcastsGroup extends HttpApiGroup.make("broadcasts")
       title: "Broadcasts",
       description:
         "Create, segment, schedule, cancel, and send consent-gated multi-recipient messaging broadcasts with idempotent per-recipient delivery and accurate `outboundMessages` metering.",
-      externalDocs: docsLink("/pealapi/inbox#contacts-broadcasts", "Broadcasts API"),
+      externalDocs: docsLink("/peal-api/inbox#contacts-broadcasts", "Broadcasts API"),
     }),
   ) {}

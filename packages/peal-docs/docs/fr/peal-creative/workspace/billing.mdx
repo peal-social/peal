@@ -1,0 +1,98 @@
+---
+title: Forfaits et facturation
+description: "Tarification par compte de Peal Cloud en USD, compteurs d'usage, refacturation API X, comptes de facturation, TVA UE, rétractation 14 jours et anciens forfaits."
+sidebar:
+  icon: credit-card
+---
+
+Sur Peal Cloud, chaque espace partage le forfait de son [compte de facturation](#accounts) : soit le **palier gratuit**, soit la **tarification par compte** dès l'ajout d'un moyen de paiement. Les deux incluent toutes les plateformes, un nombre illimité de membres, d'espaces et de publications, le calendrier, les statistiques, l'API, la CLI et MCP. Une instance auto-hébergée ne facture rien et n'impose aucune limite ([Auto-hébergement](/peal-api/self-hosting/options#billing)).
+
+## Tarification par compte [#pricing]
+
+Un compte de facturation règle chaque mois en dollars américains les comptes sociaux, messageries et sites web connectés sur l'ensemble de ses espaces, selon un barème par tranches (affiché HT et avec la TVA française de {{vat-rate}} %) :
+
+| Comptes connectés                                 | Tarif mensuel par compte |
+| ------------------------------------------------- | ------------------------ |
+| {{accounts-band-1-from}} à {{accounts-band-1-to}} | {{accounts-band-1-fr}}   |
+| {{accounts-band-2-from}} à {{accounts-band-2-to}} | {{accounts-band-2-fr}}   |
+| {{accounts-band-3-from}} à {{accounts-band-3-to}} | {{accounts-band-3-fr}}   |
+| {{accounts-band-4-from}} et plus                  | {{accounts-band-4-fr}}   |
+
+### Comptage par compte-jour [#counting]
+
+- Chaque jour UTC (`1` à {{days-per-month}} ; le jour {{day-not-counted}} n'est jamais compté) relève le pic simultané de comptes connectés sur le compte de facturation (canaux désactivés ou à reconnecter, salons Discord/Telegram/Slack et sites web inclus ; comptes publicitaires exclus).
+- En fin de mois, les comptes-jours sont divisés par {{days-per-month}} puis passés dans le barème ; les {{free-account-days}} premiers comptes-jours sont gratuits. Un compte déconnecté cesse de compter le lendemain UTC.
+- La facture est émise le 1er du mois suivant pour le mois écoulé.
+
+Exemples pour un mois complet :
+
+| Comptes                    | Total mensuel        |
+| -------------------------- | -------------------- |
+| {{accounts-2-count-fr}}    | {{accounts-2-fr}}    |
+| {{accounts-5-count-fr}}    | {{accounts-5-fr}}    |
+| {{accounts-10-count-fr}}   | {{accounts-10-fr}}   |
+| {{accounts-20-count-fr}}   | {{accounts-20-fr}}   |
+| {{accounts-50-count-fr}}   | {{accounts-50-fr}}   |
+| {{accounts-100-count-fr}}  | {{accounts-100-fr}}  |
+| {{accounts-1000-count-fr}} | {{accounts-1000-fr}} |
+
+Exemple sur mois partiel : {{part-month-all-fr}} comptes tout le mois plus {{part-month-extras-fr}} donnent {{part-month-days-fr}} comptes-jours (`{{part-month-units-fr}}` comptes dans le barème), soit **{{part-month-fr}}**.
+
+## Compteurs d'usage et tarifs API X [#meters]
+
+Les quotas mensuels se réinitialisent le 1er de chaque mois UTC sur tous les espaces du compte de facturation. Sans moyen de paiement (ou après un échec de paiement), chaque compteur s'arrête à son quota (`402 UsageAllowanceReached`) ; avec un moyen de paiement, le dépassement est facturé sur la facture mensuelle.
+
+| Compteur                                                                                               | Inclus chaque mois                                                                  | Au-delà du quota                              |
+| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- | --------------------------------------------- |
+| Messages sortants de la [boîte de réception](/peal-creative/engage/inbox) et réponses aux commentaires | {{messages-allowance-fr}}                                                           | {{messages-price-fr}} par {{messages-per-fr}} |
+| [Publicités gérées](/peal-creative/engage/ads) actives                                                 | {{ads-allowance-fr}}                                                                | {{ads-price-fr}} par publicité                |
+| Assistant de rédaction / images sur les modèles de l'instance                                          | Quota mensuel avec moyen de paiement (les fournisseurs BYO ne sont jamais facturés) | Pause au quota tant que non tarifé            |
+| Refacturation API [X](/peal-creative/channels/platforms/x)                                             | Aucun                                                                               | Refacturé aux tarifs X ci-dessous             |
+
+### Refacturation API X [#x]
+
+Connecter X sur Peal Cloud exige un moyen de paiement et la tarification par compte. Peal refacture exactement les tarifs publiés par X (relevés le {{x-rates-read-fr}}) sans marge, sous un plafond mensuel réglable ({{x-ceiling-fr}} HT par défaut ; alertes à 80 % et 100 %) :
+
+| Appel API X                                                              | Tarif              |
+| ------------------------------------------------------------------------ | ------------------ |
+| Publication envoyée (chaque partie d'un fil)                             | {{x-post-fr}}      |
+| Publication avec lien                                                    | {{x-post-link-fr}} |
+| Lecture des chiffres d'une publication (1 fois/jour UTC, sur activation) | {{x-post-read-fr}} |
+| Lecture des abonnés d'un compte (1 fois/jour UTC, sur activation)        | {{x-user-read-fr}} |
+
+Au plafond, les publications X échouent proprement (`xCeilingReached`) sans bloquer les autres réseaux.
+
+## Palier gratuit et moyen de paiement [#payment-method]
+
+| Quota                                     | Sans moyen de paiement     | Avec moyen de paiement                                          |
+| ----------------------------------------- | -------------------------- | --------------------------------------------------------------- |
+| Comptes connectés                         | Jusqu'à {{free-accounts}}  | Illimité (barème par tranches)                                  |
+| Stockage média (usage raisonnable)        | {{free-storage-fr}}        | {{storage-per-account-fr}}/compte (min. {{storage-minimum-fr}}) |
+| Limite de débit API (`/api/v1`, CLI, MCP) | {{api-without-fr}} req/min | {{api-with-fr}} req/min ({{api-on-request-fr}} sur demande)     |
+| Assistant IA de l'instance                | Désactivé                  | Quota mensuel                                                   |
+
+## Comptes de facturation, consommation et situation [#accounts]
+
+Tous les espaces créés par une même personne partagent son **compte de facturation** (les espaces clients d'un partenaire partagent celui du partenaire). La commande et la résiliation se font depuis l'**espace de facturation** ; les autres espaces affichent l'usage en lecture seule (`409 billed_elsewhere`). Un propriétaire peut transférer un espace vers un autre propriétaire dans **Facturation** (offre valable 7 jours).
+
+Interrogez la consommation et la situation via `GET /api/v1/usage`, `peal billing usage get`, `peal billing standing get` ou MCP `billing_Usage_get` / `billing_Standing_get` (historique conservé {{keep-usage-fr}}).
+
+Si un espace dépasse son forfait (par exemple après résiliation), la publication se met en pause (`planLimit`) sans supprimer les publications jusqu'à l'ajout d'un moyen de paiement ou la déconnexion des canaux excédentaires.
+
+## Commande, TVA, résiliation et rétractation 14 jours [#ordering]
+
+- **TVA et devise** : tarifs exprimés en USD HT. La TVA UE est calculée au paiement (autoliquidation avec numéro de TVA intracommunautaire valide ; TVA française en France).
+- **Commande** : les propriétaires et administrateurs cochent le consentement explicite dans **Paramètres -> Facturation** puis valident Stripe Checkout (**Commander avec obligation de paiement**).
+- **Résiliation** : résiliez en ligne à tout moment via **Résilier votre contrat** (connecté, avec le numéro de contrat reçu par e-mail ou via lien de vérification). La tarification par compte prend fin en fin de mois avec facture finale pour l'usage écoulé.
+- **Rétractation sous 14 jours** : les consommateurs (hors entreprises ayant un numéro de TVA vérifié) peuvent se rétracter sous 14 jours via **Me rétracter ici** ; les sommes prépayées non consommées sont remboursées sous 14 jours et l'usage au compteur est facturé uniquement jusqu'à la rétractation.
+
+## Anciens forfaits par canaux [#legacy-plans]
+
+Ces forfaits ne sont plus vendus et sont progressivement retirés (préavis minimal de 30 jours ; prorata non consommé remboursé par avoir). Les abonnements existants peuvent basculer à tout moment via **Passer au tarif par compte** :
+
+| Forfait  | Canaux                   | Membres                 | Publications/mois              | Assistant/jour                    | Médias                       | Mensuel (TTC / HT)                                 | Annuel (TTC / HT)                                |
+| -------- | ------------------------ | ----------------------- | ------------------------------ | --------------------------------- | ---------------------------- | -------------------------------------------------- | ------------------------------------------------ |
+| Starter  | {{starter-channels-fr}}  | {{starter-members-fr}}  | {{starter-scheduledPosts-fr}}  | {{starter-assistantRequests-fr}}  | {{starter-mediaStorage-fr}}  | {{starter-month-fr}} ({{starter-month-excl-fr}})   | {{starter-year-fr}} ({{starter-year-excl-fr}})   |
+| Pro      | {{pro-channels-fr}}      | {{pro-members-fr}}      | {{pro-scheduledPosts-fr}}      | {{pro-assistantRequests-fr}}      | {{pro-mediaStorage-fr}}      | {{pro-month-fr}} ({{pro-month-excl-fr}})           | {{pro-year-fr}} ({{pro-year-excl-fr}})           |
+| Business | {{business-channels-fr}} | {{business-members-fr}} | {{business-scheduledPosts-fr}} | {{business-assistantRequests-fr}} | {{business-mediaStorage-fr}} | {{business-month-fr}} ({{business-month-excl-fr}}) | {{business-year-fr}} ({{business-year-excl-fr}}) |
+| Agency   | {{agency-channels-fr}}   | {{agency-members-fr}}   | {{agency-scheduledPosts-fr}}   | {{agency-assistantRequests-fr}}   | {{agency-mediaStorage-fr}}   | {{agency-month-fr}} ({{agency-month-excl-fr}})     | {{agency-year-fr}} ({{agency-year-excl-fr}})     |

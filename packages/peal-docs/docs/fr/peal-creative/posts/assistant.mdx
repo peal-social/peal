@@ -1,0 +1,33 @@
+---
+title: Assistant de rédaction
+description: "Rédigez, reformulez, raccourcissez, traduisez et suggérez des hashtags dans le compositeur sans jamais appliquer de modification automatique."
+sidebar:
+  icon: sparkles
+---
+
+L'**assistant de rédaction** apparaît dans le menu **Assistant** du compositeur dès que votre espace configure un [fournisseur de texte](/peal-creative/workspace#providers) ou que l'instance dispose d'un modèle IA. Tous les rôles sauf Lecteur peuvent l'utiliser.
+
+## Actions [#actions]
+
+Chaque action affiche d'abord un aperçu — rien ne change dans votre publication tant que vous ne cliquez pas sur **Utiliser ce texte** ou **Ajouter ces hashtags** (ou **Ignorer**).
+
+| Action                       | Comportement                                                                                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Rédiger une publication…** | Rédige un premier texte à partir d'un sujet, avec ton et limite de plateforme facultatifs                                                                    |
+| **Reformuler dans un ton**   | Reformule en ton professionnel, amical, décontracté, enthousiaste ou spirituel en gardant le sens et la langue                                               |
+| **Raccourcir pour tenir**    | Réduit le texte à la limite d'une plateforme choisie (en tenant compte de la limite de légende lorsqu'un média est joint, ex. 1 024 caractères sur Telegram) |
+| **Traduire en**              | Traduit vers anglais, français, allemand, espagnol, italien, portugais, néerlandais, polonais, japonais ou chinois simplifié                                 |
+| **Suggérer des hashtags**    | Propose jusqu'à 8 nouveaux hashtags absents du texte                                                                                                         |
+
+<Callout type="warning" title="Relisez chaque suggestion avant de l'appliquer">
+  L'assistant a pour consigne de conserver liens, mentions et hashtags sans
+  inventer de faits, mais une génération IA peut toujours contenir des erreurs.
+</Callout>
+
+Pour générer des images, vidéos, voix off ou transcriptions, consultez [Peal Studio et médias IA](/peal-creative/studio).
+
+## Limites et confidentialité [#limits]
+
+- **Longueur d'entrée** : jusqu'à 5 000 caractères ; délai maximal de 90 secondes.
+- **Quota quotidien** : 100 requêtes/jour UTC sur le modèle de l'instance (partagé par l'espace, ou par le compte de facturation sur Peal Cloud). Avec un fournisseur de texte propre à l'espace, les quotas Peal ne sont pas décomptés et le plafond passe à 500 requêtes/jour.
+- **Confidentialité** : le texte part directement vers votre fournisseur configuré (ou celui de l'instance). Peal ne stocke ni vos textes ni les suggestions et ne les écrit jamais dans ses journaux.

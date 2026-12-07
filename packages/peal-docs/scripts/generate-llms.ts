@@ -7,7 +7,7 @@
 //     clean `.md` URLs for every page in that section (including `/reference/llms.txt`
 //     generated directly from `peal-contract/out/openapi.json` using Blume's slug rules).
 //
-// Automatically adapts to either the 5-section IA (`pealcreative`, `pealapi`,
+// Automatically adapts to either the 5-section IA (`peal-creative`, `peal-api`,
 // `reference`, `changelog`) or the current folder tree in `docs/`.
 //
 // Usage:
@@ -96,8 +96,8 @@ const specialNames = new Map<string, string>([
   ["guides", "Guides"],
   ["mcp", "MCP"],
   ["overview", "Overview"],
-  ["pealapi", "PealAPI"],
-  ["pealcreative", "PealCreative"],
+  ["peal-api", "PealAPI"],
+  ["peal-creative", "PealCreative"],
   ["platforms", "Platforms"],
   ["reference", "API Reference"],
   ["sdks", "SDKs"],
@@ -127,11 +127,11 @@ const sectionDescriptions = new Map<string, string>([
     "Workspace guides for channels, posts, media, inbox, analytics, ads, and billing.",
   ],
   [
-    "pealapi",
+    "peal-api",
     "Developer platform documentation: HTTP API quickstart, conventions, TypeScript SDK, CLI, MCP, webhooks, agents, embedding, and self-hosting.",
   ],
   [
-    "pealcreative",
+    "peal-creative",
     "Product workspace documentation: composer, scheduling, queues, 15 connected platforms, media library, inbox, analytics, ads, and billing.",
   ],
   [
@@ -381,20 +381,20 @@ const pickStartHerePages = (
   const preferredRoutes = [
     "/",
     "/quickstart",
-    "/pealcreative",
-    "/pealapi",
-    "/pealapi/quickstart",
+    "/peal-creative",
+    "/peal-api",
+    "/peal-api/quickstart",
     "/api-quickstart",
     "/guides",
     "/developers",
     "/developers/sdks",
-    "/pealapi/sdks",
+    "/peal-api/sdks",
     "/developers/cli",
-    "/pealapi/cli",
+    "/peal-api/cli",
     "/developers/mcp",
-    "/pealapi/mcp",
+    "/peal-api/mcp",
     "/self-hosting",
-    "/pealapi/self-hosting",
+    "/peal-api/self-hosting",
   ];
 
   const picked: { label: string; url: string; summary: string }[] = [];
@@ -550,8 +550,8 @@ export const generateLlmsFiles = (
   }
 
   const preferredSectionOrder = [
-    "pealcreative",
-    "pealapi",
+    "peal-creative",
+    "peal-api",
     "guides",
     "platforms",
     "developers",

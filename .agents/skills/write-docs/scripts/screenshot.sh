@@ -20,7 +20,7 @@ Options:
 
 Example:
   DOCS_SITE_URL=http://localhost:4322 bun nx run peal-docs:dev
-  .agents/skills/write-docs/scripts/screenshot.sh --out /tmp/shots / /pealapi /changelog
+  .agents/skills/write-docs/scripts/screenshot.sh --out /tmp/shots / /peal-api /changelog
 EOF
 }
 

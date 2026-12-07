@@ -1,0 +1,54 @@
+---
+title: Mettre en avant une publication
+description: "Promouvez une publication existante depuis un compte publicitaire autorisé sous un plafond mensuel fixé par un propriétaire, avec devis d'engagement et sécurité anti-double dépense."
+sidebar:
+  icon: trending-up
+---
+
+Une **mise en avant** (`boost`) promeut une publication déjà en ligne via un compte publicitaire dont la dépense a été explicitement activée par un propriétaire de l'espace. La mise en avant est prise en charge sur **Meta (Pages Facebook et Instagram lié à une Page)**, **LinkedIn**, **TikTok**, **Pinterest**, **X**, **Reddit** et **Snapchat** (pour des campagnes autonomes complètes sur les 9 régies, voir [Publicités](/peal-creative/engage/ads)).
+
+<Callout
+  type="warning"
+  title="Les régies facturent directement votre compte publicitaire"
+>
+  Peal ne collecte aucune coordonnée bancaire pour vos dépenses publicitaires.
+  Sur Peal Cloud, chaque publicité active compte dans le compteur de publicités
+  gérées de votre compte de facturation ([Compteurs
+  d'usage](/peal-creative/workspace/billing#meters)).
+</Callout>
+
+## Lancer, mettre en pause et arrêter [#boosts]
+
+1. Ouvrez une publication publiée et sélectionnez **Mettre en avant** (les stories et reels ne peuvent pas être mis en avant).
+2. Choisissez le canal et le compte publicitaire autorisé, puis réglez le budget (`total` ou `daily` dans la devise du compte), les dates (début immédiat ou jusqu'à 30 jours à l'avance ; durée de 1 à 90 jours), l'audience (1 à 25 pays, 18–65 ans et plus), la déclaration hors catégorie spéciale et les champs bénéficiaire/payeur UE si l'audience inclut un pays de l'Union européenne.
+3. Vérifiez le **devis** (engagement maximal, mois calendaires couverts, plafond mensuel restant et limite propre du compte) avant de confirmer.
+
+Peal crée la campagne, l'ensemble et l'annonce en pause puis les active dans l'ordre. Vous pouvez **Mettre en pause**, **Reprendre** (revérifié face aux plafonds actuels) ou **Arrêter** (définitif) à tout moment. Une mise en avant active empêche la dépublication de la publication jusqu'à son arrêt.
+
+## Statuts et dépense non confirmée [#states]
+
+| Statut              | Signification                                                                                                                             |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `requested`         | Acceptée et en cours de création en pause sur la régie                                                                                    |
+| `active` / `paused` | En diffusion ou en pause (un budget en pause reste compté dans le plafond mensuel)                                                        |
+| `ended` / `stopped` | Terminée à sa date de fin ou arrêtée définitivement (l'engagement redescend à la borne écoulée)                                           |
+| `failed`            | Jamais diffusée, zéro dépense (`failureReason` indique la cause exacte)                                                                   |
+| `unconfirmed`       | La régie n'a pas répondu à l'activation — **peut être en cours de dépense** ; budget maintenu dans le plafond, aucune relance automatique |
+
+<Callout
+  type="warning"
+  title="Vérifiez une mise en avant non confirmée sur la régie"
+>
+  Peal ne relance jamais automatiquement une mise en avant `unconfirmed`.
+  Vérifiez la campagne directement dans votre compte publicitaire et arrêtez-la
+  si elle ne doit pas diffuser.
+</Callout>
+
+## Sous-unités, engagements et plafonds [#ceiling]
+
+- **Sous-unités entières** : tous les budgets et plafonds utilisent des entiers (`minorUnitDigits` : `5000` = `50,00 EUR`, `5000` = `5 000 JPY`).
+- **Calcul d'engagement** : un budget `total` engage son montant exact ; un budget `daily` engage jusqu'à `175 %` par jour (plafonné à `7×` par semaine dimanche–samedi) selon les règles de dépassement journalier des régies.
+- **Plafond mensuel** : fixé par un **propriétaire** de l'espace dans la devise et le fuseau du compte. Peal refuse toute création ou reprise dépassant le plafond sur l'un des mois calendaires touchés (`SpendCeilingExceeded`). Vous pouvez abaisser un plafond sous les campagnes actives (bloquant toute nouvelle dépense), mais pas désactiver la dépense tant qu'une mise en avant est active ou `unconfirmed`.
+- **Plafond propre du compte** : Peal lit aussi le plafond natif du compte publicitaire et refuse tout dépassement (`AdAccountSpendCapExceeded`). Le plafond Peal ne borne que les dépenses créées via Peal — utilisez le plafond de la régie pour encadrer les autres outils.
+
+Pour lancer des mises en avant par code (`POST /api/v1/ads/boosts`), consultez [Publicités PealAPI](/peal-api/ads).

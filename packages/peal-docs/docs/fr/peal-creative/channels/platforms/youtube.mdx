@@ -1,0 +1,85 @@
+---
+title: YouTube
+description: "Connecter YouTube à Peal, ce qu’une publication peut y contenir, et les options qu’elle prend."
+sidebar:
+  icon: /platform-marks/youtube.svg
+---
+
+Une publication YouTube est une vidéo, avec son titre, et le texte de la publication en description. Il vous faut une chaîne YouTube avant de vous connecter, car un compte Google sans chaîne ne connecte rien.
+
+## En bref [#at-a-glance]
+
+Voici ce qu’une publication YouTube peut contenir :
+
+|                  |                                 |
+| ---------------- | ------------------------------- |
+| Texte            | {{platform-youtube-text-fr}}    |
+| Images et vidéos | {{platform-youtube-media-fr}}   |
+| Parties          | {{platform-youtube-parts-fr}}   |
+| Formats          | {{platform-youtube-formats-fr}} |
+| Texte alternatif | {{platform-youtube-alt-fr}}     |
+
+Ce que doit être chaque type de fichier est dans [Images et vidéos](/peal-creative/media).
+
+## Connecter une chaîne [#connect]
+
+<Steps>
+  <Step title="Se connecter avec Google">
+    Sous **YouTube**, cliquez sur **Connecter YouTube** et connectez-vous avec
+    Google.
+  </Step>
+  <Step title="Choisir la chaîne">
+    Si votre compte Google gère plusieurs chaînes, celles de ses comptes de
+    marque comprises, le sélecteur de comptes de Google les liste. Chaque
+    connexion est une chaîne.
+  </Step>
+  <Step title="Autoriser Peal">
+    Autorisez Peal à mettre en ligne des vidéos et à voir votre compte YouTube.
+    Il lit le nom et l’image de la chaîne, le traitement de ses vidéos et leurs
+    chiffres, et ne modifie rien d’autre. Si vous décochez l’une des deux
+    autorisations, la connexion est refusée.
+  </Step>
+</Steps>
+
+Un compte Google sans chaîne ne connecte rien. Créez donc d’abord la chaîne sur YouTube.
+
+**Canaux** propose YouTube une fois le serveur Peal configuré pour lui (voir [Sur votre propre serveur](#self-hosting)).
+
+## Options [#options]
+
+L’éditeur montre d’abord celles-ci. **Nom dans l’API** est le nom de l’option dans l’API.
+
+| Option                            | Nom dans l’API           | Dans l’éditeur                                        |
+| --------------------------------- | ------------------------ | ----------------------------------------------------- |
+| **Titre**                         | `title`                  | Obligatoire : 100 caractères au plus, sans `<` ni `>` |
+| **Conçue pour les enfants**       | `madeForKids`            | Obligatoire, sans valeur par défaut                   |
+| **Visibilité**                    | `privacy`                | Publique sauf choix contraire                         |
+| **Tags**                          | `tags`                   | 500 caractères en tout                                |
+| **Numéro de catégorie**           | `categoryId`             |                                                       |
+| **Prévenir les abonnés**          | `notifySubscribers`      | Activé                                                |
+| Contenus modifiés ou synthétiques | `containsSyntheticMedia` |                                                       |
+
+Peal n’envoie chacune des autres options que si vous la réglez. Certaines ne valent que pour certains médias : l’éditeur les montre pour ceux-là, et la programmation les refuse sur une autre publication.
+
+| Option                                   | Nom dans l’API        | Valeurs                                                                           | Par défaut                  |
+| ---------------------------------------- | --------------------- | --------------------------------------------------------------------------------- | --------------------------- |
+| **Miniature**                            | `thumbnailMediaId`    | Une image JPEG ou PNG de la [médiathèque](/peal-creative/media), de 8 Mio au plus | L’image que choisit YouTube |
+| **Licence**                              | `license`             | `youtube` ou `creativeCommon`                                                     | Celle de la chaîne          |
+| **Intégration autorisée**                | `embeddable`          | Oui ou non                                                                        | Le réglage de la chaîne     |
+| **Statistiques publiques**               | `publicStatsViewable` | Oui ou non                                                                        | Le réglage de la chaîne     |
+| **Langue du titre et de la description** | `defaultLanguage`     | Une étiquette de langue, comme `en` ou `pt-BR`                                    | Aucune                      |
+| **Date d’enregistrement**                | `recordingDate`       | Un jour, comme `2026-11-27`                                                       | Aucune                      |
+
+### Miniatures [#thumbnails]
+
+YouTube définit la miniature une fois la vidéo mise en ligne, et seulement sur une chaîne qui a droit aux miniatures personnalisées. Sinon, ou s’il refuse l’image, la vidéo est publiée quand même, avec la miniature de YouTube. La page de la publication dit **La miniature n’a pas été définie**, et dans l’API la cible de la publication porte `thumbnailNotSet: true`.
+
+Chaque miniature puise dans le quota général du projet Google. Peal définit donc au plus `YOUTUBE_DAILY_THUMBNAILS` miniatures par jour pour tout le serveur (voyez [les variables d’environnement](/peal-api/self-hosting/environment-variables)). Au-delà, une vidéo part avec la miniature de YouTube.
+
+## Commentaires [#comments]
+
+Peal lit les commentaires sous vos vidéos en ligne, et vous pouvez y répondre depuis Peal. Voyez [Boîte de réception](/peal-creative/engage/inbox#comments).
+
+## Sur votre propre serveur [#self-hosting]
+
+Un serveur auto-hébergé propose YouTube une fois son application enregistrée : voyez [YouTube](/peal-api/self-hosting/platforms#youtube). D’ici là, **Canaux** ne le propose pas.

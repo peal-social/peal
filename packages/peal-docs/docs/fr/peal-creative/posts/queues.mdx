@@ -1,0 +1,73 @@
+---
+title: Files, recyclage et flux
+description: "Planifiez automatiquement via des files hebdomadaires, recyclez vos publications avec variantes de texte, déclenchez des suivis sur J'aime et publiez depuis des flux RSS, Atom ou JSON."
+sidebar:
+  icon: list-ordered
+---
+
+Automatisez vos publications récurrentes sans choisir chaque date à la main grâce aux **files d'attente**, au **recyclage permanent**, aux **suivis déclenchés par les J'aime** et aux **flux web**.
+
+## Files d'attente [#queues]
+
+Une **file** définit des créneaux hebdomadaires dans un fuseau horaire (jusqu'à 20 files par espace, 100 créneaux par file) liés à des canaux ou à un [groupe de canaux](/peal-creative/posts/organise#sets). Gérez-les dans **Paramètres -> Files**.
+
+Les contributeurs et rôles supérieurs peuvent gérer les files (`post:update`). Planifier dans une file demande le droit de planification (`post:schedule`).
+
+### Ajouter une publication à une file [#add-to-queue]
+
+Dans le compositeur, ouvrez **Quand -> Ajouter à la file** et choisissez une file (la file par défaut est présélectionnée). Peal attribue le prochain créneau libre de manière atomique pour éviter toute collision.
+
+- Les créneaux suivent le fuseau horaire et les changements d'heure de la file.
+- Déplanifier, annuler ou déplacer manuellement une publication libère aussitôt son créneau.
+- Une publication en file compte dans le mois de son créneau ; Peal refuse la demande si aucun créneau n'est libre sous 366 jours.
+
+### Réorganiser les publications en attente [#reshuffle]
+
+Après avoir modifié les créneaux ou le fuseau d'une file, cliquez sur **Déplacer les publications en attente sur les nouveaux créneaux** dans **Paramètres -> Files** (ou appelez `POST /api/v1/queues/{queueId}/reshuffle`). Les publications en attente se replacent dans l'ordre chronologique en conservant leur texte, leurs cibles et leur demande d'approbation.
+
+Les endpoints de files (`/api/v1/queues`, `next-slot`, `preview`, `reshuffle`) sont détaillés dans [Files PealAPI](/peal-api/posting/queues).
+
+## Recyclage permanent [#recycling]
+
+Ouvrez une publication planifiée ou publiée et choisissez **Répéter** pour créer une règle de recyclage (jusqu'à 100 règles actives par espace, une par publication source). Gérez les règles dans **Paramètres -> Publications répétées** ou via `/api/v1/recycling` (7 endpoints dans la [Référence de l'API](/reference)).
+
+| Réglage            | Valeurs                                                                            |
+| ------------------ | ---------------------------------------------------------------------------------- |
+| Fréquence          | Tous les `1` à `365` jours, `1` à `52` semaines ou `1` à `12` mois                 |
+| Fin                | Après `2` à `100` publications au total ou à une date précise (100 max)            |
+| File               | Facultatif — place chaque nouvelle occurrence sur le prochain créneau libre        |
+| Variantes de texte | Jusqu'à 10 variantes en rotation pour éviter les blocages anti-doublon des réseaux |
+
+Peal crée la publication suivante dès que l'heure de la précédente est passée afin que le calendrier affiche toujours une occurrence d'avance. Une règle s'arrête automatiquement (avec notification) si son auteur perd ses droits, si tous les canaux sont déconnectés, si une variante est refusée, si le quota est atteint ou si la file est supprimée. Corrigez la cause puis cliquez sur **Reprendre**.
+
+## Suivis déclenchés par les J'aime [#follow-ups]
+
+Une **règle de suivi** publie une réponse sous votre publication ou la republie dès que son nombre de J'aime atteint votre seuil dans les 7 jours suivant la mise en ligne. Créez une règle sur une publication (**Suivi**) ou sur un canal dans **Paramètres -> Suivis**.
+
+| Plateforme | Commentaire automatique                                           | Republication automatique                                |
+| ---------- | ----------------------------------------------------------------- | -------------------------------------------------------- |
+| Bluesky    | Oui                                                               | Oui (reconnexion requise pour le droit de republication) |
+| Mastodon   | Oui                                                               | Oui (partage)                                            |
+| X          | Oui (si `X_THREADS` est activé ; facturé comme publication par X) | Non                                                      |
+| LinkedIn   | Non (interdit par les conditions de LinkedIn)                     | Non                                                      |
+
+Les règles reposent sur la synchronisation régulière des [statistiques](/peal-creative/engage/analytics) (toutes les heures pendant 48 h, puis chaque jour), sont limitées à 10 suivis par canal et par jour, respectent les approbations et ne renvoient jamais une réponse `unconfirmed`.
+
+## Flux RSS, Atom et JSON [#feeds]
+
+Connectez jusqu'à **10 flux HTTPS publics** (RSS 2.0, Atom 1.0, JSON Feed 1.1) dans **Paramètres -> Flux** ou via `/api/v1/feeds` (10 endpoints dans la [Référence de l'API](/reference)) :
+
+- **Modèle** : composez le texte avec `{title}`, `{link}` et `{summary}` (texte brut, 280 caractères max). Utilisez **Aperçu** pour vérifier les 3 derniers articles sans créer de publication.
+- **Import d'image** : importez l'image de chaque article dans la médiathèque avec son titre comme texte alternatif.
+- **Mode** : créez des **brouillons** (par défaut) ou envoyez directement dans une **file** (les articles refusés par un canal basculent en brouillon avec la raison). Un flux ne publie jamais immédiatement.
+- **Fréquence et sécurité** : Peal interroge chaque flux toutes les heures avec requêtes conditionnelles (`ETag`/`Last-Modified`), n'importe que les articles publiés après l'ajout, limite à 3 publications par passe et 12 par jour, et s'arrête après 7 jours d'erreurs ou un `410 Gone`.
+
+<Callout
+  type="warning"
+  title="En mode file, les articles sont planifiés sans relecture préalable"
+>
+  Les articles envoyés en file entrent directement dans votre calendrier (selon
+  la politique d'approbation de l'espace). Mettez un flux en pause avant de
+  changer les identifiants d'articles de votre blog afin d'éviter une
+  réimportation.
+</Callout>

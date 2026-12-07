@@ -708,7 +708,7 @@ const attachmentParams = {
 };
 
 const messagesDocs = OpenApi.annotations({
-  externalDocs: docsLink("/pealapi/inbox#conversations", "Direct messaging API"),
+  externalDocs: docsLink("/peal-api/inbox#conversations", "Direct messaging API"),
 });
 
 export class MessagesGroup extends HttpApiGroup.make("messages")

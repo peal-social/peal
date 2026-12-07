@@ -1,0 +1,89 @@
+---
+title: Boîte de réception, CRM et diffusions
+description: Lisez et répondez aux messages privés sur 9 plateformes, modérez les commentaires, gérez avis, mentions, contacts et diffusions via 89 opérations /api/v1.
+sidebar:
+  icon: inbox
+---
+
+Peal expose 89 opérations `/api/v1` pour la messagerie directe, la modération de commentaires, les avis, les mentions, le CRM contacts, les champs personnalisés, les étiquettes, les automatisations de commentaires, les diffusions et les statistiques de boîte de réception.
+
+| Surface                          | Préfixe de route                                        | Opérations | Capacités principales                                                                                 |
+| -------------------------------- | ------------------------------------------------------- | ---------: | ----------------------------------------------------------------------------------------------------- |
+| Messages privés                  | `/api/v1/inbox/conversations`                           |         19 | Conversations, messages, pièces jointes, réactions, saisie, accusés de lecture, transfert de fil      |
+| Commentaires et commentaires pub | `/api/v1/inbox/comments`, `/api/v1/ads/{adId}/comments` |         20 | Réponse publique ou privée, masquage, épinglage, mention j'aime, suppression, archivage, confirmation |
+| Automatisations de commentaires  | `/api/v1/comment-automations`                           |          8 | Déclencheurs par mot-clé vers réponse publique ou message privé avec journaux                         |
+| Avis et mentions                 | `/api/v1/inbox/reviews`, `/api/v1/inbox/mentions`       |          8 | Répondre, supprimer une réponse, archiver/rouvrir les avis ; lister et répondre aux mentions          |
+| Contacts et champs personnalisés | `/api/v1/contacts`, `/api/v1/custom-fields`             |         14 | Profils contacts, ajout en masse, autocomplétion, canaux liés, champs typés                           |
+| Étiquettes et diffusions         | `/api/v1/inbox/labels`, `/api/v1/broadcasts`            |         16 | Étiquettes de conversation ; créer, cibler, programmer, envoyer et annuler des diffusions             |
+| Statistiques boîte de réception  | `/api/v1/analytics/inbox/*`                             |          7 | Volume, carte thermique, répartition par source, temps de réponse, meilleurs comptes                  |
+
+## Messages privés sur 9 plateformes [#conversations]
+
+La messagerie prend en charge Mastodon, Bluesky, Facebook Messenger, Instagram, WhatsApp Business (boîte de réception et modèles uniquement, sans publication de fil), Telegram, les messages directs X, TikTok Business et Slack (messages directs et mentions du bot).
+
+Les fenêtres d'envoi des plateformes sont vérifiées côté serveur (fenêtre de 24 heures + modèles approuvés sur WhatsApp ; fenêtre de 48 heures + plafond de 10 messages consécutifs sur TikTok Business). Envoyez un `Idempotency-Key` sur chaque message sortant ; si un envoi termine en `unconfirmed`, vérifiez la plateforme puis réglez-le avec `POST /api/v1/inbox/conversations/{conversationId}/messages/{messageId}/confirm`.
+
+<CodeGroup>
+
+```ts TypeScript SDK
+import { createPeal, messagesList, messagesSend } from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+
+const { data: conversations, error } = await messagesList({
+  client,
+  query: { limit: 20 },
+});
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+const first = conversations.items[0];
+
+if (first !== undefined) {
+  await messagesSend({
+    client,
+    throwOnError: true,
+    path: { conversationId: first.id },
+    headers: { "idempotency-key": crypto.randomUUID() },
+    body: { text: "Merci pour votre message, nous vérifions votre commande." },
+  });
+}
+```
+
+```bash cURL
+curl "https://app.peal.social/api/v1/inbox/conversations?limit=20" \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+
+curl -X POST https://app.peal.social/api/v1/inbox/conversations/0190f3a0-0000-7000-8000-00000000c101/messages \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 3a5c7e9b-1d2f-4a6c-8e0b-2d4f6a8c0e1a" \
+  -d '{ "text": "Merci pour votre message, nous vérifions votre commande." }'
+```
+
+</CodeGroup>
+
+## Commentaires, réponses privées et automatisations [#comments]
+
+Modérez les commentaires des comptes connectés sous `/api/v1/inbox/comments` :
+
+- Répondez en public via `POST /api/v1/inbox/comments/{postId}` ou en message privé via `POST /api/v1/inbox/comments/{postId}/{commentId}/private-reply`.
+- Modérez avec `/hide`, `/pin`, `/like`, `/moderation`, `/archive` ou `DELETE /api/v1/inbox/comments/{postId}/{commentId}`.
+- Automatisez les réponses et messages privés sur mot-clé sous `/api/v1/comment-automations` (Facebook, Instagram, LinkedIn, Mastodon, Threads, TikTok et YouTube).
+
+## Avis et mentions [#reviews-mentions]
+
+- **Avis :** listez via `GET /api/v1/inbox/reviews`, répondez via `POST /api/v1/inbox/reviews/{reviewId}/reply`, supprimez une réponse via `DELETE .../reply`, ou archivez/rouvrez.
+- **Mentions :** listez via `GET /api/v1/inbox/mentions` et répondez via `POST /api/v1/inbox/mentions/reply`.
+
+## CRM contacts, étiquettes et diffusions [#contacts-broadcasts]
+
+Gérez des profils multicanaux sous `/api/v1/contacts` (dont `POST /api/v1/contacts/bulk` et `PUT /api/v1/contacts/{contactId}/fields/{slug}` adossés à `/api/v1/custom-fields`), classez les fils avec `/api/v1/inbox/labels` et envoyez des campagnes via `/api/v1/broadcasts` :
+
+1. Créez un brouillon avec `POST /api/v1/broadcasts` (`name`, `socialAccountId`, `text` ou `template`).
+2. Ajoutez les destinataires avec `POST /api/v1/broadcasts/{broadcastId}/recipients`.
+3. Envoyez immédiatement (`POST .../send`), programmez (`POST .../schedule`) ou annulez (`POST .../cancel`).
+
+Abonnez-vous aux événements `comment.*`, `review.*`, `mention.received` et `message.*` dans [Webhooks](/fr/peal-api/webhooks/events) pour traiter l'activité entrante sans sondage.

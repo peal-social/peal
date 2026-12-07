@@ -62,7 +62,7 @@ export class WorkspaceGroup extends HttpApiGroup.make("workspace")
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/pealcreative/workspace", "Workspace") }),
+    OpenApi.annotations({ externalDocs: docsLink("/peal-creative/workspace", "Workspace") }),
   )
   .prefix("/api/v1") {}
 
@@ -130,7 +130,7 @@ export class UsageGroup extends HttpApiGroup.make("usage")
   )
   .annotateMerge(
     OpenApi.annotations({
-      externalDocs: docsLink("/pealcreative/workspace/billing", "Plans and billing"),
+      externalDocs: docsLink("/peal-creative/workspace/billing", "Plans and billing"),
     }),
   )
   .prefix("/api/v1/usage") {}

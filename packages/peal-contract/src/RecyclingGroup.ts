@@ -267,6 +267,6 @@ export class RecyclingGroup extends HttpApiGroup.make("recycling")
       title: "Recycling",
       description:
         "Evergreen recycling rules that repeat scheduled or published posts on a DST-safe wall-clock cadence with optional text variants and queue placement.",
-      externalDocs: docsLink("/pealcreative/posts", "Evergreen recycling"),
+      externalDocs: docsLink("/peal-creative/posts", "Evergreen recycling"),
     }),
   ) {}

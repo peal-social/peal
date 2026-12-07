@@ -230,7 +230,7 @@ const reviewsDocs = OpenApi.annotations({
   title: "Reviews",
   description:
     "Read and manage customer reviews and recommendations from Google Business Profile locations and Facebook Pages.",
-  externalDocs: docsLink("/pealapi/inbox#reviews-mentions", "Reviews API"),
+  externalDocs: docsLink("/peal-api/inbox#reviews-mentions", "Reviews API"),
 });
 
 export class ReviewsGroup extends HttpApiGroup.make("reviews")

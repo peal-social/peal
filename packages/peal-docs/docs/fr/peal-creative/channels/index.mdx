@@ -1,0 +1,85 @@
+---
+title: Connecter des canaux
+description: "Connectez des comptes sociaux, des sites web et WhatsApp Business, générez des liens de connexion hébergés et maintenez vos jetons actifs."
+sidebar:
+  icon: cable
+---
+
+Un **canal** (appelé `socialAccount` dans PealAPI) est un compte externe connecté à un espace de travail. Chaque membre consulte la liste dans **Canaux** ; les propriétaires et administrateurs connectent, renomment, désactivent, reconnectent et déconnectent les canaux.
+
+Peal connecte **15 plateformes de publication** (Mastodon, Bluesky, Threads, X, LinkedIn, Pages Facebook, Instagram, TikTok, YouTube, Pinterest, Snapchat, Google Business Profile, Discord, Telegram, Slack), **4 plateformes de blog** ([Sites web et articles](/peal-creative/channels/websites)) et **WhatsApp Business** en tant que canal de boîte de réception uniquement ([WhatsApp Business](/peal-creative/channels/platforms/whatsapp)). **Canaux** affiche uniquement les plateformes configurées sur votre serveur.
+
+## Connecter un compte [#connect]
+
+<Steps>
+  <Step title="Choisir la plateforme">
+    Ouvrez **Canaux -> Nouveau canal** puis recherchez ou filtrez par type
+    (**Réseau social**, **Messagerie**, **Site web**) ou capacité
+    (**Statistiques**, **Messages privés**).
+  </Step>
+  <Step title="Autoriser ou saisir les identifiants">
+    Connectez-vous via OAuth sur le réseau, ou collez les identifiants pour les
+    canaux par secret (URL webhook Discord, jeton bot Telegram + chat, mot de
+    passe d'application WordPress, clé API DEV ou jeton Hashnode).
+  </Step>
+  <Step title="Terminer dans le même onglet">
+    Terminez le retour OAuth dans l'onglet d'origine sous 15 minutes.
+    Reconnecter un compte déjà présent actualise sa connexion sans créer de
+    doublon.
+  </Step>
+</Steps>
+
+Un même compte social peut être connecté indépendamment à plusieurs espaces. Consultez les autorisations et règles propres à chaque réseau sur les pages [Plateformes](/peal-creative/channels/platforms).
+
+## Liens de connexion hébergés [#connect-links]
+
+Pour permettre à un client ou un collègue de connecter son compte sans compte Peal, générez un **lien de connexion** à usage unique (valable de 1 heure à 30 jours, 7 jours par défaut ; affiché une seule fois) :
+
+<Tabs syncKey="ui-surface">
+<Tab title="API">
+
+```bash
+curl -X POST "https://app.peal.social/api/v1/connect-links" \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 3c9e1a7b-5d2f-4b80-8e61-7f0a2c4d9b13" \
+  -d '{ "platforms": ["linkedin"], "hours": 168 }'
+```
+
+</Tab>
+<Tab title="CLI">
+
+```sh
+peal social-accounts create-link --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --link-id 0190f3a0-0000-7000-8000-00000000c101 \
+  --platforms '["linkedin"]' --account-id null --login null \
+  --hours 168 --return-url null --locale null
+```
+
+</Tab>
+</Tabs>
+
+Passez `channelId` pour créer un lien de reconnexion lié à un compte précis. Suivez l'état du lien (`pending`, `completed`, `revoked`, `expired`) et l'événement webhook `social_account.connected`. Pour les parcours en marque blanche, consultez [Intégrer Peal](/peal-api/embedding).
+
+## Statuts et renouvellement des jetons [#keep-connected]
+
+| Statut                  | Signification                                                                                                                                   |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Connecté**            | Prêt à publier et synchroniser                                                                                                                  |
+| **Reconnexion requise** | Jeton révoqué ou expiré ; la publication s'arrête jusqu'à reconnexion                                                                           |
+| **Désactivé**           | Mis en pause manuellement ; conserve historique et comptage forfait, mais toute publication planifiée dessus échoue avec `"Channel turned off"` |
+
+Peal renouvelle automatiquement les jetons partout où la plateforme l'autorise :
+
+- **Renouvelés automatiquement** : Bluesky, Threads, Instagram Login (60 j), Pinterest (30 j tant que renouvelé sous 60 j), Snapchat (1 h), X (2 h), TikTok (renouvelé jusqu'à 180 j, puis reconnexion requise), YouTube et Google Business Profile (1 h ; les projets Google en mode test expirent après 7 j).
+- **Sans expiration jusqu'à révocation** : Mastodon, Pages Facebook et Instagram lié à une Page (révoqués en cas de changement de mot de passe ou de rôle sur la Page).
+- **Renouvellement manuel requis** : les jetons **LinkedIn** ne se renouvellent pas ; reconnectez tous les 60 jours (les propriétaires et administrateurs sont prévenus à l'avance).
+
+Lorsque quelqu'un retire Peal sur Meta (Facebook, Instagram ou Threads), Meta prévient Peal immédiatement et marque les canaux concernés **Reconnexion requise**.
+
+## Renommer, désactiver, reconnecter et déconnecter [#reconnect]
+
+- **Renommer** : ajoutez un libellé propre à Peal (60 caractères max) pour distinguer des comptes proches (`PATCH /api/v1/social-accounts/{socialAccountId}`).
+- **Désactiver / réactiver** : mettez un canal en pause sans supprimer ses jetons (`POST /api/v1/social-accounts/{socialAccountId}/disable` ou `/enable`).
+- **Reconnecter** : cliquez sur **Reconnecter** et connectez-vous exactement au même compte (un autre compte est refusé).
+- **Déconnecter** : supprime aussitôt les jetons stockés dans Peal. Seul **TikTok** reçoit une révocation amont (si aucun autre espace n'utilise le compte) ; sur Google, Meta, Snapchat et les autres réseaux, révoquez Peal dans les paramètres d'applications connectées du réseau si besoin.

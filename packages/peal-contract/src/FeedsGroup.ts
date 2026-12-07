@@ -328,6 +328,6 @@ export class FeedsGroup extends HttpApiGroup.make("feeds")
       title: "Feeds",
       description:
         "Automated RSS, Atom, and JSON feeds that poll public HTTPS URLs and turn newly appearing items into drafts or queued posts.",
-      externalDocs: docsLink("/pealcreative/posts", "Automated feeds"),
+      externalDocs: docsLink("/peal-creative/posts", "Automated feeds"),
     }),
   ) {}

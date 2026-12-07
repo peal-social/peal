@@ -150,6 +150,8 @@ export class ShortLinksGroup extends HttpApiGroup.make("links")
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/pealcreative/posts/published", "Short links") }),
+    OpenApi.annotations({
+      externalDocs: docsLink("/peal-creative/posts/published", "Short links"),
+    }),
   )
   .prefix("/api/v1/links") {}

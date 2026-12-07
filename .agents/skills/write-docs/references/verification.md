@@ -113,7 +113,7 @@ Passing tests are necessary, not sufficient — inspect the rendered pages.
    ```sh
    .agents/skills/write-docs/scripts/screenshot.sh \
      --out /tmp/peal-docs-shots \
-     / /pealcreative /pealapi /pealapi/quickstart /changelog
+     / /peal-creative /peal-api /peal-api/quickstart /changelog
    ```
    Open `/tmp/peal-docs-shots/contact-sheet.png` and inspect typography, card
    borders, code block contrast, table overflow, and mobile nav layout in all

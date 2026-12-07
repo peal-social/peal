@@ -420,5 +420,5 @@ export class WebhooksGroup extends HttpApiGroup.make("webhooks")
       }),
     ),
   )
-  .annotateMerge(OpenApi.annotations({ externalDocs: docsLink("/pealapi/webhooks", "Webhooks") }))
+  .annotateMerge(OpenApi.annotations({ externalDocs: docsLink("/peal-api/webhooks", "Webhooks") }))
   .prefix("/api/v1/webhooks") {}

@@ -1,0 +1,157 @@
+---
+title: Webhooks
+description: Receive signed HTTPS event deliveries, verify Standard Webhooks HMAC-SHA256 signatures, rotate secrets safely, and handle retries.
+sidebar:
+  icon: webhook
+---
+
+Peal sends signed HTTPS `POST` requests to your endpoint whenever workspace events happen. Respond with any `2xx` within 15 seconds, verify the Standard Webhooks signature against the raw bytes, and deduplicate by `webhook-id`.
+
+| Contract rule      | Value                                                                                                                   |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Method & body      | `POST`, thin JSON payload (IDs, states, timestamps only — never post text or message bodies)                            |
+| Endpoint URL       | Public HTTPS on port 443; `3xx` redirects and private IPs fail (`PEAL_OUTBOUND_ALLOWED_HOSTS` overrides on self-hosted) |
+| Timeout & retries  | 15 seconds full response; 8 attempts over ~24h (`0s`, `5s`, `5m`, `30m`, `2h`, `5h`, `8h`, `8h`)                        |
+| Auto-disable       | Disabled automatically on `410 Gone` or after 5 consecutive days of failed attempts                                     |
+| Deduplication      | `webhook-id` header (matches body `id`); deliveries can arrive out of order or more than once                           |
+| Signature & limits | HMAC-SHA256 (`v1,<base64>`); 24h dual-secret window on rotation; max 10 endpoints & 5 custom headers/endpoint           |
+
+<Diagram
+  variant="webhook-flow"
+  caption="Thin domain events are signed with HMAC-SHA256, delivered over HTTPS, and retried with exponential backoff."
+/>
+
+## Create and manage endpoints [#create]
+
+Manage endpoints under `/api/v1/webhooks` (`webhooks:read` to list/read, `webhooks:manage` to create, update, delete, test, or rotate secrets). Inspect or resend delivery logs in the web app, CLI (`peal webhooks list`, `peal webhooks resend-delivery`), or MCP (`webhooks_List_ask`).
+
+<CodeGroup>
+
+```ts TypeScript SDK
+import { createPeal, webhooksCreate, webhooksTest } from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+
+const { data: created, error } = await webhooksCreate({
+  client,
+  headers: { "idempotency-key": crypto.randomUUID() },
+  body: {
+    url: "https://hooks.example.com/peal",
+    description: "Publishing alerts",
+    eventTypes: [
+      "post.published",
+      "post.failed",
+      "social_account.reconnect_needed",
+    ],
+  },
+});
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+// Shown once — store in your secret manager immediately.
+const secret = created.secret;
+
+await webhooksTest({
+  client,
+  path: { webhookId: created.webhook.id },
+  query: { type: "post.published" },
+});
+console.log(secret.slice(0, 6));
+```
+
+```bash cURL
+curl -X POST https://app.peal.social/api/v1/webhooks \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 8b0d2f4a-6c8e-4a0b-9d2f-4a6c8e0b2d4f" \
+  -d '{
+    "url": "https://hooks.example.com/peal",
+    "description": "Publishing alerts",
+    "eventTypes": ["post.published", "post.failed", "social_account.reconnect_needed"]
+  }'
+
+curl -X POST "https://app.peal.social/api/v1/webhooks/0190f3a0-0000-7000-8000-00000000e001/test?type=post.published" \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</CodeGroup>
+
+- **Idempotency on create:** Replaying `POST /api/v1/webhooks` with the same `Idempotency-Key` returns `409 webhook_already_created` (naming `webhookId`) because the secret cannot be shown again. Rotate the secret if you lost the first response.
+- **Custom headers:** Up to 5 static headers per endpoint (write-only, encrypted at rest, never signed). When updating `url` to a different origin via `PATCH`, resend every header's `value` (or `[]` to clear) or Peal refuses with `422 webhook_header_values_required`.
+- **Social-account filters:** Set `socialAccountIds` (up to 50) to restrict per-account and post events.
+
+## Payload shape and thin-payload hydration [#payload]
+
+Every JSON body contains `id`, `type`, `timestamp` (UTC ISO 8601), `version` (`1`), `data` (always including `workspaceId`), and `workspaceExternalId` (currently `null` — route partner deliveries using `data.workspaceId`). Sample test deliveries also include `"sample": true`.
+
+Payloads intentionally omit post copy, media URLs, and message text so sensitive content remains gated behind API credentials. Hydrate details by calling `GET /api/v1/posts/{postId}` (or the relevant resource) with your API key.
+
+## Verify HMAC-SHA256 signatures [#verify]
+
+Peal follows the [Standard Webhooks](https://www.standardwebhooks.com) spec: `webhook-signature` contains space-separated `v1,<base64>` HMAC-SHA256 signatures over `<webhook-id>.<webhook-timestamp>.<rawBody>`, keyed with the base64 bytes after `whsec_`.
+
+<Callout
+  type="warning"
+  title="Verify the raw request bytes before parsing JSON"
+>
+  Compute the HMAC over the exact raw bytes received on the wire. Re-serializing
+  parsed JSON invalidates the signature. Reject timestamps more than 5 minutes
+  from your clock.
+</Callout>
+
+```ts
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+const toleranceSeconds = 5 * 60;
+
+export const verifyWebhook = (
+  secret: string,
+  headers: Record<string, string | undefined>,
+  rawBody: string | Buffer
+): boolean => {
+  const id = headers["webhook-id"];
+  const timestamp = headers["webhook-timestamp"];
+  const signatures = headers["webhook-signature"];
+
+  if (!id || !timestamp || !signatures) {
+    return false;
+  }
+
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > toleranceSeconds) {
+    return false;
+  }
+
+  const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
+  const expected = createHmac("sha256", key)
+    .update(`${id}.${timestamp}.`)
+    .update(rawBody)
+    .digest();
+
+  return signatures.split(" ").some((entry) => {
+    const [version, mac = ""] = entry.split(",");
+    const given = Buffer.from(mac, "base64");
+
+    return (
+      version === "v1" &&
+      given.length === expected.length &&
+      timingSafeEqual(given, expected)
+    );
+  });
+};
+```
+
+You can also use the `standardwebhooks` npm package (`new Webhook(secret).verify(rawBody, headers)`).
+
+### Secret rotation [#secret]
+
+Calling `POST /api/v1/webhooks/{webhookId}/rotate-secret` issues a new `whsec_` secret shown once. For 24 hours, every delivery carries signatures from both the old and new secrets (separated by spaces in `webhook-signature`) so you can roll credentials with zero downtime.
+
+## Delivery, retries, and self-hosting [#delivery]
+
+- **Retries:** 8 attempts total over ~24 hours (`5s`, `5m`, `30m`, `2h`, `5h`, `8h`, `8h`). Test events and single resends are capped at 30/hour per workspace; bulk resends (`peal webhooks resend-deliveries`) allow up to 1,000/hour.
+- **Auto-disable:** Re-enable a disabled endpoint with `PATCH /api/v1/webhooks/{webhookId}` (`{ "enabled": true }`). Events missed while disabled are not replayed.
+- **Self-hosting (`#self-hosting`):** Signing secrets and custom headers are encrypted with `PEAL_TOKEN_KEYS`. To deliver to an internal automation host on port 443 over HTTPS, allowlist its hostname in `PEAL_OUTBOUND_ALLOWED_HOSTS` (see [Environment variables](/peal-api/self-hosting/environment-variables)).
+
+Browse every event type and its `data` fields in the [Webhook events catalog](/peal-api/webhooks/events).

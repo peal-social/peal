@@ -8,8 +8,8 @@ drifting into sprawling essays.
 | ------------------------------------------------------------------------------------ | -------------------------------------- | ---------------------------------- |
 | [Section hub](#section-hubs)                                                         | 120–250 words                          | Optional (Overview only)           |
 | [Mental-model / concept page](#mental-model--concept-pages)                          | 400–850 words                          | 1 purposeful diagram               |
-| [PealCreative workflow page](#pealcreative-workflow-pages)                           | 350–700 words                          | Only if multi-state or lifecycle   |
-| [PealAPI quickstart / cookbook](#pealapi-quickstarts--cookbooks)                     | 450–900 words                          | Optional (for multi-step flows)    |
+| [PealCreative workflow page](#peal-creative-workflow-pages)                          | 350–700 words                          | Only if multi-state or lifecycle   |
+| [PealAPI quickstart / cookbook](#peal-api-quickstarts--cookbooks)                    | 450–900 words                          | Optional (for multi-step flows)    |
 | [API Reference overview / contract guide](#api-reference-overviews--contract-guides) | 400–800 words (excl. generated tables) | 1 diagram for protocols/lifecycles |
 | [Changelog entry](#changelog-entries)                                                | 40–150 words per item                  | None                               |
 
@@ -21,8 +21,8 @@ into OpenAPI schemas.
 
 ## Section hubs
 
-Used for `docs/index.mdx`, `docs/pealcreative/index.mdx`, and
-`docs/pealapi/index.mdx` (plus French mirrors under `docs/fr/`).
+Used for `docs/index.mdx`, `docs/peal-creative/index.mdx`, and
+`docs/peal-api/index.mdx` (plus French mirrors under `docs/fr/`).
 
 A hub answers two questions: **what this area covers** and **where to go next**.
 It never repeats conceptual chapters and never narrates its own outline ("This
@@ -54,7 +54,7 @@ inbox messaging, analytics, ads, automations, and webhooks under `/api/v1`,
 backed by an OpenAPI 3.1 contract and a zero-dependency TypeScript SDK.
 
 <Prompt description="Using a coding agent? Start here." actions={["copy"]}>
-  Read https://docs.peal.social/pealapi/llms.txt and follow the PealAPI
+  Read https://docs.peal.social/peal-api/llms.txt and follow the PealAPI
   quickstart. Use PEAL_API_KEY from the environment and confirm before
   scheduling any public post.
 </Prompt>
@@ -62,17 +62,17 @@ backed by an OpenAPI 3.1 contract and a zero-dependency TypeScript SDK.
 ## Start here [#start-here]
 
 <CardGroup cols={2}>
-  <Card title="API quickstart" href="/pealapi/quickstart" icon="terminal">
+  <Card title="API quickstart" href="/peal-api/quickstart" icon="terminal">
     Authenticate, upload media, and schedule your first post in five minutes.
   </Card>
   <Card
     title="Authentication & OAuth"
-    href="/pealapi/authentication"
+    href="/peal-api/authentication"
     icon="key-round"
   >
     Workspace API keys, OAuth 2.1 with PKCE, and least-privilege permissions.
   </Card>
-  <Card title="Webhooks" href="/pealapi/webhooks" icon="webhook">
+  <Card title="Webhooks" href="/peal-api/webhooks" icon="webhook">
     Verify HMAC-SHA256 signatures, handle retries, and subscribe to events.
   </Card>
   <Card title="API Reference" href="/reference" icon="braces">
@@ -140,7 +140,7 @@ first, then call `POST /api/v1/posts/{postId}/targets/{targetId}/confirm`.
 
 ## PealCreative workflow pages
 
-Used under `/pealcreative/**` for non-API web app tasks (workspaces, channels,
+Used under `/peal-creative/**` for non-API web app tasks (workspaces, channels,
 composer, calendar, queues, media library, Studio, inbox, analytics, boosts,
 approvals).
 
@@ -196,7 +196,7 @@ their existing slots. Posts already locked to a fixed date stay untouched.
 
 ## PealAPI quickstarts & cookbooks
 
-Used under `/pealapi/**` for developer quickstarts, integration guides, and
+Used under `/peal-api/**` for developer quickstarts, integration guides, and
 multi-step recipes (SDK, CLI, MCP, n8n, webhooks, embedding, inbox, ads,
 automations).
 
@@ -276,8 +276,8 @@ Send `Idempotency-Key` on every mutation so retries never duplicate a post.
 
 ## Next steps [#next]
 
-- Handle failures and retries in [Errors & reliability](/pealapi/conventions/errors).
-- Subscribe to delivery outcomes in [Webhooks](/pealapi/webhooks).
+- Handle failures and retries in [Errors & reliability](/peal-api/conventions/errors).
+- Subscribe to delivery outcomes in [Webhooks](/peal-api/webhooks).
 
 ````
 
@@ -285,8 +285,8 @@ Send `Idempotency-Key` on every mutation so retries never duplicate a post.
 
 ## API Reference overviews & contract guides
 
-Used for `/pealapi/conventions/**`, `/pealapi/authentication`,
-`/pealapi/webhooks/**`, and `/reference` entry pages.
+Used for `/peal-api/conventions/**`, `/peal-api/authentication`,
+`/peal-api/webhooks/**`, and `/reference` entry pages.
 
 ### Rules
 

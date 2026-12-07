@@ -1,0 +1,62 @@
+---
+title: Pages Facebook
+description: "Connecter des Pages Facebook à Peal, ce qu’une publication peut y contenir, et les options qu’elle prend."
+sidebar:
+  icon: /platform-marks/facebook.svg
+---
+
+Peal publie sur les Pages Facebook, en publication du fil, en story ou en reel. Une seule connexion avec Facebook peut connecter plusieurs Pages, chacune comme un canal.
+
+## En bref [#at-a-glance]
+
+Voici ce qu’une publication sur une Page Facebook peut contenir :
+
+|                  |                                  |
+| ---------------- | -------------------------------- |
+| Texte            | {{platform-facebook-text-fr}}    |
+| Images et vidéos | {{platform-facebook-media-fr}}   |
+| Parties          | {{platform-facebook-parts-fr}}   |
+| Formats          | {{platform-facebook-formats-fr}} |
+| Texte alternatif | {{platform-facebook-alt-fr}}     |
+
+Ce que doit être chaque type de fichier est dans [Images et vidéos](/peal-creative/media).
+
+## Connecter des Pages [#connect]
+
+<Steps>
+  <Step title="Se connecter avec Facebook">
+    Sous **Pages Facebook**, cliquez sur **Connecter des Pages Facebook** et
+    connectez-vous avec Facebook. Autorisez ensuite Peal à lister vos Pages et à
+    y publier.
+  </Step>
+  <Step title="Sélectionner les Pages">
+    De retour dans Peal, sélectionnez les Pages où l’espace de travail publie,
+    puis cliquez sur **Connecter**. Chacune devient un canal. Vous avez 15
+    minutes pour choisir.
+  </Step>
+</Steps>
+
+Si votre connexion n’atteint qu’une Page, Peal la connecte aussitôt. Seules les Pages où vous pouvez créer du contenu sont listées. Celles que l’espace de travail a déjà sont signalées, et en sélectionner une la reconnecte.
+
+Si la connexion échoue avant qu’une Page soit connectée, Peal dit pourquoi. Vous pouvez choisir à nouveau, ou cliquer sur **Se reconnecter avec Facebook** pour une nouvelle liste. Une fois le choix expiré ou fait, seule une nouvelle connexion ramène les Pages.
+
+## Options [#options]
+
+Peal n’envoie chaque option que si vous la réglez. Certaines ne valent que pour certains médias : l’éditeur les montre pour ceux-là, et la programmation les refuse sur une autre publication. Dans l’éditeur, une vidéo a son **Titre de la vidéo**. **Nom dans l’API** est le nom de l’option dans l’API.
+
+| Option                | Nom dans l’API | Valeurs                                                                              | Par défaut             |
+| --------------------- | -------------- | ------------------------------------------------------------------------------------ | ---------------------- |
+| **Format**            | `format`       | `story` ou `reel` (voir [stories et reels](/peal-creative/posts#formats)), ou `feed` | Une publication du fil |
+| **Titre de la vidéo** | `videoTitle`   | Une vidéo ou un reel : une ligne, 255 caractères au plus                             | Pas de titre           |
+
+## Commentaires [#comments]
+
+Peal lit les commentaires sous vos publications en ligne sur vos Pages, et vous pouvez y répondre depuis Peal. Voyez [Boîte de réception](/peal-creative/engage/inbox#comments).
+
+Vous pouvez aussi lire les messages Messenger d’une Page et y répondre. Meta accepte une réponse dans les 24 heures qui suivent le dernier message de la personne. Là où le serveur le permet, un membre peut encore répondre à la main dans l’application web de Peal pendant 7 jours au plus. Voyez [Messenger et Instagram](/peal-creative/engage/inbox#messages).
+
+Une fois les messages privés du canal activés, vous pouvez aussi envoyer à l’auteur d’un commentaire une seule [réponse privée](/peal-creative/engage/inbox#messages), dans les sept jours qui suivent le commentaire. Un membre l’envoie, ou une [règle de réponse](/peal-creative/engage/inbox#automations) après sa réponse publique.
+
+## Sur votre propre serveur [#self-hosting]
+
+Un serveur auto-hébergé propose les Pages Facebook une fois son application Meta enregistrée : voyez [Threads, Instagram et Pages Facebook](/peal-api/self-hosting/platforms#meta).

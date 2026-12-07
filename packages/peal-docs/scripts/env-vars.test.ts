@@ -52,14 +52,14 @@ const resolveEnvDoc = (locale: "en" | "fr"): string => {
     locale === "en"
       ? path.join(
           docsRoot,
-          "pealapi",
+          "peal-api",
           "self-hosting",
           "environment-variables.mdx"
         )
       : path.join(
           docsRoot,
           "fr",
-          "pealapi",
+          "peal-api",
           "self-hosting",
           "environment-variables.mdx"
         );

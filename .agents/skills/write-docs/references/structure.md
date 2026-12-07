@@ -79,8 +79,8 @@ otherwise get wrong.
 - Top-level tabs are defined in `packages/peal-docs/blume.config.ts` under
   `navigation.tabs`:
   1. `Overview` (`/`)
-  2. `PealCreative` (`/pealcreative`)
-  3. `PealAPI` (`/pealapi`)
+  2. `PealCreative` (`/peal-creative`)
+  3. `PealAPI` (`/peal-api`)
   4. `API Reference` (`/reference`)
   5. `Changelog` (`/changelog`)
 - Folder-level ordering lives in `meta.$.ts` inside each section directory (and
@@ -119,10 +119,10 @@ only the section they need:
    - Curated `## Start here` block (6–8 essential `.md` links: Introduction,
      API quickstart, Authentication, TypeScript SDK, Webhooks, Errors &
      idempotency, OpenAPI spec).
-   - `## Documentation sections`: `/pealcreative/llms.txt`, `/pealapi/llms.txt`,
+   - `## Documentation sections`: `/peal-creative/llms.txt`, `/peal-api/llms.txt`,
      `/reference/llms.txt`, `/changelog/llms.txt`.
    - `## Specifications`: `/api/v1/openapi.json` (and `/llms-full.txt`).
-2. **Section-level `llms.txt` files** (`public/{pealcreative,pealapi,reference,changelog}/llms.txt`):
+2. **Section-level `llms.txt` files** (`public/{peal-creative,peal-api,reference,changelog}/llms.txt`):
    - Uniform breadcrumb header pointing back to root `/llms.txt`.
    - One line per page with `.md` URL and concise 1-sentence description.
 3. **Clean `.md` URLs & `Accept: text/markdown` negotiation**:

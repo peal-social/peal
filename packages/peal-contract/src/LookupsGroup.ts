@@ -427,6 +427,6 @@ export class LookupsGroup extends HttpApiGroup.make("lookups")
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/pealcreative/channels", "Social accounts") }),
+    OpenApi.annotations({ externalDocs: docsLink("/peal-creative/channels", "Social accounts") }),
   )
   .prefix("/api/v1/social-accounts") {}

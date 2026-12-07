@@ -44,13 +44,18 @@ Options:
   --url <baseUrl>    Live local server origin (e.g. http://localhost:4322); also checks
                      Accept: text/markdown content negotiation and Vary: Accept
   --sections <csv>   Comma-separated section slugs to require (default: auto-detected
-                     from root llms.txt, falling back to pealcreative,pealapi,reference,changelog)
+                     from root llms.txt, falling back to peal-creative,peal-api,reference,changelog)
   --sample <n>       Max linked .md pages to probe per index in live --url mode (default: 25)
   --allow-no-rss     Skip RSS failure when built without DOCS_SITE_URL
   -h, --help         Show this help message and exit
 `;
 
-const DEFAULT_SECTIONS = ["pealcreative", "pealapi", "reference", "changelog"];
+const DEFAULT_SECTIONS = [
+  "peal-creative",
+  "peal-api",
+  "reference",
+  "changelog",
+];
 
 /**
  * Parse CLI arguments into validator options.

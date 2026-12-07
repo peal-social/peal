@@ -33,7 +33,7 @@ const name = (maximum: number) =>
 
 const doc = (summary: string, description: string) => OpenApi.annotations({ summary, description });
 const organiseDocs = OpenApi.annotations({
-  externalDocs: docsLink("/pealcreative/posts/organise", "Organising posts"),
+  externalDocs: docsLink("/peal-creative/posts/organise", "Organising posts"),
 });
 
 export const WeekdaySchema = Schema.Literals([
@@ -240,7 +240,7 @@ export class QueuesGroup extends HttpApiGroup.make("queues")
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/pealapi/posting/queues", "Queues") }),
+    OpenApi.annotations({ externalDocs: docsLink("/peal-api/posting/queues", "Queues") }),
   )
   .prefix("/api/v1/queues") {}
 

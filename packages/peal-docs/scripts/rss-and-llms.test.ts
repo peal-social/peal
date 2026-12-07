@@ -116,7 +116,7 @@ describe("hierarchical llms.txt generator", () => {
     expect(referenceIndex).toContain(".md)");
   });
 
-  it("emits all 5-section IA indexes (pealcreative, pealapi, reference, changelog) cleanly", () => {
+  it("emits all 5-section IA indexes (peal-creative, peal-api, reference, changelog) cleanly", () => {
     const tempDir = mkdtempSync(path.join(tmpdir(), "peal-llms-5tab-"));
 
     try {
@@ -130,19 +130,19 @@ describe("hierarchical llms.txt generator", () => {
           "---\ntitle: Quickstart\ndescription: First post in 5 minutes.\n---\n",
         ],
         [
-          "pealcreative/index.mdx",
+          "peal-creative/index.mdx",
           "---\ntitle: PealCreative\ndescription: Workspace guides.\n---\n",
         ],
         [
-          "pealcreative/posts.mdx",
+          "peal-creative/posts.mdx",
           "---\ntitle: Posts\ndescription: Compose and schedule.\n---\n",
         ],
         [
-          "pealapi/index.mdx",
+          "peal-api/index.mdx",
           "---\ntitle: PealAPI\ndescription: Developer guides.\n---\n",
         ],
         [
-          "pealapi/quickstart.mdx",
+          "peal-api/quickstart.mdx",
           "---\ntitle: API Quickstart\ndescription: First API call.\n---\n",
         ],
         [
@@ -170,22 +170,22 @@ describe("hierarchical llms.txt generator", () => {
       const paths = files.map((file) => file.relativePath);
 
       expect(paths).toContain("llms.txt");
-      expect(paths).toContain("pealcreative/llms.txt");
-      expect(paths).toContain("pealapi/llms.txt");
+      expect(paths).toContain("peal-creative/llms.txt");
+      expect(paths).toContain("peal-api/llms.txt");
       expect(paths).toContain("reference/llms.txt");
       expect(paths).toContain("changelog/llms.txt");
 
       const root =
         files.find((file) => file.relativePath === "llms.txt")?.content ?? "";
 
-      expect(root).toContain("https://docs.peal.social/pealcreative/llms.txt");
-      expect(root).toContain("https://docs.peal.social/pealapi/llms.txt");
+      expect(root).toContain("https://docs.peal.social/peal-creative/llms.txt");
+      expect(root).toContain("https://docs.peal.social/peal-api/llms.txt");
       expect(root).toContain("https://docs.peal.social/reference/llms.txt");
       expect(root).toContain("https://docs.peal.social/changelog/llms.txt");
 
       for (const section of [
-        "pealcreative",
-        "pealapi",
+        "peal-creative",
+        "peal-api",
         "reference",
         "changelog",
       ]) {

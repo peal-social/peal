@@ -209,7 +209,7 @@ export const MediaValidationSchema = Schema.Struct({
 }).annotate({ identifier: "MediaValidation" });
 
 const validateDocs = OpenApi.annotations({
-  externalDocs: docsLink("/pealapi/posting#validate", "Pre-flight validation"),
+  externalDocs: docsLink("/peal-api/posting#validate", "Pre-flight validation"),
 });
 const doc = (summary: string, description: string) => OpenApi.annotations({ summary, description });
 

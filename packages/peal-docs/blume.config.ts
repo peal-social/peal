@@ -149,12 +149,12 @@ export default defineConfig({
       },
       {
         label: { en: "PealCreative", fr: "PealCreative" },
-        path: "/pealcreative",
+        path: "/peal-creative",
         icon: "square-pen",
       },
       {
         label: { en: "PealAPI", fr: "PealAPI" },
-        path: "/pealapi",
+        path: "/peal-api",
         icon: "code-xml",
       },
       {

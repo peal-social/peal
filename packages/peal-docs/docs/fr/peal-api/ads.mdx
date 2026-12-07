@@ -1,0 +1,134 @@
+---
+title: Publicités, conversions et règles
+description: Gérez campagnes, ensembles, créations, boosts, ciblage, formulaires prospects, balises de suivi, conversions serveur et règles sur 9 régies via /api/v1.
+sidebar:
+  icon: megaphone
+---
+
+Peal expose 114 points de terminaison média payant sur **9 régies publicitaires** (`meta`, `google`, `linkedin`, `tiktok`, `pinterest`, `x`, `reddit`, `snapchat`, `microsoft`) : gestion complète de hiérarchie, boosts, créations, ciblage et audiences, formulaires prospects, balises de suivi, événements de conversion serveur, commentaires publicitaires et règles automatisées.
+
+## Matrice des capacités par régie [#networks]
+
+Appelez `GET /api/v1/ads/networks` pour voir les régies et modes de dépense activés sur votre serveur (`PEAL_ADS` et `PEAL_ADS_NETWORKS` ; les écritures Google Ads nécessitent aussi `PEAL_ADS_GOOGLE_WRITE=on`).
+
+| Régie       | Boost | Hiérarchie CRUD | Créations |          Audiences           | Prospects | Suivi et CAPI | Mots-clés |
+| ----------- | :---: | :-------------: | :-------: | :--------------------------: | :-------: | :-----------: | :-------: |
+| `meta`      |  Oui  |       Oui       |    Oui    |        Personnalisées        |    Oui    |      Oui      |    Non    |
+| `google`    |  Non  |       Oui       |    Oui    |        Personnalisées        |    Non    |      Oui      |    Oui    |
+| `linkedin`  |  Oui  |       Oui       |    Oui    | Personnalisées + Entreprises |    Oui    |      Oui      |    Non    |
+| `tiktok`    |  Oui  |       Oui       |    Oui    |        Personnalisées        |    Non    |      Oui      |    Non    |
+| `pinterest` |  Oui  |       Oui       |    Non    |        Personnalisées        |    Oui    |      Oui      |    Non    |
+| `x`         |  Oui  |       Oui       |    Non    |        Personnalisées        |    Non    |      Oui      |    Non    |
+| `reddit`    |  Oui  |       Oui       |    Non    |        Personnalisées        |    Non    |      Oui      |    Non    |
+| `snapchat`  |  Oui  |       Oui       |    Oui    |        Personnalisées        |    Non    |      Oui      |    Non    |
+| `microsoft` |  Non  |       Oui       |    Non    |        Personnalisées        |    Non    |      Oui      |    Oui    |
+
+## Garde-fous de dépense et hiérarchie CRUD [#api]
+
+<Callout
+  type="warning"
+  title="Toute dépense réelle exige l'autorisation d'un propriétaire"
+>
+  Les mutations de dépense requièrent `ads:spend` (et les portées OAuth
+  `workspace:ads` + `workspace:publish`). Chaque compte publicitaire démarre en
+  lecture seule jusqu'à ce qu'un propriétaire autorise la dépense et fixe un
+  plafond mensuel (`PUT /api/v1/ads/accounts/{adAccountId}/spending`). Tous les
+  budgets sont en **unités mineures** entières (ex. `1500` = `15,00 EUR`).
+</Callout>
+
+- **Hiérarchie CRUD (41 opérations) :** `/api/v1/ads/campaigns`, `/api/v1/ads/ad-sets`, `/api/v1/ads`, `/api/v1/ads/tree`, changement de statut en masse, duplication et état de validation.
+- **Créations et changements en attente (26 opérations) :** `/api/v1/ads/creatives`, `/api/v1/ads/images`, `/api/v1/ads/videos`, aperçus (`/api/v1/ads/preview`), rapports asynchrones (`/api/v1/ads/reports`) et validation par étapes (`/api/v1/ads/changes`).
+- **Boosts de publications :** `POST /api/v1/ads/boost` (passez `validateOnly: true` pour un devis à blanc), `GET /api/v1/ads/boosts`, puis `/pause`, `/resume` et `/stop`.
+
+<CodeGroup>
+
+```ts TypeScript SDK
+import {
+  adsListNetworks,
+  adsCreateCampaign,
+  createPeal,
+} from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+
+const { data: networks } = await adsListNetworks({
+  client,
+  throwOnError: true,
+});
+console.log(networks);
+
+const { data: campaign, error } = await adsCreateCampaign({
+  client,
+  headers: { "idempotency-key": crypto.randomUUID() },
+  body: {
+    adAccountId: "0190f3a0-0000-7000-8000-00000000f101",
+    name: "Lancement Printemps",
+    objective: "TRAFFIC",
+    status: "PAUSED",
+    budget: { type: "daily", amount: 2500 },
+    currency: "EUR",
+  },
+});
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+console.log(campaign);
+```
+
+```bash cURL
+curl https://app.peal.social/api/v1/ads/networks \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+
+curl -X POST https://app.peal.social/api/v1/ads/campaigns \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 4c6e8a0b-2d4f-4a6c-8e0b-2d4f6a8c0e22" \
+  -d '{
+    "adAccountId": "0190f3a0-0000-7000-8000-00000000f101",
+    "name": "Lancement Printemps",
+    "objective": "TRAFFIC",
+    "status": "PAUSED",
+    "budget": { "type": "daily", "amount": 2500 },
+    "currency": "EUR"
+  }'
+```
+
+</CodeGroup>
+
+## Ciblage, audiences et prospects [#targeting-and-audiences]
+
+- **Ciblage et portée (14 opérations) :** recherche d'intérêts (`GET /api/v1/ads/interests`), recherche/navigation (`/api/v1/ads/targeting/{search,browse}`), estimation de portée (`POST /api/v1/ads/targeting/reach-estimate`) et d'enchères (`/bid-pricing`), et gestion des audiences personnalisées/entreprises/enregistrées sous `/api/v1/ads/audiences`.
+- **Formulaires et publicités message/appel (14 opérations) :** gérez les formulaires et prospects sous `/api/v1/ads/lead-forms` et `/api/v1/ads/leads` (avec webhook `lead.received`), ou créez des publicités message/appel via `POST /api/v1/ads/messaging` et `POST /api/v1/ads/call`.
+
+## Balises de suivi et API Conversions serveur [#pixels-and-conversions]
+
+Gérez les pixels et balises par compte social sous `/api/v1/social-accounts/{socialAccountId}/tracking-tags` (création, mise à jour, diagnostics, statistiques et événements récents).
+
+### Envoyer des événements de conversion [#conversions-api]
+
+Transmettez des conversions côté serveur vers chacune des 9 régies via `POST /api/v1/events` (`conversionEventsSendConversionEvents`) :
+
+```bash
+curl -X POST https://app.peal.social/api/v1/events \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 9a1c3e5b-7d9f-4a1c-8e3b-5d7f9a1c3e5b" \
+  -d '{
+    "adAccountId": "0190f3a0-0000-7000-8000-00000000f101",
+    "tagId": "pixel_0190f3a0",
+    "events": [
+      {
+        "eventName": "Purchase",
+        "eventTime": "2026-12-07T12:00:00.000Z",
+        "value": 4900,
+        "currency": "EUR"
+      }
+    ]
+  }'
+```
+
+## Règles publicitaires automatisées [#boosts]
+
+Automatisez la mise en pause, la reprise, le réajustement budgétaire et les alertes sous `/api/v1/ads/rules` avec journaux d'activité, annulation unitaire (`POST /api/v1/ads/rules/activity/{activityId}/undo`), coupe-circuits et simulations historiques. Consultez [Automatisations et n8n](/fr/peal-api/automations#ad-rules) pour les contrôles.

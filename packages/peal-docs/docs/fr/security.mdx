@@ -10,8 +10,8 @@ Peal isole chaque **espace de travail** par appartenance, applique un contrôle 
 
 ## Authentification [#authentication]
 
-- **Méthodes de connexion** : e-mail et mot de passe, Google Sign-In et SSO OpenID Connect (OIDC) configuré par l'opérateur de l'instance ([Authentification unique](/pealapi/self-hosting/single-sign-on)). Peal ne propose ni SAML ni provisionnement SCIM.
-- **Double authentification (TOTP)** : chaque personne peut activer une application d'authentification et ses codes de récupération dans [Paramètres du compte](/pealcreative/workspace/account). Les propriétaires et administrateurs peuvent l'exiger pour tout l'espace.
+- **Méthodes de connexion** : e-mail et mot de passe, Google Sign-In et SSO OpenID Connect (OIDC) configuré par l'opérateur de l'instance ([Authentification unique](/peal-api/self-hosting/single-sign-on)). Peal ne propose ni SAML ni provisionnement SCIM.
+- **Double authentification (TOTP)** : chaque personne peut activer une application d'authentification et ses codes de récupération dans [Paramètres du compte](/peal-creative/workspace/account). Les propriétaires et administrateurs peuvent l'exiger pour tout l'espace.
 - **Accès programmatique** : les clés d'API d'espace (`peal_...`) portent des permissions explicites ; OAuth 2.1 avec PKCE délivre des jetons limités à `workspace:read`, `workspace:write`, `workspace:publish` et `workspace:ads` (plus `offline_access`).
 
 ## Contrôle d'accès et journal d'audit [#rbac]
@@ -28,7 +28,7 @@ Peal enregistre les opérations de sécurité et de gestion dans un journal d'au
 
 ## Confidentialité, RGPD et conservation [#retention]
 
-Chaque utilisateur peut exporter son archive personnelle ou fermer son compte directement depuis [Paramètres du compte](/pealcreative/workspace/account#export).
+Chaque utilisateur peut exporter son archive personnelle ou fermer son compte directement depuis [Paramètres du compte](/peal-creative/workspace/account#export).
 
 Peal stocke les publications, médias, messages de boîte de réception et statistiques dans la base Postgres et le compartiment compatible S3 de votre instance pendant les durées ci-dessous (issues du registre de traitement de Peal) :
 
@@ -43,4 +43,4 @@ Peal stocke les publications, médias, messages de boîte de réception et stati
 | Registre d'effacement de compte                   | {{keep-erasure-ledger-fr}}                                                                                                                                                 |
 | Enregistrements légaux d'identité et de connexion | Identité {{keep-legal-identity-fr}} ; connexions {{keep-legal-connections-fr}}                                                                                             |
 
-Pour les réglages côté opérateur, consultez [Confidentialité et conservation](/pealapi/self-hosting/privacy). Pour signaler une faille de sécurité, suivez `SECURITY.md` sur le [dépôt GitHub](https://github.com/peal-social/peal/blob/main/SECURITY.md).
+Pour les réglages côté opérateur, consultez [Confidentialité et conservation](/peal-api/self-hosting/privacy). Pour signaler une faille de sécurité, suivez `SECURITY.md` sur le [dépôt GitHub](https://github.com/peal-social/peal/blob/main/SECURITY.md).

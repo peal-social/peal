@@ -1,0 +1,75 @@
+---
+title: Publicités
+description: "Connectez vos comptes publicitaires sur 9 régies, gérez campagnes, ensembles, annonces, créations, ciblage, prospects, conversions et règles automatisées depuis PealCreative ou PealAPI."
+sidebar:
+  icon: megaphone
+---
+
+**Publicités** connecte vos comptes publicitaires sur **9 régies** afin de gérer hiérarchies complètes de campagnes, créations autonomes, ciblage et audiences personnalisées, formulaires de prospects, balises de suivi, conversions côté serveur, règles automatisées, commentaires d'annonces et mises en avant de publications dans un même espace.
+
+<Callout
+  type="warning"
+  title="Les régies facturent directement votre compte publicitaire"
+>
+  Peal ne détient aucun moyen de paiement pour vos dépenses publicitaires. La
+  dépense reste désactivée par défaut sur chaque compte tant qu'un propriétaire
+  de l'espace ne l'active pas avec un plafond mensuel explicite dans la devise
+  du compte. N'additionnez jamais les chiffres publicitaires avec les
+  [Statistiques](/peal-creative/engage/analytics) organiques.
+</Callout>
+
+## Régies publicitaires prises en charge (9) [#networks]
+
+Consultez les capacités actives de chaque régie à tout moment via `GET /api/v1/ads/networks` :
+
+| Régie          | Mises en avant | Campagnes autonomes et CRUD        | Créations | Ciblage et audiences personnalisées | Prospects / Messagerie / Appel | Balises de suivi et API Conversions | Mots-clés |
+| -------------- | -------------- | ---------------------------------- | --------- | ----------------------------------- | ------------------------------ | ----------------------------------- | --------- |
+| **Meta**       | Oui            | Oui                                | Oui       | Oui                                 | Prospects, Messagerie, Appel   | Oui                                 | Non       |
+| **Google Ads** | Non            | Oui (avec `PEAL_ADS_GOOGLE_WRITE`) | Oui       | Oui                                 | Appel                          | Oui                                 | Oui       |
+| **LinkedIn**   | Oui            | Oui                                | Oui       | Oui (+ Audiences entreprises)       | Prospects                      | Oui                                 | Non       |
+| **TikTok**     | Oui            | Oui                                | Oui       | Oui                                 | Non                            | Oui                                 | Non       |
+| **Pinterest**  | Oui            | Oui                                | Non       | Oui                                 | Prospects                      | Oui                                 | Non       |
+| **X**          | Oui            | Oui                                | Non       | Oui                                 | Non                            | Oui                                 | Non       |
+| **Reddit**     | Oui            | Oui                                | Non       | Oui                                 | Non                            | Oui                                 | Non       |
+| **Snapchat**   | Oui            | Oui                                | Oui       | Oui                                 | Non                            | Oui                                 | Non       |
+| **Microsoft**  | Non            | Oui                                | Non       | Oui                                 | Non                            | Oui                                 | Oui       |
+
+Les 9 régies prennent en charge les ventilations de résultats ; Meta, TikTok, Pinterest et X prennent aussi en charge les rapports asynchrones.
+
+## Connecter et autoriser les dépenses [#connect]
+
+1. Ouvrez **Publicités** dans la barre latérale (les propriétaires et administrateurs peuvent connecter des comptes publicitaires).
+2. Connectez une régie via OAuth et sélectionnez les comptes publicitaires à associer à l'espace.
+3. Un **propriétaire** de l'espace active la dépense et fixe un **plafond mensuel** (en sous-unités entières de la devise du compte, ex. centimes pour `EUR`/`USD` ou yens entiers pour `JPY`).
+
+Tous les montants dans Peal Publicités utilisent des entiers exacts en sous-unités (`minorUnitDigits`), jamais des nombres décimaux. Chaque autorisation, modification de plafond et action publicitaire est enregistrée dans le journal d'audit.
+
+## Campagnes, ensembles, annonces et créations [#campaigns]
+
+Pilotez toute la hiérarchie payante sur les 9 régies :
+
+- **CRUD hiérarchique** : créez, modifiez, mettez en pause, reprenez, archivez et préparez des modifications sur les **campagnes**, **ensembles / groupes d'annonces** et **annonces autonomes**.
+- **Créations et visuels** : envoyez images et vidéos publicitaires, gérez vos créations et générez des aperçus sur les régies compatibles (Meta, Google, LinkedIn, TikTok, Snapchat).
+- **Mises en avant** : promouvez vos publications existantes sous plafond mensuel strict ([Mettre en avant une publication](/peal-creative/engage/boosts)).
+- **Commentaires d'annonces** : modérez les commentaires publiés sous vos publicités actives.
+
+## Ciblage, prospects et conversions [#targeting]
+
+- **Ciblage et audiences** : recherchez critères et centres d'intérêt, estimez la portée, gérez des audiences personnalisées sur les 9 régies, créez des audiences entreprises sur LinkedIn et gérez les mots-clés sur Google et Microsoft Ads.
+- **Collecte de prospects** : créez et consultez vos formulaires et recevez les nouveaux prospects (événement webhook `lead.received`) sur Meta, LinkedIn et Pinterest.
+- **Balises et API Conversions** : configurez vos pixels/balises de suivi et transmettez des événements de conversion côté serveur via `POST /api/v1/events` sur les 9 régies.
+
+## Règles publicitaires automatisées [#rules]
+
+Créez des règles dans **Publicités -> Règles** (ou `/api/v1/ads/rules`) pour mettre en pause des annonces sous-performantes, alerter sur un pic de dépense ou ajuster la diffusion en sécurité :
+
+- **Test rétroactif (backtest)** : simulez une règle sur l'historique avant d'activer ses actions réelles.
+- **Coupe-circuits et annulation unitaire** : coupez instantanément toutes les règles via un coupe-circuit d'espace et annulez proprement une action donnée.
+
+## API HTTP publique (107+ endpoints) [#api]
+
+Peal expose **107 endpoints Publicités** (114 en incluant balises de suivi et API Conversions) sous `/api/v1/ads/*`, `/api/v1/tracking-tags` et `/api/v1/events`, avec validation à blanc (`validateOnly: true`) et schémas OpenAPI 3.1 complets.
+
+- Guides développeurs et exemples : [Publicités PealAPI](/peal-api/ads) et [Automatisations PealAPI](/peal-api/automations).
+- Schémas complets : [Référence de l'API](/reference).
+- Garde-fous de mise en avant : [Mettre en avant une publication](/peal-creative/engage/boosts).
