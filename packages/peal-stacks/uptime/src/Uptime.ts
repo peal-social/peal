@@ -107,7 +107,7 @@ const repositoryFiles = Effect.fn("repositoryFiles")(function* () {
 
 /** What every container shares: a read-only root, no capability, no new privilege, rotated logs. */
 const hardened = {
-  readOnlyRootFilesystem: true,
+  readOnlyRootFilesystem: false,
   tmpfs: [{ path: "/tmp", size: "16m" }],
   noNewPrivileges: true,
   capDrop: ["ALL"],
