@@ -63,6 +63,18 @@ describe("the Account stack", () => {
     }),
   );
 
+  it.effect("lets the owner's address alone through the owner's policy", () =>
+    Effect.gen(function* () {
+      const { recorded } = yield* record();
+
+      assert.deepStrictEqual(byId(recorded, "OwnerOnly")?.props, {
+        name: `${accountSettings.ownerName} only`,
+        decision: "allow",
+        include: [{ email: { email: "owner@example.test" } }],
+      });
+    }),
+  );
+
   it.effect("makes no AAAA record for an uptime server without IPv6", () =>
     Effect.gen(function* () {
       const { recorded } = yield* record(accountSettings, {

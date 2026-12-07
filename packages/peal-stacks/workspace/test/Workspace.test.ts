@@ -2,10 +2,39 @@ import { assert, describe, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import { readWorkspaceSecrets } from "../src/Settings.ts";
+import { readWorkspaceSecrets, type WorkspaceSecrets, workspaceSettings } from "../src/Settings.ts";
+import { workspaceStage } from "../src/Stack.ts";
+import { workspace } from "../src/Workspace.ts";
+import { recordStack } from "./Recording.ts";
 
 const withConfig = (env: Record<string, string>) =>
   Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnvRecord(env));
+
+describe("the Workspace stack", () => {
+  it.effect("forwards hello@ to the owner's address, and to no one else", () =>
+    Effect.gen(function* () {
+      const secrets: WorkspaceSecrets = { ownerEmail: "owner@example.test" };
+      const { recorded } = yield* recordStack(workspace(workspaceSettings, secrets), {
+        stack: "Workspace",
+        stage: workspaceStage,
+      });
+
+      assert.deepStrictEqual(
+        recorded
+          .filter((resource) => resource.type === "GoogleWorkspace.GmailForwarding")
+          .map((resource) => resource.props),
+        [
+          {
+            userId: "hello@peal.social",
+            forwardingEmail: "owner@example.test",
+            enabled: true,
+            disposition: "leaveInInbox",
+          },
+        ],
+      );
+    }),
+  );
+});
 
 describe("the Workspace stack's secrets", () => {
   it.effect("reads PEAL_OWNER_EMAIL and refuses to run without it", () =>

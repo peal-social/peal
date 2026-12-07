@@ -81,6 +81,98 @@ describe("production's stage", () => {
   );
 });
 
+describe("who Access lets in", () => {
+  type Application = {
+    readonly destinations: ReadonlyArray<{ readonly uri: string }>;
+    readonly policies: ReadonlyArray<{ readonly id: string; readonly precedence: number }>;
+  };
+  /** Each Access application's policies, in order, and the addresses it covers. */
+  const applications = (recorded: ReadonlyArray<Recorded>) =>
+    Object.fromEntries(
+      recorded
+        .filter((resource) => resource.id.startsWith("Access"))
+        .map((resource) => {
+          const { destinations, policies } = resource.props as Application;
+          return [
+            resource.id,
+            {
+              policies: policies.map((policy) => policy.id),
+              uris: destinations.map((destination) => destination.uri),
+            },
+          ];
+        }),
+    );
+  const owner = "owner-policy";
+  const callbacks = "callbacks-policy";
+
+  it.effect(
+    "keeps the sandbox to the owner and the uptime token, and opens only the callbacks",
+    () =>
+      Effect.gen(function* () {
+        const { recorded } = yield* record(sandbox);
+
+        assert.deepStrictEqual(applications(recorded), {
+          AccessSsh: { policies: [owner], uris: ["sandbox-ssh.peal.social"] },
+          AccessApp: {
+            policies: [owner, "UptimeServiceAuth-id"],
+            uris: [
+              "sandbox.peal.social",
+              "sandbox-site.peal.social",
+              "sandbox-docs.peal.social",
+              "sandbox.peal.link",
+            ],
+          },
+          AccessCallbacks: {
+            policies: [callbacks],
+            uris: [
+              "sandbox.peal.social/api/channels/oauth",
+              "sandbox.peal.social/api/auth/stripe/webhook",
+              "sandbox.peal.social/api/stripe/meter-errors",
+              "sandbox.peal.social/api/data-deletion",
+              "sandbox.peal.social/api/platform-events",
+            ],
+          },
+          AccessClientErrors: {
+            policies: [callbacks],
+            uris: ["sandbox.peal.social/api/client-errors"],
+          },
+          AccessEmailAssets: {
+            policies: [callbacks],
+            uris: ["sandbox.peal.social/api/email-assets"],
+          },
+        });
+        // The uptime policy lets in its service token and nothing else.
+        assert.deepStrictEqual(propsOf(recorded, "UptimeServiceAuth"), {
+          name: "Peal sandbox uptime checks",
+          decision: "non_identity",
+          include: [{ serviceToken: { tokenId: "UptimeToken-id" } }],
+        });
+      }),
+  );
+
+  it.effect("keeps production's SSH, admin and blog admin to the owner alone", () =>
+    Effect.gen(function* () {
+      const { recorded } = yield* record(production);
+
+      assert.deepStrictEqual(applications(recorded), {
+        AccessSsh: { policies: [owner], uris: ["ssh.peal.social"] },
+        AccessAdmin: {
+          policies: [owner],
+          uris: [
+            "app.peal.social/api/auth/admin",
+            "app.peal.social/api/admin",
+            "app.peal.social/admin",
+            "app.peal.social/en/admin",
+            "app.peal.social/fr/admin",
+          ],
+        },
+        AccessBlog: { policies: [owner], uris: ["peal.social/_emdash"] },
+        AccessBlogMedia: { policies: [callbacks], uris: ["peal.social/_emdash/api/media/file"] },
+      });
+    }),
+  );
+});
+
 describe("an environment's protection", () => {
   it.effect("protects the tunnel, its host names and the buckets, as Pulumi did", () =>
     Effect.gen(function* () {

@@ -5,6 +5,7 @@ import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { StaffOnly } from "peal-domain-shared/StaffOnly.rejection";
 import { DeliveryCreated } from "../src/Delivery/CreateDelivery.command.ts";
 import { Deliveries } from "../src/Delivery/Deliveries.query.ts";
+import { InvalidCursor } from "../src/Delivery/List.query.ts";
 import { AttemptRecorded } from "../src/Delivery/RecordAttempt.command.ts";
 import { EndpointUnlisted } from "../src/Endpoint/DeleteEndpoint.command.ts";
 import { EndpointListed } from "../src/Endpoint/EndpointListed.event.ts";
@@ -161,6 +162,15 @@ describe("what staff read", () => {
       as(manager),
       Story.query(Deliveries, { workspaceId: ws }),
       Story.rejected(StaffOnly.make()),
+    ),
+  );
+
+  it.effect("a cursor the log never gave is refused to staff too", () =>
+    story(
+      ...registered(),
+      asStaff,
+      Story.query(Deliveries, { workspaceId: ws }, undefined, { after: "not-a-cursor" }),
+      Story.rejected(InvalidCursor.make()),
     ),
   );
 });
