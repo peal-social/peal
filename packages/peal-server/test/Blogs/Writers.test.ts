@@ -270,6 +270,20 @@ describe("an article's body as Markdown", () => {
     expect(written).toBe("![A \\[row\\] of peas](https://media.example/peas%20%281%29.png)");
   });
 
+  it("writes an image's alt text readable, and keeps it inside the image", () => {
+    const written = articleMarkdown(
+      doc(
+        { attrs: { alt: "a_b *c* & d", assetId: imageId }, type: "image" },
+        { attrs: { alt: "x]\ny\\", assetId: imageId }, type: "image" },
+      ),
+      new Map([[imageId, "https://media.example/peas.png"]]),
+    );
+
+    expect(written).toBe(
+      "![a_b *c* & d](https://media.example/peas.png)\n\n![x\\] y\\\\](https://media.example/peas.png)",
+    );
+  });
+
   it("breaks a line where the editor did, and nests lists under their item", () => {
     const written = articleMarkdown(
       doc(paragraph(text("one"), { type: "hardBreak" }, text("two")), {

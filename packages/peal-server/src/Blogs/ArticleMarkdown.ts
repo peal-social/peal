@@ -57,6 +57,15 @@ const foremEscapes = new Map([
 
 const wordJoiner = "\u2060";
 
+// An image's alt text is read as plain text by the reader, not as Markdown,
+// so only what would end the image's `![\u2026]` brackets is escaped: a newline
+// (made a space), a bracket, and the backslashes that would escape one.
+const altText = (text: string): string =>
+  text
+    .replaceAll(/\r\n?|\n/gu, " ")
+    .replaceAll(/(\\*)(?=[[\]]|$)/gu, "$1$1")
+    .replaceAll(/[[\]]/gu, (character) => `\\${character}`);
+
 /** Text as the dialect's Markdown shows it, and nothing else. */
 export const escapeMarkdown = (text: string, dialect: MarkdownDialect = "commonmark"): string => {
   const flat = text.replaceAll(/\r\n?|\n/gu, " ");
@@ -369,9 +378,7 @@ const blockMarkdown = (block: Block, images: ImageAddresses, dialect: MarkdownDi
       image: ({ attrs }) => {
         const source = images.get(attrs.assetId);
 
-        return source === undefined
-          ? ""
-          : `![${escapeMarkdown(attrs.alt, dialect)}](${destination(source)})`;
+        return source === undefined ? "" : `![${altText(attrs.alt)}](${destination(source)})`;
       },
       orderedList: ({ attrs, content }) => {
         const start = attrs?.start ?? 1;
