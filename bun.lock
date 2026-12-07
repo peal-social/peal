@@ -426,8 +426,9 @@
     },
     "packages/peal-n8n": {
       "name": "@peal-social/n8n-nodes-peal",
-      "version": "0.3.3",
+      "version": "0.3.4",
       "devDependencies": {
+        "@distilled.cloud/n8n": "1.0.0-rc.23",
         "@n8n/node-cli": "0.59.6",
         "@n8n/scan-community-package": "1.5.0",
         "@types/express": "5.0.6",
@@ -440,18 +441,6 @@
       },
       "peerDependencies": {
         "n8n-workflow": "*",
-      },
-    },
-    "packages/peal-n8n-e2e": {
-      "name": "peal-n8n-e2e",
-      "devDependencies": {
-        "@alchemy.run/domain": "2.0.0-beta.88",
-        "@distilled.cloud/n8n": "1.0.0-rc.23",
-        "@types/node": "26.6.6",
-        "effect": "4.2.0",
-        "peal-domain-access": "workspace:*",
-        "peal-domain-shared": "workspace:*",
-        "typescript": "7.0.2",
       },
     },
     "packages/peal-sdk": {
@@ -3964,8 +3953,6 @@
     "peal-load": ["peal-load@workspace:packages/peal-load"],
 
     "peal-mcp": ["peal-mcp@workspace:packages/peal-mcp"],
-
-    "peal-n8n-e2e": ["peal-n8n-e2e@workspace:packages/peal-n8n-e2e"],
 
     "peal-server": ["peal-server@workspace:packages/peal-server"],
 

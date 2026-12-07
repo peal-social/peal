@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.4
+
+- Updated the development e2e command in the package README. No functional
+  changes to the Peal or Peal Trigger nodes.
+
 ## 0.3.3
 
 - Pointed the Peal node, Peal Trigger node, and Peal API credential

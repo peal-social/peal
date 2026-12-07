@@ -106,11 +106,10 @@ export const rules: Readonly<Record<Job, Rule>> = {
   // memory) and serves the web app's and the site's builds itself, which
   // peal-e2e names as implicit dependencies: Nx finds it affected by each.
   e2e: { paths: [], project: named("peal-e2e") },
-  // The n8n node's run in a real n8n (peal-n8n-e2e), against the server's
-  // local entry. It names peal-n8n and peal-server as implicit
-  // dependencies, and peal-n8n names the contract: Nx finds it affected by
-  // each.
-  n8n: { paths: [], project: named("peal-n8n-e2e") },
+  // The n8n node's run in a real n8n (packages/peal-n8n/e2e/n8n.mts), against
+  // the server's local entry. peal-n8n names the contract as an implicit
+  // dependency, and this rule also runs it when the server changes.
+  n8n: { paths: [], project: named("peal-n8n", "peal-server") },
 };
 
 export interface Change {
@@ -168,7 +167,6 @@ const noUnitTestProjects = new Set([
   "peal-docs",
   "peal-e2e",
   "peal-load",
-  "peal-n8n-e2e",
   "peal-server",
 ]);
 

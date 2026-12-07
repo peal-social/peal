@@ -150,7 +150,7 @@
       { "name": "n8n", "patterns": ["packages/peal-n8n/**"] },
       {
         "name": "e2e",
-        "patterns": ["packages/peal-e2e/**", "packages/peal-n8n-e2e/**"],
+        "patterns": ["packages/peal-e2e/**"],
       },
       { "name": "docker", "patterns": ["packages/peal-docker/**"] },
       { "name": "skills", "patterns": ["packages/peal-skills/**"] },
@@ -231,8 +231,8 @@
     "scripts/*.ts",
     "packages/*/scripts/*.{ts,js}",
     "packages/peal-stacks/*/scripts/*.ts",
-    // The n8n end-to-end run (`bun src/n8n.ts`).
-    "packages/peal-n8n-e2e/src/n8n.ts",
+    // The n8n end-to-end run (`bun e2e/n8n.mts`).
+    "packages/peal-n8n/e2e/n8n.mts",
     // The blog's smoke test, which project.json's `smoke` target runs.
     "packages/peal-blog/test/smoke/*.ts",
     // The media tests' clean-up after a live run.
