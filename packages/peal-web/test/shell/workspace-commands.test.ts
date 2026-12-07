@@ -1,6 +1,6 @@
+import { describe, expect, it } from "@effect/vitest";
 import * as HtmlSubscription from "effect/ui/html/HtmlSubscription";
 import { buildKeySequences } from "peal-ui/effect/keyboard/keymap-provider";
-import { describe, expect, it } from "vitest";
 import { createTranslator } from "#i18n/translator.ts";
 import {
   workspaceCommandItems,

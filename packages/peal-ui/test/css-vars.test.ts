@@ -3,7 +3,7 @@
 // must resolve to a defined property (or an allowlisted external runtime var).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 
 const repoRoot = path.join(import.meta.dirname, "../../..");
 

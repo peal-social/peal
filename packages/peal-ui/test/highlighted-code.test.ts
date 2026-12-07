@@ -1,6 +1,6 @@
 // Highlighted code survives its trip through one string: every run comes
 // back with its kind and its text, and the plain source is the text alone.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import {
   decodeHighlighted,
   encodeHighlighted,

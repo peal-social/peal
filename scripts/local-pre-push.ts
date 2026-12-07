@@ -121,6 +121,14 @@ const buildSteps = (
       cmd: ["bun", "scripts/hk-staged.ts", ...files],
       label: "lint (changed files)",
     },
+    {
+      cmd: [
+        "./node_modules/.bin/fallow",
+        "--fail-on-stale-baseline",
+        "--quiet",
+      ],
+      label: "fallow (dead code, rules, duplication, complexity)",
+    },
   ];
 
   const touchesScripts = files.some((file) => file.startsWith("scripts/"));

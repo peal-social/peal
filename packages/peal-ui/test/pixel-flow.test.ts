@@ -1,6 +1,6 @@
 // The page's pixel art keeps the icon readable while its field flows:
 // strokes stay lit, empty space stays empty, and the decode ends settled.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { decodeAt, flowAt, levelAt } from "../src/lib/pixel-flow.ts";
 
 const dithers = [0.03, 0.25, 0.5, 0.75, 0.97];

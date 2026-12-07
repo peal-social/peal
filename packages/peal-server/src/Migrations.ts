@@ -1,13 +1,12 @@
 import { join } from "node:path";
-import * as SQL from "@alchemy.run/sql/Postgres";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
-import * as PgClient from "@effect/sql-pg/PgClient";
-import * as PgDrizzle from "drizzle-orm/effect-postgres";
+import { sql } from "drizzle-orm";
 import { migrate as migrateDrizzle } from "drizzle-orm/effect-postgres/migrator";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import type * as Redacted from "effect/Redacted";
 import { migrations } from "./Migrations.generated.ts";
+import { sharedDrizzle } from "./SharedDrizzle.ts";
 
 /**
  * The committed migrations, laid out as drizzle-kit wrote them, in a
@@ -31,20 +30,21 @@ export const migrationsFolder = Effect.gen(function* () {
  * in `drizzle.__drizzle_migrations`, as peal-server does today. It all runs in
  * one transaction that holds an advisory lock, so the processes that start
  * together (two runners and the server's container on the cluster) take
- * turns, and each migration runs once. The pool it opens closes when it ends.
+ * turns, and each migration runs once. Without the process's shared pool in
+ * context, the pool it opens closes when it ends.
  */
 export const migrate = Effect.fn("Peal.migrate")(
   function* <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) {
     const folder = yield* migrationsFolder;
-    const client = yield* SQL.Postgres({ url });
-    const db = yield* PgDrizzle.makeWithDefaults().pipe(
-      Effect.provideService(PgClient.PgClient, client),
-    );
-    yield* client.withTransaction(
-      Effect.gen(function* () {
-        yield* client`SELECT pg_advisory_xact_lock(hashtext('peal-domain/migrations'))`;
-        yield* migrateDrizzle(db, { migrationsFolder: folder });
-      }),
+    const { db, run } = yield* sharedDrizzle(url);
+    // Every query of this fiber joins the transaction, the migrator's included.
+    yield* run(
+      db.transaction(() =>
+        Effect.gen(function* () {
+          yield* db.execute(sql`SELECT pg_advisory_xact_lock(hashtext('peal-domain/migrations'))`);
+          yield* migrateDrizzle(db, { migrationsFolder: folder });
+        }),
+      ),
     );
   },
   (_) => Effect.scoped(_),

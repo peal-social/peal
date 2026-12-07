@@ -2,7 +2,7 @@
 // byte for byte, and what its files say.
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { emailArt } from "../scripts/email-art/art";
 import { artSources, assetsFolder } from "../scripts/email-art/files";
 import { facetsOf } from "../scripts/email-art/mark";

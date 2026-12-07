@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { initOptionsOf } from "../src/lib/site/measurement/options";
 
 const settings = {

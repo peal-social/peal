@@ -46,8 +46,8 @@ Accept from the user prompt (infer sensible defaults when omitted):
 
 ## 1. Audit before recording a single frame
 
-- Read `.trail/learnings/` and `.local/demo-videos/` for prior scripts, platform
-  quirks, and known traps.
+- Read `.local/demo-videos/` for prior scripts, platform quirks, and known
+  traps.
 - Diff three sources of truth:
   1. The exact `scope` parameter in the running environment's live OAuth
      authorize URL (verify the deployed commit and feature flags such as

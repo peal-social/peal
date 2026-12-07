@@ -1,6 +1,7 @@
+import { afterEach, describe, expect, it } from "@effect/vitest";
 import { Option, Predicate, Schema } from "effect";
 import { retentionPeriods } from "peal-contract/data-processing";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { vi } from "vitest";
 import {
   conversationCookieSeconds,
   hasConversation,

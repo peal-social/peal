@@ -37,6 +37,7 @@
     "web-vitals": "6.2.3"
   },
   "devDependencies": {
+    "@effect/vitest": "4.2.0",
     "@types/bun": "1.4.5",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2",

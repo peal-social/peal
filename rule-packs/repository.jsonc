@@ -1,0 +1,80 @@
+// Guardrails for every package, written by people or by agents.
+{
+  "$schema": "../node_modules/fallow/rule-pack-schema.json",
+  "version": 1,
+  "name": "repository",
+  "description": "No dynamic code, no raw HTML sinks, published packages that stand alone.",
+  "rules": [
+    {
+      "id": "no-dynamic-code",
+      "kind": "banned-call",
+      "callees": [
+        "eval",
+        "Function",
+        "vm.runInContext",
+        "vm.runInNewContext",
+        "vm.runInThisContext",
+      ],
+      "files": ["packages/**", "scripts/**"],
+      "message": "Dynamic code execution is banned.",
+      "severity": "error",
+    },
+    {
+      "id": "no-raw-html",
+      "kind": "banned-call",
+      "callees": [
+        "*.insertAdjacentHTML",
+        "document.write",
+        "document.writeln",
+        "*.setHTMLUnsafe",
+      ],
+      "files": ["packages/**"],
+      "message": "Render through Effect UI or the framework's escaping; never write raw HTML.",
+      "severity": "error",
+    },
+    {
+      "id": "no-shell-in-source",
+      "kind": "banned-effect",
+      "effects": ["shell"],
+      "files": [
+        "packages/*/src/**",
+        "packages/peal-domain/*/src/**",
+        "packages/peal-stacks/*/src/**",
+      ],
+      // The end-to-end harnesses start the services they test.
+      "exclude": ["packages/peal-e2e/**", "packages/peal-n8n-e2e/**"],
+      "message": "Source code does not shell out; stacks use alchemy/Command, tooling lives in scripts/.",
+      "severity": "error",
+    },
+    {
+      "id": "published-packages-stand-alone",
+      "kind": "banned-import",
+      "specifiers": [
+        "effect",
+        "@effect",
+        "alchemy",
+        "@alchemy.run",
+        "@distilled.cloud",
+      ],
+      "files": [
+        "packages/peal-sdk/src/**",
+        "packages/peal-n8n/nodes/**",
+        "packages/peal-n8n/credentials/**",
+      ],
+      "message": "The SDK and the n8n node ship to users with their own dependencies only.",
+      "severity": "error",
+    },
+    {
+      "id": "no-console-in-libraries",
+      "kind": "banned-call",
+      "callees": ["console.*"],
+      "files": [
+        "packages/peal-sdk/src/**",
+        "packages/peal-n8n/nodes/**",
+        "packages/peal-n8n/credentials/**",
+      ],
+      "message": "Published libraries do not print; return errors to the caller.",
+      "severity": "error",
+    },
+  ],
+}

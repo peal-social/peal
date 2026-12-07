@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { exitMs, frameOf, gridSize } from "../src/lib/site/consent/cookie-art";
 import type { ArtState } from "../src/lib/site/consent/cookie-art";
 

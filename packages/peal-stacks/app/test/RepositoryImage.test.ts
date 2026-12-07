@@ -2,9 +2,9 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { afterAll, describe, expect, it } from "@effect/vitest";
 import { PlatformServices } from "alchemy/Util/PlatformServices";
 import * as Effect from "effect/Effect";
-import { afterAll, describe, expect, it } from "vitest";
 import { copiedPaths, imageSources, treeTag, uncommittedPaths } from "../src/RepositoryImage.ts";
 
 /** Runs one of the image's effects with the machine's files and processes. */

@@ -28,6 +28,7 @@ export const SessionNewsSchema = Schema.Union([
 export type SessionNews = typeof SessionNewsSchema.Type;
 
 const decodeNews = Schema.decodeUnknownOption(Schema.fromJsonString(SessionNewsSchema));
+const encodeNews = Schema.encodeEffect(Schema.fromJsonString(SessionNewsSchema));
 
 type NewsStorage = Pick<Storage, "removeItem" | "setItem">;
 
@@ -57,7 +58,10 @@ export const tellOtherTabsEffect = (
   Effect.gen(function* tell() {
     const { local } = yield* BrowserStorage;
 
-    yield* local.set(sessionNewsKey, JSON.stringify(news)).pipe(Effect.ignore);
+    yield* encodeNews(news).pipe(
+      Effect.flatMap((encoded) => local.set(sessionNewsKey, encoded)),
+      Effect.ignore,
+    );
     yield* local.remove(sessionNewsKey).pipe(Effect.ignore);
   });
 

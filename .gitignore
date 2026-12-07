@@ -23,10 +23,9 @@ packages/peal-site/changelog.json
 __pycache__/
 .e2e/
 .cache/
-# Claude Code's local state and worktrees; its shared settings (Trail-code's
-# SessionStart hook) and workspace skill symlinks are committed
+# Claude Code's local state and worktrees; the workspace skill symlinks are
+# committed
 /.claude/*
-!/.claude/settings.json
 !/.claude/skills/
 !/.claude/skills/**
 *.log
