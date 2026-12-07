@@ -57,7 +57,7 @@ user asks for it:
 | Inbox            | Read comments, messages, reviews; reply, archive, send a direct message, pause an automation | The user gave the words to send, or asked                              |
 | Reporting        | Analytics, usage, audit logs, short links; change the default link settings                  | Changing settings: the user asked                                      |
 | Webhooks         | Read endpoints and deliveries; update an endpoint, send a test, resend a delivery            | Changing or sending: the user asked                                    |
-| Paid boosts      | Read ad accounts, spend and insights; request, pause or stop a boost (command line only)     | The user gave the budget, dates and targeting in this conversation     |
+| Paid boosts      | Read ad accounts, spend and insights; request a boost (command line only), pause or stop one | The user gave the budget, dates and targeting in this conversation     |
 
 ## Three ways in
 

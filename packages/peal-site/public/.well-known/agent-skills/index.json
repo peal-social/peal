@@ -3,7 +3,7 @@
   "skills": [
     {
       "description": "Run a Peal social media workspace through its MCP tools, HTTP API (curl) or the peal command line. Drafts, schedules, publishes, edits, unpublishes and cancels posts; uploads, describes and deletes media; reads, relabels, disables, enables and disconnects social accounts and creates connect links; manages queues, tags, signatures, approvals and webhooks; reads reviews, replies to and archives comments, sends inbox direct messages and pauses inbox automations; reads analytics, usage, audit logs and short links and changes the default link settings; and requests, checks and stops paid post boosts and reads ad accounts and their spend, within the owner's spending ceiling. Use when a task does any of these in Peal or sets up a script or an agent that does. Public, destructive and paid actions run only when the user asks for them. Covers OAuth sign-in and API keys, finding ids, idempotent sending, outcomes, errors and rate limits.",
-      "digest": "sha256:346e77f6c17b4a3c8ce287accbdb4d08d63bf77598b36f255f595f93b3f3ecdc",
+      "digest": "sha256:5e3271725178512423d7613d68110c20b241010dbd85804904424bc2bd3713c5",
       "name": "peal",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/peal/SKILL.md"
