@@ -16,7 +16,6 @@ import { FetchHttpClient, HttpClientRequest } from "effect/http";
 import {
   answered,
   answersOk,
-  cookiesOf,
   createEnvironment,
   docker,
   freePort,
@@ -84,7 +83,7 @@ const pealWorkspace = async (pealUrl: string) => {
 
   answered(signedUp, "Signing up", AnySchema);
 
-  const cookie = cookiesOf(signedUp.headers);
+  const { cookie } = signedUp;
   const tail = randomUUID().replaceAll("-", "");
 
   const createdWorkspace = await jsonPost(

@@ -11,7 +11,12 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { Effect, Schema } from "effect";
-import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+import {
+  Cookies,
+  FetchHttpClient,
+  HttpClient,
+  HttpClientRequest,
+} from "effect/http";
 
 // n8n's `latest` release, the line `n8n-workflow` and `@n8n/node-cli`
 // follow in package.json, pinned by the digest of its index.
@@ -29,7 +34,7 @@ export const say = (line: string): void => {
 
 export interface LocalResponse {
   readonly body: string;
-  readonly headers: Record<string, string | undefined>;
+  readonly cookie: string;
   readonly ok: boolean;
   readonly status: number;
 }
@@ -45,7 +50,7 @@ export const localRequest = async (
 
       return {
         body,
-        headers: response.headers,
+        cookie: Cookies.toCookieHeader(response.cookies),
         ok: response.status >= 200 && response.status < 300,
         status: response.status,
       };
@@ -68,18 +73,6 @@ export const answersOk = async (
   const response = await localRequest(request);
 
   return response.ok;
-};
-
-export const cookiesOf = (
-  headers: Record<string, string | undefined>
-): string => {
-  const raw = headers["set-cookie"] ?? "";
-
-  return raw
-    .split(/,(?=[^;]+=)/u)
-    .map((header) => header.trim().split(";")[0] ?? "")
-    .filter((pair) => pair !== "" && !pair.endsWith("="))
-    .join("; ");
 };
 
 export const jsonPost = async (
@@ -181,7 +174,7 @@ export const n8nApiKey = async (
 
   answered(owner, "n8n's owner setup", AnySchema);
 
-  const session = { ...browser, cookie: cookiesOf(owner.headers) };
+  const session = { ...browser, cookie: owner.cookie };
 
   const scopes = answered(
     await localRequest(
