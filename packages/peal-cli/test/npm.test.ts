@@ -5,8 +5,8 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as Effect from "effect/Effect";
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
 import { workspaceVersion, writePackage } from "../scripts/npm.ts";
 
 const work = mkdtempSync(path.join(tmpdir(), "peal-npm-"));

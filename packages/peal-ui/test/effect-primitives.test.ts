@@ -1,10 +1,10 @@
+import { describe, expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 import type { Scope } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
-import { describe, expect, it } from "@effect/vitest";
 import { ConnectMenuIsland } from "../src/effect/island-connect-menu.ts";
 import { uiAccordion, uiAlertDialog, uiDialog, uiTabs } from "../src/effect/overlays.ts";
 import {

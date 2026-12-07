@@ -1801,6 +1801,11 @@
         "count": 1
       }
     },
+    "packages/peal-domain/webhooks/test/Log.story.test.ts": {
+      "file_lines_moderate": {
+        "count": 1
+      }
+    },
     "packages/peal-e2e/tests/site-measurement.e2e.ts": {
       "file_lines_moderate": {
         "count": 1
@@ -1832,16 +1837,6 @@
       }
     },
     "packages/peal-emails/test/account.test.ts": {
-      "file_lines_moderate": {
-        "count": 1
-      }
-    },
-    "packages/peal-emails/test/notice.test.ts": {
-      "file_lines_moderate": {
-        "count": 1
-      }
-    },
-    "packages/peal-emails/test/samples.test.ts": {
       "file_lines_moderate": {
         "count": 1
       }
@@ -1878,6 +1873,11 @@
     },
     "packages/peal-n8n/nodes/Peal/resources/post.ts": {
       "file_lines_moderate": {
+        "count": 1
+      }
+    },
+    "packages/peal-n8n/nodes/PealTrigger/PealTrigger.node.ts": {
+      "crap_moderate": {
         "count": 1
       }
     },
@@ -4651,15 +4651,7 @@
         "count": 1
       }
     },
-    "packages/peal-site/test/seo-guardrails.test.ts": {
-      "complexity_moderate": {
-        "count": 1
-      },
-      "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/peal-stacks/account/test/account-resources.ts": {
+    "packages/peal-skills/test/skill.test.ts": {
       "file_lines_moderate": {
         "count": 1
       }
@@ -4695,12 +4687,7 @@
         "count": 1
       }
     },
-    "packages/peal-stacks/environment/test/production-resources.ts": {
-      "file_lines_moderate": {
-        "count": 1
-      }
-    },
-    "packages/peal-stacks/environment/test/sandbox-resources.ts": {
+    "packages/peal-stacks/environment/test/Environment.test.ts": {
       "file_lines_moderate": {
         "count": 1
       }
@@ -4867,6 +4854,11 @@
         "count": 1
       }
     },
+    "packages/peal-ui/src/effect/emoji-picker.ts": {
+      "crap_moderate": {
+        "count": 1
+      }
+    },
     "packages/peal-ui/src/effect/icon.ts": {
       "complexity_moderate": {
         "count": 1
@@ -4884,10 +4876,13 @@
       }
     },
     "packages/peal-ui/src/effect/island-code-block.ts": {
-      "complexity_high": {
+      "complexity_critical": {
         "count": 1
       },
-      "crap_high": {
+      "crap_critical": {
+        "count": 1
+      },
+      "crap_moderate": {
         "count": 1
       }
     },
@@ -4897,7 +4892,10 @@
       }
     },
     "packages/peal-ui/src/effect/island-footer.ts": {
-      "complexity_moderate": {
+      "complexity_critical": {
+        "count": 1
+      },
+      "crap_critical": {
         "count": 1
       },
       "crap_moderate": {
@@ -4905,14 +4903,11 @@
       }
     },
     "packages/peal-ui/src/effect/island-header.ts": {
-      "complexity_high": {
-        "count": 1
+      "complexity_critical": {
+        "count": 2
       },
-      "complexity_moderate": {
-        "count": 1
-      },
-      "crap_high": {
-        "count": 1
+      "crap_critical": {
+        "count": 2
       },
       "crap_moderate": {
         "count": 1
@@ -4950,6 +4945,12 @@
       }
     },
     "packages/peal-ui/src/effect/site-blocks.ts": {
+      "crap_high": {
+        "count": 2
+      },
+      "crap_moderate": {
+        "count": 3
+      },
       "file_lines_moderate": {
         "count": 1
       }
@@ -4984,7 +4985,7 @@
         "count": 1
       },
       "crap_moderate": {
-        "count": 1
+        "count": 2
       }
     },
     "packages/peal-ui/src/lib/pixel-glow.ts": {
@@ -5080,11 +5081,6 @@
         "count": 1
       }
     },
-    "packages/peal-ui/test/effect-primitives.test.ts": {
-      "file_lines_moderate": {
-        "count": 1
-      }
-    },
     "packages/peal-ui/test/email-art-reader.ts": {
       "complexity_moderate": {
         "count": 1
@@ -5105,9 +5101,6 @@
       },
       "crap_moderate": {
         "count": 2
-      },
-      "file_lines_moderate": {
-        "count": 1
       }
     },
     "packages/peal-ui/test/workspace-kit.cases.ts": {
@@ -5206,6 +5199,36 @@
         "count": 1
       }
     },
+    "packages/peal-web/src/auth/commands.ts": {
+      "file_lines_moderate": {
+        "count": 1
+      }
+    },
+    "packages/peal-web/src/auth/service.ts": {
+      "complexity_high": {
+        "count": 1
+      },
+      "crap_high": {
+        "count": 1
+      },
+      "crap_moderate": {
+        "count": 1
+      },
+      "file_lines_moderate": {
+        "count": 1
+      }
+    },
+    "packages/peal-web/src/browser/storage-commands.ts": {
+      "complexity_moderate": {
+        "count": 1
+      },
+      "crap_moderate": {
+        "count": 1
+      },
+      "file_lines_moderate": {
+        "count": 1
+      }
+    },
     "packages/peal-web/src/i18n/translator.ts": {
       "complexity_critical": {
         "count": 1
@@ -5274,12 +5297,6 @@
       }
     },
     "packages/peal-web/src/pages/auth.ts": {
-      "complexity_moderate": {
-        "count": 1
-      },
-      "crap_moderate": {
-        "count": 1
-      },
       "file_lines_moderate": {
         "count": 1
       }
@@ -5402,22 +5419,22 @@
     },
     "packages/peal-web/src/pages/public.ts": {
       "complexity_critical": {
-        "count": 1
+        "count": 2
       },
       "complexity_high": {
-        "count": 2
+        "count": 1
       },
       "complexity_moderate": {
         "count": 2
       },
       "crap_critical": {
-        "count": 1
-      },
-      "crap_high": {
         "count": 2
       },
-      "crap_moderate": {
+      "crap_high": {
         "count": 1
+      },
+      "crap_moderate": {
+        "count": 2
       },
       "file_lines_moderate": {
         "count": 1
@@ -5653,12 +5670,12 @@
         "count": 1
       }
     },
-    "packages/peal-web/test/effect-ui/domain-effect-ui.test.ts": {
+    "packages/peal-web/test/auth/service.test.ts": {
       "file_lines_moderate": {
         "count": 1
       }
     },
-    "packages/peal-web/test/effect-ui/meta-screens.test.ts": {
+    "packages/peal-web/test/effect-ui/domain-effect-ui.test.ts": {
       "file_lines_moderate": {
         "count": 1
       }
@@ -5692,11 +5709,6 @@
       }
     },
     "packages/peal-web/test/posts/target-options.test.ts": {
-      "file_lines_moderate": {
-        "count": 1
-      }
-    },
-    "packages/peal-web/test/shell/navigation.test.ts": {
       "file_lines_moderate": {
         "count": 1
       }
@@ -5789,9 +5801,15 @@
     },
     "scripts/publish-skills.ts": {
       "complexity_high": {
+        "count": 1
+      },
+      "complexity_moderate": {
         "count": 2
       },
       "crap_high": {
+        "count": 1
+      },
+      "crap_moderate": {
         "count": 2
       },
       "file_lines_moderate": {
@@ -7944,6 +7962,11 @@
         "count": 1
       }
     },
+    "packages/peal-domain/webhooks/test/Log.story.test.ts\u0000<file>": {
+      "file_lines_moderate": {
+        "count": 1
+      }
+    },
     "packages/peal-e2e/tests/site-measurement.e2e.ts\u0000<file>": {
       "file_lines_moderate": {
         "count": 1
@@ -7975,16 +7998,6 @@
       }
     },
     "packages/peal-emails/test/account.test.ts\u0000<file>": {
-      "file_lines_moderate": {
-        "count": 1
-      }
-    },
-    "packages/peal-emails/test/notice.test.ts\u0000<file>": {
-      "file_lines_moderate": {
-        "count": 1
-      }
-    },
-    "packages/peal-emails/test/samples.test.ts\u0000<file>": {
       "file_lines_moderate": {
         "count": 1
       }
@@ -8032,6 +8045,11 @@
     },
     "packages/peal-n8n/nodes/Peal/resources/post.ts\u0000<file>": {
       "file_lines_moderate": {
+        "count": 1
+      }
+    },
+    "packages/peal-n8n/nodes/PealTrigger/PealTrigger.node.ts\u0000webhook": {
+      "crap_moderate": {
         "count": 1
       }
     },
@@ -12339,15 +12357,7 @@
         "count": 1
       }
     },
-    "packages/peal-site/test/seo-guardrails.test.ts\u0000extractVisibleText": {
-      "complexity_moderate": {
-        "count": 1
-      },
-      "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/peal-stacks/account/test/account-resources.ts\u0000<file>": {
+    "packages/peal-skills/test/skill.test.ts\u0000<file>": {
       "file_lines_moderate": {
         "count": 1
       }
@@ -12383,12 +12393,7 @@
         "count": 1
       }
     },
-    "packages/peal-stacks/environment/test/production-resources.ts\u0000<file>": {
-      "file_lines_moderate": {
-        "count": 1
-      }
-    },
-    "packages/peal-stacks/environment/test/sandbox-resources.ts\u0000<file>": {
+    "packages/peal-stacks/environment/test/Environment.test.ts\u0000<file>": {
       "file_lines_moderate": {
         "count": 1
       }
@@ -12584,6 +12589,11 @@
         "count": 1
       }
     },
+    "packages/peal-ui/src/effect/emoji-picker.ts\u0000uiEmojiPicker": {
+      "crap_moderate": {
+        "count": 1
+      }
+    },
     "packages/peal-ui/src/effect/icon.ts\u0000children": {
       "complexity_moderate": {
         "count": 1
@@ -12602,11 +12612,16 @@
         "count": 1
       }
     },
+    "packages/peal-ui/src/effect/island-code-block.ts\u0000readStoredLanguage": {
+      "crap_moderate": {
+        "count": 1
+      }
+    },
     "packages/peal-ui/src/effect/island-code-block.ts\u0000view": {
-      "complexity_high": {
+      "complexity_critical": {
         "count": 1
       },
-      "crap_high": {
+      "crap_critical": {
         "count": 1
       }
     },
@@ -12615,10 +12630,20 @@
         "count": 1
       }
     },
+    "packages/peal-ui/src/effect/island-footer.ts\u0000isLocalCrossOrigin": {
+      "crap_moderate": {
+        "count": 1
+      }
+    },
     "packages/peal-ui/src/effect/island-footer.ts\u0000view": {
-      "complexity_moderate": {
+      "complexity_critical": {
         "count": 1
       },
+      "crap_critical": {
+        "count": 1
+      }
+    },
+    "packages/peal-ui/src/effect/island-header.ts\u0000<arrow>": {
       "crap_moderate": {
         "count": 1
       }
@@ -12629,18 +12654,18 @@
       }
     },
     "packages/peal-ui/src/effect/island-header.ts\u0000renderDesktopPanel": {
-      "complexity_moderate": {
+      "complexity_critical": {
         "count": 1
       },
-      "crap_moderate": {
+      "crap_critical": {
         "count": 1
       }
     },
     "packages/peal-ui/src/effect/island-header.ts\u0000view": {
-      "complexity_high": {
+      "complexity_critical": {
         "count": 1
       },
-      "crap_high": {
+      "crap_critical": {
         "count": 1
       }
     },
@@ -12684,6 +12709,31 @@
         "count": 1
       }
     },
+    "packages/peal-ui/src/effect/site-blocks.ts\u0000uiAccountPricer": {
+      "crap_moderate": {
+        "count": 1
+      }
+    },
+    "packages/peal-ui/src/effect/site-blocks.ts\u0000uiBrandField": {
+      "crap_moderate": {
+        "count": 1
+      }
+    },
+    "packages/peal-ui/src/effect/site-blocks.ts\u0000uiCodeBlock": {
+      "crap_high": {
+        "count": 1
+      }
+    },
+    "packages/peal-ui/src/effect/site-blocks.ts\u0000uiProductShowcase": {
+      "crap_moderate": {
+        "count": 1
+      }
+    },
+    "packages/peal-ui/src/effect/site-blocks.ts\u0000uiSiteHeader": {
+      "crap_high": {
+        "count": 1
+      }
+    },
     "packages/peal-ui/src/effect/site-static.ts\u0000<file>": {
       "file_lines_moderate": {
         "count": 1
@@ -12721,6 +12771,9 @@
     },
     "packages/peal-ui/src/lib/pixel-flow.ts\u0000haloOf": {
       "complexity_moderate": {
+        "count": 1
+      },
+      "crap_moderate": {
         "count": 1
       }
     },
@@ -12862,21 +12915,11 @@
         "count": 1
       }
     },
-    "packages/peal-ui/test/effect-primitives.test.ts\u0000<file>": {
-      "file_lines_moderate": {
-        "count": 1
-      }
-    },
     "packages/peal-ui/test/email-art-reader.ts\u0000expanded": {
       "complexity_moderate": {
         "count": 1
       },
       "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/peal-ui/test/tokens.test.ts\u0000<file>": {
-      "file_lines_moderate": {
         "count": 1
       }
     },
@@ -13044,6 +13087,42 @@
         "count": 1
       }
     },
+    "packages/peal-web/src/auth/commands.ts\u0000<file>": {
+      "file_lines_moderate": {
+        "count": 1
+      }
+    },
+    "packages/peal-web/src/auth/service.ts\u0000<arrow>": {
+      "crap_moderate": {
+        "count": 1
+      }
+    },
+    "packages/peal-web/src/auth/service.ts\u0000<file>": {
+      "file_lines_moderate": {
+        "count": 1
+      }
+    },
+    "packages/peal-web/src/auth/service.ts\u0000toAuthErrorFromResponse": {
+      "complexity_high": {
+        "count": 1
+      },
+      "crap_high": {
+        "count": 1
+      }
+    },
+    "packages/peal-web/src/browser/storage-commands.ts\u0000<file>": {
+      "file_lines_moderate": {
+        "count": 1
+      }
+    },
+    "packages/peal-web/src/browser/storage-commands.ts\u0000run": {
+      "complexity_moderate": {
+        "count": 1
+      },
+      "crap_moderate": {
+        "count": 1
+      }
+    },
     "packages/peal-web/src/i18n/translator.ts\u0000parseSegment": {
       "complexity_critical": {
         "count": 1
@@ -13131,14 +13210,6 @@
     },
     "packages/peal-web/src/pages/auth.ts\u0000<file>": {
       "file_lines_moderate": {
-        "count": 1
-      }
-    },
-    "packages/peal-web/src/pages/auth.ts\u0000try": {
-      "complexity_moderate": {
-        "count": 1
-      },
-      "crap_moderate": {
         "count": 1
       }
     },
@@ -13355,15 +13426,20 @@
       }
     },
     "packages/peal-web/src/pages/public.ts\u0000readHosted": {
-      "complexity_high": {
+      "complexity_critical": {
         "count": 1
       },
-      "crap_high": {
+      "crap_critical": {
         "count": 1
       }
     },
     "packages/peal-web/src/pages/public.ts\u0000submitReq": {
       "complexity_moderate": {
+        "count": 1
+      }
+    },
+    "packages/peal-web/src/pages/public.ts\u0000submitSecret": {
+      "crap_moderate": {
         "count": 1
       }
     },
@@ -13676,12 +13752,12 @@
         "count": 1
       }
     },
-    "packages/peal-web/test/effect-ui/domain-effect-ui.test.ts\u0000<file>": {
+    "packages/peal-web/test/auth/service.test.ts\u0000<file>": {
       "file_lines_moderate": {
         "count": 1
       }
     },
-    "packages/peal-web/test/effect-ui/meta-screens.test.ts\u0000<file>": {
+    "packages/peal-web/test/effect-ui/domain-effect-ui.test.ts\u0000<file>": {
       "file_lines_moderate": {
         "count": 1
       }
@@ -13715,11 +13791,6 @@
       }
     },
     "packages/peal-web/test/posts/target-options.test.ts\u0000<file>": {
-      "file_lines_moderate": {
-        "count": 1
-      }
-    },
-    "packages/peal-web/test/shell/navigation.test.ts\u0000<file>": {
       "file_lines_moderate": {
         "count": 1
       }
@@ -13862,11 +13933,19 @@
         "count": 1
       }
     },
-    "scripts/publish-skills.ts\u0000runClawhubPublish": {
-      "complexity_high": {
+    "scripts/publish-skills.ts\u0000runClawhubPluginPublish": {
+      "complexity_moderate": {
         "count": 1
       },
-      "crap_high": {
+      "crap_moderate": {
+        "count": 1
+      }
+    },
+    "scripts/publish-skills.ts\u0000runClawhubPublish": {
+      "complexity_moderate": {
+        "count": 1
+      },
+      "crap_moderate": {
         "count": 1
       }
     },
@@ -13947,8 +14026,8 @@
     "packages/peal-server/src/Blogs/Host.ts:dead code",
     "packages/peal-stacks/app/src/Door.ts:dead code",
     "packages/peal-domain/webhooks/src/Endpoint/Endpoint.aggregate.ts:dead code",
-    "packages/peal-domain/notifications/src/Preferences/Preferences.aggregate.ts:high impact",
     "packages/peal-domain/webhooks/src/Event/Event.aggregate.ts:dead code",
+    "packages/peal-domain/notifications/src/Preferences/Preferences.aggregate.ts:high impact",
     "packages/peal-domain/inbox/src/Automation/Actions.ts:complexity",
     "packages/peal-domain/publishing/src/Post/Verdict.ts:dead code",
     "packages/peal-domain/ads/src/Boost/Boost.aggregate.ts:high impact",
@@ -13961,7 +14040,6 @@
     "packages/peal-domain/publishing/src/Import/Import.aggregate.ts:dead code",
     "packages/peal-server/src/Media/schema.ts:dead code",
     "packages/peal-domain/publishing/src/Review/Visit.query.ts:dead code",
-    "packages/peal-server/src/Blogs/SiteAdapters.ts:dead code",
     "packages/peal-mcp/src/PealMcp.ts:dead code",
     "packages/peal-web/src/posts/shapes.ts:dead code",
     "packages/peal-server/src/Auth/PersonalData.ts:dead code",
@@ -13973,6 +14051,7 @@
     "packages/peal-domain/notifications/src/Inbox/NoticeIndex.ts:high impact",
     "packages/peal-domain/publishing/src/Erasure/WorkspaceErasure.saga.ts:dead code",
     "packages/peal-server/src/Access/ErasureLive.ts:dead code",
+    "packages/peal-server/src/Blogs/SiteAdapters.ts:dead code",
     "packages/peal-server/src/Public/Answers.ts:dead code",
     "packages/peal-domain/automations/src/Workflow/WorkflowGraph.ts:dead code",
     "packages/peal-server/src/Public/MentionsGroupLive.ts:dead code",
@@ -13980,7 +14059,6 @@
     "packages/peal-server/src/Billing/ContractRoutes.ts:dead code",
     "packages/peal-server/src/Platforms/GoogleBusiness/GoogleBusinessInbox.ts:dead code",
     "packages/peal-domain/webhooks/src/Delivery/Delivery.aggregate.ts:dead code",
-    "packages/peal-server/src/Blogs/FakeSite.ts:dead code",
     "packages/peal-server/src/Platforms/LinkedIn/LinkedInInbox.ts:high impact",
     "packages/peal-domain/publishing/src/Feeds/Address.ts:high impact",
     "packages/peal-domain/inbox/src/Comment/Comment.aggregate.ts:high impact",
@@ -13989,8 +14067,8 @@
     "packages/peal-domain/publishing/src/Lookup/Ask.ts:dead code",
     "packages/peal-domain/publishing/test/Journal.ledger.ts:dead code",
     "packages/peal-server/src/Platforms/Bluesky/BlueskyAdapter.ts:dead code",
+    "packages/peal-server/src/Blogs/FakeSite.ts:dead code",
     "packages/peal-server/src/Inbox/DrizzleStores.ts:dead code",
-    "packages/peal-web/src/recycling/rules.ts:dead code",
     "packages/peal-web/src/media/media.ts:dead code",
     "packages/peal-server/src/Public/ReviewsGroupLive.ts:dead code",
     "packages/peal-domain/billing/src/Customer/Customer.aggregate.ts:high impact",
@@ -14000,19 +14078,22 @@
     "packages/peal-domain/publishing/src/Post/Post.aggregate.ts:high impact",
     "packages/peal-domain/inbox/src/Contact/ContactStore.ts:dead code",
     "packages/peal-domain/inbox/src/Automation/Automation.aggregate.ts:high impact",
-    "packages/peal-domain/ads/test/Ceiling.ledger.ts:dead code",
     "packages/peal-domain/media/src/Asset/Delivery.query.ts:dead code",
+    "packages/peal-server/src/RuntimeMetrics.ts:dead code",
+    "packages/peal-server/src/Public/StaffRateLimits.ts:dead code",
+    "packages/peal-blog/src/editorial.ts:dead code",
     "packages/peal-domain/assistant/src/Request/Slots.aggregate.ts:dead code",
     "packages/peal-domain/automations/src/Sequence/SequenceSpec.ts:dead code",
     "packages/peal-domain/publishing/src/Recycling/Recycler.policy.ts:dead code",
     "packages/peal-server/src/Platforms/WhatsApp/WhatsAppInbox.ts:dead code",
+    "packages/peal-domain/ads/test/Ceiling.ledger.ts:dead code",
     "packages/peal-domain/blogs/src/Article/Body.ts:dead code",
     "packages/peal-web/test/ads/fixtures.ts:dead code",
-    "packages/peal-stacks/account/src/Recording.ts:dead code",
+    "packages/peal-web/src/analytics/report.ts:dead code",
     "packages/peal-domain/publishing/src/Change/PostChanges.view.ts:dead code",
     "packages/peal-domain/publishing/src/Post/Timing.policy.ts:dead code",
-    "packages/peal-blog/src/editorial.ts:dead code",
     "packages/peal-server/src/Platforms/Connect/ConnectRoutes.ts:dead code",
+    "packages/peal-web/src/posts/post-list-filter.ts:dead code",
     "packages/peal-server/src/Media/Import.ts:dead code",
     "packages/peal-domain/publishing/src/Post/PostIndex.ts:high impact",
     "packages/peal-server/src/Inbox/GateLive.ts:high impact",
@@ -14022,11 +14103,11 @@
     "packages/peal-server/src/Inbox/PlatformEvents.ts:complexity",
     "packages/peal-domain/publishing/src/Feeds/FeedItems.view.ts:dead code",
     "packages/peal-server/src/Ads/Sweep.ts:dead code",
+    "packages/peal-web/src/follow-ups/rules.ts:dead code",
     "packages/peal-domain/analytics/src/Workspace/ContentDecay.query.ts:dead code",
     "packages/peal-server/src/Ads/DrizzleStores.ts:dead code",
     "packages/peal-domain/publishing/src/Feeds/PreviewFeed.query.ts:dead code",
     "packages/peal-server/src/Platforms/Mastodon/MastodonAdapter.ts:high impact",
-    "packages/peal-web/src/App.ts:dead code",
     "packages/peal-domain/inbox/src/Conversation/ConversationStore.ts:complexity",
     "packages/peal-contract/src/LookupsGroup.ts:dead code",
     "packages/peal-domain/billing/src/Contract/OpenRequests.view.ts:dead code",
@@ -14036,12 +14117,14 @@
     "packages/peal-server/src/Auth/Me.ts:dead code",
     "packages/peal-server/src/ProductAnalytics/ProductEvent.ts:dead code",
     "packages/peal-ui/test/workspace-kit.cases.ts:dead code",
+    "packages/peal-web/src/App.ts:dead code",
     "packages/peal-domain/audit-logs/src/Staff/StaffDay.aggregate.ts:high impact",
     "packages/peal-server/src/Legal/LegalLive.ts:dead code",
     "packages/peal-server/src/Public/Middleware.ts:dead code",
     "packages/peal-server/src/Media/OwnerMarker.ts:circular dependency",
     "packages/peal-domain/publishing/src/FollowUps/FollowUp.aggregate.ts:high impact",
     "packages/peal-web/src/api/ui-errors.ts:dead code",
+    "packages/peal-web/src/publishing/standing.ts:dead code",
     "packages/peal-domain/inbox/src/Broadcast/BroadcastStore.ts:dead code",
     "packages/peal-contract/src/ValidateGroup.ts:dead code",
     "packages/peal-domain/publishing/src/Post/PostAttempts.view.ts:dead code",
@@ -14049,6 +14132,7 @@
     "packages/peal-domain/publishing/src/Post/Due.query.ts:dead code",
     "packages/peal-domain/inbox/src/Conversation/RichPayload.ts:complexity",
     "packages/peal-server/src/Analytics/AnalyticsHost.ts:dead code",
+    "packages/peal-web/src/studio/edit-document.ts:hidden coupling",
     "packages/peal-web/src/workbench.cases.ts:dead code",
     "packages/peal-domain/media/src/Asset/List.query.ts:dead code",
     "packages/peal-server/src/Analytics/UsageLive.ts:dead code",
@@ -14056,7 +14140,8 @@
     "packages/peal-web/src/posts/import-run.ts:dead code",
     "packages/peal-server/src/Notifications/NotificationsHost.ts:dead code",
     "packages/peal-server/src/Platforms/YouTube/YouTubeMetrics.ts:high impact",
-    "packages/peal-web/src/agent/ids.ts:dead code",
+    "packages/peal-stacks/account/src/Recording.ts:dead code",
+    "packages/peal-domain/blogs/src/Article/SiteRules.ts:dead code",
     "packages/peal-server/src/Platforms/X/XMetrics.ts:untested risk",
     "packages/peal-domain/publishing/src/Review/PlainText.ts:dead code",
     "packages/peal-server/src/StaffHealth.ts:dead code",
@@ -14065,20 +14150,23 @@
     "packages/peal-server/src/Automations/DrizzleStores.ts:dead code",
     "packages/peal-server/src/Platforms/Connect/ConnectFlow.ts:dead code",
     "packages/peal-server/src/Media/S3Bucket.ts:circular dependency",
+    "packages/peal-ui/src/lib/pixel-flow.ts:dead code",
+    "packages/peal-web/src/queues/slots.ts:dead code",
     "packages/peal-domain/publishing/src/Rules/Abilities.query.ts:dead code",
     "packages/peal-domain/publishing/src/Post/Content.ts:dead code",
     "packages/peal-domain/analytics/src/Workspace/Comparison.query.ts:dead code",
     "packages/peal-domain/short-links/src/Destination.ts:dead code",
-    "packages/peal-server/src/Public/StaffRateLimits.ts:dead code",
     "packages/peal-stacks/providers/src/GoogleWorkspace/Credentials.ts:dead code",
     "packages/peal-domain/billing/src/Contract/ContractRequests.view.ts:dead code",
     "packages/peal-server/src/Automations/EventBridge.ts:high impact",
     "packages/peal-server/src/Media/OrphanSweepCron.ts:dead code",
-    "packages/peal-web/src/follow-ups/rules.ts:dead code",
+    "packages/peal-web/src/agent/timeline.ts:dead code",
     "packages/peal-web/src/measurement/relay.ts:dead code",
     "packages/peal-domain/billing/src/Period/Period.aggregate.ts:high impact",
     "packages/peal-contract/src/FeedsGroup.ts:dead code",
     "packages/peal-domain/notifications/src/Digest/SendDigest.saga.ts:dead code",
+    "packages/peal-web/src/articles/api.ts:dead code",
+    "packages/peal-web/src/ads/errors.ts:dead code",
     "packages/peal-domain/publishing/src/Rules/Check.ts:high impact",
     "packages/peal-server/src/Inbox/InboxPlatforms.ts:dead code",
     "packages/peal-server/src/Publishing/RulePorts.ts:dead code",
@@ -14088,8 +14176,6 @@
     "packages/peal-domain/audit-logs/src/Staff/StaffEntries.query.ts:dead code",
     "packages/peal-server/src/Mail/MailSettings.ts:dead code",
     "packages/peal-server/src/Assistant/MemoryNotices.ts:dead code",
-    "packages/peal-web/src/api/staff-queries.ts:dead code",
-    "packages/peal-web/src/studio/edit-document.ts:hidden coupling",
     "packages/peal-server/src/Platforms/YouTube/YouTubeAdapter.ts:circular dependency",
     "packages/peal-domain/billing/src/Customer/Oversight.view.ts:dead code",
     "packages/peal-server/src/Analytics/ExternalSync.ts:complexity",
@@ -14103,11 +14189,12 @@
     "packages/peal-server/scripts/redirect.k6.js:dead code",
     "packages/peal-server/src/Media/Ownership.ts:circular dependency",
     "packages/peal-stacks/environment/src/Buckets.ts:dead code",
+    "packages/peal-web/src/assistant/suggestion.ts:dead code",
     "packages/peal-domain/access/src/Partner/Partnership.view.ts:dead code",
     "packages/peal-web/src/agent/transcript.ts:dead code",
     "packages/peal-server/src/Platforms/MetaAds/MetaAdsNetwork.ts:dead code",
     "packages/peal-domain/automations/src/Run/RunStore.ts:high impact",
-    "packages/peal-server/src/Platforms/GoogleAds/GoogleAdsNetwork.ts:dead code",
+    "packages/peal-web/src/api/staff-queries.ts:dead code",
     "packages/peal-web/src/auth/next-path.ts:dead code",
     "packages/peal-domain/legal/src/Journal/Connections.query.ts:dead code",
     "packages/peal-domain/short-links/src/Link/Oversight.view.ts:dead code",
@@ -14116,7 +14203,10 @@
     "packages/peal-server/src/Assistant/FakeGenerators.ts:dead code",
     "packages/peal-ui/src/effect/site-types.ts:dead code",
     "packages/peal-e2e/tests/support/media.ts:dead code",
+    "packages/peal-web/src/settings/member-rules.ts:dead code",
     "packages/peal-domain/publishing/src/Approval/Subject.ts:high impact",
+    "packages/peal-server/src/Platforms/GoogleAds/GoogleAdsNetwork.ts:dead code",
+    "packages/peal-ui/src/effect/site-blocks.ts:dead code",
     "packages/peal-contract/src/billing-plans.ts:dead code",
     "packages/peal-domain/inbox/src/Automation/Starting.decision.ts:complexity",
     "packages/peal-server/src/Ads/AdGate.ts:dead code",
@@ -14124,6 +14214,7 @@
     "packages/peal-ui/src/lib/support/events.ts:dead code",
     "packages/peal-domain/publishing/src/Rules/TargetOptions.ts:dead code",
     "packages/peal-server/src/Publishing/ReviewLinkRoutes.ts:dead code",
+    "packages/peal-web/src/assistant/connections.ts:dead code",
     "packages/peal-domain/inbox/src/Analytics/InboxAnalyticsStore.ts:complexity",
     "packages/peal-web/src/api/staff.ts:dead code",
     "packages/peal-domain/automations/src/Automation/AutomationIndex.ts:high impact",
@@ -14131,34 +14222,38 @@
     "packages/peal-server/src/Platforms/Gate/SocialAccountGate.ts:dead code",
     "packages/peal-server/src/Blogs/ArticleHtml.ts:high impact",
     "packages/peal-web/src/staff/errors.ts:dead code",
+    "packages/peal-server/src/Auth/AuthOptions.ts:dead code",
     "packages/peal-contract/src/RecyclingGroup.ts:dead code",
     "packages/peal-site/src/legal-page.ts:dead code",
     "packages/peal-stacks/environment/src/Access.ts:dead code",
     "packages/peal-domain/publishing/src/Post/Release.policy.ts:complexity",
     "packages/peal-server/src/Webhooks/WebhooksLive.ts:dead code",
     "packages/peal-server/test/Platforms/metaFake.ts:complexity",
-    "packages/peal-web/src/assistant/suggestion.ts:dead code",
     "packages/peal-domain/webhooks/src/Endpoint/Change.decision.ts:complexity",
     "packages/peal-ui/src/lib/site/seo-hygiene.ts:dead code",
     "packages/peal-web/src/api/refusals.ts:dead code",
     "packages/peal-web/src/ui/widgets.ts:dead code",
     "packages/peal-blog/scripts/setup.ts:dead code",
+    "packages/peal-web/src/posts/posts-layout.ts:dead code",
     "packages/peal-domain/legal/src/Request/Requests.query.ts:dead code",
     "packages/peal-domain/assistant/src/Request/Opening.decision.ts:complexity",
     "packages/peal-server/src/Ads/RealNetworks.ts:hidden coupling",
     "packages/peal-domain/billing/src/CreditProblem/CreditProblems.view.ts:dead code",
+    "packages/peal-ui/src/lib/support/launcher-art.ts:dead code",
+    "packages/peal-cli/scripts/npm.ts:dead code",
     "packages/peal-domain/inbox/src/Automation/Answering.decision.ts:complexity",
     "packages/peal-server/src/Platforms/LinkedIn/LinkedInDeepInsights.ts:untested risk",
     "packages/peal-server/src/Webhooks/SecretRows.ts:high impact",
+    "packages/peal-web/src/signatures/draft.ts:dead code",
     "packages/peal-web/src/webhooks/errors.ts:dead code",
-    "packages/peal-web/src/i18n/translator.ts:complexity",
     "packages/peal-domain/inbox/src/Automation/Triggering.policy.ts:complexity",
     "packages/peal-domain/inbox/src/Automation/AnsweringDm.decision.ts:complexity",
     "packages/peal-domain/automations/src/AdRuleEngine.ts:complexity",
     "packages/peal-domain/automations/src/Engine.ts:complexity",
+    "packages/peal-web/src/i18n/translator.ts:complexity",
     "packages/peal-server/src/Docker/Backups.ts:dead code",
     "packages/peal-web/src/errors/client-error.ts:dead code",
-    "packages/peal-web/src/measurement/tabs.ts:dead code",
+    "packages/peal-ui/test/tokens.test.ts:untested risk",
     "packages/peal-server/src/Docker/Engine.ts:circular dependency",
     "packages/peal-domain/automations/src/WorkflowEngine.ts:complexity",
     "packages/peal-contract/src/PostsGroup.ts:dead code",
@@ -14168,16 +14263,17 @@
     "packages/peal-server/src/Platforms/TikTok/TikTokInbox.ts:complexity",
     "packages/peal-server/src/Ads/AdsCrons.ts:dead code",
     "packages/peal-server/src/Billing/StripeEvents.ts:complexity",
+    "packages/peal-server/src/Docker/RunnerSettings.ts:hidden coupling",
     "packages/peal-server/test/Platforms/tiktokFake.ts:complexity",
-    "packages/peal-ui/src/lib/site/platforms.ts:hidden coupling",
+    "packages/peal-web/src/emoji/emoji-data.ts:dead code",
     "packages/peal-web/src/posts/target-options.ts:hidden coupling",
     "packages/peal-domain/inbox/src/Automation/DmTriggering.policy.ts:complexity",
+    "packages/peal-web/src/auth/provider-return.ts:dead code",
     "packages/peal-server/src/Public/PostsGroupLive.ts:complexity",
+    "packages/peal-web/src/pages/public.ts:complexity",
     "packages/peal-server/test/Platforms/threadsFake.ts:complexity",
     "packages/peal-server/test/Sdk.test.ts:hidden coupling",
-    "packages/peal-web/src/pages/public.ts:complexity",
     "packages/peal-server/src/Docker/Edge.ts:circular dependency",
-    "packages/peal-web/src/pages/posts.ts:complexity",
     "packages/peal-web/src/pages/blogs.ts:complexity",
     "packages/peal-stacks/providers/src/GoogleWorkspace/GmailForwarding.ts:high impact",
     "packages/peal-server/src/Ads/ConnectionTokens.ts:hidden coupling",
@@ -14186,19 +14282,19 @@
     "packages/peal-contract/src/data-processing.ts:dead code",
     "packages/peal-domain/ads/src/Mode.ts:hidden coupling",
     "packages/peal-domain/automations/src/Sequence/SequenceLedger.projection.ts:complexity",
+    "packages/peal-web/src/pages/posts.ts:complexity",
     "packages/peal-stacks/providers/src/GoogleWorkspace/GmailFilter.ts:untested risk",
     "packages/peal-server/src/Publishing/Feeds/HtmlText.ts:untested risk",
+    "packages/peal-ui/src/lib/site/platforms.ts:hidden coupling",
     "packages/peal-server/src/Platforms/Facebook/FacebookInbox.ts:complexity",
     "packages/peal-site/src/pricing.ts:hidden coupling",
-    "packages/peal-web/src/pages/inbox.ts:complexity",
     "packages/peal-server/test/Platforms/xFake.ts:complexity",
     "packages/peal-server/src/Public/CommentAutomationsGroupLive.ts:complexity",
     "packages/peal-stacks/app/src/Collector.ts:hidden coupling",
     "packages/peal-server/test/Platforms/pinterestFake.ts:complexity",
-    "packages/peal-server/src/Docker/RunnerSettings.ts:hidden coupling",
+    "packages/peal-web/src/pages/inbox.ts:complexity",
     "packages/peal-server/test/Platforms/linkedinFake.ts:complexity",
     "packages/peal-contract/src/LibraryGroups.ts:dead code",
-    "packages/peal-ui/test/tokens.test.ts:untested risk",
     "packages/peal-server/src/Public/AdsGroupLive.ts:complexity",
     "packages/peal-domain/ads/src/Network.ts:hidden coupling",
     "packages/peal-domain/automations/src/SequenceEngine.ts:complexity",
@@ -14226,12 +14322,12 @@
     "packages/peal-docs/pricing-variables.ts:hidden coupling",
     "packages/peal-web/src/shell/navigation.ts:hidden coupling",
     "packages/peal-web/test/posts/media-fit.test.ts:hidden coupling",
-    "packages/peal-web/test/posts/target-options.test.ts:hidden coupling",
     "packages/peal-e2e/tests/first-post.e2e.ts:hidden coupling",
+    "packages/peal-web/test/posts/target-options.test.ts:hidden coupling",
+    "packages/peal-web/test/shell/navigation.test.ts:hidden coupling",
     "packages/peal-server/test/CollectorConfig.test.ts:hidden coupling",
     "oxfmt.config.ts:hidden coupling",
     "packages/peal-server/src/Docker/Door.ts:circular dependency",
-    "packages/peal-web/test/shell/navigation.test.ts:hidden coupling",
     "scripts/ci-plan.test.ts:hidden coupling",
     "packages/peal-server/src/Inbox/schema.ts:hidden coupling"
   ],
