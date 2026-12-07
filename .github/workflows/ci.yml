@@ -86,6 +86,12 @@ jobs:
         with:
           path: ~/.cache/ci-tools
           key: ci-tools-${{ runner.os }}-${{ runner.arch }}-${{ env.ACTIONLINT_VERSION }}-${{ env.ZIZMOR_VERSION }}
+      - id: fallow-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .fallow
+          key: fallow-${{ runner.os }}-${{ github.sha }}
+          restore-keys: fallow-${{ runner.os }}-
       - name: Run all small checks and list every failure
         env:
           CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
@@ -93,6 +99,12 @@ jobs:
           FALLOW_AUDIT_ACCEPTED: ${{ contains(github.event.pull_request.labels.*.name, 'fallow-accepted') }}
           GH_TOKEN: ${{ github.token }}
         run: bun scripts/ci-budget.ts --job="checks" --budget=75 -- bun scripts/ci-checks.ts
+      - if: github.ref == 'refs/heads/main' && steps.fallow-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: .fallow
+          key: fallow-${{ runner.os }}-${{ github.sha }}
 
   # Parallel type-aware lint shards: Ultracite/oxlint on non-Effect packages
   # and Effect's patched oxlint (`effecttsgo/*`) split into four bounded-memory
@@ -221,7 +233,7 @@ jobs:
         uses: ./.github/actions/setup
         with:
           bun: "false"
-          nx-cache: typecheck
+          nx-cache: typecheck-${{ matrix.part }}
       - if: steps.plan.outputs[matrix.plan_key] == 'true'
         env:
           AFFECTED: ${{ steps.plan.outputs.affected }}
@@ -655,7 +667,7 @@ jobs:
         uses: ./.github/actions/setup
         with:
           bun: "false"
-          nx-cache: e2e
+          nx-cache: build
       # The job's browser, for the Playwright version @e2e-dev/web pins, kept
       # between runs (saved by main only, like Nx's cache). Only installs
       # system packages via apt if ldd finds a missing shared library, avoiding
@@ -738,16 +750,6 @@ jobs:
           SHARD: ${{ matrix.shard }}
           SMTP_URL: smtp://localhost:1025
           TARGET: ${{ matrix.target }}
-      # Only main saves Nx's cache, which every branch restores: a branch's
-      # copy would be readable by that branch alone, and push main's out of
-      # the repository's 10 GB.
-      - if: steps.plan.outputs.e2e == 'true' && github.ref == 'refs/heads/main' && matrix.save && matrix.browser == 'chromium'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .nx/cache
-            .nx/workspace-data
-          key: nx-${{ runner.os }}-e2e-${{ github.sha }}
       # The report, a trace page and screenshots for each failed test, and the
       # server's and the web app's output. Every value in them is synthetic.
       - if: ${{ failure() && steps.plan.outputs.e2e == 'true' }}
@@ -821,6 +823,7 @@ jobs:
         uses: ./.github/actions/setup
         with:
           bun: "false"
+          nx-cache: build
       - if: steps.plan.outputs.n8n == 'true'
         run: bun scripts/ci-budget.ts --job="n8n" --budget=90 -- bun nx run peal-n8n:e2e
 

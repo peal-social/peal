@@ -1,9 +1,10 @@
 name: Nx cache
 
 # Every commit that lands on main seeds CI's caches (pinned Bun canary,
-# node_modules, Bun's download cache, and Nx's build and typecheck caches) so
-# pull requests hit warm caches (>95% hit rate) without rebuilding or
-# reinstalling everything. CI already checked the commit in the merge queue.
+# node_modules, Bun's download cache, .fallow, and Nx's build and per-shard
+# typecheck caches) so pull requests hit warm caches (>95% hit rate) without
+# rebuilding, reinstalling, or re-analyzing git churn. CI already checked the
+# commit in the merge queue.
 on:
   push:
     branches: [main]
@@ -61,15 +62,12 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
 
-  save:
+  # Seed Nx's build cache including `peal-site:build-e2e` so both `build` and
+  # `e2e` jobs restore one warm, current cache without rebuilding unchanged apps.
+  save-build:
     needs: node-modules
-    name: save (${{ matrix.target }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [build, typecheck]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,22 +79,85 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
-          nx-cache: ${{ matrix.target }}
-      - run: bun run "$TARGET"
-        env:
-          TARGET: ${{ matrix.target }}
-      # The key ci.yml's jobs restore by its prefix, as its own jobs save it.
+          nx-cache: build
+      - run: |
+          bun run build
+          bun nx run peal-site:build-e2e
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .nx/cache
             .nx/workspace-data
-          key: nx-${{ runner.os }}-${{ matrix.target }}-${{ github.sha }}
+          key: nx-${{ runner.os }}-build-${{ github.sha }}
+
+  # Seed each bounded-memory typecheck shard's Nx cache in parallel so every
+  # `typecheck (<part>)` shard in ci.yml restores its own warm cache instead
+  # of OOMing a single monolithic runner.
+  save-typecheck:
+    needs: node-modules
+    name: save-typecheck (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [server, web, stacks, domain, docs, packages]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/setup
+        with:
+          nx-cache: typecheck-${{ matrix.part }}
+      - run: bun scripts/ci-typecheck.ts --part="$PART"
+        env:
+          PART: ${{ matrix.part }}
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .nx/cache
+            .nx/workspace-data
+          key: nx-${{ runner.os }}-typecheck-${{ matrix.part }}-${{ github.sha }}
+
+  # Seed Fallow's incremental parse, graph, and git-churn cache (.fallow/) so
+  # `checks` avoids 50s+ git churn scans on blobless clones.
+  save-fallow:
+    needs: node-modules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/setup
+        with:
+          node: "false"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .fallow
+          key: fallow-${{ runner.os }}-${{ github.sha }}
+          restore-keys: fallow-${{ runner.os }}-
+      - run: ./node_modules/.bin/fallow --fail-on-stale-baseline --quiet
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .fallow
+          key: fallow-${{ runner.os }}-${{ github.sha }}
 
   # Keeps the newest entry of each main-seeded cache prefix and deletes older
   # ones so the repository stays well within GitHub's 10 GB cache limit.
   prune:
-    needs: [node-modules, save]
+    needs: [node-modules, save-build, save-typecheck, save-fallow]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -105,7 +166,7 @@ jobs:
     steps:
       - run: |
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/main&per_page=100" \
-            --jq '.actions_caches[] | select(.key | test("^(codeql-overlay-base-database-|nx-|nm-|bun-cache-|bun-canary-|ci-tools-|ffprobe-|test-timings-)")) | [.id, .key, .created_at] | @tsv' |
+            --jq '.actions_caches[] | select(.key | test("^(codeql-overlay-base-database-|nx-|nm-|bun-cache-|bun-canary-|ci-tools-|fallow-|ffprobe-|test-timings-)")) | [.id, .key, .created_at] | @tsv' |
             jq --raw-input --slurp --raw-output '
               split("\n") | map(select(. != "") | split("\t") | {id: .[0], key: .[1], created: .[2]})
               | group_by(.key | sub("-[0-9a-f]{40,}.*$"; ""))

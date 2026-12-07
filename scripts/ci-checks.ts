@@ -1,5 +1,6 @@
-// Runs every small repository check in one CI job and lists EVERY failure
-// before exiting non-zero (never stops at the first failure).
+// Runs every small repository check in one CI job concurrently across
+// independent tracks, buffers each check's output cleanly, and lists EVERY
+// failure before exiting non-zero (never stops at the first failure).
 import path from "node:path";
 
 const repoRoot = path.join(import.meta.dirname, "..");
@@ -17,7 +18,14 @@ interface CheckSpec {
   readonly label: string;
 }
 
-const checks: readonly CheckSpec[] = [
+interface CheckOutcome {
+  readonly elapsedSeconds: number;
+  readonly exitCode: number;
+  readonly label: string;
+  readonly output: string;
+}
+
+const fastChecks: readonly CheckSpec[] = [
   { command: ["bun", "run", "fmt:check"], label: "format (bun fmt)" },
   {
     command: [path.join(toolsDir, "actionlint"), "-color"],
@@ -42,24 +50,27 @@ const checks: readonly CheckSpec[] = [
   },
   { command: ["bun", "test", "./scripts/"], label: "scripts tests" },
   { command: ["bun", "scripts/ci-plan.ts"], label: "pr guards (ci-plan)" },
-  {
-    command: [
-      "bun",
-      "nx",
-      "run-many",
-      "-t",
-      "typegen",
-      "check",
-      "--exclude=tag:parked",
-    ],
-    label: "typegen & package checks",
-  },
-  {
-    command: ["./node_modules/.bin/fallow", "--fail-on-stale-baseline"],
-    label: "fallow (dead code, rules, duplication, complexity)",
-  },
-  // On pull requests, the changed-code check: what the change introduces or
-  // makes worse, as annotations on the diff.
+];
+
+const nxCheck: CheckSpec = {
+  command: [
+    "bun",
+    "nx",
+    "run-many",
+    "-t",
+    "typegen",
+    "check",
+    "--exclude=tag:parked",
+  ],
+  label: "typegen & package checks",
+};
+
+const fallowFull: CheckSpec = {
+  command: ["./node_modules/.bin/fallow", "--fail-on-stale-baseline"],
+  label: "fallow (dead code, rules, duplication, complexity)",
+};
+
+const fallowPrChecks: readonly CheckSpec[] = [
   ...(auditBase === "" || auditAccepted
     ? []
     : [
@@ -89,38 +100,91 @@ const checks: readonly CheckSpec[] = [
       ]),
 ];
 
-const main = (): void => {
-  const failed: string[] = [];
+const runCheck = async (check: CheckSpec): Promise<CheckOutcome> => {
+  const startedAt = performance.now();
 
-  for (const check of checks) {
-    process.stdout.write(`::group::${check.label}\n`);
+  const child = Bun.spawn([...check.command], {
+    cwd: repoRoot,
+    env: { ...process.env, NX_TUI: "false" },
+    stderr: "pipe",
+    stdout: "pipe",
+  });
 
-    const result = Bun.spawnSync([...check.command], {
-      cwd: repoRoot,
-      env: { ...process.env, NX_TUI: "false" },
-      stderr: "inherit",
-      stdout: "inherit",
-    });
+  const [exitCode, stdout, stderr] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
 
-    if (result.exitCode !== 0) {
-      process.stdout.write(`::error::Check failed: ${check.label}\n`);
-      failed.push(check.label);
-    }
+  const elapsedSeconds = Number(
+    ((performance.now() - startedAt) / 1000).toFixed(2)
+  );
 
-    process.stdout.write("::endgroup::\n");
+  return {
+    elapsedSeconds,
+    exitCode,
+    label: check.label,
+    output: [stdout, stderr].filter((part) => part !== "").join("\n"),
+  };
+};
+
+// Run the full Fallow pass first so `.fallow/` is warm before `fallow audit`
+// and `fallow security` read it in parallel.
+const runFallowTrack = async (): Promise<readonly CheckOutcome[]> => {
+  const fullOutcome = await runCheck(fallowFull);
+
+  if (fallowPrChecks.length === 0) {
+    return [fullOutcome];
   }
 
+  const prOutcomes = await Promise.all(fallowPrChecks.map(runCheck));
+
+  return [fullOutcome, ...prOutcomes];
+};
+
+const reportOutcome = (outcome: CheckOutcome): boolean => {
+  process.stdout.write(
+    `::group::${outcome.label} (${outcome.elapsedSeconds.toFixed(1)}s)\n`
+  );
+
+  if (outcome.output !== "") {
+    process.stdout.write(
+      outcome.output.endsWith("\n") ? outcome.output : `${outcome.output}\n`
+    );
+  }
+
+  const failed = outcome.exitCode !== 0;
+
+  if (failed) {
+    process.stdout.write(`::error::Check failed: ${outcome.label}\n`);
+  }
+
+  process.stdout.write("::endgroup::\n");
+
+  return failed;
+};
+
+const main = async (): Promise<void> => {
+  const [fastOutcomes, nxOutcome, fallowOutcomes] = await Promise.all([
+    Promise.all(fastChecks.map(runCheck)),
+    runCheck(nxCheck),
+    runFallowTrack(),
+  ]);
+
+  const outcomes = [...fastOutcomes, nxOutcome, ...fallowOutcomes];
+
+  const failed = outcomes.flatMap((outcome) =>
+    reportOutcome(outcome) ? [outcome.label] : []
+  );
+
   if (failed.length > 0) {
-    process.stderr.write(`\nFailed checks (${failed.length}):\n`);
-
-    for (const name of failed) {
-      process.stderr.write(`  - ${name}\n`);
-    }
-
+    process.stderr.write(
+      `\nFailed checks (${failed.length}):\n${failed.map((name) => `  - ${name}`).join("\n")}\n`
+    );
     process.exitCode = 1;
   }
 };
 
 if (import.meta.main) {
-  main();
+  await main();
 }
