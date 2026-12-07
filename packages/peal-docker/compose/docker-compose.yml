@@ -1,0 +1,220 @@
+# Self-host Peal with prebuilt GHCR images (web, api, runner, Postgres, SeaweedFS).
+# Quick start:
+#   cp .env.example .env
+#   # Set PEAL_SECRET_KEY and PEAL_POSTGRES_PASSWORD in .env
+#   docker compose up -d
+#
+# Open http://localhost:3001 (or put your existing reverse proxy in front of port 3001).
+# Docs: https://docs.peal.social/peal-api/self-hosting
+
+x-peal-env: &peal-env
+  ALCHEMY_STACK_NAME: peal
+  ALCHEMY_STAGE: compose
+  ALCHEMY_PHASE: runtime
+  PEAL_SECRET_KEY: ${PEAL_SECRET_KEY:?Set PEAL_SECRET_KEY in .env (e.g. openssl rand -hex 32)}
+  PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3001}
+  SHORT_LINK_BASE: ${SHORT_LINK_BASE:-http://localhost:3001/api/l/}
+  MAIL_FROM: ${MAIL_FROM:-Peal <notifications@example.com>}
+  SMTP_URL: ${SMTP_URL:-smtp://mailpit:1025}
+  AUTH_REQUIRE_EMAIL_VERIFICATION: ${AUTH_REQUIRE_EMAIL_VERIFICATION:-false}
+  AUTH_IP_HEADERS: ${AUTH_IP_HEADERS:-x-forwarded-for}
+  PEAL_S3_ENDPOINT: ${PEAL_S3_ENDPOINT:-http://seaweedfs:8333}
+  PEAL_S3_PUBLIC_ENDPOINT: ${PEAL_S3_PUBLIC_ENDPOINT:-http://localhost:8333}
+  PEAL_S3_BUCKET: ${PEAL_S3_BUCKET:-peal-media}
+  PEAL_S3_REGION: ${PEAL_S3_REGION:-us-east-1}
+  PEAL_S3_ACCESS_KEY_ID: ${PEAL_S3_ACCESS_KEY_ID:-peal}
+  PEAL_S3_SECRET_ACCESS_KEY: ${PEAL_S3_SECRET_ACCESS_KEY:-${PEAL_SECRET_KEY}}
+  SHORT_LINKS_TEST_ROUTES: "off"
+  PEAL_TEST_ROUTES: "off"
+  PEAL_FAKE_PLATFORM: "off"
+
+services:
+  postgres:
+    image: postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PEAL_POSTGRES_USER:-peal}
+      POSTGRES_PASSWORD: ${PEAL_POSTGRES_PASSWORD:?Set PEAL_POSTGRES_PASSWORD in .env (e.g. openssl rand -hex 24)}
+      POSTGRES_DB: ${PEAL_POSTGRES_DB:-peal}
+    volumes:
+      - peal_postgres:/var/lib/postgresql
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "pg_isready",
+          "--username=${PEAL_POSTGRES_USER:-peal}",
+          "--dbname=${PEAL_POSTGRES_DB:-peal}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # Bundled S3-compatible media store. To use external S3 / R2 / B2 / MinIO instead,
+  # set PEAL_S3_ENDPOINT, PEAL_S3_PUBLIC_ENDPOINT, PEAL_S3_BUCKET, PEAL_S3_REGION,
+  # PEAL_S3_ACCESS_KEY_ID, and PEAL_S3_SECRET_ACCESS_KEY in .env.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.54@sha256:4b42c212543a0acd4c0e675215ecdcaf62a186ef98def76c7e12701871222d15
+    restart: unless-stopped
+    command:
+      - mini
+      - -dir=/data
+      - -bucket=${PEAL_S3_BUCKET:-peal-media}
+      - -webdav=false
+      - -admin.ui=false
+      - -s3.port.iceberg=0
+      - -s3.port.lance=0
+    environment:
+      AWS_ACCESS_KEY_ID: ${PEAL_S3_ACCESS_KEY_ID:-peal}
+      AWS_SECRET_ACCESS_KEY: ${PEAL_S3_SECRET_ACCESS_KEY:-${PEAL_SECRET_KEY}}
+    ports:
+      - "${PEAL_S3_PORT:-8333}:8333"
+    volumes:
+      - peal_media:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl --fail --silent --output /dev/null http://127.0.0.1:8333/healthz && curl --fail --silent --output /dev/null http://127.0.0.1:8888/buckets/${PEAL_S3_BUCKET:-peal-media}/",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # Local SMTP catch-all so Peal boots without an external mail provider.
+  # Set RESEND_API_KEY or SMTP_URL in .env to send real emails.
+  mailpit:
+    image: axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
+    restart: unless-stopped
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+      MP_SMTP_DISABLE_RDNS: "true"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  runner:
+    image: ghcr.io/peal-social/peal-runner:${PEAL_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *peal-env
+      CLUSTER_DATABASE_URL: postgres://${PEAL_POSTGRES_USER:-peal}:${PEAL_POSTGRES_PASSWORD}@postgres:5432/${PEAL_POSTGRES_DB:-peal}
+      CLUSTER_DATABASE_MAX_CONNECTIONS: "5"
+      CLUSTER_POOL: peal-runner
+      CLUSTER_RUNNER_HOST: runner
+      CLUSTER_SHARD_GROUPS: alchemy:runners
+      CLUSTER_AVAILABLE_SHARD_GROUPS: alchemy:runners
+      CLUSTER_Peal_SHARD_GROUP: alchemy:runners
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          'fetch("http://127.0.0.1:34500/health").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  api:
+    image: ghcr.io/peal-social/peal-api:${PEAL_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
+      runner:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *peal-env
+      PORT: "3000"
+      INDEX_DATABASE_URL: postgres://${PEAL_POSTGRES_USER:-peal}:${PEAL_POSTGRES_PASSWORD}@postgres:5432/${PEAL_POSTGRES_DB:-peal}
+      CLUSTER_Peal_GATEWAY: http://runner:34500
+      CLUSTER_Peal_SHARD_GROUP: alchemy:runners
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          'fetch("http://127.0.0.1:3000/api/health").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  web:
+    image: ghcr.io/peal-social/peal-web:${PEAL_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      PEAL_API_URL: http://api:3000
+      KEEP_ALIVE_TIMEOUT: "125000"
+      AUTH_IP_HEADERS: ${AUTH_IP_HEADERS:-x-forwarded-for}
+      PEAL_DOCS_URL: ${DOCS_URL:-https://docs.peal.social}
+    ports:
+      - "${PEAL_PORT:-3001}:3001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "--eval",
+          "fetch('http://127.0.0.1:3001/healthz', { redirect: 'manual' }).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1));",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  peal_postgres:
+  peal_media:

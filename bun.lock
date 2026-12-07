@@ -594,6 +594,24 @@
         "vitest": "5.1.1",
       },
     },
+    "packages/peal-stacks/app-images": {
+      "name": "peal-stacks-app-images",
+      "dependencies": {
+        "@alchemy.run/docker": "2.0.0-beta.88",
+        "@alchemy.run/effect-cluster": "2.0.0-beta.88",
+        "alchemy": "2.0.0-beta.88",
+        "effect": "4.2.0",
+        "peal-server": "workspace:*",
+      },
+      "devDependencies": {
+        "@effect/platform-node": "4.2.0",
+        "@effect/vitest": "4.2.0",
+        "@types/node": "26.6.6",
+        "peal-stacks-dev": "workspace:*",
+        "typescript": "7.0.2",
+        "vitest": "5.1.1",
+      },
+    },
     "packages/peal-stacks/cli-image": {
       "name": "peal-stacks-cli-image",
       "dependencies": {
@@ -3961,6 +3979,8 @@
     "peal-stacks-account": ["peal-stacks-account@workspace:packages/peal-stacks/account"],
 
     "peal-stacks-app": ["peal-stacks-app@workspace:packages/peal-stacks/app"],
+
+    "peal-stacks-app-images": ["peal-stacks-app-images@workspace:packages/peal-stacks/app-images"],
 
     "peal-stacks-cli-image": ["peal-stacks-cli-image@workspace:packages/peal-stacks/cli-image"],
 

@@ -1,0 +1,171 @@
+name: App Images
+
+# Publishes prebuilt multi-arch container images (linux/amd64 and linux/arm64)
+# for Docker Compose self-hosting:
+#   - ghcr.io/peal-social/peal-api
+#   - ghcr.io/peal-social/peal-runner
+#   - ghcr.io/peal-social/peal-web
+#
+# Built and pushed through the Alchemy App images stack
+# (packages/peal-stacks/app-images), reusing Alchemy's exact PealApi and
+# Effect Cluster runner bundles alongside packages/peal-docker/web.Dockerfile.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths:
+      - package.json
+      - bun.lock
+      - patches/**
+      - packages/peal-ai/**
+      - packages/peal-contract/**
+      - packages/peal-docker/runtime.Dockerfile
+      - packages/peal-docker/web.Dockerfile
+      - packages/peal-domain/**
+      - packages/peal-emails/**
+      - packages/peal-mcp/**
+      - packages/peal-sdk/**
+      - packages/peal-server/**
+      - packages/peal-stacks/app-images/**
+      - packages/peal-ui/**
+      - packages/peal-web/**
+      - .github/workflows/app-images.yml
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Optional version tag to publish (defaults to sha-<short>)"
+        required: false
+        default: ""
+      tag_latest:
+        description: "Also update the latest tag"
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: app-images-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DO_NOT_TRACK: "1"
+  NX_NO_CLOUD: "true"
+
+jobs:
+  build-and-push:
+    if: github.repository == 'peal-social/peal' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      api-digest: ${{ steps.digests.outputs.api }}
+      runner-digest: ${{ steps.digests.outputs.runner }}
+      web-digest: ${{ steps.digests.outputs.web }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.14.0
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
+      - run: bun install --frozen-lockfile
+      # One image holds both architectures only in Docker's containerd image
+      # store, and QEMU lets ubuntu-latest run arm64 build stages.
+      - name: Turn on Docker's containerd image store
+        run: |
+          config=/etc/docker/daemon.json
+          current=$(sudo cat "$config" 2>/dev/null || echo '{}')
+          printf '%s' "$current" | jq '.features["containerd-snapshotter"] = true' | sudo tee "$config" > /dev/null
+          sudo systemctl restart docker
+          docker info -f '{{json .DriverStatus}}' | grep -F io.containerd.snapshotter
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_TAG_LATEST: ${{ inputs.tag_latest }}
+          EVENT_NAME: ${{ github.event_name }}
+          GIT_REF: ${{ github.ref }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            version="$INPUT_TAG"
+          else
+            case "$GIT_REF" in
+              refs/tags/v*)
+                version="${GITHUB_REF_NAME#v}"
+                ;;
+              *)
+                version="sha-$(printf '%s' "$GITHUB_SHA" | cut -c1-12)"
+                ;;
+            esac
+          fi
+          tag_latest="true"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$INPUT_TAG_LATEST" = "false" ]; then
+            tag_latest="false"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag_latest=$tag_latest" >> "$GITHUB_OUTPUT"
+      - working-directory: packages/peal-stacks/app-images
+        env:
+          PEAL_APP_IMAGES_VERSION: ${{ steps.meta.outputs.version }}
+          PEAL_APP_IMAGES_REVISION: ${{ github.sha }}
+          PEAL_APP_IMAGES_CONTEXT: ${{ runner.temp }}/app-images
+          PEAL_APP_IMAGES_TAG_LATEST: ${{ steps.meta.outputs.tag_latest }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bunx alchemy deploy --stage release --yes
+      - id: digests
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          for name in api runner web; do
+            repo="ghcr.io/peal-social/peal-${name}"
+            digest=$(docker image inspect "${repo}:${VERSION}" \
+              --format '{{range .RepoDigests}}{{println .}}{{end}}' \
+              | grep -E "^${repo}@sha256:[0-9a-f]{64}$" | head -n 1 | cut -d@ -f2)
+            test -n "$digest"
+            echo "${name}=${digest}" >> "$GITHUB_OUTPUT"
+          done
+
+  # Provenance attestations for each pushed image: the only job holding an
+  # OIDC identity, running no code from the repository.
+  attest:
+    needs: [build-and-push]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: peal-api
+            digest: ${{ needs.build-and-push.outputs.api-digest }}
+          - name: peal-runner
+            digest: ${{ needs.build-and-push.outputs.runner-digest }}
+          - name: peal-web
+            digest: ${{ needs.build-and-push.outputs.web-digest }}
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/peal-social/${{ matrix.name }}
+          subject-digest: ${{ matrix.digest }}
+          push-to-registry: true

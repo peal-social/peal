@@ -27,7 +27,7 @@ _Open-source social media scheduling platform and unified API for teams, develop
 Peal lets you write a post once and schedule it across 12 social networks and 3 chat platforms, publish articles to 4 blog platforms, and track ad accounts alongside organic results. Teams work in the web app, while developers and AI agents connect through the OpenAPI 3.1 HTTP API, TypeScript SDK, CLI, remote MCP server, or n8n nodes.
 
 > [!WARNING]
-> Peal is built in the open and has not reached its first stable release yet. The hosted service at [app.peal.social](https://app.peal.social) is an early preview, and self-hosted deployments currently build container images from source.
+> Peal is built in the open and has not reached its first stable release yet. The hosted service at [app.peal.social](https://app.peal.social) is an early preview.
 
 ## Overview
 
@@ -219,7 +219,22 @@ npx skills add peal-social/peal
 
 ## Self-hosting
 
-Peal deploys as the App stack, an [Alchemy](https://alchemy.run) stack that runs the API service, Effect Cluster runners, Postgres (with pgBackRest), optional OpenTelemetry collector, web app, and Caddy on a single-node Docker swarm over SSH.
+### Quick start (Docker Compose)
+
+Run Peal on any `amd64` or `arm64` Docker host (or import into Coolify, Dokploy, or Portainer) using the prebuilt multi-arch images on GHCR (`peal-api`, `peal-runner`, and `peal-web`), Postgres 18, and bundled SeaweedFS S3 storage:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/peal-social/peal/main/packages/peal-docker/compose/docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/peal-social/peal/main/packages/peal-docker/compose/.env.example -o .env
+# Set PEAL_SECRET_KEY (openssl rand -hex 32) and PEAL_POSTGRES_PASSWORD (openssl rand -hex 24)
+docker compose up -d
+```
+
+Peal serves on port `3001` (`PEAL_PORT`) behind your own reverse proxy (Traefik, Caddy, Nginx Proxy Manager, or Cloudflare Tunnel) and requires no Redis or external broker. Back up `PEAL_SECRET_KEY` alongside Postgres so encrypted account tokens remain recoverable.
+
+### Production IaC (Alchemy App stack)
+
+Peal also deploys as the App stack, an [Alchemy](https://alchemy.run) stack that runs the API service, Effect Cluster runners, Postgres (with pgBackRest), optional OpenTelemetry collector, web app, and Caddy on a single-node Docker swarm over SSH.
 
 **Prerequisites:**
 
