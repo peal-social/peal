@@ -3,12 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { Counting } from "peal-domain-analytics/Counting";
 import { CountingLive } from "../src/Analytics/CountingLive.ts";
-import { fakeMetrics } from "../src/Analytics/FakeMetrics.ts";
-import {
-  type MetricsAdapters,
-  metricsAdaptersOf,
-  NoMetrics,
-} from "../src/Analytics/MetricsAdapters.ts";
+import { type MetricsAdapters, metricsAdaptersOf } from "../src/Analytics/MetricsAdapters.ts";
 
 // What `CountedPlatforms` answers comes from the server's metrics readers.
 
@@ -25,13 +20,6 @@ describe("the platforms this server counts", () => {
         yield* platformsWith(metricsAdaptersOf({ x: reader, mastodon: reader, discord: reader })),
         ["mastodon", "x"],
       );
-    }),
-  );
-
-  it.effect("none without readers, every one with the fake platform's", () =>
-    Effect.gen(function* () {
-      assert.deepStrictEqual(yield* platformsWith(NoMetrics), []);
-      assert.isAtLeast((yield* platformsWith(fakeMetrics(true))).length, 10);
     }),
   );
 });

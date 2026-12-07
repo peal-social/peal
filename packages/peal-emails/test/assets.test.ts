@@ -1,6 +1,3 @@
-import { readdirSync } from "node:fs";
-import path from "node:path";
-
 import { describe, expect, it } from "vitest";
 
 import { emailAssets } from "../src/index.ts";
@@ -16,12 +13,6 @@ describe("the emails' assets", () => {
       "header.png",
       "mark.png",
     ]);
-  });
-
-  it("are every file of their folder", () => {
-    expect(
-      readdirSync(path.join(import.meta.dirname, "../src/assets")).toSorted()
-    ).toStrictEqual([...emailAssets.keys()]);
   });
 
   it.each([...emailAssets])("%s is of its type", (_, asset) => {

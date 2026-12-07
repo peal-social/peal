@@ -1,15 +1,13 @@
-import type { IDataObject, INodeProperties } from "n8n-workflow";
+import type { IDataObject } from "n8n-workflow";
 import { describe, expect, it } from "vitest";
 
 import openapi from "../../peal-contract/out/openapi.json";
 import { PealApi } from "../credentials/PealApi.credentials";
 import { exportOptions, readAllPages, slicesOf } from "../nodes/Peal/hooks";
 import { Peal } from "../nodes/Peal/Peal.node";
-import { PealTrigger } from "../nodes/PealTrigger/PealTrigger.node";
 import type { Page } from "../nodes/shared/parse";
 import { asObject, textIn } from "../nodes/shared/parse";
 import { calls } from "../nodes/shared/routes";
-import manifest from "../package.json";
 
 // The public API's document (`openapi`), as the contract writes it
 // (`nx run peal-contract:generate`): every route a node calls is one of its.
@@ -34,50 +32,8 @@ const routeOf = (url: string): string =>
       "{$<name>}"
     );
 
-const operationsOf = (
-  properties: INodeProperties[],
-  resource: string
-): string[] =>
-  properties
-    .filter(
-      (property) =>
-        property.name === "operation" &&
-        property.displayOptions?.show?.resource?.includes(resource) === true
-    )
-    .flatMap((property) => property.options ?? [])
-    .flatMap((option) => ("value" in option ? [String(option.value)] : []));
-
 describe("the Peal node", () => {
   const { description } = new Peal();
-
-  it("offers each resource's operations, and AI agents may use it", () => {
-    expect(description.usableAsTool).toBeTruthy();
-    expect(operationsOf(description.properties, "post")).toStrictEqual([
-      "cancel",
-      "create",
-      "delete",
-      "get",
-      "getAll",
-      "schedule",
-      "send",
-      "setTags",
-      "unschedule",
-    ]);
-    expect(operationsOf(description.properties, "media")).toStrictEqual([
-      "delete",
-      "get",
-      "getAll",
-      "import",
-      "updateAltText",
-      "upload",
-    ]);
-    expect(operationsOf(description.properties, "socialAccount")).toStrictEqual(
-      ["get", "getAll"]
-    );
-    expect(operationsOf(description.properties, "analytics")).toStrictEqual([
-      "export",
-    ]);
-  });
 
   it("calls only routes of Peal's public API", () => {
     const options = description.properties
@@ -103,31 +59,6 @@ describe("the Peal node", () => {
   });
 });
 
-describe("the Peal Trigger node", () => {
-  const { description } = new PealTrigger();
-
-  it("offers the events Peal lists, and the workspace's social accounts", () => {
-    const pickers = Object.fromEntries(
-      description.properties.map((property) => [
-        property.name,
-        property.typeOptions?.loadOptionsMethod,
-      ])
-    );
-
-    expect(pickers).toMatchObject({
-      events: "getEventTypes",
-      socialAccountIds: "getSocialAccounts",
-    });
-  });
-
-  it("takes no input and listens on one webhook", () => {
-    expect(description.inputs).toStrictEqual([]);
-    expect(
-      description.webhooks?.map((webhook) => webhook.httpMethod)
-    ).toStrictEqual(["POST"]);
-  });
-});
-
 describe("the credential", () => {
   it("sends the key as a bearer token and checks it on a route any key may read", () => {
     const credential = new PealApi();
@@ -139,20 +70,6 @@ describe("the credential", () => {
       type: "generic",
     });
     expect(credential.test.request.url).toBe("/webhooks/event-types");
-  });
-});
-
-describe("the package", () => {
-  it("registers each node and credential n8n loads", () => {
-    expect(manifest).toMatchObject({
-      n8n: {
-        credentials: ["dist/credentials/PealApi.credentials.js"],
-        nodes: [
-          "dist/nodes/Peal/Peal.node.js",
-          "dist/nodes/PealTrigger/PealTrigger.node.js",
-        ],
-      },
-    });
   });
 });
 

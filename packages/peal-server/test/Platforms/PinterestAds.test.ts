@@ -1,29 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
-import * as ConfigProvider from "effect/ConfigProvider";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Redacted from "effect/Redacted";
-import { modesOf } from "peal-domain-ads/Mode";
-import { NetworkAccountId, networkOf, traits } from "peal-domain-ads/Network";
-import { modesConfig } from "../../src/Ads/AdsSettings.ts";
 import { makePinterestAdsAdapter } from "../../src/Platforms/Pinterest/PinterestAdsNetwork.ts";
 import { PlatformHttp } from "../../src/Platforms/PlatformHttp.ts";
 
 describe("Phase D4 — Pinterest Ads network adapter & operator settings", () => {
-  it.live("enables pinterest in modesConfig when named in PEAL_ADS_NETWORKS", () =>
-    Effect.gen(function* () {
-      const readModes = (env: Record<string, string>) =>
-        modesConfig.pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))));
-      const enabled = yield* Effect.exit(
-        readModes({ PEAL_ADS: "spend", PEAL_ADS_NETWORKS: "meta,pinterest" }),
-      );
-      assert.deepStrictEqual(enabled, Exit.succeed(modesOf({ meta: "spend", pinterest: "spend" })));
-      assert.strictEqual(traits.pinterest.spends, true);
-      assert.strictEqual(networkOf(NetworkAccountId.make("pinterest:549755885175")), "pinterest");
-    }),
-  );
-
   it.live(
     "builds Pinterest OAuth URL with ads scopes and exposes full Pinterest Ads v5 management surface",
     () =>

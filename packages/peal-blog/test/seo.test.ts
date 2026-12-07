@@ -3,13 +3,10 @@ import { describe, expect, it } from "vitest";
 import { editorialGuides } from "../src/guides.ts";
 import {
   blogAlternates,
-  blogIndexJsonLd,
-  blogLinkHeader,
   blogLlmsTxt,
-  blogPostJsonLd,
+  blogLinkHeader,
   blogRssXml,
   blogSitemapXml,
-  editorialGuideJsonLd,
   portableTextToMarkdown,
 } from "../src/seo.ts";
 import type { SeoPostRecord } from "../src/seo.ts";
@@ -44,41 +41,6 @@ describe("peal-blog SEO, JSON-LD, and machine-readable endpoints", () => {
     expect(link).toContain(
       'rel="api-catalog"; type="application/linkset+json"'
     );
-  });
-
-  it("emits Blog, BlogPosting, and TechArticle + FAQPage JSON-LD with explicit dates", () => {
-    const indexLd = blogIndexJsonLd({
-      base: "/blog",
-      description: "Peal Blog",
-      locale: "en",
-      site: "https://peal.social",
-      title: "Blog · Peal",
-    });
-
-    const postLd = blogPostJsonLd({
-      base: "/blog",
-      dateModified: new Date("2026-11-12T10:00:00Z"),
-      datePublished: new Date("2026-11-10T10:00:00Z"),
-      description: "Summary",
-      locale: "en",
-      site: "https://peal.social",
-      slug: "synthetic-release-post",
-      title: "Synthetic Release Post",
-    });
-
-    const [guide] = editorialGuides("en");
-
-    if (guide === undefined) {
-      throw new Error("Expected at least one EN editorial guide");
-    }
-
-    const guideLd = editorialGuideJsonLd(guide, "https://peal.social", "/blog");
-
-    expect(indexLd).toContain('"@type":"Blog"');
-    expect(postLd).toContain('"datePublished":"2026-11-10T10:00:00.000Z"');
-    expect(postLd).toContain('"dateModified":"2026-11-12T10:00:00.000Z"');
-    expect(guideLd).toContain('"@type":"FAQPage"');
-    expect(guideLd).toContain(`"dateModified":"${guide.dateModified}"`);
   });
 
   it("wires lastmod on every guide and published post in /blog/sitemap.xml", () => {

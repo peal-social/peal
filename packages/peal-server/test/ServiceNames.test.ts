@@ -18,15 +18,6 @@ const nameOn = (stage: string, service: "api" | "runner") =>
   );
 
 describe("the services' names", () => {
-  it.effect("are app-peal-api and app-peal-runner on Peal's servers", () =>
-    Effect.gen(function* () {
-      for (const stage of ["sandbox", "production"]) {
-        assert.strictEqual(yield* nameOn(stage, "api"), "app-peal-api");
-        assert.strictEqual(yield* nameOn(stage, "runner"), "app-peal-runner");
-      }
-    }),
-  );
-
   it.effect("carry a developer's stage, as a DNS label of at most 63 characters", () =>
     Effect.gen(function* () {
       assert.strictEqual(

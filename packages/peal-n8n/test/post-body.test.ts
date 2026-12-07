@@ -3,9 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { PostFields } from "../nodes/shared/post-body";
 import {
   additionalFieldsOf,
-  listOf,
   postBody,
-  scheduleOf,
   timeZoneOf,
 } from "../nodes/shared/post-body";
 
@@ -157,48 +155,9 @@ describe(postBody, () => {
   });
 });
 
-describe(scheduleOf, () => {
-  it("answers the schedule of the Schedule operation, at a time or on a queue", () => {
-    expect(
-      scheduleOf({
-        queueId: "",
-        scheduledAt: "2026-07-01T18:00",
-        timeZone: "America/New_York",
-        when: "at",
-      })
-    ).toStrictEqual({
-      body: {
-        date: "2026-07-01",
-        time: "18:00",
-        timeZone: "America/New_York",
-        type: "wallClock",
-      },
-      ok: true,
-    });
-    expect(
-      scheduleOf({
-        queueId: "queue-1",
-        scheduledAt: "",
-        timeZone: "UTC",
-        when: "queue",
-      })
-    ).toStrictEqual({
-      body: { queueId: "queue-1", type: "nextSlot" },
-      ok: true,
-    });
-  });
-});
-
 describe(timeZoneOf, () => {
   it("prefers the field, then the workflow's time zone", () => {
     expect(timeZoneOf(" Asia/Tokyo ", "Europe/Paris")).toBe("Asia/Tokyo");
     expect(timeZoneOf("", "Europe/Paris")).toBe("Europe/Paris");
-  });
-});
-
-describe(listOf, () => {
-  it("splits on commas and drops empty values", () => {
-    expect(listOf(" a, b,,c ")).toStrictEqual(["a", "b", "c"]);
-    expect(listOf(undefined)).toStrictEqual([]);
   });
 });

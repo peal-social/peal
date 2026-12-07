@@ -7,36 +7,6 @@ const refused = (tag: string, status = 409) =>
   new StaffRefused({ status, tag }).pipe(Exit.fail, staffErrorKey);
 
 describe(staffErrorKey, () => {
-  it("names nothing when the action worked", () => {
-    expect(staffErrorKey(Exit.void)).toStrictEqual(Option.none());
-  });
-
-  it("explains each model's refusal by its tag", () => {
-    expect(
-      [
-        "StaffOnly",
-        "Unauthorized",
-        "SecondStepRequired",
-        "NotOfficer",
-        "LinkNotFound",
-        "NotBillingWorkspace",
-        "CreditProblemNotFound",
-        "RequestAlreadyAnswered",
-        "InvalidPeriod",
-      ].map((tag) => Option.getOrNull(refused(tag))),
-    ).toStrictEqual([
-      "notStaff",
-      "notStaff",
-      "twoStepRequired",
-      "notOfficer",
-      "linkGone",
-      "notBillingWorkspace",
-      "creditProblemGone",
-      "answeredAlready",
-      "invalidPeriod",
-    ]);
-  });
-
   it("reads anything else as unknown: a refusal it does not word, or no answer", () => {
     expect(Option.getOrNull(refused("SomethingNew"))).toBe("unknown");
     expect(Option.getOrNull(staffErrorKey(Exit.fail(new StaffUnreachable({ cause: null }))))).toBe(

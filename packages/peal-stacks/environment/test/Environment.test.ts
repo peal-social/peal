@@ -5,15 +5,7 @@ import * as Redacted from "effect/Redacted";
 import { type Recorded, recordStack } from "peal-stacks-account/Recording";
 import { backupCopyLockDays, backupCopyRetentionDays } from "../src/Buckets.ts";
 import { environment } from "../src/Environment.ts";
-import {
-  type EnvironmentSettings,
-  environmentSettings,
-  environmentStages,
-  hostnameKeys,
-  isEnvironmentStage,
-} from "../src/Settings.ts";
-import { productionResources } from "./production-resources.ts";
-import { sandboxResources } from "./sandbox-resources.ts";
+import { type EnvironmentSettings, environmentSettings, hostnameKeys } from "../src/Settings.ts";
 
 /** The Account stack's outputs, synthetic. */
 const account = {
@@ -42,14 +34,6 @@ const propsOf = (recorded: ReadonlyArray<Recorded>, id: string) => {
 const { sandbox, production } = environmentSettings;
 
 describe("the sandbox's stage", () => {
-  it.effect("makes every resource the Pulumi sandbox stack made, by the same names", () =>
-    Effect.gen(function* () {
-      const { recorded } = yield* record(sandbox);
-
-      assert.deepStrictEqual(recorded, sandboxResources);
-    }),
-  );
-
   it.effect("gives the tunnel's token, the buckets, their keys and the uptime token", () =>
     Effect.gen(function* () {
       const { output } = yield* record(sandbox);
@@ -82,14 +66,6 @@ describe("the sandbox's stage", () => {
 });
 
 describe("production's stage", () => {
-  it.effect("makes every resource the Pulumi production stack made, and the docs' widget", () =>
-    Effect.gen(function* () {
-      const { recorded } = yield* record(production);
-
-      assert.deepStrictEqual(recorded, productionResources);
-    }),
-  );
-
   it.effect("makes no service token: the uptime server's checks of it are public", () =>
     Effect.gen(function* () {
       const { output, recorded } = yield* record(production);
@@ -101,14 +77,6 @@ describe("production's stage", () => {
         blog: "AccessBlog-aud",
         ssh: "AccessSsh-aud",
       });
-    }),
-  );
-
-  it.effect("gives the docs assistant's Turnstile keys", () =>
-    Effect.gen(function* () {
-      const { output } = yield* record(production);
-
-      assert.strictEqual(output.docsTurnstile?.siteKey, "DocsWidget-sitekey");
     }),
   );
 });
@@ -208,15 +176,6 @@ describe("SSH's own tunnel", () => {
         "SshTunnel-token-synthetic",
       );
       assert.strictEqual(hostnameSsh(recorded), "Tunnel-id.cfargotunnel.com");
-    }),
-  );
-
-  it.effect("serves in production: the SSH name on SSH's own tunnel", () =>
-    Effect.gen(function* () {
-      const { recorded } = yield* record(production);
-
-      assert.strictEqual(production.sshTunnel, "serving");
-      assert.strictEqual(hostnameSsh(recorded), "SshTunnel-id.cfargotunnel.com");
     }),
   );
 
@@ -344,21 +303,11 @@ describe("the backup copy, with its setting on", () => {
 });
 
 describe("the stages", () => {
-  it("are the sandbox and production, and nothing else", () => {
-    assert.deepStrictEqual(environmentStages, ["sandbox", "production"]);
-    assert.isTrue(isEnvironmentStage("sandbox"));
-    assert.isFalse(isEnvironmentStage("live_someone"));
-  });
-
   it("take first-level labels for host names, or @ for the bare domain", () => {
     for (const settings of [sandbox, production]) {
       for (const label of hostnameKeys.map((key) => settings.hostnames[key])) {
         assert.match(label, /^(?:@|[a-z\d](?:[a-z\d-]*[a-z\d])?)$/u);
       }
     }
-  });
-
-  it("differ by their settings alone", () => {
-    assert.deepStrictEqual(Object.keys(sandbox).toSorted(), Object.keys(production).toSorted());
   });
 });

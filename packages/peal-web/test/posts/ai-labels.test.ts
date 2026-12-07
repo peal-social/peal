@@ -1,11 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import {
-  aiLabelOf,
-  aiLabelsNotice,
-  labelledFor,
-  labelledIn,
-  presetAiLabels,
-} from "#posts/ai-labels.ts";
+import { aiLabelsNotice, labelledFor, labelledIn, presetAiLabels } from "#posts/ai-labels.ts";
 import { channelOptionsOf, initialValues } from "#posts/target-options.ts";
 
 const youtube = { id: "c-youtube", platform: "youtube" } as const;
@@ -111,17 +105,6 @@ describe(presetAiLabels, () => {
       labelledFor(tiktok, values, { ...initialValues("tiktok"), disableComment: true }, new Set())
         .size,
     ).toBe(0);
-  });
-});
-
-describe(aiLabelOf, () => {
-  it("names the label of the three platforms that have one", () => {
-    expect([
-      aiLabelOf("youtube"),
-      aiLabelOf("tiktok"),
-      aiLabelOf("x"),
-      aiLabelOf("linkedin"),
-    ]).toStrictEqual(["containsSyntheticMedia", "aiGenerated", "madeWithAi", undefined]);
   });
 });
 

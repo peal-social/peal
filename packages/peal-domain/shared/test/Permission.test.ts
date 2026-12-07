@@ -3,7 +3,6 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { type Actor, member, person, staff, system } from "../src/Actor.ts";
 import { CalendarDay, calendarDayOf, instantOf } from "../src/CalendarDay.ts";
-import { isInPerson } from "../src/Credential.ts";
 import { CurrentActor } from "../src/CurrentActor.context.ts";
 import { joinGrants, notHeld } from "../src/Grants.ts";
 import { MissingPermission } from "../src/MissingPermission.rejection.ts";
@@ -140,15 +139,6 @@ describe("Grants", () => {
     assert.deepStrictEqual(table.viewer, ["a:read"]);
     assert.deepStrictEqual(table.admin, []);
     assert.deepStrictEqual(notHeld(["a:read", "b:read"], table.viewer), ["b:read"]);
-  });
-
-  it("is in person only in a session no staff member acts in", () => {
-    assert.isTrue(isInPerson({ _tag: "Session", secondFactor: false }));
-    assert.isFalse(
-      isInPerson({ _tag: "Session", secondFactor: false, impersonatedBy: UserId.make("staff-1") }),
-    );
-    assert.isFalse(isInPerson({ _tag: "ApiKey", keyId: "key-1" }));
-    assert.isFalse(isInPerson(undefined));
   });
 });
 

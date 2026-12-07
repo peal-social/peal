@@ -130,15 +130,18 @@ describe("an automation's matches", () => {
 
   it.effect("newest first, for its workspace's members only", () =>
     makeStory().story(
+      Story.clock("2026-11-30T12:00:00Z"),
       Story.given(
         automation,
         started,
-        AutomationSkipped.make({ commentId: c1, reason: "samePerson" }),
+        AutomationSkipped.make({ commentId: c2, reason: "samePerson" }),
       ),
+      Story.clock("2026-11-30T12:05:00Z"),
+      Story.given(automation, AutomationSkipped.make({ commentId: c1, reason: "samePerson" })),
       as(reader),
       Story.query(Matches, { automationId: a1 }, (rows) => {
-        if (rows.length !== 1 || rows[0]?.outcome._tag !== "Skipped")
-          throw new Error("one skipped match expected");
+        if (rows.map((row) => row.commentId).join() !== [c1, c2].join())
+          throw new Error("the later match first expected");
       }),
       as(reader, undefined, otherWs),
       Story.query(Matches, { automationId: a1 }),

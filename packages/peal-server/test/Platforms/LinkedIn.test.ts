@@ -8,7 +8,6 @@ import { MemoryCallNotes } from "../../src/Platforms/CallNotes.ts";
 import { MemoryQuotaLedger } from "../../src/Platforms/Google/Quota.ts";
 import { linkedinAdapter } from "../../src/Platforms/LinkedIn/LinkedInAdapter.ts";
 import { linkedinInbox } from "../../src/Platforms/LinkedIn/LinkedInInbox.ts";
-import { linkedinLookups } from "../../src/Platforms/LinkedIn/LinkedInLookups.ts";
 import { linkedinMetrics } from "../../src/Platforms/LinkedIn/LinkedInMetrics.ts";
 import type { LinkedInSettings } from "../../src/Platforms/LinkedIn/LinkedInSettings.ts";
 import { littleTextOf } from "../../src/Platforms/LinkedIn/LittleText.ts";
@@ -75,7 +74,6 @@ const setUp = (
     const inbox = yield* linkedinInbox(tuned).pipe(Effect.provide(context));
     // A second runner's inbox, on the same ledger.
     const elsewhere = yield* linkedinInbox(tuned).pipe(Effect.provide(context));
-    const lookups = yield* linkedinLookups(tuned).pipe(Effect.provide(context));
     if (adapter.signIn._tag !== "Redirect") return yield* Effect.die("LinkedIn signs in on a page");
     const signIn = adapter.signIn;
     const signInWith = (login: "linkedinProfile" | "linkedinPage") =>
@@ -111,7 +109,6 @@ const setUp = (
       metrics,
       inbox,
       elsewhere,
-      lookups,
       profile,
       pages,
       member,
@@ -670,17 +667,6 @@ describe("LinkedIn", () => {
         }))._tag,
         "PutOff",
       );
-    }),
-  );
-
-  it.effect("finds a page to name by the name in its address", () =>
-    Effect.gen(function* () {
-      const { lookups, page } = yield* setUp();
-      assert.deepStrictEqual(yield* lookups.organization(grantOf(page), "synthetic-company"), {
-        name: "Synthetic Company",
-        urn: "urn:li:organization:5511",
-      });
-      assert.isNull(yield* lookups.organization(grantOf(page), "nobody"));
     }),
   );
 

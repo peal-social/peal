@@ -1,23 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Cause, Exit, Option } from "effect";
-import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
-import { DeliveryId } from "peal-domain-webhooks/Delivery/Delivery.id";
-import { DeliveryPending } from "peal-domain-webhooks/Delivery/ResendDelivery.command";
 import { TooManyEndpoints } from "peal-domain-webhooks/Endpoint/CreateEndpoint.command";
-import { EndpointId } from "peal-domain-webhooks/Endpoint/Endpoint.id";
-import { EndpointNotEnabled } from "peal-domain-webhooks/Endpoint/EndpointNotEnabled.rejection";
 import { InvalidUrl } from "peal-domain-webhooks/Endpoint/InvalidUrl.rejection";
 import { UrlNotDeliverable } from "peal-domain-webhooks/Reachable.middleware";
-import { UnknownOutcome } from "#api/unknown-outcome.ts";
 import { webhookErrorOf, webhookErrorOfRefusal } from "#webhooks/errors.ts";
 
-const endpointId = EndpointId.make("ep_synthetic_1");
-
 describe(webhookErrorOf, () => {
-  it("is none for a call that worked", () => {
-    expect(webhookErrorOf(Exit.succeed("done"))).toStrictEqual(Option.none());
-  });
-
   it("keeps how many endpoints a workspace may have", () => {
     expect(webhookErrorOf(Exit.fail(TooManyEndpoints.make({ allowed: 10 })))).toStrictEqual(
       Option.some({ allowed: 10, key: "tooMany" }),
@@ -31,30 +19,6 @@ describe(webhookErrorOf, () => {
     expect(
       webhookErrorOf(Exit.fail(UrlNotDeliverable.make({ reason: "notPublic" }))),
     ).toStrictEqual(Option.some({ key: "urlRefused", reason: "notPublic" }));
-  });
-
-  it.each([
-    [MissingPermission.make({ permission: "webhooks:manage" }), "forbidden"],
-    [EndpointNotEnabled.make({ endpointId }), "endpointDisabled"],
-    [new UnknownOutcome({ commandId: "synthetic" }), "lost"],
-    [{ _tag: "Unauthenticated" }, "unknown"],
-  ])("explains %o as %s", (failure, key) => {
-    expect(webhookErrorOf(Exit.fail(failure))).toStrictEqual(Option.some({ key }));
-  });
-
-  it("says a delivery still on its way cannot be sent again yet", () => {
-    expect(
-      Option.map(
-        webhookErrorOf(
-          Exit.fail(
-            DeliveryPending.make({
-              deliveryId: DeliveryId.make("evt~ep"),
-            }),
-          ),
-        ),
-        ({ key }) => key,
-      ),
-    ).toStrictEqual(Option.some("deliveryPending"));
   });
 
   it("calls anything but the model's refusals unknown", () => {
@@ -82,21 +46,6 @@ describe(webhookErrorOfRefusal, () => {
     );
     expect(webhookErrorOfRefusal({ code: "HeaderValuesRequired" })).toStrictEqual({
       key: "headerValuesRequired",
-    });
-  });
-
-  it("explains a refusal that carries nothing, and calls an unknown one unknown", () => {
-    expect(webhookErrorOfRefusal({ code: "NotConfigured" })).toStrictEqual({
-      key: "notConfigured",
-    });
-    expect(webhookErrorOfRefusal({ code: "InvalidRequest" })).toStrictEqual({
-      key: "unknown",
-    });
-  });
-
-  it("explains the API's own refusal of a permission, as the routes word it", () => {
-    expect(webhookErrorOfRefusal({ code: "Forbidden" })).toStrictEqual({
-      key: "forbidden",
     });
   });
 

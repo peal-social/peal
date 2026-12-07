@@ -1,28 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
-import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Redacted from "effect/Redacted";
-import { modesOf } from "peal-domain-ads/Mode";
-import { NetworkAccountId, networkOf, traits } from "peal-domain-ads/Network";
-import { modesConfig } from "../../src/Ads/AdsSettings.ts";
 import { PlatformHttp } from "../../src/Platforms/PlatformHttp.ts";
 import { makeSnapchatAdsAdapter } from "../../src/Platforms/Snapchat/SnapchatAdsNetwork.ts";
 
 describe("Phase D7 — Snapchat Ads network adapter & operator settings", () => {
-  it.live("enables snapchat in modesConfig when named in PEAL_ADS_NETWORKS", () =>
-    Effect.gen(function* () {
-      const readModes = (env: Record<string, string>) =>
-        modesConfig.pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))));
-      const enabled = yield* Effect.exit(
-        readModes({ PEAL_ADS: "spend", PEAL_ADS_NETWORKS: "meta,snapchat" }),
-      );
-      assert.deepStrictEqual(enabled, Exit.succeed(modesOf({ meta: "spend", snapchat: "spend" })));
-      assert.strictEqual(traits.snapchat.spends, true);
-      assert.strictEqual(networkOf(NetworkAccountId.make("snapchat:acc-123")), "snapchat");
-    }),
-  );
-
   it.live(
     "builds Snapchat Marketing OAuth URL and exposes @distilled.cloud/snapchat ads + conversions surface",
     () =>

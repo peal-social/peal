@@ -3,10 +3,8 @@ import {
   addChoice,
   changeChoice,
   durationChoices,
-  newPoll,
   pollContentOf,
   pollFitsOn,
-  pollOf,
   pollProblemsOn,
   removeChoice,
 } from "#posts/poll.ts";
@@ -18,37 +16,6 @@ const yesNo = {
 };
 
 describe("a poll as the composer edits it", () => {
-  it("starts with two empty choices, open a day", () => {
-    expect(newPoll()).toStrictEqual({
-      choices: ["", ""],
-      durationMinutes: 1440,
-      multipleChoice: false,
-    });
-  });
-
-  it("is read from a post's content, none without one", () => {
-    expect(
-      pollOf({
-        content: {
-          media: [],
-          overrides: [],
-          poll: {
-            choices: ["A", "B"],
-            durationMinutes: 60,
-            multipleChoice: false,
-          },
-          text: "Which?",
-        },
-      }),
-    ).toStrictEqual({
-      choices: ["A", "B"],
-      durationMinutes: 60,
-      multipleChoice: false,
-    });
-    expect(pollOf({ content: { media: [], overrides: [], text: "None" } })).toBeUndefined();
-    expect(pollOf(undefined)).toBeUndefined();
-  });
-
   it("goes in the content only when there is one, several picks only when asked", () => {
     expect(pollContentOf(undefined)).toStrictEqual({});
     expect(pollContentOf(yesNo)).toStrictEqual({

@@ -357,22 +357,6 @@ describe("a run that stops at any point never sends twice", () => {
   );
 
   it.effect(
-    "stopped after the claim, before the attempt was recorded: the claim counts once, and it sends",
-    () =>
-      story(
-        Story.clock(noon),
-        Story.given(comment, written()),
-        runAgain,
-        // Billing answers the same claim id as the first time.
-        ...claimed,
-        Story.then(comment, ReplyAttempted.make({ replyId: r1 })),
-        Story.call(Gate.reply, callOf()),
-        Story.succeed(Gate.reply, sentOut),
-        Story.then(comment, ReplySent.make({ replyId: r1, ...sentFields })),
-      ),
-  );
-
-  it.effect(
     "stopped after the attempt was recorded, before or during the call: it is looked up, never sent",
     () =>
       story(

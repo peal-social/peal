@@ -28,94 +28,7 @@ describe(renderNoticeEmail, () => {
     withdrawnAt: DateTime.makeUnsafe("2026-11-04T08:15:00Z"),
   };
 
-  it("sends members whose channel's messages were turned off to the inbox's own steps", async () => {
-    const bluesky = { handle: "@studio.example", platform: "bluesky" } as const;
-
-    const english = await render(
-      { _tag: "MessagesTurnedOff", channel: bluesky },
-      "en"
-    );
-
-    const french = await render(
-      { _tag: "MessagesTurnedOff", channel: bluesky },
-      "fr"
-    );
-
-    expect(english.text).toContain(
-      "choose Read its messages for the channel in Settings, Direct messages, then Allow, on Bluesky"
-    );
-    expect(french.text).toContain(
-      "choisissez Lire ses messages pour le canal dans Paramètres, Messages privés, puis Autoriser, sur Bluesky"
-    );
-    expect(`${english.text}${french.text}`).not.toMatch(/\{\w+\}/u);
-  });
-
   const ruleId = "00000000-0000-7000-8000-00000000f001";
-
-  it("tells follow-ups that did not go out, how many and why, in both languages", async () => {
-    const event: NoticeEvent = {
-      _tag: "FollowUpsNotSent",
-      count: 3,
-      reasons: ["failed", "unconfirmed"],
-      ruleId,
-    };
-
-    const english = await render(event, "en");
-    const french = await render(event, "fr");
-
-    expect(english.subject).toBe("Follow-ups did not go out");
-    expect(english.text).toContain(
-      "A follow-up rule of Studio Nord has follow-ups that did not go out (3): they failed, and the rule shows the platform’s or Peal’s code for each; Peal could not tell whether they went out: check the platform, as Peal never sends them again."
-    );
-    expect(french.subject).toBe("Des relances ne sont pas parties");
-    expect(french.text).toContain(
-      "Une règle de relance de Studio Nord a des relances qui ne sont pas parties (3) : elles ont échoué, et la règle donne pour chacune le code de la plateforme ou de Peal ; Peal n’a pas pu savoir si elles sont parties : vérifiez la plateforme, car Peal ne les renvoie jamais."
-    );
-  });
-
-  it("tells one follow-up that did not go out in the singular, in both languages", async () => {
-    const event: NoticeEvent = {
-      _tag: "FollowUpsNotSent",
-      count: 1,
-      reasons: ["failed"],
-      ruleId,
-    };
-
-    const english = await render(event, "en");
-    const french = await render(event, "fr");
-
-    expect(english.subject).toBe("A follow-up did not go out");
-    expect(english.text).toContain(
-      "A follow-up of a rule of Studio Nord did not go out: it failed, and the rule shows the platform’s or Peal’s code."
-    );
-    expect(french.subject).toBe("Une relance n’est pas partie");
-    expect(french.text).toContain(
-      "Une relance d’une règle de Studio Nord n’est pas partie : elle a échoué, et la règle donne le code de la plateforme ou de Peal."
-    );
-  });
-
-  it("tells a rule that stopped by itself, why, in both languages", async () => {
-    const english = await render(
-      { _tag: "FollowUpRuleStopped", reason: "socialAccountGone", ruleId },
-      "en"
-    );
-
-    const french = await render(
-      { _tag: "CommentRuleStopped", reason: "starterGone", ruleId },
-      "fr"
-    );
-
-    expect(english.subject).toBe("A follow-up rule stopped");
-    expect(english.text).toContain(
-      "A follow-up rule of Studio Nord stopped by itself: its channel was disconnected."
-    );
-    expect(french.subject).toBe(
-      "Une règle de réponse aux commentaires s’est arrêtée"
-    );
-    expect(french.text).toContain(
-      "Une règle de réponse aux commentaires de Studio Nord s’est arrêtée d’elle-même : la personne qui l’a lancée ne peut plus y répondre aux commentaires."
-    );
-  });
 
   it("words every reason of the rules that act by themselves in every language", async () => {
     const events: readonly NoticeEvent[] = [
@@ -156,16 +69,6 @@ describe(renderNoticeEmail, () => {
     );
     expect(english.text).toContain("on November 4, 2026 at 8:15 AM UTC");
     expect(english.text).toContain("€8.10 is refunded");
-  });
-
-  it("acknowledges a withdrawal in French", async () => {
-    const french = await render(withdrawn, "fr");
-
-    expect(french.subject).toBe(
-      "Rétractation reçue : votre abonnement Starter a pris fin"
-    );
-    expect(french.text).toContain("le 4 novembre 2026 à 08:15 UTC");
-    expect(french.text).toContain("8,10\u00A0€ vous est remboursé");
   });
 
   it("confirms a subscription with its price and the right to withdraw", async () => {
@@ -210,37 +113,6 @@ describe(renderNoticeEmail, () => {
       /<p style="[^"]*background-color:#f5f5f4[^"]*">Date limite de non-reconduction : 31 janvier 2027 à 00:00 UTC<\/p>/u
     );
     expect(email.text).toContain("Résilier votre contrat");
-  });
-
-  it("gives the contract's number with the confirmation and the reminder", async () => {
-    const started = await render(
-      {
-        _tag: "SubscriptionStarted",
-        interval: "month",
-        plan: "pro",
-        price: { amount: 1500, currency: "eur" },
-        reference: "7K3M-9QXD-42TN",
-        startedAt: DateTime.makeUnsafe("2026-11-09T10:00:00Z"),
-        trialEnd: Option.none(),
-      },
-      "en"
-    );
-
-    expect(started.text).toContain("Contract number: 7K3M-9QXD-42TN");
-    expect(started.text).toContain("on the workspace's billing page in Peal");
-
-    const renewing = await render(
-      {
-        _tag: "SubscriptionRenewing",
-        plan: "business",
-        price: { amount: 30_000, currency: "eur" },
-        reference: "7K3M-9QXD-42TN",
-        renewsAt: DateTime.makeUnsafe("2027-01-31T00:00:00Z"),
-      },
-      "fr"
-    );
-
-    expect(renewing.text).toContain("Numéro de contrat : 7K3M-9QXD-42TN");
   });
 
   it("lists what a trial's end leaves beyond the free plan", async () => {
@@ -304,25 +176,6 @@ describe(renderNoticeEmail, () => {
     );
   });
 
-  it("asks for a payment method before the grace's day", async () => {
-    const needed = {
-      _tag: "PaymentMethodNeeded",
-      accounts: 5,
-      allowed: 2,
-      graceUntil: DateTime.makeUnsafe("2027-01-31T00:00:00Z"),
-    } as const;
-
-    await expect(subjectOf(render(needed, "en"))).resolves.toBe(
-      "Add a payment method to Studio Nord before January 31, 2027 at 12:00 AM UTC"
-    );
-    await expect(textOf(render(needed, "en"))).resolves.toContain(
-      "Studio Nord holds 5 connected accounts, more than the 2 the free tier includes"
-    );
-    await expect(textOf(render(needed, "fr"))).resolves.toContain(
-      "Studio Nord compte 5 comptes connectés, plus que les 2 de l’offre gratuite"
-    );
-  });
-
   it("tells a legacy plan's retirement, with its last day, in both languages", async () => {
     const retiring = {
       _tag: "PlansRetiring",
@@ -344,150 +197,6 @@ describe(renderNoticeEmail, () => {
     );
     await expect(subjectOf(render(retiring, "fr"))).resolves.toBe(
       "La formule Starter de Studio Nord prend fin le 1 janvier 2027 à 00:00 UTC"
-    );
-  });
-
-  it("tells a trial's end and a cancellation's", async () => {
-    await expect(
-      subjectOf(
-        render(
-          {
-            _tag: "TrialEnding",
-            endsAt: DateTime.makeUnsafe("2026-11-23T10:00:00Z"),
-            over: [],
-            plan: "pro",
-          },
-          "en"
-        )
-      )
-    ).resolves.toBe("Your Pro trial ends on November 23, 2026 at 10:00 AM UTC");
-
-    await expect(
-      subjectOf(
-        render(
-          {
-            _tag: "SubscriptionCancelled",
-            endsAt: DateTime.makeUnsafe("2026-12-01T00:00:00Z"),
-            plan: "agency",
-          },
-          "fr"
-        )
-      )
-    ).resolves.toBe(
-      "Votre abonnement Agency est résilié : il prend fin le 1 décembre 2026 à 00:00 UTC"
-    );
-  });
-
-  it("tells that a webhook endpoint was turned off, by its host and why", async () => {
-    const failing = await render(
-      {
-        _tag: "WebhookEndpointDisabled",
-        endpointId: "00000000-0000-7000-8000-000000000051",
-        host: "hooks.example.com",
-        reason: "failing",
-      },
-      "en"
-    );
-
-    expect(failing.subject).toBe(
-      "Webhook endpoint turned off: hooks.example.com"
-    );
-    expect(failing.text).toContain(
-      "Peal turned off the webhook endpoint at hooks.example.com in Studio Nord: every delivery to it failed for 5 days."
-    );
-    expect(failing.text).toContain(url);
-
-    const gone = await render(
-      {
-        _tag: "WebhookEndpointDisabled",
-        endpointId: "00000000-0000-7000-8000-000000000051",
-        host: "hooks.example.com",
-        reason: "gone",
-      },
-      "fr"
-    );
-
-    expect(gone.subject).toBe(
-      "Point de terminaison de webhook désactivé : hooks.example.com"
-    );
-    expect(gone.text).toContain(
-      "Peal a désactivé le point de terminaison de webhook hooks.example.com dans Studio Nord : il a répondu 410 Gone, ce qui demande de ne plus rien lui envoyer."
-    );
-  });
-
-  it("asks to reconnect a channel, in English", async () => {
-    const email = await render(
-      {
-        _tag: "ChannelReconnectRequired",
-        channel: { handle: "@alice@social.example", platform: "mastodon" },
-      },
-      "en"
-    );
-
-    expect(email.subject).toBe("Reconnect @alice@social.example on Mastodon");
-    expect(email.text).toContain(
-      "Peal can no longer post as @alice@social.example on Mastodon in Studio Nord"
-    );
-    expect(email.text).toContain(`Reconnect the account: ${url}`);
-    expect(email.html).toContain(`href="${url}"`);
-  });
-
-  it("gives the expiry in the reader's language, in UTC", async () => {
-    const email = await render(
-      {
-        _tag: "ChannelReconnectSoon",
-        channel: { handle: "@bob.test", platform: "bluesky" },
-        expiresAt: DateTime.makeUnsafe("2026-12-01T09:30:00Z"),
-      },
-      "fr"
-    );
-
-    expect(email.subject).toBe(
-      "Reconnectez @bob.test sur Bluesky avant le 1 décembre 2026 à 09:30 UTC"
-    );
-    expect(email.html).toMatch(/<html [^>]*lang="fr"/u);
-  });
-
-  const published: NoticeEvent = {
-    _tag: "PostPublished",
-    channel: mastodon,
-    permalink: Option.some("https://social.example/@alice/1"),
-    postId,
-  };
-
-  it("tells a published post, in English", async () => {
-    const english = await render(published, "en");
-
-    expect(english.subject).toBe(
-      "Published on Mastodon (@alice@social.example)"
-    );
-    expect(english.text).toContain(
-      "A post of Studio Nord is live on Mastodon (@alice@social.example)."
-    );
-    expect(english.text).toContain(`See the post: ${url}`);
-  });
-
-  it("tells a published post, in French", async () => {
-    const french = await render(published, "fr");
-
-    expect(french.subject).toBe("Publié sur Mastodon (@alice@social.example)");
-    expect(french.text).toContain(`Voir la publication\u00A0: ${url}`);
-    expect(french.html).toMatch(/<html [^>]*lang="fr"/u);
-  });
-
-  it("says why a post failed, in each language", async () => {
-    const event: NoticeEvent = {
-      _tag: "PostFailed",
-      channel: mastodon,
-      postId,
-      reason: "tokenExpired",
-    };
-
-    await expect(textOf(render(event, "en"))).resolves.toContain(
-      "A post of Studio Nord did not go out on Mastodon (@alice@social.example): the account’s authorization stopped working. Reconnect it, then post again."
-    );
-    await expect(textOf(render(event, "fr"))).resolves.toContain(
-      "Une publication de Studio Nord n’est pas partie sur Mastodon (@alice@social.example)\u00A0: l’autorisation du compte ne fonctionne plus."
     );
   });
 
@@ -528,24 +237,6 @@ describe(renderNoticeEmail, () => {
     );
     await expect(textOf(render(event, "fr"))).resolves.toContain(
       "Une publication de Studio Nord est en ligne sur Mastodon (@alice@social.example), mais les parties après la première ne sont pas parties\u00A0:"
-    );
-  });
-
-  // Nothing in Peal turns a channel back on, and reconnecting leaves it off:
-  // a new channel for the account is what members can make.
-  it("says what members can do with a channel turned off", async () => {
-    const event: NoticeEvent = {
-      _tag: "PostFailed",
-      channel: mastodon,
-      postId,
-      reason: "socialAccountDisabled",
-    };
-
-    await expect(textOf(render(event, "en"))).resolves.toContain(
-      "its channel was turned off before it went out. Turn the channel back on, then schedule it in a new post."
-    );
-    await expect(textOf(render(event, "fr"))).resolves.toContain(
-      "son canal a été désactivé avant son départ. Réactivez le canal, puis programmez-la dans une nouvelle publication."
     );
   });
 

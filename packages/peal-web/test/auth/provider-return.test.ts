@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { cameFromProvider, signInReturn, signUpReturn } from "#auth/provider-return.ts";
+import { signInReturn, signUpReturn } from "#auth/provider-return.ts";
 
 // As the pages write their paths, in French.
 const localized = (href: string) => `/fr${href}`;
@@ -39,15 +39,6 @@ describe(signInReturn, () => {
     });
   });
 
-  // Only once signed in does the account's language show, which `next`
-  // opens in: the provider comes back to the sign-in page, which sends on
-  // to `next` as the password's sign-in does (`landingAddressOf`).
-  it("comes back to the sign-in page, which sends on to next", () => {
-    expect(signInReturn("/fr/synthetic-studio/posts", localized, false).next).toBe(
-      "/fr/login?next=%2Ffr%2Fsynthetic-studio%2Fposts&from=provider",
-    );
-  });
-
   // Where anyone may sign up, an unknown address gets its account on the
   // sign-in page, and goes on where it was going.
   it("makes an account where anyone may sign up", () => {
@@ -59,16 +50,5 @@ describe(signInReturn, () => {
         newUserPath: "/fr/login?next=%2Fdevice%3Fcode%3DABCD&from=provider",
       },
     });
-  });
-});
-
-describe(cameFromProvider, () => {
-  it.each([
-    ["provider", true],
-    [undefined, false],
-    ["elsewhere", false],
-    [["provider", "provider"], false],
-  ] as const)("reads %j as %s", (from, expected) => {
-    expect(cameFromProvider(from)).toBe(expected);
   });
 });

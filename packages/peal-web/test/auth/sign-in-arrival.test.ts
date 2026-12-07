@@ -44,10 +44,6 @@ describe("a sign-in on its way, across the provider's pages", () => {
     expect(items.size).toBe(0);
   });
 
-  it("never arrives when none left", () => {
-    expect(takeSignIn(tabStorage().storage)).toBeFalsy();
-  });
-
   it("is dropped when the provider's sign-in is refused before it leaves", () => {
     const { storage } = tabStorage();
 

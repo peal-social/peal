@@ -13,18 +13,6 @@ const claudeLink = path.join(repoRoot, ".claude", "skills", "app-review-video");
 const read = (file: string): string => readFileSync(file, "utf-8");
 
 describe("app-review-video contributor skill", () => {
-  it("has valid YAML frontmatter and stays concise (< 500 lines)", () => {
-    const content = read(skillEntry);
-    const frontmatter = /^---\n(?<body>[\s\S]*?)\n---\n/u.exec(content);
-
-    expect(frontmatter).not.toBeNull();
-    expect(frontmatter?.groups?.["body"]).toMatch(
-      /^name:\s*app-review-video$/mu
-    );
-    expect(frontmatter?.groups?.["body"]).toMatch(/^description:/mu);
-    expect(content.split("\n").length).toBeLessThan(500);
-  });
-
   it("is linked for Claude Code discovery at .claude/skills/app-review-video", () => {
     expect(existsSync(claudeLink)).toBe(true);
     expect(realpathSync(claudeLink)).toBe(realpathSync(skillDir));

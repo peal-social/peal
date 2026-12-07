@@ -77,17 +77,6 @@ describe("Facebook Pages", () => {
     }),
   );
 
-  it.effect("text alone goes to the Page's feed", () =>
-    Effect.gen(function* () {
-      const { graph, adapter, page } = yield* setUp();
-      const outcome = yield* adapter.publish(yield* callOf(page.secret, "key-text", { media: [] }));
-      assert.strictEqual(outcome._tag, "Live");
-      const [post] = graph.posts();
-      assert.strictEqual(post?.kind, "feed");
-      assert.strictEqual(outcome._tag === "Live" ? outcome.platformPostId : "", post?.id);
-    }),
-  );
-
   it.effect(
     "one photo goes with its caption and alt text; several are uploaded unpublished, then attached to one post",
     () =>

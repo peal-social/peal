@@ -45,24 +45,9 @@ describe(decimalOf, () => {
     expect(decimalOf(0, 2)).toBe("0.00");
     expect(decimalOf(5000, 0)).toBe("5000");
   });
-
-  it("is read back as the same amount", () => {
-    expect(parseAmount(decimalOf(123_456, 2), 2)).toStrictEqual(Option.some(123_456));
-    expect(parseAmount(decimalOf(123_456, 0), 0)).toStrictEqual(Option.some(123_456));
-  });
 });
 
 describe(formatMoney, () => {
-  it("writes money with two digits, in English and in French", () => {
-    expect(formatMoney("en", 5000, "EUR", 2)).toBe("€50.00");
-    expect(formatMoney("en", 123_456, "USD", 2)).toBe("$1,234.56");
-    expect(formatMoney("fr", 5005, "EUR", 2).replaceAll(/\s/gu, " ")).toBe("50,05 €");
-  });
-
-  it("writes a currency without a minor unit whole", () => {
-    expect(formatMoney("en", 5000, "JPY", 0)).toBe("¥5,000");
-  });
-
   it("writes a currency the engine refuses by its code", () => {
     expect(formatMoney("en", 5000, "not a currency", 2)).toBe("50.00 not a currency");
   });

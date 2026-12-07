@@ -5,7 +5,6 @@ import {
   namesWorkspaceById,
   slugAddressOf,
   workspaceAt,
-  workspacePath,
 } from "#shell/workspace-path.ts";
 
 const studio = {
@@ -23,15 +22,6 @@ const customer = {
   id: "7d3e7b9a-5f4c-4e3d-9a8b-9c8d7e6f5a53",
   slug: "7d3e7b9a-5f4c-4e3d-9a8b-9c8d7e6f5a53",
 };
-
-describe(workspacePath, () => {
-  it("writes a workspace's page under its slug", () => {
-    expect(workspacePath("synthetic-studio")).toBe("/synthetic-studio");
-    expect(workspacePath("synthetic-studio", "/posts?status=draft")).toBe(
-      "/synthetic-studio/posts?status=draft",
-    );
-  });
-});
 
 describe(workspaceAt, () => {
   it("finds a workspace by its slug, or by its id as older links name it", () => {

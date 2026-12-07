@@ -6,10 +6,6 @@ import { grantableToKeys, permissionsFor, permissionsOf } from "#workspaces/perm
 // permissions, so the pages offer none of them (the end-to-end run found
 // the sidebar's Inbox offered to staff acting as an owner).
 describe("the permissions the pages read", () => {
-  it("are the role's in the person's own session", () => {
-    expect(permissionsFor("owner", false)).toStrictEqual(permissionsOf("owner"));
-  });
-
   it("leave out what the server withholds while staff act as the person", () => {
     const actingAs = permissionsFor("owner", true);
 

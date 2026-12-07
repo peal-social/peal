@@ -44,8 +44,9 @@ const groupCharge = (
 /**
  * The shares of its group's spend cap a claim crossed, from what the group
  * charged before it to what it charges after: under per-social-account
- * pricing only, and only for a cap above zero. The rule is the old
- * server's (`before * 100 < share * cap <= after * 100`).
+ * pricing only. The rule is the old server's
+ * (`before * 100 < share * cap <= after * 100`); its strict left side is what
+ * keeps a cap of zero from ever being told, since no charge is below zero.
  */
 export const capCrossings = (
   card: RateCard,
@@ -60,7 +61,6 @@ export const capCrossings = (
   const group = groupOf(meter);
   if (group === undefined || standing !== "payAsYouGo") return undefined;
   const cap = customer.spendCaps[group] ?? defaultSpendCap(card, group);
-  if (cap <= 0) return undefined;
   const before = groupCharge(period, group, meter, period.meters[meter].charge);
   const after = groupCharge(period, group, meter, chargeAfter);
   const shares = capShares.filter(

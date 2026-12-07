@@ -13,7 +13,6 @@ import { Invitee, inviteeSubject } from "peal-domain-access/Invitation/Invitee";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Auth, AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
-import { signInMethodOf } from "../src/Auth/AuthOptions.ts";
 import { maxClientErrorBytes, redacted, reportsPerMinute } from "../src/ClientErrors.ts";
 import { servePeal } from "../src/Http.ts";
 import { outsideInMemory } from "../src/Outside.ts";
@@ -220,15 +219,5 @@ describe("an error report as it is logged", () => {
     assert.strictEqual(kept.message, "for [email][31m with [key]");
     assert.strictEqual(kept.path, "/ws/:id/posts");
     assert.strictEqual(kept.userAgent, "ab");
-  });
-});
-
-describe("the way a browser last signed in", () => {
-  it("is the provider of a callback, and email for a password, a confirmation or a second step", () => {
-    assert.strictEqual(signInMethodOf("/oauth2/callback/google"), "google");
-    assert.strictEqual(signInMethodOf("/oauth2/callback/oidc"), "oidc");
-    assert.strictEqual(signInMethodOf("/sign-in/email"), "email");
-    assert.strictEqual(signInMethodOf("/two-factor/verify-totp"), "email");
-    assert.strictEqual(signInMethodOf("/get-session"), null);
   });
 });

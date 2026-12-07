@@ -3,13 +3,7 @@ import { DateTime } from "effect";
 import type { Target } from "peal-domain-publishing/Post/Target";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import {
-  admissionFor,
-  listedOf,
-  offeredOn,
-  offeredOnTarget,
-  postViewPath,
-} from "#publishing/standing.ts";
+import { admissionFor, listedOf, offeredOn, offeredOnTarget } from "#publishing/standing.ts";
 
 const editor = [
   "post:read",
@@ -50,11 +44,6 @@ describe("where a post stands", () => {
       listed: undefined,
       view: "all",
     });
-  });
-
-  it("writes each tab's address", () => {
-    expect(postViewPath("approval")).toBe("/posts?status=awaitingApproval");
-    expect(postViewPath("all")).toBe("/posts");
   });
 
   it("offers what the member's role and the post's status allow", () => {

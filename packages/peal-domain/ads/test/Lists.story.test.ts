@@ -1,10 +1,12 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, it } from "@effect/vitest";
+import * as DateTime from "effect/DateTime";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Accounts } from "../src/AdAccount/Accounts.query.ts";
 import { AdAccountDisconnected } from "../src/AdAccount/DisconnectAdAccount.command.ts";
 import { AccountFactsRecorded } from "../src/AdAccount/RecordAccountFacts.command.ts";
 import { BoostFailed } from "../src/Boost/BoostFailed.event.ts";
+import { cursorOf } from "../src/Boost/BoostIndex.ts";
 import { Boosts, InvalidCursor } from "../src/Boost/Boosts.query.ts";
 import { BoostStopped } from "../src/Boost/StopBoost.command.ts";
 import { BoostStarted } from "../src/Placement/EndCall.command.ts";
@@ -17,9 +19,11 @@ import {
   connected,
   connectionId,
   editorPermissions,
+  eur,
   metaAccount,
   now,
   otherWs,
+  postId,
   request,
   requested,
   story,
@@ -27,6 +31,19 @@ import {
 } from "./fixtures.ts";
 
 const elsewhere = { _tag: "Session", secondFactor: false } as const;
+// Where a page of the newest boost ends: after boost 2, requested a minute after `now`.
+const afterNewest = cursorOf({
+  boostId: boostId(2),
+  workspaceId: ws,
+  adAccountId,
+  postId,
+  status: "Requested",
+  committed: 2_000,
+  currency: eur,
+  startsAt: DateTime.makeUnsafe("2026-12-01T09:00:00Z"),
+  endsAt: DateTime.makeUnsafe("2026-12-08T09:00:00Z"),
+  requestedAt: DateTime.makeUnsafe("2026-11-30T09:01:00Z"),
+});
 
 describe("a workspace lists its ad accounts", () => {
   it.effect(
@@ -121,12 +138,26 @@ describe("a workspace lists its boosts", () => {
           if (
             page.entries.length !== 1 ||
             page.entries[0]?.boostId !== boostId(2) ||
-            page.cursor === null
+            page.cursor !== afterNewest
           ) {
-            throw new Error("the first page holds the newest boost and a cursor");
+            throw new Error("the first page holds the newest boost and the cursor after it");
           }
         },
         { take: 1 },
+      ),
+      Story.query(
+        Boosts,
+        { adAccountId },
+        (page) => {
+          if (
+            page.entries.length !== 1 ||
+            page.entries[0]?.boostId !== boostId(1) ||
+            page.cursor !== null
+          ) {
+            throw new Error("the next page holds the older boost, and no cursor");
+          }
+        },
+        { take: 1, after: afterNewest },
       ),
       Story.query(Boosts, {}, undefined, { after: "not-a-cursor" }),
       Story.rejected(InvalidCursor.make()),

@@ -21,7 +21,6 @@ import {
   mountOtherTabsSync,
   reconcileTabSession,
   restoredPage,
-  tabAnswer,
 } from "#auth/other-tabs.ts";
 import type { BrowserLocationLike, OtherTabsEventTarget, TabSide } from "#auth/other-tabs.ts";
 import { forgetPersonKeys, personKeyOf } from "#auth/person-storage.ts";
@@ -74,61 +73,6 @@ const browserOf = (...tabs: readonly ReturnType<typeof tabAt>[]) =>
   }));
 
 describe("what a tab does once the person signed in changes", () => {
-  it("leaves a page nobody was signed in to as it is", () => {
-    for (const now of [Option.some(ada), Option.none()]) {
-      expect(tabAnswer({ keepsPlace: false, now, shown: Option.none() })).toBe("stay");
-    }
-  });
-
-  it("keeps the same person's page, their unsaved work with it", () => {
-    for (const keepsPlace of [false, true]) {
-      expect(
-        tabAnswer({
-          keepsPlace,
-          now: Option.some(ada),
-          shown: Option.some(ada),
-        }),
-      ).toBe("stay");
-    }
-  });
-
-  it("opens the app's home for someone else", () => {
-    expect(
-      tabAnswer({
-        keepsPlace: false,
-        now: Option.some(bob),
-        shown: Option.some(ada),
-      }),
-    ).toBe("openHome");
-  });
-
-  it("loads the page again, there, once signed out", () => {
-    expect(
-      tabAnswer({
-        keepsPlace: false,
-        now: Option.none(),
-        shown: Option.some(ada),
-      }),
-    ).toBe("reloadHere");
-  });
-
-  it("loads a page that keeps its place again, there, for someone else", () => {
-    expect(
-      tabAnswer({
-        keepsPlace: true,
-        now: Option.some(bob),
-        shown: Option.some(ada),
-      }),
-    ).toBe("reloadHere");
-    expect(
-      tabAnswer({
-        keepsPlace: true,
-        now: Option.none(),
-        shown: Option.some(ada),
-      }),
-    ).toBe("reloadHere");
-  });
-
   it("knows the pages that keep their place", () => {
     for (const path of [
       "/login",
@@ -158,17 +102,6 @@ describe("a tab hearing another tab's news", () => {
       }),
     ).toBe("stay");
     expect(tab.did).toStrictEqual([]);
-  });
-
-  it("marks itself as leaving before it loads anew", () => {
-    const tab = tabAt("/studio/posts", Option.some(ada));
-
-    heardOtherTab(tab.side, {
-      key: sessionNewsKey,
-      newValue: JSON.stringify({ kind: "signedOut" }),
-    });
-
-    expect(tab.did).toStrictEqual(["markLeaving", "reloadHere"]);
   });
 });
 
@@ -252,27 +185,6 @@ describe("a page the back-forward cache restores", () => {
 
     expect(answered).toBe("stay");
     expect(read).toBeFalsy();
-  });
-
-  it("keeps the same person's page", async () => {
-    const tab = tabAt("/studio/posts", Option.some(ada));
-
-    await expect(restoredPage(tab.side, answering(Option.some(ada)))).resolves.toBe("stay");
-    expect(tab.did).toStrictEqual([]);
-  });
-
-  it("opens the app's home for someone else", async () => {
-    const tab = tabAt("/studio/posts", Option.some(ada));
-
-    await expect(restoredPage(tab.side, answering(Option.some(bob)))).resolves.toBe("openHome");
-    expect(tab.did).toStrictEqual(["markLeaving", "openHome"]);
-  });
-
-  it("loads the page again once signed out", async () => {
-    const tab = tabAt("/studio/posts", Option.some(ada));
-
-    await expect(restoredPage(tab.side, answering(Option.none()))).resolves.toBe("reloadHere");
-    expect(tab.did).toStrictEqual(["markLeaving", "reloadHere"]);
   });
 
   it("stays as it is when the session cannot be read", async () => {

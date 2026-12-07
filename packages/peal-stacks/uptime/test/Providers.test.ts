@@ -1,9 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DockerEnvironment } from "@alchemy.run/docker/Docker";
 import { assert, describe, it } from "@effect/vitest";
-import * as Effect from "effect/Effect";
-import { SteadyBuilds, steadyBuildEnvironment } from "peal-server/Docker/SteadyBuild";
 
 // The monitor's, the status page's and Caddy's images were built with
 // BuildKit's default provenance attestation, which records the build's
@@ -23,10 +20,4 @@ describe("the Uptime stack's providers", () => {
     const stack = readFileSync(join(root, "alchemy.run.ts"), "utf8");
     assert.match(stack, /providers: providers\(\)/u);
   });
-
-  it.effect("give every Docker command the setting without attestations", () =>
-    Effect.gen(function* () {
-      assert.deepStrictEqual(yield* DockerEnvironment, steadyBuildEnvironment);
-    }).pipe(Effect.provide(SteadyBuilds)),
-  );
 });

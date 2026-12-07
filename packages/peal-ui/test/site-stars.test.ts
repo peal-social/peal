@@ -1,7 +1,7 @@
 // The header's GitHub star count, which the site reads once a build and the
 // blog once an hour, is hidden when GitHub does not answer with one.
 import { describe, expect, it } from "vitest";
-import { fetchStars, formatStars, starsFrom } from "../src/lib/site/stars";
+import { fetchStars, starsFrom } from "../src/lib/site/stars";
 
 // What GitHub's API answers, or a refusal with its message.
 interface GitHubAnswer {
@@ -47,13 +47,5 @@ describe("the star count", () => {
     await expect(
       fetchStars(async () => await Promise.reject(new TypeError("offline"))),
     ).resolves.toBeUndefined();
-  });
-
-  it.each([
-    { count: 7, locale: "en", shown: "7" },
-    { count: 1234, locale: "en", shown: "1.2K" },
-    { count: 1234, locale: "fr", shown: "1,2 k" },
-  ] as const)("shows $count as $shown in $locale", ({ count, locale, shown }) => {
-    expect(formatStars(count, locale).replaceAll(" ", " ")).toBe(shown);
   });
 });

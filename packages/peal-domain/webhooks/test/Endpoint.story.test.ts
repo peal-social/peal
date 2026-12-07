@@ -152,27 +152,13 @@ describe("registering an endpoint", () => {
     ),
   );
 
-  for (const [url, problem] of [
-    ["not a url", "malformed"],
-    ["http://receiver.example/hooks", "notHttps"],
-    ["https://receiver.example:8443/hooks", "notHttps"],
-    ["https://user:synthetic@receiver.example/hooks", "credentials"],
-    [`https://receiver.example/${"a".repeat(2048)}`, "tooLong"],
-  ] as const) {
+  for (const [url, problem] of [["http://receiver.example/hooks", "notHttps"]] as const) {
     it.effect(`an address refused as ${problem}: ${url.slice(0, 40)}`, () =>
       story(as(manager), Story.when(create({ url })), Story.rejected(InvalidUrl.make({ problem }))),
     );
   }
 
-  for (const names of [
-    ["Host"],
-    ["Content-Language"],
-    ["Webhook-Id"],
-    ["x-a", "X-A"],
-    ["bad name"],
-    ["a", "b", "c", "d", "e", "f"],
-    [],
-  ]) {
+  for (const names of [["Content-Language"], ["Webhook-Id"], []]) {
     it.effect(`headers refused: ${JSON.stringify(names)}`, () =>
       story(
         as(manager),

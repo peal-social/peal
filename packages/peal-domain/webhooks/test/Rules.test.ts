@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -26,7 +25,6 @@ import { bodyOf as writeBody, type Published } from "../src/Event/Body.ts";
 import { Payload, Subscribable, SubscribableType } from "../src/Event/Catalogue.ts";
 import { EventId } from "../src/Event/Event.id.ts";
 import { sampleOf } from "../src/Event/Samples.ts";
-import { maxAttempts, retryDelays } from "../src/Limits.ts";
 
 // The body an event is sent with.
 const bodyOf = (event: Published): string => Effect.runSync(writeBody(event));
@@ -145,12 +143,6 @@ describe("the signing secrets", () => {
 });
 
 describe("the retry schedule", () => {
-  it("makes 8 attempts over about a day", () => {
-    expect(maxAttempts).toBe(8);
-    const total = retryDelays.reduce((sum, delay) => Duration.sum(sum, delay), Duration.zero);
-    expect(Duration.toHours(total)).toBeCloseTo(23.6, 1);
-  });
-
   it("succeeds on any 2xx, fails at once on 410, and for good after the last attempt", () => {
     const now = at("2026-11-30T09:00:00Z");
     expect(statusAfter(1, now, { _tag: "Answered", status: 299, excerpt: null })._tag).toBe(

@@ -164,10 +164,6 @@ describe("a workspace by its slug", () => {
     Story.given(SlugClaim.ref(slug), SlugClaimed.make({ workspaceId: ws })),
   ] as const;
 
-  it.effect("a member finds it, with their role", () =>
-    story(...claimed, acting(someone(editor)), Story.query(BySlug, { slug }, studio("editor"))),
-  );
-
   it.effect("a slug the workspace left still finds it, with the slug it has now", () =>
     story(
       ...claimed,

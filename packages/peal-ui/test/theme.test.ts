@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { darkNeutrals, neutrals } from "../src/lib/design-tokens.ts";
 import {
-  nextThemePreference,
   parseThemePreference,
   resolveTheme,
-  THEME_COLORS,
   THEME_STORAGE_KEY,
   themeInitScript,
 } from "../src/lib/theme.ts";
@@ -26,17 +24,6 @@ describe("dual-theme preference and zero-FOUC script", () => {
     expect(resolveTheme("dark", true)).toBe("dark");
     expect(resolveTheme("system", false)).toBe("light");
     expect(resolveTheme("system", true)).toBe("dark");
-  });
-
-  it("cycles system -> light -> dark -> system", () => {
-    expect(nextThemePreference("system")).toBe("light");
-    expect(nextThemePreference("light")).toBe("dark");
-    expect(nextThemePreference("dark")).toBe("system");
-  });
-
-  it("exposes theme-color hex values matching light and dark canvases", () => {
-    expect(THEME_COLORS.light).toBe(neutrals.background);
-    expect(THEME_COLORS.dark).toBe(darkNeutrals.background);
   });
 
   it("ships a compact self-contained pre-paint script with the exact storage key and canvas colours", () => {

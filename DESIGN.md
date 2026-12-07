@@ -6,7 +6,7 @@ description: "Dual-theme design system for Peal across workspace app, marketing 
 
 # Peal Design System
 
-This document is the canonical visual and interaction specification for Peal. It is kept in lockstep with [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts) and [tokens.css](packages/peal-ui/src/styles/tokens.css), and verified automatically by [tokens.test.ts](packages/peal-ui/test/tokens.test.ts) and [heights.test.ts](packages/peal-ui/test/heights.test.ts).
+This document is the canonical visual and interaction specification for Peal. It is kept in lockstep with [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts) and [tokens.css](packages/peal-ui/src/styles/tokens.css). [tokens.test.ts](packages/peal-ui/test/tokens.test.ts) checks the neutral surfaces against tokens.css and WCAG AA contrast in both modes.
 
 ## Core Principles
 

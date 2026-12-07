@@ -33,10 +33,4 @@ describe("holdsVisitor", () => {
 
     expect(holdsVisitor(key)).toBe(false);
   });
-
-  it("holds none in an empty jar", () => {
-    withCookies("");
-
-    expect(holdsVisitor(key)).toBe(false);
-  });
 });

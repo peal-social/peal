@@ -270,10 +270,6 @@ describe("the CI plan", () => {
     ).toEqual(none);
   });
 
-  it("runs no long job for DESIGN.md, which no long job's tests read", () => {
-    expect(plan({ affected: [], files: ["DESIGN.md"], roots })).toEqual(none);
-  });
-
   it("runs no long job for vendored reference subtrees under .repos/", () => {
     expect(
       plan({

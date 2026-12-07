@@ -1,12 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
 import { maxSignatureLength } from "peal-domain-publishing/Signature/CreateSignature.command";
-import {
-  defaultSignatures,
-  emptySignatureDraft,
-  signatureDetailsOf,
-  signatureDraftOf,
-} from "#signatures/draft.ts";
+import { emptySignatureDraft, signatureDetailsOf, signatureDraftOf } from "#signatures/draft.ts";
 import type { Signature } from "#signatures/draft.ts";
 import { signedContent, withSignature, withSignatureUnderLastPart } from "#signatures/insert.ts";
 
@@ -95,18 +90,6 @@ describe(signatureDraftOf, () => {
         text: kept.text,
       }),
     );
-  });
-});
-
-describe(defaultSignatures, () => {
-  it("keeps the defaults only", () => {
-    const all = [
-      signature("s1", { _tag: "workspace" }, true),
-      signature("s2", { _tag: "workspace" }, false),
-      signature("s3", { _tag: "platform", platform: "bluesky" }, true),
-    ];
-
-    expect(defaultSignatures(all).map(({ id }) => id)).toStrictEqual(["s1", "s3"]);
   });
 });
 

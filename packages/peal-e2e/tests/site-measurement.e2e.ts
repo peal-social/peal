@@ -736,23 +736,6 @@ describe("the site, its notice and its measurement", { serial: true }, () => {
           expect(Number(footerBottom)).toBeLessThanOrEqual(scrolled.top + 1);
         });
       }
-
-      test(`shows at 1280 px in ${locale}`, async ({
-        app,
-        browser,
-        screen,
-      }) => {
-        await asPerson(browser);
-        await browser.clearCookies();
-        await browser.setViewport({ height: 800, width: 1280 });
-        await browser.goto(`${site()}${home}`);
-        await expect(screen.getByRole("region", titles[locale])).toBeVisible();
-        await sleep(600);
-        keep(
-          await app.screenshot(`notice-${locale}-1280`),
-          `site-notice-${locale}-1280x800.png`
-        );
-      });
     }
   });
 

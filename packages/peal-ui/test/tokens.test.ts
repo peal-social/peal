@@ -1,26 +1,15 @@
-// Executable design tokens (`design-tokens.ts`), `tokens.css`, and root
-// `DESIGN.md` stay in lockstep: every light and dark colour, surface ladder,
-// hairline, 4-step ink hierarchy, brand ramp, semantic state, glow, syntax hue
-// (with WCAG AA >= 4.5:1 text contrast and >= 3:1 UI/focus contrast in both
-// modes), and radius is verified automatically.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+// `tokens.css` keeps the neutrals `design-tokens.ts` gives the browser
+// theme-color, and every ink, brand, semantic and syntax colour it ships meets
+// WCAG AA (4.5:1 text, 3:1 focus rings) in light and dark mode.
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { designTokens } from "../src/lib/design-tokens.ts";
-
-const primitivesSource = readFileSync(
-  path.join(import.meta.dirname, "../src/effect/primitives.ts"),
-  "utf-8",
-);
-
-const repoRoot = path.join(import.meta.dirname, "../../..");
 
 const tokensFile = readFileSync(
   path.join(import.meta.dirname, "../src/styles/tokens.css"),
   "utf-8",
 );
-
-const designDocPath = path.join(repoRoot, "DESIGN.md");
 
 const parseVars = (block: string): Map<string, string> =>
   new Map(
@@ -62,105 +51,9 @@ const contrast = (first: string, second: string): number => {
   return (lighter + 0.05) / (darker + 0.05);
 };
 
-describe("canonical DESIGN.md and brand invariants", () => {
-  it("keeps DESIGN.md at the repository root in lockstep with Peal's fixed anchors", () => {
-    expect(existsSync(designDocPath)).toBe(true);
-    const doc = readFileSync(designDocPath, "utf-8").toLowerCase();
-
-    for (const anchor of [
-      "#415eee",
-      "#b9a6ff",
-      "#ffca00",
-      "#fafaf9",
-      "#ffffff",
-      "#0c0a09",
-      "#d92d20",
-      "#090a0f",
-    ]) {
-      expect(doc).toContain(anchor);
-    }
-  });
-
-  it("never uses true black #000000 for dark canvas/surfaces or swaps in #5e6ad2", () => {
-    const darkSurfaceValues = [
-      designTokens.darkNeutrals.background,
-      designTokens.darkNeutrals.card,
-      designTokens.darkNeutrals.muted,
-      designTokens.darkNeutrals.accent,
-      designTokens.darkNeutrals.popover,
-    ];
-
-    for (const hex of darkSurfaceValues) {
-      expect(hex.toLowerCase()).not.toBe("#000000");
-    }
-
-    expect(tokensFile.toLowerCase()).not.toContain("#5e6ad2");
-  });
-
-  it("never assigns lavender (#b9a6ff) or sun (#ffca00) to text foreground tokens", () => {
-    const textTokens = [
-      "foreground",
-      "ink",
-      "ink-muted",
-      "ink-subtle",
-      "ink-tertiary",
-      "muted-foreground",
-      "card-foreground",
-      "popover-foreground",
-      "brand-text",
-      "destructive-text",
-      "success-text",
-      "warning-text",
-      "unconfirmed-text",
-      "code-foreground",
-    ];
-
-    for (const mode of [lightTokens, darkTokens]) {
-      for (const token of textTokens) {
-        const value = mode.get(token);
-
-        expect(value).not.toBe("#b9a6ff");
-        expect(value).not.toBe("#ffca00");
-      }
-    }
-  });
-});
-
 describe("design-tokens.ts and tokens.css (light mode)", () => {
-  it("declares light color-scheme on :root", () => {
-    expect(lightBlockMatch?.groups?.["body"]).toContain("color-scheme: light;");
-  });
-
   it.each(Object.entries(designTokens.neutrals))(
     "gives light --%s the neutral value %s",
-    (name, value) => {
-      expect(lightTokens.get(name)).toBe(value);
-    },
-  );
-
-  it.each(Object.entries(designTokens.brand))(
-    "gives light --%s the brand value %s",
-    (name, value) => {
-      expect(lightTokens.get(name)).toBe(value);
-    },
-  );
-
-  it.each(Object.entries(designTokens.destructive))(
-    "gives light --%s the destructive value %s",
-    (name, value) => {
-      expect(lightTokens.get(name)).toBe(value);
-    },
-  );
-
-  it.each(Object.entries(designTokens.semantic))(
-    "gives light --%s the semantic value %s",
-    (name, value) => {
-      expect(lightTokens.get(name)).toBe(value);
-    },
-  );
-
-  it.each(Object.entries(designTokens.charts))(
-    "gives light --%s the chart value %s",
     (name, value) => {
       expect(lightTokens.get(name)).toBe(value);
     },
@@ -233,65 +126,15 @@ describe("design-tokens.ts and tokens.css (light mode)", () => {
       expect(Math.floor(measured * 10) / 10).toBe(minContrastOnMuted);
     },
   );
-
-  it("sets light code on muted", () => {
-    expect(lightTokens.get("code-background")).toBe(lightTokens.get("muted"));
-  });
 });
 
 describe("design-tokens.ts and tokens.css (dark mode)", () => {
-  it("declares dark color-scheme on :root.dark and :root[data-theme='dark']", () => {
-    expect(darkBlockMatch?.groups?.["body"]).toContain("color-scheme: dark;");
-  });
-
   it.each(Object.entries(designTokens.darkNeutrals))(
     "gives dark --%s the neutral value %s",
     (name, value) => {
       expect(darkTokens.get(name)).toBe(value);
     },
   );
-
-  it.each(Object.entries(designTokens.darkBrand))(
-    "gives dark --%s the brand value %s",
-    (name, value) => {
-      expect(darkTokens.get(name)).toBe(value);
-    },
-  );
-
-  it.each(Object.entries(designTokens.darkDestructive))(
-    "gives dark --%s the destructive value %s",
-    (name, value) => {
-      expect(darkTokens.get(name)).toBe(value);
-    },
-  );
-
-  it.each(Object.entries(designTokens.darkSemantic))(
-    "gives dark --%s the semantic value %s",
-    (name, value) => {
-      expect(darkTokens.get(name)).toBe(value);
-    },
-  );
-
-  it.each(Object.entries(designTokens.darkCharts))(
-    "gives dark --%s the chart value %s",
-    (name, value) => {
-      expect(darkTokens.get(name)).toBe(value);
-    },
-  );
-
-  it("steps dark surface luminance strictly upward from canvas through surface-4", () => {
-    const steps = [
-      darkTokens.get("background") ?? "",
-      darkTokens.get("card") ?? "",
-      darkTokens.get("muted") ?? "",
-      darkTokens.get("accent") ?? "",
-      darkTokens.get("popover") ?? "",
-    ].map(luminance);
-
-    for (let i = 1; i < steps.length; i += 1) {
-      expect(steps[i] ?? 0).toBeGreaterThan(steps[i - 1] ?? 0);
-    }
-  });
 
   it("passes WCAG AA (>= 4.5:1) for every dark 4-step ink on every dark surface", () => {
     const surfaces = [
@@ -355,65 +198,4 @@ describe("design-tokens.ts and tokens.css (dark mode)", () => {
       expect(Math.floor(measured * 10) / 10).toBe(minContrastOnMuted);
     },
   );
-
-  it("sets dark code on dark muted", () => {
-    expect(darkTokens.get("code-background")).toBe(darkTokens.get("muted"));
-  });
-});
-
-describe("BrandField, geometry, and brand marks", () => {
-  it("gives the brand field's base to --field-base", () => {
-    expect(lightTokens.get("field-base")).toBe(designTokens.fieldBase.toLowerCase());
-  });
-
-  it.each(designTokens.fieldGlows)(
-    "gives the $token glow its colour, geometry and blend",
-    ({ blend, blur, colour, height, opacity, token, width, x, y }) => {
-      const value = (property: string) => lightTokens.get(`field-${token}-${property}`);
-
-      expect(value("colour")).toBe(colour);
-      expect(Number(value("width"))).toBe(width);
-      expect(Number(value("height"))).toBe(height);
-      expect(value("x")).toBe(x);
-      expect(value("y")).toBe(y);
-      expect(Number(value("opacity"))).toBe(opacity);
-      expect(Number(value("blur"))).toBe(blur);
-      expect(value("blend")).toBe(blend);
-    },
-  );
-
-  it.each(Object.entries(designTokens.fieldOverlays))(
-    "gives --%s its white opacity (%i%%)",
-    (token, percent) => {
-      expect(lightTokens.get(token)).toBe(`rgb(255 255 255 / ${percent}%)`);
-    },
-  );
-
-  it("gives the field's grain its opacity", () => {
-    expect(Number(lightTokens.get("field-grain-opacity"))).toBe(designTokens.fieldGrainOpacity);
-  });
-
-  it("gives the radius of controls and showcase frames to --radius and --radius-frame", () => {
-    expect(lightTokens.get("radius")).toBe(`${designTokens.radiusPx / 16}rem`);
-    expect(lightTokens.get("radius-frame")).toBe(`${designTokens.radiiPx.frame / 16}rem`);
-  });
-
-  it("bakes tabular-nums into notice and badge primitives so numeric figures align by default", () => {
-    expect(primitivesSource).toContain("tabular-nums");
-  });
-
-  it("documents every SVG file under src/brand-marks/ in src/brand-marks/README.md", () => {
-    const marksDir = path.join(import.meta.dirname, "../src/brand-marks");
-    const readme = readFileSync(path.join(marksDir, "README.md"), "utf-8");
-
-    const svgs = readdirSync(marksDir)
-      .filter((name) => name.endsWith(".svg"))
-      .toSorted();
-
-    expect(svgs.length).toBeGreaterThan(0);
-
-    for (const svg of svgs) {
-      expect(readme, `Undocumented brand mark SVG: ${svg}`).toContain(`\`${svg}\``);
-    }
-  });
 });

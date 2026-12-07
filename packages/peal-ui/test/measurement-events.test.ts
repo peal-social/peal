@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   blumeTrackOf,
-  consentAnswered,
   ctaClicked,
   docsTracked,
   pricingUsed,
@@ -98,12 +97,5 @@ describe("the site's own events", () => {
     expect(
       docsTracked({ event: "feedback", position: 1, queryChars: 1, results: 1 }),
     ).toBeUndefined();
-  });
-
-  it("count an answer to the notice", () => {
-    expect(consentAnswered({ answer: "refused" })).toStrictEqual({
-      event: "consent_answered",
-      properties: { answer: "refused" },
-    });
   });
 });

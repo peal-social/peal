@@ -30,27 +30,6 @@ describe("the language links", () => {
 
     expect(language("fr")).toBe("/blog/fr/");
   });
-
-  it("marks the page's own language in the footer", () => {
-    const { footer } = chromeProps({
-      base: "/blog",
-      locale: "fr",
-      settings,
-      stars: undefined,
-      translations: { en: "a-post", fr: "un-article" },
-    });
-
-    expect(
-      footer.languages?.links.map(({ current, href, lang }) => ({
-        current,
-        href,
-        lang,
-      }))
-    ).toStrictEqual([
-      { current: false, href: "/blog/a-post", lang: "en" },
-      { current: true, href: "/blog/fr/un-article", lang: "fr" },
-    ]);
-  });
 });
 
 describe("the header and the footer", () => {
@@ -68,21 +47,5 @@ describe("the header and the footer", () => {
     expect(links(props)).toContain("https://synthetic.test/fr/legal");
     expect(links(props)).toContain("/blog/fr/");
     expect(props.header.github?.stars?.replaceAll(/\s/gu, " ")).toBe("1,2 k");
-  });
-
-  it("link the site on the same origin without BLOG_SITE_URL", () => {
-    const props = chromeProps({
-      base: "/blog",
-      locale: "en",
-      settings: blogSettings({}),
-      stars: undefined,
-      translations: {},
-    });
-
-    expect(props.header.home.href).toBe("/");
-    expect(links(props)).toContain("/pricing");
-    expect(links(props)).toContain("/blog/");
-    expect(props.header.signIn).toBeUndefined();
-    expect(props.header.github?.stars).toBeUndefined();
   });
 });

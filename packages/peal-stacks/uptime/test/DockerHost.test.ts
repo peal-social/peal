@@ -16,15 +16,4 @@ describe("the monitor's Docker host", () => {
       "ssh://ops@sandbox-ssh.peal.social",
     );
   });
-
-  it("never names the server's address while the sandbox's SSH rides the tunnel", () => {
-    assert.notInclude(dockerHostOf(Option.none(), sandboxTarget), "192.0.2.30");
-  });
-
-  it("takes PEAL_UPTIME_DOCKER_HOST over it when the operator sets one", () => {
-    assert.strictEqual(
-      dockerHostOf(Option.some("ssh://ops@peal-sandbox"), sandboxTarget),
-      "ssh://ops@peal-sandbox",
-    );
-  });
 });

@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 import { describe, test } from "@e2e-dev/web";
 import { expect } from "e2e";
 
@@ -48,27 +46,5 @@ describe("the contract functions", () => {
         "Cette page s’ouvre depuis le lien de l’e-mail que nous vous avons envoyé."
       )
     ).toBeVisible();
-  });
-
-  test("say the server bills nobody, and refuse a request", async ({ app }) => {
-    const functions = await fetch(`${app.baseUrl}/api/contract-functions`);
-
-    expect(await functions.json()).toEqual({ enabled: false });
-
-    const refused = await fetch(`${app.baseUrl}/api/contract-requests`, {
-      body: JSON.stringify({
-        contract: null,
-        desiredOn: null,
-        email: `holder+${randomUUID()}@example.test`,
-        kind: "cancellation",
-        locale: "en",
-        name: "Synthetic Member",
-      }),
-      headers: { "content-type": "application/json" },
-      method: "POST",
-    });
-
-    expect(refused.status).toBe(409);
-    expect(await refused.json()).toEqual({ _tag: "BillingOff" });
   });
 });

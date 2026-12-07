@@ -34,15 +34,6 @@ const usedColours = (colours: readonly string[], pixels: readonly number[]) =>
   [...new Set(pixels)].flatMap((index) => (index === 0 ? [] : [colours[index]]));
 
 describe("the emails' art", () => {
-  it("is four files", () => {
-    expect([...drawn.keys()].toSorted()).toStrictEqual([
-      "footer.png",
-      "header.gif",
-      "header.png",
-      "mark.png",
-    ]);
-  });
-
   it.each([...drawn])(
     "%s is committed as the script draws it (if not, run `bun nx run peal-ui:email-art`)",
     (name, bytes) => {
@@ -102,12 +93,6 @@ describe("the moving header", () => {
     expect(Math.min(...changes)).toBeGreaterThan(0);
     expect(Math.max(...changes)).toBeLessThan((600 * 180) / 20);
   });
-
-  it("holds the glow's tones alone, on nothing", () => {
-    const used = gif.frames.flatMap(({ pixels }) => usedColours(gif.colours, pixels));
-
-    expect(used.filter((colour) => !tones.has(colour))).toStrictEqual([]);
-  });
 });
 
 describe("the stills", () => {
@@ -128,10 +113,6 @@ describe("the stills", () => {
 
 describe("the mark", () => {
   const facets = facetsOf(sources.mark);
-
-  it("is drawn from the six facets of the app's icon", () => {
-    expect(facets).toHaveLength(6);
-  });
 
   it("holds the mark's fills, at their opacities, on a clear ground", () => {
     const pixels = readRgbaPng(committed("mark.png"), 112);

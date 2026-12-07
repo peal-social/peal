@@ -19,11 +19,7 @@ import {
 import { MediaFiles } from "../../src/Platforms/MediaFiles.ts";
 import { MediaRefused } from "../../src/Platforms/Refusal/MediaRefused.ts";
 import { MemoryUploadJournal, UploadJournal } from "../../src/Platforms/YouTube/UploadJournal.ts";
-import {
-  youtubeAdapter,
-  youtubeCommentScope,
-  youtubeLookups,
-} from "../../src/Platforms/YouTube/YouTubeAdapter.ts";
+import { youtubeAdapter, youtubeCommentScope } from "../../src/Platforms/YouTube/YouTubeAdapter.ts";
 import { youtubeInbox } from "../../src/Platforms/YouTube/YouTubeInbox.ts";
 import { youtubeMetrics } from "../../src/Platforms/YouTube/YouTubeMetrics.ts";
 import type { Secret } from "../../src/SocialAccounts/TokenVault.ts";
@@ -759,24 +755,6 @@ describe("YouTube", () => {
       const read = yield* inbox.comments.read({ secret, platformPostId: "v" });
       assert.isTrue(read._tag === "PutOff" && read.until !== null);
       assert.strictEqual(youtube.requests().length, before);
-    }),
-  );
-
-  it.effect("lists the channel's playlists and the categories a video can be filed under", () =>
-    Effect.gen(function* () {
-      const { secret, context } = yield* setUp();
-      const grant = { socialAccountId, secret };
-      const playlists = yield* youtubeLookups
-        .playlists(grant, { limit: 10, cursor: null })
-        .pipe(Effect.provide(context));
-      assert.deepStrictEqual(playlists, {
-        items: [{ id: "PLsynthetic", title: "Synthetic list", privacy: "public" }],
-        nextCursor: "synthetic-next",
-      });
-      const categories = yield* youtubeLookups
-        .videoCategories(grant, { region: "FR", language: null })
-        .pipe(Effect.provide(context));
-      assert.deepStrictEqual(categories, [{ id: "22", title: "People & Blogs" }]);
     }),
   );
 

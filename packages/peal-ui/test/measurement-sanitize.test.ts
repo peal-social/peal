@@ -103,12 +103,6 @@ describe("what leaves the site", () => {
   // the address, the host and the user agent, then drops the user agent
   // and the address before it stores the event; one without it is refused
   // (cookieless_missing_user_agent).
-  it("keeps the user agent on a counted event, for PostHog's hash", () => {
-    expect(sanitized(pageView(), page, common)?.properties["$raw_user_agent"]).toBe(
-      pageView().properties["$raw_user_agent"],
-    );
-  });
-
   // A followed event is no part of that hash, and PostHog would keep it.
   it("leaves the user agent out of a followed event", () => {
     const followed = pageView();

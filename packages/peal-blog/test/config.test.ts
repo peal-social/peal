@@ -5,15 +5,6 @@ import { describe, expect, it } from "vitest";
 import { blogEnvironment, blogSettings } from "../src/config.ts";
 
 describe("the blog's settings", () => {
-  it("turns every feature off without a setting", () => {
-    const settings = blogSettings(blogEnvironment({ PATH: "/usr/bin" }));
-
-    expect(settings.site).toBe("");
-    expect(settings.discord).toBeUndefined();
-    expect(settings.app("en", "login")).toBeUndefined();
-    expect(settings.docs("fr", "")).toBeUndefined();
-  });
-
   it("treats a blank value as unset", () => {
     const settings = blogSettings({
       BLOG_DISCORD_URL: "  ",

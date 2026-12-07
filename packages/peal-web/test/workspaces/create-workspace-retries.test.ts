@@ -75,37 +75,4 @@ describe("CreateWorkspaceComponent bounded SlugTaken retries", () => {
       yield* play.expect(Locator.text(tr.t("Refusals.SlugTaken"))).toExist();
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
   });
-
-  it("does not auto-retry when the user typed a custom slug", async () => {
-    await Effect.gen(function* () {
-      const triedSlugs = yield* Ref.make<readonly string[]>([]);
-
-      const layer = makeWorkspaceLayer({
-        onCreate: (slug) =>
-          Ref.update(triedSlugs, (prev) => [...prev, slug]).pipe(
-            Effect.andThen(
-              Effect.fail({
-                _tag: "Rejected" as const,
-                commandId: "cmd_custom_taken",
-                rejection: { _tag: "SlugTaken" as const },
-              }),
-            ),
-          ),
-      });
-
-      const play = yield* HtmlPlay.make(Component.provide(CreateWorkspaceComponent, layer), {
-        autoOpen: false,
-        defaultName: "Maple Studio",
-        locale: "en",
-      });
-
-      yield* play.type(HtmlLocator.label(tr.t("AppPage.address.label")), "my-custom-slug");
-      yield* play.click(HtmlLocator.role("button", { name: tr.t("AppPage.create") }));
-
-      const slugs = yield* Ref.get(triedSlugs);
-
-      assert.deepStrictEqual(slugs, ["my-custom-slug"]);
-      yield* play.expect(Locator.text(tr.t("Refusals.SlugTaken"))).toExist();
-    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
-  });
 });

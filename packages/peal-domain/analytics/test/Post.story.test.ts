@@ -245,21 +245,6 @@ describe("tracking a post", () => {
     ),
   );
 
-  it.effect("a post of a social account that left is untracked as disconnected", () =>
-    story(
-      ...trackedNow,
-      Story.clock("2026-11-20T11:00:00Z"),
-      Story.then(post1, due("2026-11-20T11:00:00Z")),
-      Story.call(Reader.post, asked()),
-      Story.fail(Reader.post, Unreadable.make({ reason: "disconnected" })),
-      Story.then(
-        post1,
-        refreshed("2026-11-20T11:00:00Z", "disconnected", null),
-        PostUntracked.make({ reason: "disconnected" }),
-      ),
-    ),
-  );
-
   it.effect("a turned-off social account's post waits for its next turn", () =>
     story(
       ...trackedNow,

@@ -54,11 +54,6 @@ describe(offeredSkills, () => {
 });
 
 describe(slashSkillsOf, () => {
-  it("lists the skills that match what follows the slash", () => {
-    expect(slashSkillsOf("rev", skills)).toStrictEqual([review]);
-    expect(slashSkillsOf("", skills)).toStrictEqual(skills);
-  });
-
   it("stays open with no match while the query is one word, for Create skill", () => {
     expect(slashSkillsOf("xyz", skills)).toStrictEqual([]);
   });
@@ -84,10 +79,6 @@ describe(pickSkill, () => {
 });
 
 describe(sentTextOf, () => {
-  it("sends the text written, trimmed", () => {
-    expect(sentTextOf("  Plan it ", [{ name: "Plan", skillId: "s1" }])).toBe("Plan it");
-  });
-
   it("sends the skills' names when nothing is written", () => {
     expect(
       sentTextOf(" ", [

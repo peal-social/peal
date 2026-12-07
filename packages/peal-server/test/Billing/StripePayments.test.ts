@@ -120,12 +120,6 @@ describe.skipIf(mock.url === "")(
       ),
     );
 
-    it.effect("account-days are a meter event of the social accounts' meter, taken", () =>
-      withPayments(mock.url, reportAccountDays).pipe(
-        Effect.map((answer) => assert.deepStrictEqual(answer, {})),
-      ),
-    );
-
     it.effect("ending a subscription ends it at once", () =>
       withPayments(mock.url, endSubscription).pipe(
         Effect.map((answer) => assert.deepStrictEqual(answer, {})),

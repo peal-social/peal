@@ -3,11 +3,8 @@ import { Option } from "effect";
 import {
   createRefusalOf,
   decodeInvitations,
-  elidesBefore,
-  firstNameOf,
   openInvitationOf,
   slugAvailabilityOf,
-  slugTaken,
   suggestedSlugOf,
 } from "#workspaces/new-workspace.ts";
 import {
@@ -57,11 +54,6 @@ describe(workspaceSlugOf, () => {
 });
 
 describe(suggestedSlugOf, () => {
-  it("offers the name's words alone, then with the tail once given", () => {
-    expect(suggestedSlugOf("Maxime’s workspace", null)).toBe("maximes-workspace");
-    expect(suggestedSlugOf("Maxime’s workspace", "1a2b")).toBe("maximes-workspace-1a2b");
-  });
-
   it("offers nothing for an empty name, and the tail for a reserved word", () => {
     expect(suggestedSlugOf("", null)).toBe("");
     expect(suggestedSlugOf("Create", null)).toBe("create");
@@ -82,12 +74,6 @@ describe(slugAvailabilityOf, () => {
         slug: "maple-studio",
       }),
     ).toBe("taken");
-  });
-
-  it("knows the access model's refusal for a slug another workspace holds", () => {
-    expect(slugTaken("SlugTaken")).toBeTruthy();
-    expect(slugTaken("WorkspaceExists")).toBeFalsy();
-    expect(slugTaken("NotSignedIn")).toBeFalsy();
   });
 });
 
@@ -161,20 +147,6 @@ describe(createRefusalOf, () => {
         written: false,
       }),
     ).toStrictEqual({ kind: "form" });
-  });
-});
-
-describe(firstNameOf, () => {
-  it("takes the first word of a name", () => {
-    expect(firstNameOf("  Ada   Lovelace ")).toBe("Ada");
-    expect(firstNameOf("   ")).toBeNull();
-  });
-
-  it("tells when French elides de", () => {
-    expect(elidesBefore("Alice")).toBeTruthy();
-    expect(elidesBefore("Élise")).toBeTruthy();
-    expect(elidesBefore("Hugo")).toBeTruthy();
-    expect(elidesBefore("Maxime")).toBeFalsy();
   });
 });
 

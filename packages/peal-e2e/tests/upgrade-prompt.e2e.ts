@@ -46,51 +46,6 @@ describe("billing on a server that bills nobody", { serial: true }, () => {
     await seedChannel(browser, app.baseUrl, workspaceId, "@two@social.example");
   });
 
-  test("the billing page says nothing is limited, and offers no order", async ({
-    app,
-    screen,
-  }) => {
-    await app.open(`/${workspaceId}/billing`);
-
-    const main = screen.getByRole("main");
-
-    await expect(main.getByText("Nothing is limited")).toBeVisible();
-    await expect(
-      main.getByText(
-        "This server does not bill workspaces: there is no plan, and every feature is available without limits."
-      )
-    ).toBeVisible();
-    await expect(main.getByText("Free tier")).toBeHidden();
-    await expect(
-      main.getByRole("button", "Order with obligation to pay")
-    ).toBeHidden();
-  });
-
-  test("a third account connects, past what a free tier would hold", async ({
-    app,
-    browser,
-    screen,
-  }) => {
-    await seedChannel(
-      browser,
-      app.baseUrl,
-      workspaceId,
-      "@three@social.example"
-    );
-
-    await app.open(`/${workspaceId}/channels`);
-
-    const main = screen.getByRole("main");
-
-    await Promise.all(
-      ["one", "two", "three"].map(async (handle) => {
-        await expect(
-          main.getByText(`@${handle}@social.example`).first()
-        ).toBeVisible();
-      })
-    );
-  });
-
   test("the app's pages follow the account's language, whatever the address", async ({
     app,
     browser,

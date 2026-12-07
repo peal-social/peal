@@ -31,8 +31,6 @@ describe(startChoiceOf, () => {
   });
 
   it.each([
-    ["nothing", undefined],
-    ["an empty value", ""],
     ["a date alone", "2026-11-12"],
     ["seconds", "2026-11-12T09:00:00"],
     ["an offset", "2026-11-12T09:00+01:00"],

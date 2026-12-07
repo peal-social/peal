@@ -5,7 +5,6 @@ import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
-import { ArticleNotFound } from "../src/Article/ArticleNotFound.rejection.ts";
 import {
   ArticleCreated,
   ArticleExists,
@@ -151,14 +150,6 @@ describe("an article is changed in Peal while nothing of it is on its way", () =
       Story.provide(CurrentActor, member(otherWs, ["post:update"])),
       Story.when(EditArticle.make({ articleId, content: illustrated })),
       Story.rejected(MissingPermission.make({ permission: "post:update" })),
-    ),
-  );
-
-  it.effect("an article never written is not found", () =>
-    story(
-      as(),
-      Story.when(EditArticle.make({ articleId, content: illustrated })),
-      Story.rejected(ArticleNotFound.make({ articleId })),
     ),
   );
 

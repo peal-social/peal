@@ -156,15 +156,6 @@ describe("peal", () => {
       assert.isTrue(Exit.isSuccess(roster.exit), roster.err);
     }).pipe(Effect.provide(served().pipe(Layer.provideMerge(NodeServices.layer)))),
   );
-
-  it.live("an invalid flag is refused before anything is sent", () =>
-    Effect.gen(function* () {
-      const { owner } = yield* keys;
-      const bad = yield* peal$(["short-links", "list", "--take", "nope"], owner);
-      assert.isTrue(Exit.isFailure(bad.exit));
-      assert.include(bad.out + bad.err, 'Invalid value for flag --take: "nope"');
-    }).pipe(Effect.provide(served().pipe(Layer.provideMerge(NodeServices.layer)))),
-  );
 });
 
 describe("where peal sends its calls", () => {

@@ -41,6 +41,7 @@ import { MessageDelivery } from "../src/Conversation/MessageDelivery.saga.ts";
 import { MessageFailed } from "../src/Conversation/MessageFailed.event.ts";
 import { MessagesOff } from "../src/Conversation/MessagesOff.rejection.ts";
 import { PayloadNotSupported } from "../src/Conversation/PayloadNotSupported.rejection.ts";
+import type { RichMessagePayload } from "../src/Conversation/RichPayload.ts";
 import {
   MessagePending,
   MessageWritten,
@@ -429,6 +430,9 @@ describe("allowing an application to the workspace's messages", () => {
 
   it.effect("never through a key or an application, nor in another workspace", () =>
     makeStory().story(
+      as(manager, { _tag: "ApiKey", keyId: "key-1" }),
+      Story.when(AllowApplication.make({ workspaceId: ws, clientId: "client-synthetic" })),
+      Story.rejected(PersonRequired.make()),
       as(manager, { _tag: "OAuth", clientId: "client-synthetic" }),
       Story.when(AllowApplication.make({ workspaceId: ws, clientId: "client-synthetic" })),
       Story.rejected(PersonRequired.make()),
@@ -1087,6 +1091,46 @@ describe("rich direct message payloads (attachments, buttons, quick replies, car
       humanAgent: false,
       ...overrides,
     });
+  /** Another Instagram message, with `rich`, written, claimed and sent as `platformMessageId`; the conversation is listed already. */
+  const sentOnInstagram = (
+    messageId: typeof m1,
+    text: string,
+    rich:
+      | { readonly buttons: NonNullable<RichMessagePayload["buttons"]> }
+      | { readonly cards: NonNullable<RichMessagePayload["cards"]> },
+    platformMessageId: string,
+  ) =>
+    [
+      Story.when(SendMessage.make({ conversationId, text, ...rich })),
+      Story.then(
+        conversation,
+        MessageWritten.make({
+          messageId,
+          workspaceId: ws,
+          socialAccountId: instagram,
+          text,
+          authorId: userId,
+          humanAgent: false,
+          ...rich,
+        }),
+      ),
+      Story.then(SocialAccount.ref(instagram)),
+      Story.call(Allowance.claim, claimOf(messageId)),
+      Story.succeed(Allowance.claim, {}),
+      Story.then(conversation, MessageAttempted.make({ messageId })),
+      Story.call(Gate.sendMessage, {
+        socialAccountId: instagram,
+        conversationId,
+        messageId,
+        startedAt: at(noon),
+      }),
+      Story.succeed(Gate.sendMessage, {
+        _tag: "Sent" as const,
+        platformReplyId: platformMessageId,
+        permalink: null,
+      }),
+      Story.then(conversation, MessageSent.make({ messageId, platformMessageId })),
+    ] as const;
 
   it.effect(
     "allows attachment-only messages, buttons, quickReplies, and cards on Facebook/Instagram",
@@ -1134,6 +1178,32 @@ describe("rich direct message payloads (attachments, buttons, quick replies, car
           conversation,
           MessageSent.make({ messageId: m1, platformMessageId: "ig-rich-1" }),
         ),
+        ...sentOnInstagram(
+          m2,
+          "Pick one",
+          {
+            buttons: [
+              { type: "url", title: "Shop", url: "https://shop.peal.example" },
+              { type: "postback", title: "Talk to us", payload: "TALK" },
+            ],
+          },
+          "ig-rich-2",
+        ),
+        ...sentOnInstagram(
+          messageIdOf(conversationId, 3),
+          "",
+          {
+            cards: [
+              {
+                title: "Synthetic tee",
+                subtitle: "Organic cotton",
+                imageUrl: "https://cdn.peal.example/tee.png",
+                buttons: [{ type: "postback", title: "Buy", payload: "BUY_TEE" }],
+              },
+            ],
+          },
+          "ig-rich-3",
+        ),
       ),
   );
 
@@ -1173,8 +1243,26 @@ describe("rich direct message payloads (attachments, buttons, quick replies, car
               'Attachment type "file" is not supported on instagram. Allowed: image, video, audio.',
           }),
         ),
-        // Phone button succeeds on Facebook
+        // More than three buttons is refused, even on Facebook
         igFacts({ platform: "facebook" }),
+        Story.when(
+          SendMessage.make({
+            conversationId,
+            text: "Pick one",
+            buttons: ["A", "B", "C", "D"].map((title) => ({
+              type: "postback" as const,
+              title,
+              payload: title,
+            })),
+          }),
+        ),
+        Story.rejected(
+          PayloadNotSupported.make({
+            platform: "facebook",
+            reason: "buttons must include between 1 and 3 buttons.",
+          }),
+        ),
+        // Phone button succeeds on Facebook
         Story.when(
           SendMessage.make({
             conversationId,
@@ -1551,6 +1639,44 @@ describe("TikTok Business 48-hour and 10-message window enforcement", () => {
         : { outboundSinceLastInbound: overrides.outboundSinceLastInbound }),
     });
 
+  /** A TikTok message written, claimed and sent as `platformMessageId`; `listed` when its conversation is listed first. */
+  const sentOnTikTok = (
+    messageId: typeof m1,
+    text: string,
+    platformMessageId: string,
+    ...listed: ReadonlyArray<ConversationListed>
+  ) =>
+    [
+      Story.when(SendMessage.make({ conversationId, text })),
+      Story.then(
+        conversation,
+        MessageWritten.make({
+          messageId,
+          workspaceId: ws,
+          socialAccountId: ttAccount,
+          text,
+          authorId: userId,
+          humanAgent: true,
+        }),
+      ),
+      Story.then(SocialAccount.ref(ttAccount), ...listed),
+      Story.call(Allowance.claim, claimOf(messageId)),
+      Story.succeed(Allowance.claim, {}),
+      Story.then(conversation, MessageAttempted.make({ messageId })),
+      Story.call(Gate.sendMessage, {
+        socialAccountId: ttAccount,
+        conversationId,
+        messageId,
+        startedAt: at(noon),
+      }),
+      Story.succeed(Gate.sendMessage, {
+        _tag: "Sent" as const,
+        platformReplyId: platformMessageId,
+        permalink: null,
+      }),
+      Story.then(conversation, MessageSent.make({ messageId, platformMessageId })),
+    ] as const;
+
   it.effect(
     "blocks cold starts, enforces 48h expiry (even with humanAgent), caps consecutive outbound messages at 10, and resets after a new inbound message",
     () =>
@@ -1565,42 +1691,21 @@ describe("TikTok Business 48-hour and 10-message window enforcement", () => {
         ttFacts({ lastFromOthersAt: at("2026-11-28T11:58:00Z") }),
         Story.when(SendMessage.make({ conversationId, text: "Late reply" })),
         Story.rejected(WindowClosed.make({ closedAt: at("2026-11-30T11:57:00Z") })),
-        // 3. Inside 48 hours with 10 consecutive outbound messages already sent -> refused
+        // 3. Inside 48 hours with 9 consecutive outbound messages already sent -> the 10th goes
+        ttFacts({ lastFromOthersAt: at("2026-11-29T12:00:00Z"), outboundSinceLastInbound: 9 }),
+        ...sentOnTikTok(
+          m1,
+          "10th consecutive reply",
+          "tt-msg-10",
+          ConversationListed.make({ conversationId }),
+        ),
+        // 4. With 10 already sent -> the 11th is refused
         ttFacts({ lastFromOthersAt: at("2026-11-29T12:00:00Z"), outboundSinceLastInbound: 10 }),
         Story.when(SendMessage.make({ conversationId, text: "11th consecutive reply" })),
         Story.rejected(WindowClosed.make({ closedAt: null })),
-        // 4. Inside 48 hours with 9 outbound messages (or after new inbound resets count to 0) -> allowed
+        // 5. After a new inbound message resets the count to 0 -> allowed
         ttFacts({ lastFromOthersAt: at("2026-11-30T11:30:00Z"), outboundSinceLastInbound: 0 }),
-        Story.when(SendMessage.make({ conversationId, text: "Welcome back!" })),
-        Story.then(
-          conversation,
-          MessageWritten.make({
-            messageId: m1,
-            workspaceId: ws,
-            socialAccountId: ttAccount,
-            text: "Welcome back!",
-            authorId: userId,
-            humanAgent: true,
-          }),
-        ),
-        Story.then(SocialAccount.ref(ttAccount), ConversationListed.make({ conversationId })),
-        ...claimed,
-        Story.then(conversation, MessageAttempted.make({ messageId: m1 })),
-        Story.call(Gate.sendMessage, {
-          socialAccountId: ttAccount,
-          conversationId,
-          messageId: m1,
-          startedAt: at(noon),
-        }),
-        Story.succeed(Gate.sendMessage, {
-          _tag: "Sent" as const,
-          platformReplyId: "tt-msg-ok",
-          permalink: null,
-        }),
-        Story.then(
-          conversation,
-          MessageSent.make({ messageId: m1, platformMessageId: "tt-msg-ok" }),
-        ),
+        ...sentOnTikTok(m2, "Welcome back!", "tt-msg-ok"),
       ),
   );
 });

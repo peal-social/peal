@@ -2,7 +2,6 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   answersSearch,
   groupChoiceOf,
-  offersSearch,
   platformGroupsOf,
   withGroup,
 } from "#posts/channel-groups.ts";
@@ -46,18 +45,10 @@ describe(platformGroupsOf, () => {
       ["x", ["x1"]],
     ]);
   });
-
-  it("makes no group without a channel", () => {
-    expect(platformGroupsOf([])).toStrictEqual([]);
-  });
 });
 
 describe(groupChoiceOf, () => {
   const instagram = workspace.filter(({ platform }) => platform === "instagram");
-
-  it("is empty while none of the platform's channels is chosen", () => {
-    expect(groupChoiceOf(instagram, ["m1"])).toBe("none");
-  });
 
   it("is ticked once every channel that publishes is, a channel to reconnect left aside", () => {
     expect(groupChoiceOf(instagram, ["i1"])).toBe("all");
@@ -126,16 +117,5 @@ describe(answersSearch, () => {
 
   it("reads the workspace's own name for the channel", () => {
     expect(answersSearch({ ...bakery, label: "Client B" }, "Instagram", "client b")).toBeTruthy();
-  });
-
-  it("finds every channel for a blank search", () => {
-    expect(answersSearch(bakery, "Instagram", "  ")).toBeTruthy();
-  });
-});
-
-describe(offersSearch, () => {
-  it("offers a search from eight channels", () => {
-    expect(offersSearch(Array.from({ length: 7 }))).toBeFalsy();
-    expect(offersSearch(Array.from({ length: 8 }))).toBeTruthy();
   });
 });

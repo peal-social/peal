@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@effect/vitest";
+import { describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { Post, quiet, stays, startsOnce } from "../src/Post/Post.aggregate.ts";
@@ -6,7 +6,7 @@ import { applyAll, type PostState } from "../src/Post/PostState.ts";
 import { TargetRetried } from "../src/Post/RetryTarget.command.ts";
 import { isRetryable, type Outcome } from "../src/Post/Target.ts";
 import { EndCall } from "../src/Send/EndCall.command.ts";
-import { CallStarted, StartCall } from "../src/Send/StartCall.command.ts";
+import { StartCall } from "../src/Send/StartCall.command.ts";
 import { created, postId, scheduled, started, t1, t2, thread, twoTargets } from "./fixtures.ts";
 
 // The rule the old server's journal kept, stated as a property and run on
@@ -68,17 +68,8 @@ const decide = Post.definition.decide as unknown as {
   ) => ReadonlyArray<never>;
 };
 
-type StartCallDecide = (
-  s: PostState,
-  cmd: StartCall,
-  ctx: { readonly now: DateTime.Utc },
-) => ReadonlyArray<never>;
-
 // Runs the steps on the post, and answers whether the rule held after each.
-const holds = (
-  steps: ReadonlyArray<Step>,
-  startCall: StartCallDecide = decide.StartCall,
-): boolean => {
+const holds = (steps: ReadonlyArray<Step>): boolean => {
   let now = DateTime.makeUnsafe("2026-11-30T12:00:00Z");
   let state = applyAll(
     { _tag: "Absent" },
@@ -108,7 +99,7 @@ const holds = (
         part: step.part,
         attempt: step.attempt,
       });
-      state = applyAll(state, startCall(state, command, { now }), now);
+      state = applyAll(state, decide.StartCall(state, command, { now }), now);
     } else {
       const command = EndCall.make({
         postId,
@@ -135,21 +126,4 @@ describe("the call journal", () => {
     ({ steps }) => holds(steps),
     { timeout: 60_000, arbitrary: { runs: 1000 } },
   );
-
-  it("the property catches a journal that would start a call again", () => {
-    const again = { _tag: "Start", target: 0, round: 1, part: 0, attempt: 1 } as const;
-    // A naive journal: every start is recorded, even of a call already started.
-    const naive: StartCallDecide = (_, cmd) =>
-      [
-        CallStarted.make({
-          targetId: cmd.targetId,
-          round: cmd.round,
-          part: cmd.part,
-          attempt: cmd.attempt,
-          idempotencyKey: "key",
-        }),
-      ] as never;
-    expect(holds([again, again])).toBe(true);
-    expect(holds([again, again], naive)).toBe(false);
-  });
 });

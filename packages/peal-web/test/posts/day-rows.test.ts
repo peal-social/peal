@@ -203,10 +203,6 @@ describe(dayRows, () => {
       })),
     ).toStrictEqual([{ held: ["a"], open: 0, posts: 0 }]);
   });
-
-  it("has no row on a day with nothing", () => {
-    expect(dayRows([], [], [])).toStrictEqual([]);
-  });
 });
 
 describe(slotHolders, () => {

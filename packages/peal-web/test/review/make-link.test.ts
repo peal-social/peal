@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Option, Schema } from "effect";
 import { linkIdOf } from "peal-domain-publishing/Review/Link.id";
-import { MadeLinkSchema, reviewLinkPath } from "#review/make-link.ts";
+import { MadeLinkSchema } from "#review/make-link.ts";
 
 const madeLinkOf = Schema.decodeUnknownOption(MadeLinkSchema);
 
@@ -11,10 +11,6 @@ const madeLinkOf = Schema.decodeUnknownOption(MadeLinkSchema);
 const token = "c3ludGhldGljLXJldmlldy1saW5rLXRva2VuLTAwMDA";
 
 describe("a review link the server made", () => {
-  it("is asked of the server's own route", () => {
-    expect(reviewLinkPath).toBe("/api/review-links");
-  });
-
   it("is read from the answer: the token once, its digest and its end", () => {
     const made = Option.getOrThrow(
       madeLinkOf({

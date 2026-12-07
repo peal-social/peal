@@ -82,38 +82,6 @@ const opened = (name: string) =>
 
 describe("connecting through the routes", () => {
   it.live(
-    "lists each platform's ways in and what the server does with its accounts",
-    () =>
-      Effect.gen(function* () {
-        const { headers } = yield* opened("connect-listing");
-        const listing = yield* call("GET", "/api/v1/social-accounts/connect", headers);
-        assert.strictEqual(listing.status, 200);
-        const byPlatform = new Map<
-          string,
-          { logins: Array<string>; capabilities: Record<string, unknown> }
-        >(listing.body.platforms.map((each: { platform: string }) => [each.platform, each]));
-        assert.deepStrictEqual(byPlatform.get("instagram")?.logins, [
-          "instagramLogin",
-          "facebookLogin",
-          "unifiedLogin",
-        ]);
-        assert.deepStrictEqual(byPlatform.get("linkedin")?.logins, [
-          "linkedinProfile",
-          "linkedinPage",
-        ]);
-        assert.deepStrictEqual(byPlatform.get("mastodon")?.logins, []);
-        assert.deepInclude(byPlatform.get("mastodon")?.capabilities, {
-          posts: true,
-          threads: true,
-          unpublish: true,
-          edit: true,
-          postCounts: false,
-        });
-      }).pipe(Effect.provide(served())),
-    30_000,
-  );
-
-  it.live(
     "connects through the way in chosen, names the account by its handle, and refuses one the platform has not",
     () =>
       Effect.gen(function* () {

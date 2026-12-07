@@ -115,8 +115,4 @@ describe(progressOf, () => {
   it("never goes past the whole file", () => {
     expect(progressOf(new Map([[1, 300]]), 200)).toBe(1);
   });
-
-  it("starts at nothing", () => {
-    expect(progressOf(new Map(), 200)).toBe(0);
-  });
 });

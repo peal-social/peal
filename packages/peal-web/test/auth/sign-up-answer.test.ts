@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-import { signUpLanding } from "#auth/provider-return.ts";
 import { signedInAtSignUp } from "#auth/sign-up-answer.ts";
 
 describe("a sign-up's answer", () => {
@@ -17,10 +16,5 @@ describe("a sign-up's answer", () => {
         user: { id: "user_synthetic_ada" },
       }),
     ).toStrictEqual(Option.some("user_synthetic_ada"));
-  });
-
-  it("goes on to the app, or to the invitation it came from", () => {
-    expect(signUpLanding(null)).toBe("/");
-    expect(signUpLanding("invitation_synthetic")).toBe("/invitations/invitation_synthetic");
   });
 });

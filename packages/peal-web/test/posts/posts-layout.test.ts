@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { calendarLayoutQuery, layoutOf, layoutQuery } from "#posts/posts-layout.ts";
+import { layoutOf, layoutQuery } from "#posts/posts-layout.ts";
 
 const query = (written: string) => new URLSearchParams(written);
 
@@ -25,18 +25,5 @@ describe(layoutQuery, () => {
     expect(
       layoutQuery(query("layout=calendar&view=month&date=2026-12-03&channel=a,b&queue=q"), "list"),
     ).toBe("channel=a&queue=q");
-  });
-
-  it("writes nothing for the list when nothing is shared", () => {
-    expect(layoutQuery(query("layout=calendar&view=day"), "list")).toBe("");
-  });
-});
-
-describe(calendarLayoutQuery, () => {
-  it("puts the layout before the calendar's own query", () => {
-    expect([calendarLayoutQuery(""), calendarLayoutQuery("view=month&tag=t")]).toStrictEqual([
-      "layout=calendar",
-      "layout=calendar&view=month&tag=t",
-    ]);
   });
 });

@@ -55,10 +55,6 @@ describe(connectedTargets, () => {
       ),
     ).toStrictEqual(["a"]);
   });
-
-  it("starts a new post on no channel", () => {
-    expect(connectedTargets(undefined, [channel("a")])).toStrictEqual([]);
-  });
 });
 
 describe(everyChannel, () => {

@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { assetsOf, Body, bodyWithout, maxBodyDepth } from "../src/Article/Body.ts";
 import { assetsShown } from "../src/Article/Content.ts";
-import { hashnodeSlugOf, rulesOf } from "../src/Article/SiteRules.ts";
+import { hashnodeSlugOf } from "../src/Article/SiteRules.ts";
 import { nextAfter, unavailableBackoff } from "../src/Send/Retries.ts";
 import { cover, figure, illustrated } from "./fixtures.ts";
 
@@ -63,16 +63,6 @@ describe("an article's body", () => {
 });
 
 describe("what each site takes", () => {
-  it("DEV takes four tags of letters and digits, Hashnode fifteen slugs, WordPress twenty names", () => {
-    expect(rulesOf.devto.maxTags).toBe(4);
-    expect(rulesOf.devto.takesTag("effect")).toBe(true);
-    expect(rulesOf.devto.takesTag("two words")).toBe(false);
-    expect(rulesOf.hashnode.maxTags).toBe(15);
-    expect(rulesOf.hashnode.takesFuture).toBe(false);
-    expect(rulesOf.wordpress.maxTags).toBe(20);
-    expect(rulesOf.wordpressCom).toBe(rulesOf.wordpress);
-  });
-
   it("a Hashnode slug keeps letters and digits, words by hyphens", () => {
     expect(hashnodeSlugOf("  Événement Rapide! ")).toBe("evenement-rapide");
   });

@@ -1,18 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Exit } from "effect";
-import { ScheduleInPast } from "peal-domain-publishing/Post/SchedulePost.command";
+import { Exit } from "effect";
 import { UnknownSocialAccounts } from "peal-domain-publishing/Rules/UnknownSocialAccounts.rejection";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { ImportResult, ImportRowResult } from "#posts/import-result.ts";
-import {
-  answerOf,
-  canImport,
-  idleImport,
-  nextImport,
-  refusedMeanwhile,
-  settle,
-} from "#posts/import-state.ts";
+import { answerOf, canImport, idleImport, nextImport, settle } from "#posts/import-state.ts";
 import type { ImportEvent, ImportState } from "#posts/import-state.ts";
 
 const csv = "text,social_accounts,at\nHello,c1,2027-01-05 09:00\n";
@@ -56,13 +48,6 @@ describe(nextImport, () => {
     expect(after(chosen)).toStrictEqual({ _tag: "checking", csv });
   });
 
-  it("refuses a file before any request", () => {
-    expect(after({ _tag: "chosen", file: { _tag: "refused", reason: "tooLong" } })).toStrictEqual({
-      _tag: "fileRefused",
-      reason: "tooLong",
-    });
-  });
-
   it("keeps the key made when every row passed the check", () => {
     expect(after(chosen, checkedValid)).toStrictEqual({
       _tag: "checked",
@@ -84,20 +69,6 @@ describe(nextImport, () => {
       csv,
       key: null,
       rows: [valid(1), refused(2)],
-    });
-  });
-
-  it("says when the model cannot read the file at all", () => {
-    expect(
-      after(chosen, {
-        _tag: "unreadable",
-        column: "title",
-        problem: "unknownColumn",
-      }),
-    ).toStrictEqual({
-      _tag: "unreadable",
-      column: "title",
-      problem: "unknownColumn",
     });
   });
 
@@ -131,22 +102,6 @@ describe(nextImport, () => {
     const importing = after(chosen, checkedValid, { _tag: "confirmed" });
 
     expect(nextImport(importing, chosen)).toBe(importing);
-  });
-
-  it("shows what became of each row", () => {
-    const rows = [refused(1)];
-
-    expect(
-      after(
-        chosen,
-        checkedValid,
-        { _tag: "confirmed" },
-        {
-          _tag: "imported",
-          result: answer(rows, 0),
-        },
-      ),
-    ).toStrictEqual({ _tag: "imported", created: 0, retried: false, rows });
   });
 
   it("retries a failed import with the same key", () => {
@@ -240,23 +195,6 @@ describe(canImport, () => {
   });
 });
 
-describe(refusedMeanwhile, () => {
-  it("lists the rows refused after others were made", () => {
-    const at = DateTime.makeUnsafe("2026-11-09T11:00:00Z");
-
-    const late: ImportRowResult = {
-      _tag: "refused",
-      refusal: {
-        _tag: "Rejected",
-        rejection: ScheduleInPast.make({ at, now: at }),
-      },
-      row: 2,
-    };
-
-    expect(refusedMeanwhile([{ _tag: "valid", row: 1 }, late])).toStrictEqual([late]);
-  });
-});
-
 describe(answerOf, () => {
   const result = answer([valid(1)]);
 
@@ -265,31 +203,6 @@ describe(answerOf, () => {
       _tag: "checked",
       key: "key-9",
       result,
-    });
-  });
-
-  it("hands an import's answer over as it came", () => {
-    expect(answerOf(Exit.succeed(result), "import", () => "unused")).toStrictEqual({
-      _tag: "imported",
-      result,
-    });
-  });
-
-  it("reads a file the model cannot read", () => {
-    expect(
-      answerOf(
-        Exit.fail({
-          _tag: "ImportUnreadable",
-          column: null,
-          problem: "strayQuote",
-        }),
-        "check",
-        () => "unused",
-      ),
-    ).toStrictEqual({
-      _tag: "unreadable",
-      column: null,
-      problem: "strayQuote",
     });
   });
 

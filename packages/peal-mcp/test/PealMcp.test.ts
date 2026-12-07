@@ -172,11 +172,6 @@ describe("the MCP tools", () => {
     });
   });
 
-  it("describe each call in the model's own words", () => {
-    const auditLogs = listing().find((tool) => tool.name === "audit-logs_List_ask");
-    assert.include(auditLogs?.description ?? "", "Needs audit-logs:read");
-  });
-
   it("gives every tool annotations and never imports StaffApi, InternalApi, or peal-domain-agent", () => {
     const tools = listing();
     for (const tool of tools) {

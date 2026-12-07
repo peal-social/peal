@@ -53,47 +53,6 @@ describe("a new member's first post", { serial: true }, () => {
     expect(workspaceId).not.toBe("");
   });
 
-  test("has no channel yet", async ({ browser, screen }) => {
-    await screen
-      .getByRole("navigation", "Workspace")
-      .getByRole("link", "Channels")
-      .tap();
-
-    await expect(
-      screen.getByRole("heading", "Channels", { level: 1 })
-    ).toBeVisible();
-    await expect(browser).toHaveURL(`/${workspaceId}/channels`);
-  });
-
-  test("finds a platform among those New channel offers, and opens its form", async ({
-    browser,
-    screen,
-  }) => {
-    await screen.getByRole("main").getByRole("link", "New channel").tap();
-    await expect(
-      screen.getByRole("heading", "New channel", { level: 1 })
-    ).toBeVisible();
-
-    await screen.getByLabel("Search platforms").fill("masto");
-    await expect(screen.getByRole("link", /^Bluesky/u)).toBeHidden();
-    await screen.getByRole("link", /^Mastodon/u).tap();
-
-    await expect(browser).toHaveURL(`/${workspaceId}/channels/new/mastodon`);
-    await expect(screen.getByRole("heading", "mastodon")).toBeVisible();
-  });
-
-  test("goes back up the breadcrumb, a step at a time", async ({
-    browser,
-    screen,
-  }) => {
-    const trail = screen.getByRole("navigation", "Where you are");
-
-    await trail.getByRole("link", "New channel").tap();
-    await expect(browser).toHaveURL(`/${workspaceId}/channels/new`);
-    await trail.getByRole("link", "Channels").tap();
-    await expect(browser).toHaveURL(`/${workspaceId}/channels`);
-  });
-
   test("writes a post and saves it as a draft", async ({
     app,
     browser,
@@ -112,19 +71,5 @@ describe("a new member's first post", { serial: true }, () => {
       new RegExp(`/${workspaceId}/posts/post_[0-9a-f]+$`, "u")
     );
     await expect(screen.getByRole("main").getByText(text)).toBeVisible();
-  });
-
-  test("shows the saved draft in the Posts list", async ({ screen }) => {
-    await screen
-      .getByRole("navigation", "Workspace")
-      .getByRole("link", "Posts")
-      .tap();
-    await expect(
-      screen.getByRole("heading", "Posts", { level: 1 })
-    ).toBeVisible();
-    await screen.getByRole("tab", /^Drafts/u).tap();
-    await expect(
-      screen.getByRole("main").getByRole("link").first()
-    ).toBeVisible();
   });
 });

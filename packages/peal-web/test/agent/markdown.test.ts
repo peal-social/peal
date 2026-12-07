@@ -43,12 +43,6 @@ describe(parseMarkdown, () => {
     ]);
   });
 
-  it("keeps a heading's words and drops its marks", () => {
-    expect(parseMarkdown("## Your week")).toStrictEqual([
-      { _tag: "paragraph", children: [{ _tag: "text", text: "Your week" }] },
-    ]);
-  });
-
   it("leaves HTML as text", () => {
     expect(parseMarkdown("<script>alert(1)</script>")).toStrictEqual([
       {

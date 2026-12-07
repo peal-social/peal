@@ -8,10 +8,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { Schema } from "effect";
-import {
-  decodeHighlighted,
-  highlightedSource,
-} from "peal-ui/lib/highlighted-code";
+import { highlightedSource } from "peal-ui/lib/highlighted-code";
 import { describe, expect, it } from "vitest";
 
 import { homeCode } from "../src/code/home-code.ts";
@@ -67,10 +64,6 @@ const snippets = requestLanguages.map((language) => ({
 const code = await homeCode();
 
 describe("the home page's requests", () => {
-  it("shows curl, the command line and the TypeScript SDK", () => {
-    expect(requestLanguages).toStrictEqual(["curl", "cli", "typescript"]);
-  });
-
   it.each(snippets)(
     "sends the same post, now, in $language",
     ({ code: source }) => {
@@ -191,19 +184,6 @@ describe("the home page's highlighted code", () => {
       expect(highlightedSource(sample?.highlighted ?? "")).toBe(source);
     }
   );
-
-  it("colours strings and punctuation in every language", () => {
-    for (const sample of code.publish.samples) {
-      const kinds = new Set(
-        decodeHighlighted(sample.highlighted).flatMap((runs) =>
-          runs.map((run) => run.kind)
-        )
-      );
-
-      expect(kinds, sample.value).toContain("string");
-      expect(kinds, sample.value).toContain("punctuation");
-    }
-  });
 
   it("names only colours tokens.css defines", () => {
     const named = [

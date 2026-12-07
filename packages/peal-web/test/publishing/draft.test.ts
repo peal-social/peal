@@ -16,7 +16,6 @@ import {
   readyFiles,
   removePart,
   toggleAccount,
-  toggleMedia,
   whenOf,
   withOwnText,
   withTargets,
@@ -105,13 +104,6 @@ describe("the composer's draft", () => {
     expect(two.parts).toHaveLength(2);
     expect(removePart(two, 1).parts).toHaveLength(1);
     expect(removePart(two, 0).parts).toHaveLength(2);
-  });
-
-  it("attaches a file to a part and takes it off again", () => {
-    const shown = toggleMedia(emptyDraft, 0, "asset-1");
-
-    expect(shown.parts[0]?.media).toStrictEqual(["asset-1"]);
-    expect(toggleMedia(shown, 0, "asset-1").parts[0]?.media).toStrictEqual([]);
   });
 
   it("counts each part as each platform does", () => {

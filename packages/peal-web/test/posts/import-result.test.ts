@@ -6,13 +6,7 @@ import { MissingPermission } from "peal-domain-shared/MissingPermission.rejectio
 import { PostId } from "peal-domain-shared/Post.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import {
-  checkedResult,
-  checkResultOf,
-  createdIn,
-  importResultOf,
-  unreadableResult,
-} from "#posts/import-result.ts";
+import { checkedResult, checkResultOf, importResultOf } from "#posts/import-result.ts";
 
 // A file's rows as the screen shows them, from what the publishing model
 // reads of the file and what its check answers.
@@ -50,45 +44,6 @@ describe(checkedResult, () => {
       refusal: { _tag: "RepeatsRow", earlier: 1 },
       row: 2,
     });
-  });
-});
-
-describe(unreadableResult, () => {
-  it("keeps the cells at fault, or how many cells the row has", () => {
-    expect(
-      unreadableResult({
-        cellCount: null,
-        problems: [{ column: "at", problem: "invalid" }],
-        row: 3,
-      }),
-    ).toStrictEqual({
-      _tag: "unreadable",
-      problems: [{ column: "at", problem: "invalid" }],
-      row: 3,
-    });
-    expect(
-      unreadableResult({
-        cellCount: { expected: 3, found: 4 },
-        problems: [],
-        row: 4,
-      }),
-    ).toStrictEqual({
-      _tag: "unreadable",
-      cells: { expected: 3, found: 4 },
-      problems: [],
-      row: 4,
-    });
-  });
-});
-
-describe(createdIn, () => {
-  it("counts the posts made", () => {
-    expect(
-      createdIn([
-        { _tag: "created", postId: "p1", row: 1 },
-        { _tag: "valid", row: 2 },
-      ]),
-    ).toBe(1);
   });
 });
 

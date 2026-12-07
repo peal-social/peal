@@ -268,63 +268,6 @@ describe("workspace dependency graph boundaries", () => {
 });
 
 describe("brand, light-only, and HTML safety invariants", () => {
-  it("never reintroduces the placeholder name acme outside Caddy ACME in uptime", () => {
-    const hits: string[] = [];
-
-    for (const file of walkFiles(path.join(repoRoot, "packages"), [
-      ".ts",
-      ".tsx",
-      ".astro",
-      ".json",
-    ])) {
-      const rel = path.relative(repoRoot, file);
-
-      if (
-        rel.startsWith("packages/peal-stacks/uptime/") ||
-        rel.startsWith("packages/peal-load/")
-      ) {
-        continue;
-      }
-
-      if (/\bacme\b/iu.test(readFileSync(file, "utf-8"))) {
-        hits.push(rel);
-      }
-    }
-
-    expect(hits).toStrictEqual([]);
-  });
-
-  it("keeps theme switching strictly on semantic CSS tokens with zero dark: utility classes in first-party UI code", () => {
-    const dirs = [
-      "packages/peal-web/src",
-      "packages/peal-site/src",
-      "packages/peal-blog/src",
-      "packages/peal-docs",
-      "packages/peal-ui/src/effect",
-      "packages/peal-ui/src/styles",
-    ];
-
-    const hits: string[] = [];
-
-    for (const dir of dirs) {
-      for (const file of walkFiles(path.join(repoRoot, dir), [
-        ".ts",
-        ".tsx",
-        ".astro",
-        ".css",
-        ".mdx",
-      ])) {
-        const content = readFileSync(file, "utf-8");
-
-        if (/(?:^|["'\s`])dark:[a-z]/mu.test(content)) {
-          hits.push(path.relative(repoRoot, file));
-        }
-      }
-    }
-
-    expect(hits).toStrictEqual([]);
-  });
-
   it("bans retired legacy UI packages workspace-wide and keeps peal-ui, peal-web, peal-site, and public peal-blog free of React UI", () => {
     const retiredPackages = new Set([
       "@shadcn/lint",

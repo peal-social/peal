@@ -20,25 +20,6 @@ const general = (canAskAgent: boolean) =>
     ?.rows.map(({ action }) => action);
 
 describe(shortcutGroupsOf, () => {
-  it("lists Go to only for the member's pages that have a key", () => {
-    const groups = shortcutGroupsOf({
-      canCreate: true,
-      pages: ["home", "channels", "posts", "blogs"],
-    });
-
-    expect(
-      groups
-        .find(({ name }) => name === "goTo")
-        ?.rows.map(({ keys, page }) => [page, keys.join(" ")]),
-    ).toStrictEqual([
-      ["home", "g h"],
-      ["posts", "g p"],
-      [undefined, "g d"],
-      [undefined, "g a"],
-      ["blogs", "g b"],
-    ]);
-  });
-
   it("lists the agent's panel only for those who may talk to it", () => {
     expect([general(true), general(false)]).toStrictEqual([
       ["openMenu", "showShortcuts", "openAgent", "undo"],

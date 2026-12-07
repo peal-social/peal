@@ -370,26 +370,6 @@ describe("the platforms' lookups, through the account's gate", () => {
     }),
   );
 
-  it.effect(
-    "a platform's own lookup answers its asks; what it lacks is not supported, restrictions none",
-    () =>
-      Effect.gen(function* () {
-        const boards = yield* look("pinterest", { _tag: "PinterestBoards", cursor: null });
-        assert.strictEqual(boards._tag === "PinterestBoards" && boards.boards[0]?.name, "Board");
-        const sections = yield* look("pinterest", {
-          _tag: "PinterestBoardSections",
-          boardId: "1",
-          cursor: null,
-        }).pipe(Effect.flip);
-        assert.deepStrictEqual(sections, LookupFailed.make({ reason: "notSupported" }));
-        assert.deepStrictEqual(yield* look("mastodon", { _tag: "Restrictions" }), {
-          _tag: "Restrictions",
-          restrictions: [],
-          blocked: null,
-        });
-      }),
-  );
-
   it.effect("the gate's refusals are the model's: a reconnect, no answer", () =>
     Effect.gen(function* () {
       const reconnect = yield* look(

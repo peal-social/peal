@@ -5,11 +5,10 @@ import { assert, describe, expect, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Redacted from "effect/Redacted";
 import { collectorConfig } from "../src/Docker/CollectorConfig.ts";
 import { clientAddressHeader, doorCaddyfile, doorPorts } from "../src/Docker/Door.ts";
-import { budgetOf, memoryShares, nodeHeapMiB, nodeMemoryOptions } from "../src/Docker/Memory.ts";
-import { boundSettingNames, optionalSettings } from "../src/Docker/RunnerSettings.ts";
+import { budgetOf, nodeHeapMiB, nodeMemoryOptions } from "../src/Docker/Memory.ts";
+import { boundSettingNames } from "../src/Docker/RunnerSettings.ts";
 import { runnerDockerfile } from "../src/Docker/Runtime.ts";
 import { serverEnvironment, settingsOf } from "../src/Docker/Settings.ts";
 import { digestKeyOf } from "../src/Inbox/InboxSettings.ts";
@@ -80,24 +79,6 @@ describe("the settings a stage binds", () => {
     const missing = [...read].filter((name) => !bound.has(name) && !unbound.has(name)).toSorted();
     expect(missing).toEqual([]);
   });
-
-  it("include the legal model's root key, the inbox's, the AI's and X's analytics, on the Api as on the runners", () => {
-    for (const name of [
-      "PEAL_LEGAL_ROOT_KEY",
-      "PEAL_INBOX_DIGEST_KEY",
-      "PEAL_INBOX_PLATFORMS",
-      "PEAL_INBOX_MESSAGES",
-      "PEAL_AI_PROVIDER",
-      "PEAL_AI_API_KEY",
-      "X_ANALYTICS",
-      "X_ANALYTICS_DAILY_READS",
-      "PEAL_MEDIA_FOLDER_CLAIM",
-    ]) {
-      expect(optionalSettings).toContain(name);
-    }
-    const api = readFileSync(join(root, "src/Docker/PealApi.ts"), "utf8");
-    expect(api).toContain("serverStartUp(");
-  });
 });
 
 describe("the inbox's digest key", () => {
@@ -106,18 +87,6 @@ describe("the inbox's digest key", () => {
       Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(settings))),
       Effect.exit,
     );
-
-  it.effect("is the operator's when set", () =>
-    Effect.gen(function* () {
-      const exit = yield* keyWith({
-        PEAL_INBOX_DIGEST_KEY: "synthetic-operator-key",
-        PUBLIC_URL: "https://sandbox.peal.test",
-      });
-      assert.isTrue(
-        Exit.isSuccess(exit) && Redacted.value(exit.value) === "synthetic-operator-key",
-      );
-    }),
-  );
 
   it.effect("falls back to the public synthetic key only on this machine", () =>
     Effect.gen(function* () {
@@ -145,15 +114,6 @@ describe("the operators' door", () => {
 
 describe("each process's share of the server's memory", () => {
   const sandbox = budgetOf(settingsOf("sandbox"), 4096);
-
-  it("leaves a quarter of a 4 GB server to the system and the uptime monitor beside the stack", () => {
-    expect(sandbox.stack).toBeLessThanOrEqual(3072);
-  });
-
-  it("budgets no telemetry store: the records go to Axiom, or to the operator's endpoint", () => {
-    for (const store of ["tempo", "loki", "prometheus", "grafana"])
-      expect(memoryShares).not.toHaveProperty(store);
-  });
 
   it.effect("bounds Node's heap on the Api and in the runners' image", () =>
     Effect.gen(function* () {

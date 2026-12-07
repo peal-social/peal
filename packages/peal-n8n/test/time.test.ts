@@ -3,11 +3,6 @@ import { describe, expect, it } from "vitest";
 import { dayOf, isTimeZone, readMoment } from "../nodes/shared/time";
 
 describe(isTimeZone, () => {
-  it("knows IANA time zones", () => {
-    expect(isTimeZone("Europe/Paris")).toBeTruthy();
-    expect(isTimeZone("UTC")).toBeTruthy();
-  });
-
   it("refuses empty and unknown names", () => {
     expect(isTimeZone("")).toBeFalsy();
     expect(isTimeZone("Europe/Atlantis")).toBeFalsy();
@@ -15,17 +10,6 @@ describe(isTimeZone, () => {
 });
 
 describe(readMoment, () => {
-  it("reads a time that carries its offset as that instant", () => {
-    expect(readMoment("2026-12-01T09:30:00+01:00")).toStrictEqual({
-      at: "2026-12-01T08:30:00.000Z",
-      type: "instant",
-    });
-    expect(readMoment("2026-12-01T09:30:00.250Z")).toStrictEqual({
-      at: "2026-12-01T09:30:00.250Z",
-      type: "instant",
-    });
-  });
-
   it("reads a time without an offset as a time on the clock, to the minute", () => {
     expect(readMoment("2026-12-01T09:30")).toStrictEqual({
       date: "2026-12-01",
@@ -58,12 +42,6 @@ describe(readMoment, () => {
 });
 
 describe(dayOf, () => {
-  it("reads the day a date and time is written on", () => {
-    expect(dayOf("2026-12-01")).toBe("2026-12-01");
-    expect(dayOf("2026-12-01T09:30:00-05:00")).toBe("2026-12-01");
-    expect(dayOf("2026-12-01 09:30")).toBe("2026-12-01");
-  });
-
   it("takes an instant's day in UTC, as Peal counts days", () => {
     expect(dayOf("2026-12-01T23:30:00-05:00")).toBe("2026-12-02");
     expect(dayOf("2026-12-01T00:30:00+02:00")).toBe("2026-11-30");

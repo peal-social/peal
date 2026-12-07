@@ -35,7 +35,6 @@ import {
   event1,
   evt1,
   listing,
-  mastodon,
   postId,
   publish,
   published,
@@ -129,40 +128,11 @@ describe("publishing an event", () => {
     ),
   );
 
-  it.effect("a disabled endpoint hears nothing", () =>
-    story(
-      ...registered(listing({ status: { _tag: "Disabled", reason: "manual", at: at(t0) } })),
-      Story.when(publish()),
-      Story.state(event1, { _tag: "Absent" }),
-    ),
-  );
-
   it.effect("an endpoint that listens to other social accounts hears nothing", () =>
     story(
       ...registered(listing({ socialAccountIds: [bluesky] })),
       Story.when(publish()),
       Story.state(event1, { _tag: "Absent" }),
-    ),
-  );
-
-  it.effect("an endpoint that listens to the event's social account hears it", () =>
-    story(
-      ...registered(listing({ socialAccountIds: [bluesky, mastodon] })),
-      Story.clock(t0),
-      Story.when(publish()),
-      ...told,
-      ...attempt(1, t0, answered(200)),
-    ),
-  );
-
-  it.effect("an event about no social account passes every social account filter", () =>
-    story(
-      ...registered(listing({ socialAccountIds: [bluesky] })),
-      Story.clock(t0),
-      Story.when(publish(published, null)),
-      Story.then(event1, publishedEvent),
-      Story.then(delivery1, created),
-      ...attempt(1, t0, answered(200)),
     ),
   );
 

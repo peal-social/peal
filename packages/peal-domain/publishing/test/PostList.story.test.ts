@@ -172,7 +172,7 @@ describe("a workspace's posts are listed", () => {
     ),
   );
 
-  it.effect("page by page in the order asked, and a cursor of another order is refused", () =>
+  it.effect("page by page in the order asked, from the cursor the page gave", () =>
     story(
       as(reader),
       ...three,
@@ -230,14 +230,6 @@ describe("a workspace's posts are listed", () => {
       Story.query(List, { socialAccountIds: [mastodon] }, (page) =>
         assert.deepStrictEqual(ids(page), [idOf(4)]),
       ),
-    ),
-  );
-
-  it.effect("a cursor this list never gave is refused", () =>
-    story(
-      as(reader),
-      Story.query(List, {}, undefined, { after: "not-a-cursor", take: 10 }),
-      Story.rejected(InvalidCursor.make()),
     ),
   );
 

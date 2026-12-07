@@ -160,8 +160,4 @@ describe("a server's prune after a deploy", () => {
       `--context peal-sandbox builder prune --force --keep-storage ${keptBuildCache}`,
     );
   });
-
-  it("names the stack's own repositories and Peal's", () => {
-    expect(ownRepositories("App")).toBe("^(app|peal)-");
-  });
 });

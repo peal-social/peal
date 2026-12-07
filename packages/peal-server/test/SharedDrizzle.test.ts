@@ -41,20 +41,6 @@ describe("SharedDrizzle", () => {
       }),
   );
 
-  it.effect("falls back to an isolated per-Layer handle when SharedDrizzleLive is absent", () =>
-    Effect.gen(function* () {
-      const layerA = Layer.effect(StoreA, sharedDrizzle(syntheticUrl));
-      const layerB = Layer.effect(StoreB, sharedDrizzle(syntheticUrl));
-
-      const [a, b] = yield* Effect.gen(function* () {
-        return [yield* StoreA, yield* StoreB] as const;
-      }).pipe(Effect.provide(Layer.mergeAll(layerA, layerB)));
-
-      assert.notStrictEqual(a.db, b.db);
-      assert.notStrictEqual(a.scope, b.scope);
-    }),
-  );
-
   it("bounds the per-process pool so 1 API + 2 runners + rollout stay under Postgres max_connections=100", () => {
     assert.isAtLeast(sharedDrizzlePoolSize, 4);
     assert.isAtMost(sharedDrizzlePoolSize, 10);

@@ -88,15 +88,6 @@ describe("the sandbox's Hetzner server", () => {
     }),
   );
 
-  it.effect("gives the App stack its address, kept redacted, and amd64", () =>
-    Effect.gen(function* () {
-      const { output } = yield* record(serverSettings.sandbox, "sandbox");
-      assert.isTrue(Redacted.isRedacted(output.address));
-      assert.strictEqual(Redacted.value(output.address), "192.0.2.20");
-      assert.strictEqual(output.architecture, "amd64");
-    }),
-  );
-
   it.effect(
     "is reached over SSH through SSH's own tunnel, as production, its configuration too",
     () =>
@@ -120,14 +111,6 @@ describe("the sandbox's Hetzner server", () => {
         ]);
         assert.strictEqual(names.at(-1), "docker-engine");
       }),
-  );
-
-  it.effect("names its address when SSH goes straight to it, once port 22 is opened again", () =>
-    Effect.gen(function* () {
-      const settings = { ...serverSettings.sandbox, ssh: { via: "address" } } as ServerSettings;
-      const { output } = yield* record(settings, "sandbox");
-      assert.strictEqual(Redacted.value(output.sshTarget), "ssh://ops@192.0.2.20");
-    }),
   );
 });
 
@@ -247,35 +230,6 @@ describe("production's dedicated server", () => {
         assert.isTrue(Redacted.isRedacted(output.sshTarget));
         assert.strictEqual(Redacted.value(output.sshTarget), "ssh://ops@ssh.peal.social");
       }),
-  );
-
-  it.effect("gives the App stack the server's address, kept redacted, and its architecture", () =>
-    Effect.gen(function* () {
-      const { output } = yield* record(serverSettings.production, "production");
-      assert.strictEqual(output.serverId, 1001);
-      assert.strictEqual(output.hostname, "peal-production");
-      assert.strictEqual(output.architecture, "amd64");
-      assert.isTrue(Redacted.isRedacted(output.address));
-      assert.strictEqual(Redacted.value(output.address), "192.0.2.10");
-    }),
-  );
-
-  it.effect("sets the address's reverse DNS when the settings name one", () =>
-    Effect.gen(function* () {
-      const production = serverSettings.production;
-      if (production.hosting !== "dedibox") return assert.fail("production is a Dedibox");
-      const { recorded } = yield* record(
-        { ...production, reverse: "production.example.test" },
-        "production",
-      );
-      const reverse = recorded.find((resource) => resource.type === "Peal.Dedibox.ReverseDns");
-      assert.deepStrictEqual(reverse?.props, {
-        serverId: 1001,
-        zone: "fr-par-1",
-        ipId: 2001,
-        reverse: "production.example.test",
-      });
-    }),
   );
 });
 

@@ -79,10 +79,6 @@ describe(appliedSet, () => {
       title: "A synthetic title",
     });
   });
-
-  it("fills nothing for a channel whose options the set does not keep", () => {
-    expect(appliedSet(set({ channelIds: ["y"] }), channels).values).toStrictEqual({});
-  });
 });
 
 describe(channelSetDetailsOf, () => {

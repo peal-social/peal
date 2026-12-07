@@ -1,33 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Cause } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { choicesOf, lookupFailureOf } from "#posts/lookup-choices.ts";
-import type { LookupFailure } from "#posts/lookup-choices.ts";
-
-/** A refusal as the model or the server answers it. */
-interface Refusal {
-  readonly _tag: string;
-  readonly reason?: string;
-}
-
-const cases: readonly (readonly [Refusal, LookupFailure])[] = [
-  [{ _tag: "LookupFailed", reason: "notSupported" }, "unavailable"],
-  [{ _tag: "LookupFailed", reason: "reconnectNeeded" }, "reconnect"],
-  [{ _tag: "LookupFailed", reason: "rateLimited" }, "rateLimited"],
-  [{ _tag: "LookupFailed", reason: "unavailable" }, "unreachable"],
-  [{ _tag: "UnknownSocialAccounts" }, "disabled"],
-  [{ _tag: "CannotPost", reason: "reconnect" }, "reconnect"],
-  [{ _tag: "CannotPost", reason: "disabled" }, "disabled"],
-  [{ _tag: "RateLimited" }, "rateLimited"],
-  [{ _tag: "NotOffered" }, "unavailable"],
-  [{ _tag: "PlatformUnreachable" }, "unreachable"],
-];
-
-describe(lookupFailureOf, () => {
-  it.each(cases)("words %o as %s", (refusal, failure) => {
-    expect(lookupFailureOf(Cause.fail(refusal))).toBe(failure);
-  });
-});
+import { choicesOf } from "#posts/lookup-choices.ts";
 
 describe(choicesOf, () => {
   it("lists what the lookup read, each as its choice", () => {

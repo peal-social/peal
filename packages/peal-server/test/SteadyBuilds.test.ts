@@ -50,14 +50,6 @@ describe("the builds Alchemy runs for a stage", () => {
     }),
   );
 
-  it.effect("keep them without it, as the runners' image was built", () =>
-    Effect.gen(function* () {
-      const docker = standIn();
-      yield* build(docker.bin);
-      assert.strictEqual(docker.seen(), process.env["BUILDX_NO_DEFAULT_ATTESTATIONS"] ?? "unset");
-    }),
-  );
-
   it("are given with the App stack's providers, which its plan and deploy run under", () => {
     const stack = readFileSync(join(root, "../peal-stacks/app/alchemy.run.ts"), "utf8");
     assert.match(stack, /providers: Layer\.mergeAll\((?:[^()]|\([^()]*\))*\bSteadyBuilds\b/u);

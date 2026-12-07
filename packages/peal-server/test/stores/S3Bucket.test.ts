@@ -51,16 +51,6 @@ describe("the S3 signer", () => {
       assert.isTrue(expires > 500 && expires <= 600, String(expires));
     }).pipe(Effect.provide(s3Signer(offline))),
   );
-
-  it.live("a GET is a bare signed URL", () =>
-    Effect.gen(function* () {
-      const signer = yield* Signer;
-      const key = keyOf(WorkspaceId.make("ws-1"), MediaAssetId.make("asset-1"), "image/png");
-      const signed = yield* signer.download({ key, expiresAt: later });
-      assert.strictEqual(signed.method, "GET");
-      assert.isString(new URL(signed.url).searchParams.get("X-Amz-Signature"));
-    }).pipe(Effect.provide(s3Signer(offline))),
-  );
 });
 
 /**

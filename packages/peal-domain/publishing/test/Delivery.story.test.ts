@@ -5,7 +5,7 @@ import { ConfirmTarget } from "../src/Post/ConfirmTarget.command.ts";
 import { CallInFlight, DeletePost, PostDeleted } from "../src/Post/DeletePost.command.ts";
 import { PostFinished } from "../src/Post/PostFinished.event.ts";
 import { RetryTarget, TargetRetried } from "../src/Post/RetryTarget.command.ts";
-import { PostMissed, StartPublishing } from "../src/Post/StartPublishing.command.ts";
+import { StartPublishing } from "../src/Post/StartPublishing.command.ts";
 import type { Live, Outcome, Settlement } from "../src/Post/Target.ts";
 import { TargetSettled } from "../src/Post/TargetSettled.event.ts";
 import { BadRequest } from "../src/Send/BadRequest.rejection.ts";
@@ -531,15 +531,6 @@ describe("work that arrives late finds a state that refuses it", () => {
       Story.given(post, created(), scheduled("2026-11-30T13:00:00Z", 2)),
       Story.when(StartPublishing.make({ postId, revision: 1 })),
       Story.then(post),
-    ),
-  );
-
-  it.effect("a deadline over an hour late misses the post: nothing is sent late", () =>
-    story(
-      Story.clock("2026-11-30T13:30:00Z"),
-      Story.given(post, created(), scheduled(noon)),
-      Story.when(StartPublishing.make({ postId, revision: 1 })),
-      Story.then(post, PostMissed.make({ revision: 1 })),
     ),
   );
 

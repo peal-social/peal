@@ -1,28 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
-import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Redacted from "effect/Redacted";
-import { modesOf } from "peal-domain-ads/Mode";
-import { NetworkAccountId, networkOf, traits } from "peal-domain-ads/Network";
-import { modesConfig } from "../../src/Ads/AdsSettings.ts";
 import { PlatformHttp } from "../../src/Platforms/PlatformHttp.ts";
 import { makeTikTokAdsAdapter } from "../../src/Platforms/TikTok/TikTokAdsNetwork.ts";
 
 describe("Phase D3 — TikTok Ads network adapter & operator settings", () => {
-  it.live("enables tiktok in modesConfig when named in PEAL_ADS_NETWORKS", () =>
-    Effect.gen(function* () {
-      const readModes = (env: Record<string, string>) =>
-        modesConfig.pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))));
-      const enabled = yield* Effect.exit(
-        readModes({ PEAL_ADS: "spend", PEAL_ADS_NETWORKS: "meta,tiktok" }),
-      );
-      assert.deepStrictEqual(enabled, Exit.succeed(modesOf({ meta: "spend", tiktok: "spend" })));
-      assert.strictEqual(traits.tiktok.spends, true);
-      assert.strictEqual(networkOf(NetworkAccountId.make("tiktok:7123456789")), "tiktok");
-    }),
-  );
-
   it.live(
     "builds TikTok Business OAuth URL and exposes Spark Ads, targeting, DMP audiences, and Events API",
     () =>

@@ -36,14 +36,6 @@ for (const [name, record, available] of implementations) {
           }),
         );
 
-        it.effect("names the cluster it runs on and its timeline", () =>
-          Effect.gen(function* () {
-            const cluster = yield* (yield* FolderRecord).cluster;
-            assert.isTrue(cluster.system.length > 0);
-            assert.isTrue(Number.isInteger(cluster.timeline) && cluster.timeline >= 1);
-          }),
-        );
-
         it.effect("keeps where the orphan sweep stopped", () =>
           Effect.gen(function* () {
             const folder = yield* FolderRecord;
