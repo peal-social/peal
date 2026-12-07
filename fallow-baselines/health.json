@@ -5727,11 +5727,6 @@
         "count": 1
       }
     },
-    "scripts/release.ts": {
-      "file_lines_moderate": {
-        "count": 1
-      }
-    },
     "scripts/repo-invariants.test.ts": {
       "complexity_high": {
         "count": 1
@@ -13759,11 +13754,6 @@
         "count": 1
       },
       "crap_high": {
-        "count": 1
-      }
-    },
-    "scripts/release.ts\u0000<file>": {
-      "file_lines_moderate": {
         "count": 1
       }
     },

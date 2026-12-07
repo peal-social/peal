@@ -4,14 +4,12 @@ import path from "node:path";
 
 import {
   changesFrom,
-  nextVersion,
   parseReleaseArguments,
   pending,
   releasables,
   releasableNamed,
-  sectionOf,
-  withSection,
 } from "./release.ts";
+import { nextVersion, sectionOf, withSection } from "./semver.ts";
 
 const changelog = `# peal-sdk
 

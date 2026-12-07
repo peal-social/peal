@@ -17,9 +17,15 @@ import { appendFile } from "node:fs/promises";
 import path from "node:path";
 
 import { $ } from "bun";
-import { Schema } from "effect";
 
-import { nextVersion, sectionOf } from "./release.ts";
+import type { JsonObject, JsonValue } from "./json.ts";
+import {
+  isJsonArray,
+  isJsonObject,
+  isJsonString,
+  parseJsonObject,
+} from "./json.ts";
+import { nextVersion, sectionOf } from "./semver.ts";
 
 export const jobs = ["e2e", "blog", "n8n"] as const;
 
@@ -353,13 +359,72 @@ export interface N8nSide {
   readonly changelog: string;
 }
 
-const decodeN8nFields = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown))
-);
+const optionalStringArray = (
+  value: JsonValue | undefined,
+  label: string
+): readonly string[] | undefined => {
+  if (value === undefined) {
+    return undefined;
+  }
 
-const decodeN8nVersion = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Struct({ version: Schema.String }))
-);
+  if (!isJsonArray(value)) {
+    throw new TypeError(`${label} must be an array of strings`);
+  }
+
+  const out: string[] = [];
+
+  for (const item of value) {
+    if (!isJsonString(item)) {
+      throw new TypeError(`${label} must contain only strings`);
+    }
+
+    out.push(item);
+  }
+
+  return out;
+};
+
+const optionalStringMap = (
+  value: JsonValue | undefined,
+  label: string
+): Readonly<Record<string, string>> | undefined => {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (!isJsonObject(value)) {
+    throw new TypeError(`${label} must be a string record`);
+  }
+
+  const out: Record<string, string> = {};
+
+  for (const [key, entry] of Object.entries(value)) {
+    if (!isJsonString(entry)) {
+      throw new TypeError(`${label}.${key} must be a string`);
+    }
+
+    out[key] = entry;
+  }
+
+  return out;
+};
+
+const decodeN8nFields = (text: string): JsonObject =>
+  parseJsonObject(text, "n8n package.json");
+
+interface DecodedN8nVersion {
+  readonly version: string;
+}
+
+const decodeN8nVersion = (text: string): DecodedN8nVersion => {
+  const { version } = parseJsonObject(text, "n8n package.json");
+
+  if (!isJsonString(version)) {
+    throw new TypeError("n8n package.json must have a string version");
+  }
+
+  return { version };
+};
 
 /** package.json without the fields npm's users never get: its version and its tools. */
 const runtimeFields = (manifest: string): string =>
@@ -421,30 +486,67 @@ export const n8nUnreleased = (
     : undefined;
 };
 
-const decodeProjectJson = Schema.decodeUnknownSync(
-  Schema.fromJsonString(
-    Schema.Struct({
-      implicitDependencies: Schema.optional(Schema.Array(Schema.String)),
-      name: Schema.String,
-    })
-  )
-);
+interface DecodedProjectJson {
+  readonly implicitDependencies?: readonly string[];
+  readonly name: string;
+}
 
-const DependencyMapSchema = Schema.optional(
-  Schema.Record(Schema.String, Schema.String)
-);
+const decodeProjectJson = (text: string): DecodedProjectJson => {
+  const { implicitDependencies: rawDeps, name } = parseJsonObject(
+    text,
+    "project.json"
+  );
 
-const decodePackageJson = Schema.decodeUnknownSync(
-  Schema.fromJsonString(
-    Schema.Struct({
-      dependencies: DependencyMapSchema,
-      devDependencies: DependencyMapSchema,
-      name: Schema.optional(Schema.String),
-      optionalDependencies: DependencyMapSchema,
-      peerDependencies: DependencyMapSchema,
-    })
-  )
-);
+  if (!isJsonString(name)) {
+    throw new TypeError("project.json must have a string name");
+  }
+
+  const implicitDependencies = optionalStringArray(
+    rawDeps,
+    "project.json implicitDependencies"
+  );
+
+  return implicitDependencies === undefined
+    ? { name }
+    : { implicitDependencies, name };
+};
+
+interface DecodedPackageJson {
+  readonly dependencies: Readonly<Record<string, string>> | undefined;
+  readonly devDependencies: Readonly<Record<string, string>> | undefined;
+  readonly name: string | undefined;
+  readonly optionalDependencies: Readonly<Record<string, string>> | undefined;
+  readonly peerDependencies: Readonly<Record<string, string>> | undefined;
+}
+
+const decodePackageJson = (text: string): DecodedPackageJson => {
+  const fields = parseJsonObject(text, "package.json");
+  const nameValue = fields["name"];
+
+  if (nameValue !== undefined && !isJsonString(nameValue)) {
+    throw new TypeError("package.json name must be a string");
+  }
+
+  return {
+    dependencies: optionalStringMap(
+      fields["dependencies"],
+      "package.json dependencies"
+    ),
+    devDependencies: optionalStringMap(
+      fields["devDependencies"],
+      "package.json devDependencies"
+    ),
+    name: nameValue,
+    optionalDependencies: optionalStringMap(
+      fields["optionalDependencies"],
+      "package.json optionalDependencies"
+    ),
+    peerDependencies: optionalStringMap(
+      fields["peerDependencies"],
+      "package.json peerDependencies"
+    ),
+  };
+};
 
 interface WorkspaceProject {
   readonly deps: Set<string>;
@@ -638,17 +740,22 @@ const readChange = async (base: string, head: string): Promise<Change> => {
   return { affected: affectedProjects(projects, files), files, roots };
 };
 
-const decodeEnvironment = Schema.decodeUnknownSync(
-  Schema.Struct({
-    CI_PLAN_BASE: Schema.optional(Schema.String),
-    CI_PLAN_FULL: Schema.optional(Schema.String),
-    CI_PLAN_HEAD: Schema.optional(Schema.String),
-    GITHUB_OUTPUT: Schema.optional(Schema.String),
-  })
-);
+interface PlanEnvironment {
+  readonly CI_PLAN_BASE: string | undefined;
+  readonly CI_PLAN_FULL: string | undefined;
+  readonly CI_PLAN_HEAD: string | undefined;
+  readonly GITHUB_OUTPUT: string | undefined;
+}
+
+const readEnvironment = (): PlanEnvironment => ({
+  CI_PLAN_BASE: process.env["CI_PLAN_BASE"],
+  CI_PLAN_FULL: process.env["CI_PLAN_FULL"],
+  CI_PLAN_HEAD: process.env["CI_PLAN_HEAD"],
+  GITHUB_OUTPUT: process.env["GITHUB_OUTPUT"],
+});
 
 const main = async (): Promise<void> => {
-  const environment = decodeEnvironment(process.env);
+  const environment = readEnvironment();
   const base = environment.CI_PLAN_BASE ?? "";
   const full = environment.CI_PLAN_FULL === "true" || base === "";
 

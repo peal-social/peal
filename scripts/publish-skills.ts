@@ -28,7 +28,7 @@ import * as HttpBody from "effect/http/HttpBody";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
-import { sectionOf } from "./release.ts";
+import { sectionOf } from "./semver.ts";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 

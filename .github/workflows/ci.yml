@@ -32,138 +32,16 @@ env:
   NX_MAX_CACHE_SIZE: 1GB
 
 jobs:
-  # Picks Blacksmith by default and automatically falls back to GitHub-hosted
-  # `ubuntu-latest` runners if Blacksmith is out of usage or unavailable (or
-  # when overridden via repository variable `CI_RUNNER`).
-  runner:
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    permissions:
-      actions: write
-    outputs:
-      linux: ${{ steps.select.outputs.linux }}
-    steps:
-      - id: select
-        env:
-          CI_RUNNER: ${{ vars.CI_RUNNER }}
-          DEFAULT_RUNNER: blacksmith-4vcpu-ubuntu-2604
-          FALLBACK_RUNNER: ubuntu-latest
-          GH_TOKEN: ${{ github.token }}
-          IS_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-        run: |
-          set -euo pipefail
-          choose() {
-            echo "Selected Linux runner: $1 ($2)"
-            echo "linux=$1" >> "$GITHUB_OUTPUT"
-            exit 0
-          }
-
-          if [ -n "$CI_RUNNER" ]; then
-            choose "$CI_RUNNER" "CI_RUNNER variable override"
-          fi
-
-          if [ "$IS_FORK" = "true" ]; then
-            choose "$FALLBACK_RUNNER" "fork pull request"
-          fi
-
-          http_code="$(curl --silent --show-error --output "$RUNNER_TEMP/runs.json" --write-out '%{http_code}' \
-            --header "Authorization: Bearer $GH_TOKEN" \
-            --header "Accept: application/vnd.github+json" \
-            --header "X-GitHub-Api-Version: 2022-11-28" \
-            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/blacksmith-probe.yml/runs?event=workflow_dispatch&per_page=5" || echo "000")"
-
-          if [ "$http_code" = "404" ]; then
-            choose "$DEFAULT_RUNNER" "probe workflow not yet registered on default branch"
-          fi
-          if [ "$http_code" != "200" ]; then
-            echo "::warning::Could not query Blacksmith probe status (HTTP $http_code) — falling back to $FALLBACK_RUNNER."
-            choose "$FALLBACK_RUNNER" "probe query HTTP $http_code"
-          fi
-
-          now="$(date -u +%s)"
-          recent="$(jq -r --argjson now "$now" '
-            .workflow_runs[0] // empty |
-            ((.updated_at // .created_at) | fromdateiso8601) as $ts |
-            ($now - $ts) as $age |
-            if (.status == "in_progress") or (.status == "completed" and .conclusion == "success") then
-              if $age <= 900 then "ok:\($age)" else "stale" end
-            elif .status == "completed" and (.conclusion == "cancelled" or .conclusion == "failure" or .conclusion == "timed_out") then
-              if $age <= 1800 then "down:\($age)" else "stale" end
-            else
-              "stale"
-            end
-          ' "$RUNNER_TEMP/runs.json")"
-
-          case "$recent" in
-            ok:*)
-              choose "$DEFAULT_RUNNER" "recent Blacksmith probe succeeded ${recent#ok:}s ago"
-              ;;
-            down:*)
-              echo "::warning::Recent Blacksmith probe unavailable ${recent#down:}s ago — using GitHub-hosted $FALLBACK_RUNNER runners."
-              choose "$FALLBACK_RUNNER" "recent Blacksmith probe unavailable"
-              ;;
-          esac
-
-          prev_id="$(jq -r '.workflow_runs[0].id // 0' "$RUNNER_TEMP/runs.json")"
-          dispatch_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
-            --request POST \
-            --header "Authorization: Bearer $GH_TOKEN" \
-            --header "Accept: application/vnd.github+json" \
-            --header "X-GitHub-Api-Version: 2022-11-28" \
-            --data '{"ref":"main"}' \
-            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/blacksmith-probe.yml/dispatches" || echo "000")"
-
-          if [ "$dispatch_code" != "204" ]; then
-            echo "::warning::Could not dispatch Blacksmith probe (HTTP $dispatch_code) — using GitHub-hosted $FALLBACK_RUNNER runners."
-            choose "$FALLBACK_RUNNER" "probe dispatch HTTP $dispatch_code"
-          fi
-
-          for _ in $(seq 1 12); do
-            sleep 3
-            curl --silent --show-error --output "$RUNNER_TEMP/poll.json" \
-              --header "Authorization: Bearer $GH_TOKEN" \
-              --header "Accept: application/vnd.github+json" \
-              --header "X-GitHub-Api-Version: 2022-11-28" \
-              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/blacksmith-probe.yml/runs?event=workflow_dispatch&per_page=5" || continue
-            match="$(jq -r --argjson prev "$prev_id" '
-              [.workflow_runs[] | select(.id > $prev)] | first // empty |
-              "\(.id)\t\(.status)\t\(.conclusion // "")"
-            ' "$RUNNER_TEMP/poll.json")"
-            if [ -n "$match" ]; then
-              IFS=$'\t' read -r probe_id probe_status probe_conclusion <<< "$match"
-              if [ "$probe_status" = "in_progress" ] || [ "$probe_conclusion" = "success" ]; then
-                choose "$DEFAULT_RUNNER" "Blacksmith probe #$probe_id accepted"
-              elif [ "$probe_status" = "completed" ]; then
-                echo "::warning::Blacksmith probe #$probe_id ended with $probe_conclusion — falling back to GitHub-hosted $FALLBACK_RUNNER runners."
-                choose "$FALLBACK_RUNNER" "Blacksmith probe $probe_conclusion"
-              fi
-            fi
-          done
-
-          if [ -f "$RUNNER_TEMP/poll.json" ]; then
-            jq -r --argjson prev "$prev_id" '.workflow_runs[] | select(.id > $prev and .status != "completed") | .id' "$RUNNER_TEMP/poll.json" |
-              while read -r stuck_id; do
-                curl --silent --show-error --request POST \
-                  --header "Authorization: Bearer $GH_TOKEN" \
-                  --header "Accept: application/vnd.github+json" \
-                  --header "X-GitHub-Api-Version: 2022-11-28" \
-                  "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$stuck_id/cancel" >/dev/null || true
-              done
-          fi
-          echo "::warning::Blacksmith did not pick up probe within 36s (likely out of usage) — falling back to GitHub-hosted $FALLBACK_RUNNER runners."
-          choose "$FALLBACK_RUNNER" "Blacksmith probe timed out in queue"
-
   # All small fast checks folded into one job so they pay setup once, run in
   # parallel with the heavier jobs, and report EVERY failure instead of
   # stopping on the first one: workflow syntax & security (actionlint, zizmor),
   # Linux CLI installer check, root script tests & PR release/contract guards,
-  # native `bun fmt` across all 4,015 files, typegen + n8n check, and Fallow
+  # native `bun fmt` across all files, typegen + n8n check, and Fallow
   # (dead code, rule packs, boundaries, duplication and complexity against
   # its baselines; on pull requests, `fallow audit` and `fallow security` on
   # the change, unless the owner labels it `fallow-accepted` for the audit).
   checks:
-    needs: runner
-    runs-on: ${{ needs.runner.outputs.linux }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
       ACTIONLINT_VERSION: 1.7.12
@@ -171,18 +49,7 @@ jobs:
       ZIZMOR_VERSION: 1.32.0
       ZIZMOR_SHA256: bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b
     steps:
-      - if: startsWith(needs.runner.outputs.linux, 'blacksmith-')
-        uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
-        with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
-      - if: ${{ !startsWith(needs.runner.outputs.linux, 'blacksmith-') }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           filter: blob:none
@@ -231,7 +98,6 @@ jobs:
   # and Effect's patched oxlint (`effecttsgo/*`) split into four bounded-memory
   # batches so no process exceeds 7.5 GB RSS or hangs. No retries.
   lint:
-    needs: runner
     name: lint (${{ matrix.part }})
     strategy:
       fail-fast: false
@@ -240,23 +106,27 @@ jobs:
           - part: ultracite
             plan_key: lint_ultracite
             budget: 30
+            node: "true"
           - part: effect-server
             plan_key: lint_server
             budget: 60
+            node: "false"
           - part: effect-web
             plan_key: lint_web
             budget: 50
+            node: "false"
           - part: effect-domain
             plan_key: lint_domain
             budget: 55
+            node: "false"
           - part: effect-stacks
             plan_key: lint_stacks
             budget: 45
-    runs-on: ${{ needs.runner.outputs.linux }}
+            node: "true"
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - if: startsWith(needs.runner.outputs.linux, 'blacksmith-')
-        uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           filter: blob:none
@@ -265,22 +135,19 @@ jobs:
             /*
             !/.repos/
           sparse-checkout-cone-mode: false
-      - if: ${{ !startsWith(needs.runner.outputs.linux, 'blacksmith-') }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
-      - uses: ./.github/actions/setup
+          bun-version-file: .bun-version
       - id: plan
         run: bun scripts/ci-plan.ts
         env:
           CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
           CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
+      - if: steps.plan.outputs[matrix.plan_key] == 'true'
+        uses: ./.github/actions/setup
+        with:
+          bun: "false"
+          node: ${{ matrix.node }}
       - if: steps.plan.outputs[matrix.plan_key] == 'true' && matrix.part == 'ultracite'
         env:
           BUDGET: ${{ matrix.budget }}
@@ -301,13 +168,12 @@ jobs:
             bun scripts/ci-budget.ts --job="lint ($PART)" --budget="$BUDGET" -- bun scripts/lint-effect.ts --skip-format --batch="$batch"
           fi
 
-  # Typechecking across 5 bounded-memory shards so heavy Effect projects
+  # Typechecking across bounded-memory shards so heavy Effect projects
   # (`peal-server`, `peal-web`, `peal-stacks-app`) run in parallel without
   # exhausting a single 16 GB runner, while domain and package shards run
   # concurrently. Zero-Effect packages use `bun check`. PRs narrow to reachable
   # projects; merge queue and main always run every project.
   typecheck:
-    needs: runner
     name: typecheck (${{ matrix.part }})
     strategy:
       fail-fast: false
@@ -331,11 +197,10 @@ jobs:
           - part: packages
             plan_key: typecheck_packages
             budget: 45
-    runs-on: ${{ needs.runner.outputs.linux }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - if: startsWith(needs.runner.outputs.linux, 'blacksmith-')
-        uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           filter: blob:none
@@ -344,24 +209,19 @@ jobs:
             /*
             !/.repos/
           sparse-checkout-cone-mode: false
-      - if: ${{ !startsWith(needs.runner.outputs.linux, 'blacksmith-') }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
-      - uses: ./.github/actions/setup
-        with:
-          nx-cache: typecheck
+          bun-version-file: .bun-version
       - id: plan
         run: bun scripts/ci-plan.ts
         env:
           CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
           CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
+      - if: steps.plan.outputs[matrix.plan_key] == 'true'
+        uses: ./.github/actions/setup
+        with:
+          bun: "false"
+          nx-cache: typecheck
       - if: steps.plan.outputs[matrix.plan_key] == 'true'
         env:
           AFFECTED: ${{ steps.plan.outputs.affected }}
@@ -377,7 +237,7 @@ jobs:
       # Only main saves Nx's cache, which every branch restores: a branch's
       # copy would be readable by that branch alone, and push main's out of
       # the repository's 10 GB.
-      - if: github.ref == 'refs/heads/main'
+      - if: github.ref == 'refs/heads/main' && steps.plan.outputs[matrix.plan_key] == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
@@ -389,7 +249,6 @@ jobs:
   # All 7 buildable packages split into 2 parallel shards (`docs` and `apps`),
   # running independently of `typecheck` (which runs in parallel above).
   build:
-    needs: runner
     name: build (${{ matrix.part }})
     strategy:
       fail-fast: false
@@ -401,11 +260,10 @@ jobs:
           - part: apps
             plan_key: build_apps
             budget: 45
-    runs-on: ${{ needs.runner.outputs.linux }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - if: startsWith(needs.runner.outputs.linux, 'blacksmith-')
-        uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           filter: blob:none
@@ -414,24 +272,19 @@ jobs:
             /*
             !/.repos/
           sparse-checkout-cone-mode: false
-      - if: ${{ !startsWith(needs.runner.outputs.linux, 'blacksmith-') }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
-      - uses: ./.github/actions/setup
-        with:
-          nx-cache: build
+          bun-version-file: .bun-version
       - id: plan
         run: bun scripts/ci-plan.ts
         env:
           CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
           CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
+      - if: steps.plan.outputs[matrix.plan_key] == 'true'
+        uses: ./.github/actions/setup
+        with:
+          bun: "false"
+          nx-cache: build
       - if: steps.plan.outputs[matrix.plan_key] == 'true' && matrix.part == 'docs'
         env:
           BUDGET: ${{ matrix.budget }}
@@ -456,7 +309,7 @@ jobs:
       # Only main saves Nx's cache, which every branch restores: a branch's
       # copy would be readable by that branch alone, and push main's out of
       # the repository's 10 GB.
-      - if: github.ref == 'refs/heads/main'
+      - if: github.ref == 'refs/heads/main' && steps.plan.outputs[matrix.plan_key] == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
@@ -468,17 +321,15 @@ jobs:
   # All non-server, non-prove workspace unit tests under `bun test --parallel
   # --isolate --randomize`, balanced across 2 shards from recorded file times.
   test-unit:
-    needs: runner
     name: test unit (${{ matrix.shard }})
     strategy:
       fail-fast: false
       matrix:
         shard: ["1/2", "2/2"]
-    runs-on: ${{ needs.runner.outputs.linux }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - if: startsWith(needs.runner.outputs.linux, 'blacksmith-')
-        uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           filter: blob:none
@@ -487,25 +338,20 @@ jobs:
             /*
             !/.repos/
           sparse-checkout-cone-mode: false
-      - if: ${{ !startsWith(needs.runner.outputs.linux, 'blacksmith-') }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
-      - uses: ./.github/actions/setup
-        with:
-          bun-canary: "true"
-          node: "false"
+          bun-version-file: .bun-version
       - id: plan
         run: bun scripts/ci-plan.ts
         env:
           CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
           CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
+      - if: steps.plan.outputs.test_unit == 'true'
+        uses: ./.github/actions/setup
+        with:
+          bun: "false"
+          bun-canary: "true"
+          node: "false"
       - if: steps.plan.outputs.test_unit == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -528,7 +374,7 @@ jobs:
           FULL: ${{ steps.plan.outputs.full }}
           IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
           SHARD: ${{ matrix.shard }}
-      - if: github.ref == 'refs/heads/main'
+      - if: github.ref == 'refs/heads/main' && steps.plan.outputs.test_unit == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
@@ -537,32 +383,19 @@ jobs:
 
   # Server integration and Postgres store suites under `bun test --parallel
   # --isolate --randomize`, balanced across 4 shards, each with its own
-  # throwaway tmpfs Postgres 17 container.
+  # throwaway tmpfs Postgres 17 container (started only when server tests run).
   test-server:
-    needs: runner
     name: test server (${{ matrix.shard }})
     strategy:
       fail-fast: false
       matrix:
         shard: ["1/4", "2/4", "3/4", "4/4"]
-    runs-on: ${{ needs.runner.outputs.linux }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
-    services:
-      postgres:
-        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
-        env:
-          POSTGRES_PASSWORD: synthetic-test-password
-        ports:
-          - 5432:5432
-        options: >-
-          --tmpfs /var/lib/postgresql/data:rw,size=512m
-          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
-          --health-interval 1s
-          --health-timeout 3s
-          --health-retries 30
+    env:
+      POSTGRES_IMAGE: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
     steps:
-      - if: startsWith(needs.runner.outputs.linux, 'blacksmith-')
-        uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           filter: blob:none
@@ -571,31 +404,50 @@ jobs:
             /*
             !/.repos/
           sparse-checkout-cone-mode: false
-      - if: ${{ !startsWith(needs.runner.outputs.linux, 'blacksmith-') }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
-      - uses: ./.github/actions/setup
-        with:
-          bun-canary: "true"
-          node: "false"
+          bun-version-file: .bun-version
       - id: plan
         run: bun scripts/ci-plan.ts
         env:
           CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
           CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
+      # Start throwaway tmpfs Postgres before setup so initdb completes while
+      # node_modules restores; skipped PRs never pull or start Postgres.
+      - if: steps.plan.outputs.test_server == 'true'
+        name: Start throwaway Postgres
+        run: |
+          docker run -d --rm --name postgres \
+            --tmpfs /var/lib/postgresql/data:rw,size=512m \
+            -e POSTGRES_PASSWORD=synthetic-test-password \
+            -p 127.0.0.1:5432:5432 \
+            "$POSTGRES_IMAGE" \
+            -c fsync=off \
+            -c full_page_writes=off \
+            -c synchronous_commit=off
+      - if: steps.plan.outputs.test_server == 'true'
+        uses: ./.github/actions/setup
+        with:
+          bun: "false"
+          bun-canary: "true"
+          node: "false"
       - if: steps.plan.outputs.test_server == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ci-timings
           key: test-timings-${{ runner.os }}-server-${{ github.sha }}
           restore-keys: test-timings-${{ runner.os }}-server-
+      - if: steps.plan.outputs.test_server == 'true'
+        name: Wait for Postgres
+        run: |
+          for _ in $(seq 1 60); do
+            if docker exec postgres pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 0.25
+          done
+          echo "Postgres did not become ready" >&2
+          exit 1
       - if: steps.plan.outputs.test_server == 'true'
         run: |
           mkdir -p .ci-timings
@@ -609,7 +461,7 @@ jobs:
           IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
           PEAL_TEST_DATABASE_URL: postgres://postgres:synthetic-test-password@127.0.0.1:5432/postgres
           SHARD: ${{ matrix.shard }}
-      - if: github.ref == 'refs/heads/main'
+      - if: github.ref == 'refs/heads/main' && steps.plan.outputs.test_server == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
@@ -618,12 +470,10 @@ jobs:
 
   # Documentation validation and docs script tests.
   test-docs:
-    needs: runner
-    runs-on: ${{ needs.runner.outputs.linux }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - if: startsWith(needs.runner.outputs.linux, 'blacksmith-')
-        uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           filter: blob:none
@@ -632,39 +482,33 @@ jobs:
             /*
             !/.repos/
           sparse-checkout-cone-mode: false
-      - if: ${{ !startsWith(needs.runner.outputs.linux, 'blacksmith-') }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
-      - uses: ./.github/actions/setup
+          bun-version-file: .bun-version
       - id: plan
         run: bun scripts/ci-plan.ts
         env:
           CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
           CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
       - if: steps.plan.outputs.test_docs == 'true'
+        uses: ./.github/actions/setup
+        with:
+          bun: "false"
+      - if: steps.plan.outputs.test_docs == 'true'
         run: bun scripts/ci-budget.ts --job="test-docs" --budget=35 -- bun nx run peal-docs:test
 
   # SMT solver proofs (*.prove.test.ts), split across 2 parallel shards.
   # Nightly runs also enable PEAL_PROVE_SLOW=1 (billing's forgiveness proof).
   test-prove:
-    needs: runner
     name: test prove (${{ matrix.shard }})
     strategy:
       fail-fast: false
       matrix:
         shard: ["1/2", "2/2"]
-    runs-on: ${{ needs.runner.outputs.linux }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - if: startsWith(needs.runner.outputs.linux, 'blacksmith-')
-        uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           filter: blob:none
@@ -673,25 +517,20 @@ jobs:
             /*
             !/.repos/
           sparse-checkout-cone-mode: false
-      - if: ${{ !startsWith(needs.runner.outputs.linux, 'blacksmith-') }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
-      - uses: ./.github/actions/setup
-        with:
-          bun-canary: "true"
-          node: "false"
+          bun-version-file: .bun-version
       - id: plan
         run: bun scripts/ci-plan.ts
         env:
           CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
           CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
+      - if: steps.plan.outputs.test_prove == 'true'
+        uses: ./.github/actions/setup
+        with:
+          bun: "false"
+          bun-canary: "true"
+          node: "false"
       - if: steps.plan.outputs.test_prove == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -715,7 +554,7 @@ jobs:
           IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
           PEAL_PROVE_SLOW: ${{ github.event_name == 'schedule' && '1' || '0' }}
           SHARD: ${{ matrix.shard }}
-      - if: github.ref == 'refs/heads/main'
+      - if: github.ref == 'refs/heads/main' && steps.plan.outputs.test_prove == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
@@ -754,7 +593,6 @@ jobs:
   # Mailpit. Starts immediately in parallel (no `needs: plan`), exiting early
   # when a pull request does not reach peal-e2e.
   e2e:
-    needs: runner
     name: e2e (${{ matrix.part }})
     strategy:
       fail-fast: false
@@ -780,15 +618,14 @@ jobs:
             target: e2e
             shard: 3/3
             save: false
-    runs-on: ${{ needs.runner.outputs.linux }}
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
       FFMPEG_IMAGE: mwader/static-ffmpeg:9.0.2-1@sha256:f5d100184884eb3e82b0eb14bb5ebf98da99826ac824989720297fb9ef21c822
       FFMPEG_DIGEST: f5d100184884eb3e82b0eb14bb5ebf98da99826ac824989720297fb9ef21c822
       MAILPIT_IMAGE: axllent/mailpit:v1.33.1@sha256:aef2aacc11f075ec0fb6874275ee4a421e688e11a96ebb296134d1735c7761ce
     steps:
-      - if: startsWith(needs.runner.outputs.linux, 'blacksmith-')
-        uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           filter: blob:none
@@ -797,25 +634,16 @@ jobs:
             /*
             !/.repos/
           sparse-checkout-cone-mode: false
-      - if: ${{ !startsWith(needs.runner.outputs.linux, 'blacksmith-') }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
-      - uses: ./.github/actions/setup
-        with:
-          nx-cache: e2e
+          bun-version-file: .bun-version
       - id: plan
         run: bun scripts/ci-plan.ts
         env:
           CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
           CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
-      # Start Mailpit in the background while browser/ffprobe caches restore.
+      # Start Mailpit before setup so it initializes while node_modules and
+      # browser/ffprobe caches restore.
       - if: steps.plan.outputs.e2e == 'true'
         name: Start Mailpit
         run: |
@@ -823,6 +651,11 @@ jobs:
             -e MP_SMTP_DISABLE_RDNS=true \
             -p 1025:1025 -p 8025:8025 \
             "$MAILPIT_IMAGE"
+      - if: steps.plan.outputs.e2e == 'true'
+        uses: ./.github/actions/setup
+        with:
+          bun: "false"
+          nx-cache: e2e
       # The job's browser, for the Playwright version @e2e-dev/web pins, kept
       # between runs (saved by main only, like Nx's cache). Only installs
       # system packages via apt if ldd finds a missing shared library, avoiding
@@ -830,8 +663,8 @@ jobs:
       - if: steps.plan.outputs.e2e == 'true'
         id: playwright
         run: >-
-          echo "version=$(node --print 'require(require.resolve("playwright-core/package.json",
-          { paths: [require("node:fs").realpathSync("node_modules/@e2e-dev/web")] })).version')"
+          echo "version=$(bun -e 'const fs = require("node:fs"); console.log(require(require.resolve("playwright-core/package.json",
+          { paths: [fs.realpathSync("node_modules/@e2e-dev/web")] })).version)')"
           >> "$GITHUB_OUTPUT"
         working-directory: packages/peal-e2e
       - if: steps.plan.outputs.e2e == 'true'
@@ -930,12 +763,10 @@ jobs:
   # SeaweedFS on a database and bucket of its own, checked over HTTP
   # (packages/peal-blog/test/smoke/smoke.ts). Starts in parallel (no `needs: plan`).
   blog:
-    needs: runner
-    runs-on: ${{ needs.runner.outputs.linux }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - if: startsWith(needs.runner.outputs.linux, 'blacksmith-')
-        uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           filter: blob:none
@@ -944,22 +775,18 @@ jobs:
             /*
             !/.repos/
           sparse-checkout-cone-mode: false
-      - if: ${{ !startsWith(needs.runner.outputs.linux, 'blacksmith-') }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
-      - uses: ./.github/actions/setup
+          bun-version-file: .bun-version
       - id: plan
         run: bun scripts/ci-plan.ts
         env:
           CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
           CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
+      - if: steps.plan.outputs.blog == 'true'
+        uses: ./.github/actions/setup
+        with:
+          bun: "false"
       # Postgres and the blog's bucket: the development stack, an Alchemy
       # stack on the runner's engine (packages/peal-stacks/dev), on the
       # ports where the smoke test looks for them.
@@ -970,12 +797,10 @@ jobs:
   # against the server's local entry: packages/peal-n8n/e2e/n8n.mts.
   # Starts in parallel (no `needs: plan`).
   n8n:
-    needs: runner
-    runs-on: ${{ needs.runner.outputs.linux }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - if: startsWith(needs.runner.outputs.linux, 'blacksmith-')
-        uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           filter: blob:none
@@ -984,22 +809,18 @@ jobs:
             /*
             !/.repos/
           sparse-checkout-cone-mode: false
-      - if: ${{ !startsWith(needs.runner.outputs.linux, 'blacksmith-') }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
-      - uses: ./.github/actions/setup
+          bun-version-file: .bun-version
       - id: plan
         run: bun scripts/ci-plan.ts
         env:
           CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
           CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
+      - if: steps.plan.outputs.n8n == 'true'
+        uses: ./.github/actions/setup
+        with:
+          bun: "false"
       - if: steps.plan.outputs.n8n == 'true'
         run: bun scripts/ci-budget.ts --job="n8n" --budget=90 -- bun nx run peal-n8n:e2e
 
@@ -1010,7 +831,6 @@ jobs:
     if: ${{ always() }}
     needs:
       [
-        runner,
         checks,
         lint,
         typecheck,
