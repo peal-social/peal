@@ -15,14 +15,21 @@
   --tw-prose-links: var(--brand-text);
   --tw-prose-bold: var(--foreground);
   --tw-prose-counters: var(--muted-foreground);
-  --tw-prose-bullets: var(--subtle-foreground);
+  --tw-prose-bullets: var(--ink-subtle);
   --tw-prose-hr: var(--border);
   --tw-prose-quotes: var(--foreground);
-  --tw-prose-quote-borders: var(--border-strong);
+  --tw-prose-quote-borders: var(--hairline-strong);
   --tw-prose-captions: var(--muted-foreground);
   --tw-prose-code: var(--code-foreground);
   --tw-prose-pre-code: var(--code-foreground);
   --tw-prose-pre-bg: var(--code-background);
-  --tw-prose-th-borders: var(--border-strong);
+  --tw-prose-th-borders: var(--hairline-strong);
   --tw-prose-td-borders: var(--border);
+}
+
+/* Cap prose headings to Geist 500–600 with tight optical tracking across
+   changelog and legal documents. */
+.prose :is(h1, h2, h3, h4) {
+  font-weight: 600;
+  letter-spacing: -0.022em;
 }

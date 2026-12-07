@@ -82,7 +82,14 @@ export const tokens = socialAccountsSchema.table(
     source: text("source").notNull(),
     savedAt: timestamp("saved_at", { withTimezone: true, mode: "date" }).notNull(),
   },
-  (table) => [primaryKey({ columns: [table.accountId, table.generation] })],
+  (table) => [
+    primaryKey({ columns: [table.accountId, table.generation] }),
+    index("tokens_platform_account_gen").on(
+      table.platform,
+      table.accountId,
+      table.generation.desc().nullsFirst(),
+    ),
+  ],
 );
 
 /**

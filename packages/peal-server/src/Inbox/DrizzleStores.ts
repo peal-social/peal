@@ -128,6 +128,20 @@ const pageOf = <R>(
   };
 };
 
+/** Splits a batch into fixed-size chunks to keep multi-row SQL statements bounded. */
+const chunked = <A>(items: ReadonlyArray<A>, size = 200): ReadonlyArray<ReadonlyArray<A>> => {
+  const out: Array<ReadonlyArray<A>> = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+};
+
+/** Deduplicates a batch by key (last write wins) so Postgres multi-row `ON CONFLICT DO UPDATE` never hits the same key twice. */
+const dedupLast = <A>(items: ReadonlyArray<A>, keyOf: (item: A) => string): ReadonlyArray<A> => {
+  const map = new Map<string, A>();
+  for (const item of items) map.set(keyOf(item), item);
+  return [...map.values()];
+};
+
 /** One pool for the inbox's stores, in this Layer's scope; a failed query is a defect, as the ports have no error. */
 const pool = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Effect.gen(function* () {
@@ -343,8 +357,9 @@ export const DrizzleCommentStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
       return {
         write: (read) =>
           Effect.gen(function* () {
-            for (const comment of read.comments) {
-              const values = {
+            const receivedAt = dateOf(read.at);
+            const batch = dedupLast(read.comments, (comment) => comment.commentId).map(
+              (comment) => ({
                 commentId: comment.commentId,
                 threadId: comment.threadId,
                 workspaceId: comment.workspaceId,
@@ -357,14 +372,34 @@ export const DrizzleCommentStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                 text: comment.text,
                 permalink: comment.permalink,
                 writtenAt: dateOf(comment.writtenAt),
+                receivedAt,
                 shown: true,
                 expiredAt: null,
-              };
+              }),
+            );
+            for (const part of chunked(batch)) {
               yield* run(
                 db
                   .insert(comments)
-                  .values({ ...values, receivedAt: dateOf(read.at) })
-                  .onConflictDoUpdate({ target: comments.commentId, set: values }),
+                  .values([...part])
+                  .onConflictDoUpdate({
+                    target: comments.commentId,
+                    set: {
+                      threadId: sql`excluded.thread_id`,
+                      workspaceId: sql`excluded.workspace_id`,
+                      socialAccountId: sql`excluded.social_account_id`,
+                      platformCommentId: sql`excluded.platform_comment_id`,
+                      parentId: sql`excluded.parent_id`,
+                      author: sql`excluded.author`,
+                      authorKey: sql`excluded.author_key`,
+                      fromSocialAccount: sql`excluded.from_social_account`,
+                      text: sql`excluded.text`,
+                      permalink: sql`excluded.permalink`,
+                      writtenAt: sql`excluded.written_at`,
+                      shown: sql`excluded.shown`,
+                      expiredAt: sql`excluded.expired_at`,
+                    },
+                  }),
               );
             }
             if (!read.complete) return;
@@ -547,25 +582,42 @@ export const DrizzleReviewStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
             const received: Array<ReviewFact["reviewId"]> = [];
             for (const review of kept) {
               if (!existingIds.has(review.reviewId)) received.push(review.reviewId);
-              const values = {
-                reviewId: review.reviewId,
-                workspaceId: review.workspaceId,
-                socialAccountId: review.socialAccountId,
-                platform: review.platform ?? "googleBusiness",
-                platformReviewId: review.platformReviewId,
-                reviewer: review.reviewer,
-                stars: review.stars,
-                recommendationType: review.recommendationType ?? null,
-                text: review.text,
-                photos: review.photos,
-                updatedAt: dateOf(review.updatedAt),
-                locationReply: review.locationReply,
-              };
+            }
+            const batch = dedupLast(kept, (review) => review.reviewId).map((review) => ({
+              reviewId: review.reviewId,
+              workspaceId: review.workspaceId,
+              socialAccountId: review.socialAccountId,
+              platform: review.platform ?? "googleBusiness",
+              platformReviewId: review.platformReviewId,
+              reviewer: review.reviewer,
+              stars: review.stars,
+              recommendationType: review.recommendationType ?? null,
+              text: review.text,
+              photos: review.photos,
+              updatedAt: dateOf(review.updatedAt),
+              locationReply: review.locationReply,
+            }));
+            for (const part of chunked(batch)) {
               yield* run(
                 db
                   .insert(reviews)
-                  .values(values)
-                  .onConflictDoUpdate({ target: reviews.reviewId, set: values }),
+                  .values([...part])
+                  .onConflictDoUpdate({
+                    target: reviews.reviewId,
+                    set: {
+                      workspaceId: sql`excluded.workspace_id`,
+                      socialAccountId: sql`excluded.social_account_id`,
+                      platform: sql`excluded.platform`,
+                      platformReviewId: sql`excluded.platform_review_id`,
+                      reviewer: sql`excluded.reviewer`,
+                      stars: sql`excluded.stars`,
+                      recommendationType: sql`excluded.recommendation_type`,
+                      text: sql`excluded.text`,
+                      photos: sql`excluded.photos`,
+                      updatedAt: sql`excluded.updated_at`,
+                      locationReply: sql`excluded.location_reply`,
+                    },
+                  }),
               );
             }
             if (read.complete) {
@@ -1689,12 +1741,16 @@ export const DrizzleMentionStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
             );
             const existingById = new Map(existingRows.map((row) => [row.mentionId, row]));
             const received: Array<MentionFact> = [];
+            const seenNew = new Set<string>();
             for (const item of items) {
-              const existing = existingById.get(item.mentionId);
-              if (existing === undefined) {
+              if (!existingById.has(item.mentionId) && !seenNew.has(item.mentionId)) {
+                seenNew.add(item.mentionId);
                 received.push(item);
               }
-              const values = {
+            }
+            const batch = dedupLast(items, (item) => item.mentionId).map((item) => {
+              const existing = existingById.get(item.mentionId);
+              return {
                 mentionId: item.mentionId,
                 workspaceId: item.workspaceId,
                 socialAccountId: item.socialAccountId,
@@ -1712,11 +1768,31 @@ export const DrizzleMentionStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                   existing?.repliedAt ?? (item.repliedAt === null ? null : dateOf(item.repliedAt)),
                 lastReplyId: existing?.lastReplyId ?? item.lastReplyId,
               };
+            });
+            for (const part of chunked(batch)) {
               yield* run(
                 db
                   .insert(mentions)
-                  .values(values)
-                  .onConflictDoUpdate({ target: mentions.mentionId, set: values }),
+                  .values([...part])
+                  .onConflictDoUpdate({
+                    target: mentions.mentionId,
+                    set: {
+                      workspaceId: sql`excluded.workspace_id`,
+                      socialAccountId: sql`excluded.social_account_id`,
+                      platform: sql`excluded.platform`,
+                      platformMentionId: sql`excluded.platform_mention_id`,
+                      kind: sql`excluded.kind`,
+                      mediaId: sql`excluded.media_id`,
+                      commentId: sql`excluded.comment_id`,
+                      author: sql`excluded.author`,
+                      text: sql`excluded.text`,
+                      permalink: sql`excluded.permalink`,
+                      mentionedAt: sql`excluded.mentioned_at`,
+                      receivedAt: sql`excluded.received_at`,
+                      repliedAt: sql`excluded.replied_at`,
+                      lastReplyId: sql`excluded.last_reply_id`,
+                    },
+                  }),
               );
             }
             return { received };
@@ -1876,51 +1952,78 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                 updatedAt: dateOf(contact.updatedAt),
               }),
             );
-            for (const ch of contact.channels) {
-              const chValues = {
-                workspaceId: contact.workspaceId,
-                platform: ch.platform,
-                platformUserId: ch.platformUserId,
-                contactId: contact.contactId,
-                socialAccountId: ch.socialAccountId,
-                handle: ch.handle,
-                displayName: ch.displayName,
-                linkedAt: dateOf(ch.linkedAt),
-              };
+            const channelBatch = dedupLast(
+              contact.channels,
+              (ch) => `${ch.platform}\u0000${ch.platformUserId}`,
+            ).map((ch) => ({
+              workspaceId: contact.workspaceId,
+              platform: ch.platform,
+              platformUserId: ch.platformUserId,
+              contactId: contact.contactId,
+              socialAccountId: ch.socialAccountId,
+              handle: ch.handle,
+              displayName: ch.displayName,
+              linkedAt: dateOf(ch.linkedAt),
+            }));
+            if (channelBatch.length > 0) {
               yield* run(
                 db
                   .insert(contactChannels)
-                  .values(chValues)
+                  .values([...channelBatch])
                   .onConflictDoUpdate({
                     target: [
                       contactChannels.workspaceId,
                       contactChannels.platform,
                       contactChannels.platformUserId,
                     ],
-                    set: chValues,
+                    set: {
+                      contactId: sql`excluded.contact_id`,
+                      socialAccountId: sql`excluded.social_account_id`,
+                      handle: sql`excluded.handle`,
+                      displayName: sql`excluded.display_name`,
+                      linkedAt: sql`excluded.linked_at`,
+                    },
                   }),
               );
             }
-            for (const [slug, value] of Object.entries(contact.fields)) {
+            const fieldBatch = Object.entries(contact.fields).map(([slug, value]) => ({
+              contactId: contact.contactId,
+              slug,
+              workspaceId: contact.workspaceId,
+              value,
+              updatedAt: dateOf(contact.updatedAt),
+            }));
+            if (fieldBatch.length > 0) {
               yield* run(
                 db
                   .insert(contactFieldValues)
-                  .values({
-                    contactId: contact.contactId,
-                    slug,
-                    workspaceId: contact.workspaceId,
-                    value,
-                    updatedAt: dateOf(contact.updatedAt),
-                  })
+                  .values(fieldBatch)
                   .onConflictDoUpdate({
                     target: [contactFieldValues.contactId, contactFieldValues.slug],
-                    set: { value, updatedAt: dateOf(contact.updatedAt) },
+                    set: { value: sql`excluded.value`, updatedAt: sql`excluded.updated_at` },
                   }),
               );
             }
             return { ...contact, tags };
           }),
         get: (workspaceId, contactId) => loadOne(workspaceId, contactId),
+        getMany: (workspaceId, contactIds) =>
+          Effect.gen(function* () {
+            const uniqueIds = [...new Set(contactIds)];
+            if (uniqueIds.length === 0) return [] as ReadonlyArray<ContactFact>;
+            const contactRows = yield* run(
+              db
+                .select()
+                .from(contacts)
+                .where(
+                  and(
+                    eq(contacts.workspaceId, workspaceId),
+                    inArray(contacts.contactId, uniqueIds),
+                  ),
+                ),
+            );
+            return yield* hydrate(contactRows);
+          }),
         update: (workspaceId, contactId, patch, at) =>
           Effect.gen(function* () {
             const existing = yield* loadOne(workspaceId, contactId);
@@ -2004,10 +2107,10 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                     ...(requestedTags.length === 0
                       ? []
                       : [
-                          sql`exists (select 1 from jsonb_array_elements_text(${contacts.tags}) as t where t in (${sql.join(
+                          sql`${contacts.tags} ?| array[${sql.join(
                             requestedTags.map((t) => sql`${t}`),
                             sql`, `,
-                          )}))`,
+                          )}]::text[]`,
                         ]),
                     ...(searchPattern === null
                       ? []
@@ -2072,26 +2175,40 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
             const foundIds = rows.map((r) => r.contactId);
             switch (action._tag) {
               case "AddTags": {
-                for (const row of rows) {
-                  const next = normalizeTags([...row.tags, ...action.tags]);
+                const updatedAt = dateOf(at);
+                const updates = rows.map((row) => ({
+                  contactId: row.contactId,
+                  tags: JSON.stringify(normalizeTags([...row.tags, ...action.tags])),
+                }));
+                for (const part of chunked(updates)) {
+                  const values = sql.join(
+                    part.map((u) => sql`(${u.contactId}::text, ${u.tags}::jsonb)`),
+                    sql`, `,
+                  );
                   yield* run(
-                    db
-                      .update(contacts)
-                      .set({ tags: next, updatedAt: dateOf(at) })
-                      .where(eq(contacts.contactId, row.contactId)),
+                    db.execute(
+                      sql`UPDATE ${contacts} AS c SET tags = v.tags, updated_at = ${updatedAt} FROM (VALUES ${values}) AS v(contact_id, tags) WHERE c.contact_id = v.contact_id`,
+                    ),
                   );
                 }
                 return { affected: rows.length };
               }
               case "RemoveTags": {
+                const updatedAt = dateOf(at);
                 const remove = new Set(normalizeTags(action.tags));
-                for (const row of rows) {
-                  const next = row.tags.filter((t) => !remove.has(t));
+                const updates = rows.map((row) => ({
+                  contactId: row.contactId,
+                  tags: JSON.stringify(row.tags.filter((t) => !remove.has(t))),
+                }));
+                for (const part of chunked(updates)) {
+                  const values = sql.join(
+                    part.map((u) => sql`(${u.contactId}::text, ${u.tags}::jsonb)`),
+                    sql`, `,
+                  );
                   yield* run(
-                    db
-                      .update(contacts)
-                      .set({ tags: next, updatedAt: dateOf(at) })
-                      .where(eq(contacts.contactId, row.contactId)),
+                    db.execute(
+                      sql`UPDATE ${contacts} AS c SET tags = v.tags, updated_at = ${updatedAt} FROM (VALUES ${values}) AS v(contact_id, tags) WHERE c.contact_id = v.contact_id`,
+                    ),
                   );
                 }
                 return { affected: rows.length };
@@ -2227,10 +2344,10 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                 .where(
                   and(
                     eq(contacts.workspaceId, workspaceId),
-                    sql`exists (select 1 from jsonb_array_elements_text(${contacts.tags}) as t where t in (${sql.join(
+                    sql`${contacts.tags} ?| array[${sql.join(
                       wanted.map((t) => sql`${t}`),
                       sql`, `,
-                    )}))`,
+                    )}]::text[]`,
                   ),
                 ),
             );
@@ -2613,28 +2730,32 @@ export const DrizzleBroadcastStore = <E, R>(url: Effect.Effect<Redacted.Redacted
         addRecipients: (workspaceId, broadcastId, recipients, at) =>
           Effect.gen(function* () {
             let added = 0;
-            for (const rec of recipients) {
+            const atDate = dateOf(at);
+            const uniqueRecipients = dedupLast(recipients, (rec) => rec.contactId);
+            for (const part of chunked(uniqueRecipients)) {
               const inserted = yield* run(
                 db
                   .insert(broadcastRecipients)
-                  .values({
-                    broadcastId,
-                    contactId: rec.contactId,
-                    workspaceId,
-                    platformUserId: rec.platformUserId,
-                    status: "pending",
-                    platformMessageId: null,
-                    failureReason: null,
-                    sentAt: null,
-                    createdAt: dateOf(at),
-                    updatedAt: dateOf(at),
-                  })
+                  .values(
+                    part.map((rec) => ({
+                      broadcastId,
+                      contactId: rec.contactId,
+                      workspaceId,
+                      platformUserId: rec.platformUserId,
+                      status: "pending",
+                      platformMessageId: null,
+                      failureReason: null,
+                      sentAt: null,
+                      createdAt: atDate,
+                      updatedAt: atDate,
+                    })),
+                  )
                   .onConflictDoNothing({
                     target: [broadcastRecipients.broadcastId, broadcastRecipients.contactId],
                   })
                   .returning({ id: broadcastRecipients.contactId }),
               );
-              if (inserted.length > 0) added += 1;
+              added += inserted.length;
             }
             const counts = yield* countsByBroadcast([broadcastId]);
             return { added, total: counts.get(broadcastId)?.total ?? 0 };
@@ -3091,6 +3212,7 @@ const DrizzleInboxAnalyticsStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                 .where(
                   and(
                     eq(conversations.workspaceId, workspaceId),
+                    gte(conversations.lastMessageAt, dateOf(filter.fromUtc)),
                     filter.socialAccountId === undefined
                       ? undefined
                       : eq(conversations.socialAccountId, filter.socialAccountId),

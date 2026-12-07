@@ -31,7 +31,7 @@ import { consentAnswer, mayLeaveAdsOut, withoutPublishing } from "#auth/consent-
 import { createTranslator } from "#i18n/translator.ts";
 import { plainFrame, setupFrame } from "#pages/shell.ts";
 import { linkOfToken, tokenOfFragment } from "#review/link-token.ts";
-import { AppRoute, localizePath } from "#routes.ts";
+import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
 import { createRefusalOf, suggestedSlugOf } from "#workspaces/new-workspace.ts";
 import { isWorkspaceSlug } from "#workspaces/workspace-slug.ts";
 
@@ -240,9 +240,10 @@ export const CreateWorkspaceComponent = Html.component({
         slugRetries: 0,
         submitting: false,
       }).run(
-        Router.push(AppRoute, AppRoute.SetupChannels({ params: { workspaceId } })).pipe(
-          Command.asNoop,
-        ),
+        Router.push(
+          AppRoute,
+          localizedRouteOf(AppRoute.SetupChannels({ params: { workspaceId } }), $.props.locale),
+        ).pipe(Command.asNoop),
       ),
     Failed: ($, { failure, slug }) => {
       if (
@@ -269,9 +270,10 @@ export const CreateWorkspaceComponent = Html.component({
       workspaceId === null
         ? $.evolve({ checkingExisting: false })
         : $.evolve({ checkingExisting: true }).run(
-            Router.replace(AppRoute, AppRoute.WorkspaceHome({ params: { workspaceId } })).pipe(
-              Command.asNoop,
-            ),
+            Router.replace(
+              AppRoute,
+              localizedRouteOf(AppRoute.WorkspaceHome({ params: { workspaceId } }), $.props.locale),
+            ).pipe(Command.asNoop),
           ),
     Hydrated: ($) => $.evolve({ hydrated: true }),
     Submitted: ($) => {
@@ -308,7 +310,7 @@ export const CreateWorkspaceComponent = Html.component({
     return h.form
       .attr("data-create-workspace", "")
       .on("submit", () => CreateWsMsg.Submitted(), { preventDefault: true })
-      .class("flex flex-col gap-4 rounded-xl border border-border bg-card p-6")
+      .class("hairline flex flex-col gap-4 rounded-card bg-surface-2/45 p-6 shadow-card")
       .children(
         h.div
           .class("flex flex-col gap-1")
@@ -387,53 +389,629 @@ export const renderSetupChannelsPage = <Msg>(
       tr,
       user: options.user,
     },
-    h.div.class("flex flex-col gap-5 rounded-xl border border-border bg-card p-6").children(
-      h.div
-        .class("flex flex-col gap-1")
-        .children(
-          h.h1.class("text-lg font-semibold text-foreground").children(tr.t("SetupCard.title")),
-          h.p.class("text-xs text-muted-foreground").children(tr.t("SetupCard.description")),
-        ),
-      h.div
-        .attrs({
-          "aria-label": tr.t("SetupCard.listLabel"),
-          role: "group",
-        })
-        .class("rounded-lg border border-border bg-muted/30 p-4 text-xs text-muted-foreground")
-        .children(
-          (() => {
-            const raw = tr.t("SetupCard.otherWays");
-            const match = /^(?<before>.*?)<link>(?<label>.*?)<\/link>(?<after>.*)$/u.exec(raw);
+    h.div
+      .class("hairline flex flex-col gap-5 rounded-card bg-surface-2/45 p-6 shadow-card")
+      .children(
+        h.div
+          .class("flex flex-col gap-1")
+          .children(
+            h.h1.class("text-lg font-semibold text-foreground").children(tr.t("SetupCard.title")),
+            h.p.class("text-xs text-muted-foreground").children(tr.t("SetupCard.description")),
+          ),
+        h.div
+          .attrs({
+            "aria-label": tr.t("SetupCard.listLabel"),
+            role: "group",
+          })
+          .class("hairline rounded-card bg-surface-2/45 p-4 text-xs text-muted-foreground")
+          .children(
+            (() => {
+              const raw = tr.t("SetupCard.otherWays");
+              const match = /^(?<before>.*?)<link>(?<label>.*?)<\/link>(?<after>.*)$/u.exec(raw);
 
-            return h.p.children(
-              match?.groups?.["before"] ?? raw,
-              h.a
-                .attr("href", localizePath(`/${options.workspaceId}/channels/new`, options.locale))
-                .class("font-medium text-brand underline underline-offset-4")
-                .children(match?.groups?.["label"] ?? tr.t("WorkspaceShell.pages.newChannel")),
-              match?.groups?.["after"] ?? "",
-            );
-          })(),
+              return h.p.children(
+                match?.groups?.["before"] ?? raw,
+                h.a
+                  .attr(
+                    "href",
+                    localizePath(`/${options.workspaceId}/channels/new`, options.locale),
+                  )
+                  .class("font-medium text-brand underline underline-offset-4")
+                  .children(match?.groups?.["label"] ?? tr.t("WorkspaceShell.pages.newChannel")),
+                match?.groups?.["after"] ?? "",
+              );
+            })(),
+          ),
+        h.div.class("flex items-center justify-between gap-2 pt-2").children(
+          h.a
+            .attr("href", localizePath(`/${options.workspaceId}`, options.locale))
+            .attrs({ "data-setup-skip": "true", role: "button" })
+            .class(
+              "text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline",
+            )
+            .children(tr.t("SetupCard.notNow")),
+          uiButton(h, {
+            disabled: true,
+            variant: "brand",
+          }).children(tr.t("SetupCard.connect", { count: 0 })),
         ),
-      h.div.class("flex items-center justify-between gap-2 pt-2").children(
-        h.a
-          .attr("href", localizePath(`/${options.workspaceId}`, options.locale))
-          .attrs({ "data-setup-skip": "true", role: "button" })
-          .class(
-            "text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline",
-          )
-          .children(tr.t("SetupCard.notNow")),
-        uiButton(h, {
-          disabled: true,
-        }).children(tr.t("SetupCard.connect", { count: 0 })),
       ),
-    ),
   );
 };
 
 // ---------------------------------------------------------------------------
 // Contract Functions (/cancel, /withdraw, /contract-request)
 // ---------------------------------------------------------------------------
+
+const ContractFunctionsSchema = Schema.Struct({
+  enabled: Schema.Boolean,
+});
+
+const ContractSentSchema = Schema.Struct({
+  receivedAt: Schema.String,
+});
+
+const ContractItemSchema = Schema.Struct({
+  plan: Schema.String,
+  workspaceId: Schema.String,
+  workspaceName: Schema.String,
+});
+
+const ContractPreviewSchema = Schema.Struct({
+  contracts: Schema.Array(ContractItemSchema),
+  desiredAt: Schema.NullOr(Schema.String),
+  kind: Schema.Literals(["cancellation", "withdrawal"]),
+  receivedAt: Schema.String,
+});
+
+const ContractOutcomeSchema = Schema.Struct({
+  effectiveAt: Schema.NullOr(Schema.String),
+  kind: Schema.Literals(["cancellation", "withdrawal"]),
+  refusal: Schema.NullOr(Schema.String),
+  status: Schema.String,
+});
+
+const ContractPageMsg = UiSchema.TaggedEnum({
+  ChangedContract: { value: Schema.String },
+  ChangedDesiredOn: { value: Schema.String },
+  ChangedEmail: { value: Schema.String },
+  ChangedName: { value: Schema.String },
+  ClickedConfirmContract: { workspaceId: Schema.String },
+  ClickedContinue: {},
+  ClickedModify: {},
+  Confirmed: {
+    effectiveAt: Schema.NullOr(Schema.String),
+    kind: Schema.Literals(["cancellation", "withdrawal"]),
+    refusal: Schema.NullOr(Schema.String),
+    status: Schema.String,
+  },
+  Failed: { errorKey: Schema.String },
+  LoadedEnabled: { enabled: Schema.Boolean },
+  LoadedPreview: {
+    contracts: Schema.Array(ContractItemSchema),
+    kind: Schema.Literals(["cancellation", "withdrawal"]),
+    receivedAt: Schema.String,
+  },
+  Sent: { receivedAt: Schema.String },
+  Submitted: {},
+});
+
+const checkContractEnabledCmd = Command.make("Contract/CheckEnabled", {}, () =>
+  Effect.gen(function* checkEnabled() {
+    const client = yield* HttpClient.HttpClient;
+    const res = yield* client.execute(HttpClientRequest.get("/api/contract-functions"));
+
+    if (res.status < 200 || res.status >= 300) {
+      return ContractPageMsg.LoadedEnabled({ enabled: false });
+    }
+
+    const raw = yield* res.json;
+    const decoded = yield* Schema.decodeUnknownEffect(ContractFunctionsSchema)(raw).pipe(
+      Effect.option,
+    );
+
+    return ContractPageMsg.LoadedEnabled({
+      enabled: Option.match(decoded, { onNone: () => false, onSome: (d) => d.enabled }),
+    });
+  }).pipe(
+    Effect.provide(FetchHttpClient.layer),
+    Effect.orElseSucceed(() => ContractPageMsg.LoadedEnabled({ enabled: false })),
+  ),
+);
+
+const previewContractTokenCmd = Command.make(
+  "Contract/PreviewToken",
+  { args: Schema.Struct({ token: Schema.Redacted(Schema.String) }) },
+  ({ token }) =>
+    Effect.gen(function* preview() {
+      const client = yield* HttpClient.HttpClient;
+      const req = HttpClientRequest.post("/api/contract-requests/preview").pipe(
+        HttpClientRequest.bodyJsonUnsafe({ token: Redacted.value(token) }),
+      );
+      const res = yield* client.execute(req);
+
+      if (res.status < 200 || res.status >= 300) {
+        return ContractPageMsg.Failed({ errorKey: "confirmation.notFound" });
+      }
+
+      const raw = yield* res.json;
+      const decoded = yield* Schema.decodeUnknownEffect(ContractPreviewSchema)(raw).pipe(
+        Effect.option,
+      );
+
+      return Option.match(decoded, {
+        onNone: () => ContractPageMsg.Failed({ errorKey: "confirmation.notFound" }),
+        onSome: (d) =>
+          ContractPageMsg.LoadedPreview({
+            contracts: d.contracts,
+            kind: d.kind,
+            receivedAt: d.receivedAt,
+          }),
+      });
+    }).pipe(
+      Effect.provide(FetchHttpClient.layer),
+      Effect.orElseSucceed(() => ContractPageMsg.Failed({ errorKey: "confirmation.notFound" })),
+    ),
+);
+
+const confirmContractTokenCmd = Command.make(
+  "Contract/ConfirmToken",
+  {
+    args: Schema.Struct({
+      token: Schema.Redacted(Schema.String),
+      workspaceId: Schema.String,
+    }),
+  },
+  ({ token, workspaceId }) =>
+    Effect.gen(function* confirm() {
+      const client = yield* HttpClient.HttpClient;
+      const req = HttpClientRequest.post("/api/contract-requests/confirm").pipe(
+        HttpClientRequest.bodyJsonUnsafe({ token: Redacted.value(token), workspaceId }),
+      );
+      const res = yield* client.execute(req);
+
+      if (res.status < 200 || res.status >= 300) {
+        return ContractPageMsg.Failed({ errorKey: "confirmation.notFound" });
+      }
+
+      const raw = yield* res.json;
+      const decoded = yield* Schema.decodeUnknownEffect(ContractOutcomeSchema)(raw).pipe(
+        Effect.option,
+      );
+
+      return Option.match(decoded, {
+        onNone: () => ContractPageMsg.Failed({ errorKey: "errors.generic" }),
+        onSome: (d) =>
+          ContractPageMsg.Confirmed({
+            effectiveAt: d.effectiveAt,
+            kind: d.kind,
+            refusal: d.refusal,
+            status: d.status,
+          }),
+      });
+    }).pipe(
+      Effect.provide(FetchHttpClient.layer),
+      Effect.orElseSucceed(() => ContractPageMsg.Failed({ errorKey: "errors.generic" })),
+    ),
+);
+
+const submitContractRequestCmd = Command.make(
+  "Contract/SubmitRequest",
+  {
+    args: Schema.Struct({
+      contract: Schema.String,
+      desiredOn: Schema.String,
+      email: Schema.String,
+      kind: Schema.Literals(["cancellation", "withdrawal"]),
+      locale: Schema.Literals(["en", "fr"]),
+      name: Schema.String,
+    }),
+  },
+  ({ contract, desiredOn, email, kind, locale, name }) =>
+    Effect.gen(function* submitReq() {
+      const client = yield* HttpClient.HttpClient;
+      const req = HttpClientRequest.post("/api/contract-requests").pipe(
+        HttpClientRequest.bodyJsonUnsafe({
+          ...(contract.trim() === "" ? {} : { contract: contract.trim() }),
+          ...(desiredOn.trim() === "" ? {} : { desiredOn: desiredOn.trim() }),
+          email: email.trim(),
+          kind,
+          locale,
+          name: name.trim(),
+        }),
+      );
+      const res = yield* client.execute(req);
+      const raw: unknown = yield* res.json.pipe(Effect.orElseSucceed(() => null));
+
+      if (res.status < 200 || res.status >= 300) {
+        const tag = Option.match(decodeTagBody(raw), {
+          onNone: () => undefined,
+          onSome: (b) => b._tag,
+        });
+        const errorKey =
+          tag === "BillingOff"
+            ? "errors.notEnabled"
+            : tag === "TooManyRequests"
+              ? "errors.tooMany"
+              : tag === "CaptchaRefused"
+                ? "errors.captcha"
+                : tag === "DesiredDayTooFar"
+                  ? "errors.desiredDayTooFar"
+                  : "errors.generic";
+
+        return ContractPageMsg.Failed({ errorKey });
+      }
+
+      const decoded = yield* Schema.decodeUnknownEffect(ContractSentSchema)(raw).pipe(
+        Effect.option,
+      );
+
+      return Option.match(decoded, {
+        onNone: () => ContractPageMsg.Failed({ errorKey: "errors.generic" }),
+        onSome: ({ receivedAt }) => ContractPageMsg.Sent({ receivedAt }),
+      });
+    }).pipe(
+      Effect.provide(FetchHttpClient.layer),
+      Effect.orElseSucceed(() => ContractPageMsg.Failed({ errorKey: "errors.generic" })),
+    ),
+);
+
+const ContractPage = Html.component({
+  message: ContractPageMsg,
+  model: Schema.Struct({
+    confirmedOutcome: Schema.NullOr(ContractOutcomeSchema),
+    contract: Schema.String,
+    desiredOn: Schema.String,
+    email: Schema.String,
+    enabled: Schema.NullOr(Schema.Boolean),
+    errorKey: Schema.NullOr(Schema.String),
+    name: Schema.String,
+    preview: Schema.NullOr(
+      Schema.Struct({
+        contracts: Schema.Array(ContractItemSchema),
+        kind: Schema.Literals(["cancellation", "withdrawal"]),
+        receivedAt: Schema.String,
+      }),
+    ),
+    receivedAt: Schema.NullOr(Schema.String),
+    step: Schema.Literals(["form", "summary", "done"]),
+    submitting: Schema.Boolean,
+  }),
+  name: "ContractPage",
+  props: Schema.Struct({
+    kind: Schema.Literals(["cancel", "request", "withdraw"]),
+    locale: Schema.Literals(["en", "fr"]),
+    token: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
+  }),
+}).make({
+  init: ($) => {
+    const base = {
+      confirmedOutcome: null,
+      contract: "",
+      desiredOn: "",
+      email: "",
+      enabled: null,
+      errorKey: null,
+      name: "",
+      preview: null,
+      receivedAt: null,
+      step: "form" as const,
+      submitting: false,
+    };
+
+    if ($.props.kind === "request") {
+      return $.props.token === null
+        ? $.set({ ...base, enabled: true })
+        : $.set({ ...base, enabled: true }).run(
+            previewContractTokenCmd.make({ token: $.props.token }),
+          );
+    }
+
+    return $.set(base).run(checkContractEnabledCmd.make());
+  },
+  update: {
+    ChangedContract: ($, { value }) => $.evolve({ contract: value, errorKey: null }),
+    ChangedDesiredOn: ($, { value }) => $.evolve({ desiredOn: value, errorKey: null }),
+    ChangedEmail: ($, { value }) => $.evolve({ email: value, errorKey: null }),
+    ChangedName: ($, { value }) => $.evolve({ errorKey: null, name: value }),
+    ClickedConfirmContract: ($, { workspaceId }) =>
+      $.model.submitting || $.props.token === null
+        ? $.model
+        : $.evolve({ errorKey: null, submitting: true }).run(
+            confirmContractTokenCmd.make({ token: $.props.token, workspaceId }),
+          ),
+    ClickedContinue: ($) => {
+      if ($.model.name.trim() === "") {
+        return $.evolve({ errorKey: "invalid.name" });
+      }
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test($.model.email.trim())) {
+        return $.evolve({ errorKey: "invalid.email" });
+      }
+
+      return $.evolve({ errorKey: null, step: "summary" as const });
+    },
+    ClickedModify: ($) => $.evolve({ errorKey: null, step: "form" as const }),
+    Confirmed: ($, outcome) =>
+      $.evolve({
+        confirmedOutcome: outcome,
+        errorKey: null,
+        step: "done" as const,
+        submitting: false,
+      }),
+    Failed: ($, { errorKey }) => $.evolve({ errorKey, submitting: false }),
+    LoadedEnabled: ($, { enabled }) => $.evolve({ enabled }),
+    LoadedPreview: ($, preview) => $.evolve({ errorKey: null, preview }),
+    Sent: ($, { receivedAt }) =>
+      $.evolve({ errorKey: null, receivedAt, step: "done" as const, submitting: false }),
+    Submitted: ($) => {
+      if ($.model.submitting || $.props.kind === "request") {
+        return $.model;
+      }
+
+      return $.evolve({ errorKey: null, submitting: true }).run(
+        submitContractRequestCmd.make({
+          contract: $.model.contract,
+          desiredOn: $.props.kind === "cancel" ? $.model.desiredOn : "",
+          email: $.model.email,
+          kind: $.props.kind === "cancel" ? "cancellation" : "withdrawal",
+          locale: $.props.locale,
+          name: $.model.name,
+        }),
+      );
+    },
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+
+    if (h.props.kind === "request") {
+      return plainFrame(
+        h,
+        {
+          locale: h.props.locale,
+          subtitle: tr.t("Contract.confirmation.description"),
+          title: tr.t("Contract.confirmation.title"),
+        },
+        h.div.class("flex flex-col gap-4").children(
+          h.props.token === null
+            ? uiAlert(h, { description: tr.t("Contract.confirmation.missing") })
+            : model.errorKey !== null
+              ? uiAlert(h, {
+                  description: tr.t(`Contract.${model.errorKey}`),
+                  variant: "destructive",
+                })
+              : model.confirmedOutcome !== null
+                ? uiAlert(h, {
+                    description:
+                      model.confirmedOutcome.refusal !== null
+                        ? tr.t("Contract.confirmation.refused", {
+                            refusal: model.confirmedOutcome.refusal,
+                          })
+                        : tr.t("Contract.confirmation.pending"),
+                    variant: model.confirmedOutcome.refusal !== null ? "destructive" : "default",
+                  })
+                : model.preview === null
+                  ? uiSkeleton(h, "h-20 w-full")
+                  : model.preview.contracts.length === 0
+                    ? uiAlert(h, { description: tr.t("Contract.confirmation.none") })
+                    : uiListFrame(
+                        h,
+                        ...model.preview.contracts.map((c) =>
+                          h.div
+                            .key(c.workspaceId)
+                            .class("flex min-h-15 items-center justify-between gap-3 px-4 py-3")
+                            .children(
+                              h.span.class("text-ui font-medium text-foreground").children(
+                                tr.t("Contract.confirmation.contract", {
+                                  plan: tr.t("Billing.plan", { plan: c.plan }),
+                                  trial: "false",
+                                  workspace: c.workspaceName,
+                                }),
+                              ),
+                              uiButton(h, {
+                                disabled: model.submitting,
+                                onPress: ContractPageMsg.ClickedConfirmContract({
+                                  workspaceId: c.workspaceId,
+                                }),
+                                size: "sm",
+                                variant: "brand",
+                              }).children(
+                                model.submitting
+                                  ? tr.t("Contract.confirmation.applying")
+                                  : tr.t("Contract.confirmation.apply", {
+                                      kind: model.preview?.kind ?? "cancellation",
+                                    }),
+                              ),
+                            ),
+                        ),
+                      ),
+        ),
+      );
+    }
+
+    const titleKey =
+      h.props.kind === "cancel" ? "Contract.cancel.title" : "Contract.withdraw.title";
+    const descriptionKey =
+      h.props.kind === "withdraw" ? "Contract.withdraw.description" : "Contract.cancel.description";
+
+    return plainFrame(
+      h,
+      { locale: h.props.locale, title: tr.t(titleKey) },
+      h.div.class("flex flex-col gap-4").children(
+        h.p.class("text-sm text-muted-foreground").children(tr.t(descriptionKey)),
+        model.enabled === null
+          ? uiSkeleton(h, "h-24 w-full")
+          : !model.enabled
+            ? uiAlert(h, { description: tr.t("Contract.errors.notEnabled") })
+            : model.step === "done"
+              ? uiAlert(h, {
+                  description: tr.t("Contract.done.received", {
+                    email: model.email.trim(),
+                    receivedAt:
+                      model.receivedAt === null
+                        ? DateTime.toDateUtc(DateTime.makeUnsafe("2026-01-01T00:00:00Z"))
+                        : Option.match(DateTime.make(model.receivedAt), {
+                            onNone: () =>
+                              DateTime.toDateUtc(DateTime.makeUnsafe("2026-01-01T00:00:00Z")),
+                            onSome: DateTime.toDateUtc,
+                          }),
+                  }),
+                  title: tr.t(
+                    h.props.kind === "cancel"
+                      ? "Contract.cancel.doneTitle"
+                      : "Contract.withdraw.doneTitle",
+                  ),
+                })
+              : model.step === "summary"
+                ? h.div.class("flex flex-col gap-4").children(
+                    model.errorKey !== null &&
+                      uiAlert(h, {
+                        description: tr.t(`Contract.${model.errorKey}`),
+                        variant: "destructive",
+                      }),
+                    uiCard(h).children(
+                      h.p
+                        .class("text-ui font-medium text-foreground")
+                        .children(
+                          tr.t(
+                            h.props.kind === "cancel"
+                              ? "Contract.cancel.summaryTitle"
+                              : "Contract.withdraw.summaryTitle",
+                          ),
+                        ),
+                      h.dl
+                        .class("mt-3 flex flex-col gap-2 text-ui-xs")
+                        .children(
+                          h.div
+                            .class("flex justify-between gap-2")
+                            .children(
+                              h.dt
+                                .class("text-ink-tertiary")
+                                .children(tr.t("Contract.summary.name")),
+                              h.dd.class("text-foreground").children(model.name),
+                            ),
+                          h.div
+                            .class("flex justify-between gap-2")
+                            .children(
+                              h.dt
+                                .class("text-ink-tertiary")
+                                .children(tr.t("Contract.summary.email")),
+                              h.dd.class("text-foreground").children(model.email),
+                            ),
+                          h.div
+                            .class("flex justify-between gap-2")
+                            .children(
+                              h.dt
+                                .class("text-ink-tertiary")
+                                .children(tr.t("Contract.summary.contract")),
+                              h.dd
+                                .class("text-foreground")
+                                .children(
+                                  model.contract.trim() === ""
+                                    ? tr.t("Contract.summary.contractNotGiven")
+                                    : model.contract,
+                                ),
+                            ),
+                        ),
+                    ),
+                    h.div.class("flex items-center justify-between gap-2").children(
+                      uiButton(h, {
+                        disabled: model.submitting,
+                        onPress: ContractPageMsg.ClickedModify(),
+                        size: "sm",
+                        variant: "outline",
+                      }).children(tr.t("Contract.modify")),
+                      uiButton(h, {
+                        disabled: model.submitting,
+                        onPress: ContractPageMsg.Submitted(),
+                        size: "sm",
+                        variant: "brand",
+                      }).children(
+                        model.submitting
+                          ? tr.t(
+                              h.props.kind === "cancel"
+                                ? "Contract.cancel.notifying"
+                                : "Contract.withdraw.notifying",
+                            )
+                          : tr.t(
+                              h.props.kind === "cancel"
+                                ? "Contract.cancel.notify"
+                                : "Contract.withdraw.notify",
+                            ),
+                      ),
+                    ),
+                  )
+                : h.form
+                    .on("submit", () => ContractPageMsg.ClickedContinue(), { preventDefault: true })
+                    .class("flex flex-col gap-3")
+                    .children(
+                      model.errorKey !== null &&
+                        uiAlert(h, {
+                          description: tr.t(`Contract.${model.errorKey}`),
+                          variant: "destructive",
+                        }),
+                      h.div.class("flex flex-col gap-1").children(
+                        h.label
+                          .attr("for", "contract-name")
+                          .class(labelClasses)
+                          .children(tr.t("Contract.fields.name")),
+                        uiInput(h, {
+                          id: "contract-name",
+                          onUpdate: (value) => ContractPageMsg.ChangedName({ value }),
+                          required: true,
+                          type: "text",
+                          value: model.name,
+                        }),
+                      ),
+                      h.div.class("flex flex-col gap-1").children(
+                        h.label
+                          .attr("for", "contract-email")
+                          .class(labelClasses)
+                          .children(tr.t("Contract.fields.email")),
+                        uiInput(h, {
+                          id: "contract-email",
+                          onUpdate: (value) => ContractPageMsg.ChangedEmail({ value }),
+                          required: true,
+                          type: "email",
+                          value: model.email,
+                        }),
+                      ),
+                      h.div.class("flex flex-col gap-1").children(
+                        h.label
+                          .attr("for", "contract-workspace")
+                          .class(labelClasses)
+                          .children(tr.t("Contract.fields.contract")),
+                        uiInput(h, {
+                          id: "contract-workspace",
+                          onUpdate: (value) => ContractPageMsg.ChangedContract({ value }),
+                          type: "text",
+                          value: model.contract,
+                        }),
+                      ),
+                      h.props.kind === "cancel" &&
+                        h.div.class("flex flex-col gap-1").children(
+                          h.label
+                            .attr("for", "contract-desired-on")
+                            .class(labelClasses)
+                            .children(tr.t("Contract.fields.desiredOn")),
+                          uiInput(h, {
+                            id: "contract-desired-on",
+                            onUpdate: (value) => ContractPageMsg.ChangedDesiredOn({ value }),
+                            type: "date",
+                            value: model.desiredOn,
+                          }),
+                        ),
+                      uiButton(h, {
+                        className: "w-full",
+                        size: "sm",
+                        type: "submit",
+                        variant: "brand",
+                      }).children(tr.t("Contract.continue")),
+                    ),
+      ),
+    );
+  },
+});
 
 export const renderContractPage = <Msg>(
   h: Html.H<Msg>,
@@ -442,39 +1020,15 @@ export const renderContractPage = <Msg>(
     readonly locale: "en" | "fr";
     readonly token: string | null;
   },
-) => {
-  const tr = createTranslator(options.locale);
-
-  if (options.kind === "request") {
-    return plainFrame(
-      h,
-      { locale: options.locale, title: tr.t("Contract.confirmation.title") },
-      h.div
-        .class("flex flex-col gap-4")
-        .children(
-          options.token === null
-            ? uiAlert(h, { description: tr.t("Contract.confirmation.missing") })
-            : h.p.class("font-mono text-xs text-muted-foreground").children(options.token),
-        ),
-    );
-  }
-
-  const titleKey = options.kind === "cancel" ? "Contract.cancel.title" : "Contract.withdraw.title";
-
-  const descriptionKey =
-    options.kind === "withdraw" ? "Contract.withdraw.description" : "Contract.cancel.description";
-
-  return plainFrame(
-    h,
-    { locale: options.locale, title: tr.t(titleKey) },
-    h.div
-      .class("flex flex-col gap-4")
-      .children(
-        h.p.class("text-sm text-muted-foreground").children(tr.t(descriptionKey)),
-        uiAlert(h, { description: tr.t("Contract.errors.notEnabled") }),
-      ),
-  );
-};
+) =>
+  ContractPage(h, {
+    key: `contract-${options.kind}-${options.token === null ? "none" : "token"}`,
+    props: {
+      kind: options.kind,
+      locale: options.locale,
+      token: options.token === null ? null : Redacted.make(options.token),
+    },
+  });
 
 // ---------------------------------------------------------------------------
 // Data Deletion Status (/data-deletion/:code)
@@ -610,6 +1164,7 @@ const OAuthWorkspaceMsg = UiSchema.TaggedEnum({
   ClickedChoose: { workspaceId: Schema.String },
   ClickedRetryLoad: {},
   Failed: { message: Schema.String },
+  Redirecting: {},
 });
 
 const retryOAuthWorkspacesCmd = Command.make("OAuthWorkspace/Retry", {}, () =>
@@ -652,7 +1207,7 @@ const selectOAuthWorkspaceCmd = Command.make(
         loadAnew(redirect);
       }
 
-      return OAuthWorkspaceMsg.Failed({ message: "Redirecting to consent…" });
+      return OAuthWorkspaceMsg.Redirecting();
     }),
 );
 
@@ -684,6 +1239,7 @@ export const OAuthWorkspacePage = Html.component({
           ),
     ClickedRetryLoad: ($) => $.run(retryOAuthWorkspacesCmd.make().pipe(Command.asNoop)),
     Failed: ($, { message }) => $.evolve({ error: message, submittingId: null }),
+    Redirecting: ($) => $.evolve({ error: null }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -750,6 +1306,7 @@ const OAuthConsentMsg = UiSchema.TaggedEnum({
   ClickedDeny: {},
   Failed: { message: Schema.String },
   LoadedQuery: { clientId: Schema.String, scopes: Schema.Array(Schema.String) },
+  Succeeded: {},
   ToggledAds: {},
   ToggledPublishing: {},
 });
@@ -805,7 +1362,7 @@ const answerConsentCmd = Command.make(
       );
 
       return ok
-        ? OAuthConsentMsg.Failed({ message: "Authorization completed." })
+        ? OAuthConsentMsg.Succeeded()
         : OAuthConsentMsg.Failed({ message: "Could not complete authorization." });
     }),
 );
@@ -816,6 +1373,7 @@ export const OAuthConsentPage = Html.component({
     allowAds: Schema.Boolean,
     allowPublishing: Schema.Boolean,
     clientId: Schema.String,
+    completed: Schema.Boolean,
     error: Schema.NullOr(Schema.String),
     scopes: Schema.Array(Schema.String),
     submitting: Schema.Boolean,
@@ -838,6 +1396,7 @@ export const OAuthConsentPage = Html.component({
       allowAds: true,
       allowPublishing: true,
       clientId: "",
+      completed: false,
       error: null,
       scopes: [],
       submitting: false,
@@ -869,6 +1428,7 @@ export const OAuthConsentPage = Html.component({
           ),
     Failed: ($, { message }) => $.evolve({ error: message, submitting: false }),
     LoadedQuery: ($, { clientId, scopes }) => $.evolve({ clientId, scopes }),
+    Succeeded: ($) => $.evolve({ completed: true, error: null, submitting: false }),
     ToggledAds: ($) => $.evolve({ allowAds: !$.model.allowAds }),
     ToggledPublishing: ($) => $.evolve({ allowPublishing: !$.model.allowPublishing }),
   },
@@ -902,6 +1462,7 @@ export const OAuthConsentPage = Html.component({
         title: tr.t("OAuth.device.reviewDescription"),
       },
       h.div.class("flex flex-col gap-4").children(
+        model.completed && uiAlert(h, { description: tr.t("OAuth.device.approved") }),
         model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
         uiCard(h).children(
           h.p
@@ -976,6 +1537,10 @@ const SecretResponseSchema = Schema.Struct({
   handles: OptionalStringArray,
 });
 
+const StartResponseSchema = Schema.Struct({
+  url: Schema.String,
+});
+
 const decodeTagBody = Schema.decodeUnknownOption(TagBodySchema);
 const decodeHostedConnect = Schema.decodeUnknownOption(HostedConnectSchema);
 const decodeSecretResponse = Schema.decodeUnknownOption(SecretResponseSchema);
@@ -983,6 +1548,7 @@ const decodeSecretResponse = Schema.decodeUnknownOption(SecretResponseSchema);
 const ConnectLinkMsg = UiSchema.TaggedEnum({
   ChangedHandle: { value: Schema.String },
   ChangedSecret: { value: Schema.Redacted(Schema.String) },
+  ChangedServer: { value: Schema.String },
   Connected: { handles: Schema.Array(Schema.String) },
   Failed: { errorKey: Schema.String },
   HashChanged: {},
@@ -992,6 +1558,7 @@ const ConnectLinkMsg = UiSchema.TaggedEnum({
     status: Schema.Literals(["completed", "expired", "open", "revoked"]),
     workspaceName: Schema.String,
   },
+  Redirecting: { url: Schema.String },
   Submitted: {},
 });
 
@@ -1073,6 +1640,69 @@ const readConnectLinkCmd = Command.make(
       Effect.provide(FetchHttpClient.layer),
       Effect.orElseSucceed(() => ConnectLinkMsg.Failed({ errorKey: "notFound" })),
     ),
+);
+
+const startConnectOAuthCmd = Command.make(
+  "ConnectLink/StartOAuth",
+  {
+    args: Schema.Struct({
+      platform: Schema.String,
+      server: Schema.String,
+      token: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
+    }),
+  },
+  ({ platform, server, token }) =>
+    Effect.gen(function* startOAuth() {
+      const effective = resolveLinkToken(token);
+
+      if (effective === null) {
+        return ConnectLinkMsg.Failed({ errorKey: "notFound" });
+      }
+
+      const client = yield* HttpClient.HttpClient;
+      const res = yield* client.execute(
+        HttpClientRequest.post("/api/connect-links/start").pipe(
+          HttpClientRequest.setHeader("x-connect-link-token", effective),
+          HttpClientRequest.bodyJsonUnsafe({
+            platform,
+            ...(server.trim() === "" ? {} : { server: server.trim() }),
+          }),
+        ),
+      );
+      const raw: unknown = yield* res.json.pipe(Effect.orElseSucceed(() => null));
+
+      if (res.status < 200 || res.status >= 300) {
+        const tag = Option.match(decodeTagBody(raw), {
+          onNone: () => undefined,
+          onSome: (body) => body._tag,
+        });
+
+        return ConnectLinkMsg.Failed({
+          errorKey: tag === "LinkUnusable" ? "linkCompleted" : "unknown",
+        });
+      }
+
+      const decoded = yield* Schema.decodeUnknownEffect(StartResponseSchema)(raw).pipe(
+        Effect.option,
+      );
+
+      return Option.match(decoded, {
+        onNone: () => ConnectLinkMsg.Failed({ errorKey: "unknown" }),
+        onSome: ({ url }) => ConnectLinkMsg.Redirecting({ url }),
+      });
+    }).pipe(
+      Effect.provide(FetchHttpClient.layer),
+      Effect.orElseSucceed(() => ConnectLinkMsg.Failed({ errorKey: "unknown" })),
+    ),
+);
+
+const redirectConnectLinkCmd = Command.make(
+  "ConnectLink/Redirect",
+  { args: Schema.Struct({ url: Schema.String }) },
+  ({ url }) =>
+    Effect.sync(() => {
+      loadAnew(url);
+    }),
 );
 
 const submitConnectSecretCmd = Command.make(
@@ -1162,6 +1792,7 @@ export const ConnectLinkPage = Html.component({
     loading: Schema.Boolean,
     platform: Schema.String,
     secret: Schema.Redacted(Schema.String),
+    server: Schema.String,
     status: Schema.Literals(["completed", "expired", "open", "revoked"]),
     submitting: Schema.Boolean,
     workspaceName: Schema.String,
@@ -1181,6 +1812,7 @@ export const ConnectLinkPage = Html.component({
       loading: true,
       platform: "bluesky",
       secret: Redacted.make(""),
+      server: "",
       status: "open",
       submitting: false,
       workspaceName: "",
@@ -1196,6 +1828,7 @@ export const ConnectLinkPage = Html.component({
   update: {
     ChangedHandle: ($, { value }) => $.evolve({ errorKey: null, handle: value }),
     ChangedSecret: ($, { value }) => $.evolve({ errorKey: null, secret: value }),
+    ChangedServer: ($, { value }) => $.evolve({ errorKey: null, server: value }),
     Connected: ($, { handles }) =>
       $.evolve({ connectedHandles: handles, errorKey: null, submitting: false }),
     Failed: ($, { errorKey }) => $.evolve({ errorKey, loading: false, submitting: false }),
@@ -1206,6 +1839,7 @@ export const ConnectLinkPage = Html.component({
         handle: "",
         loading: true,
         secret: Redacted.make(""),
+        server: "",
         status: "open",
         submitting: false,
       }).run(readConnectLinkCmd.make({ token: $.props.token })),
@@ -1225,23 +1859,35 @@ export const ConnectLinkPage = Html.component({
         status,
         workspaceName,
       }),
+    Redirecting: ($, { url }) => $.run(redirectConnectLinkCmd.make({ url }).pipe(Command.asNoop)),
     Submitted: ($) => {
       if ($.model.submitting) {
         return $.model;
       }
 
-      if (
-        $.model.input === "secret" &&
-        ($.model.handle.trim() === "" || Redacted.value($.model.secret).trim() === "")
-      ) {
+      if ($.model.input === "secret") {
+        if ($.model.handle.trim() === "" || Redacted.value($.model.secret).trim() === "") {
+          return $.evolve({ errorKey: "invalidHandle" });
+        }
+
+        return $.evolve({ errorKey: null, submitting: true }).run(
+          submitConnectSecretCmd.make({
+            handle: $.model.handle,
+            platform: $.model.platform,
+            secret: $.model.secret,
+            token: $.props.token,
+          }),
+        );
+      }
+
+      if ($.model.input === "instance" && $.model.server.trim() === "") {
         return $.evolve({ errorKey: "invalidHandle" });
       }
 
       return $.evolve({ errorKey: null, submitting: true }).run(
-        submitConnectSecretCmd.make({
-          handle: $.model.handle,
+        startConnectOAuthCmd.make({
           platform: $.model.platform,
-          secret: $.model.secret,
+          server: $.model.server,
           token: $.props.token,
         }),
       );
@@ -1334,6 +1980,22 @@ export const ConnectLinkPage = Html.component({
               description: tr.t(`ConnectLink.errors.${model.errorKey}`),
               variant: "destructive",
             }),
+          model.input === "instance" &&
+            h.div.class("flex flex-col gap-1.5").children(
+              h.label
+                .attr("for", "connect-server")
+                .class(labelClasses)
+                .children(tr.t("ConnectLink.input.handle.label")),
+              uiInput(h, {
+                id: "connect-server",
+                name: "server",
+                onUpdate: (value) => ConnectLinkMsg.ChangedServer({ value }),
+                placeholder: "https://mastodon.social",
+                required: true,
+                type: "url",
+                value: model.server,
+              }),
+            ),
           model.input === "secret" &&
             h.div.class("flex flex-col gap-1.5").children(
               h.label
@@ -1370,7 +2032,8 @@ export const ConnectLinkPage = Html.component({
             disabled:
               model.submitting ||
               (model.input === "secret" &&
-                (model.handle.trim() === "" || Redacted.value(model.secret).trim() === "")),
+                (model.handle.trim() === "" || Redacted.value(model.secret).trim() === "")) ||
+              (model.input === "instance" && model.server.trim() === ""),
             type: "submit",
           }).children(
             model.submitting
@@ -1559,7 +2222,7 @@ const ReviewVisitView = Html.component({
       }
 
       return $.evolve({ failure: null, submitting: true, validationError: null }).run(
-        AllocateIdCommand.make({ prefix: "thr_" }).pipe(
+        AllocateIdCommand.make({ prefix: "thr" }).pipe(
           Command.map((threadId) => ReviewVisitMsg.AllocatedThreadForChanges({ threadId })),
         ),
       );
@@ -1640,7 +2303,7 @@ const ReviewVisitView = Html.component({
       }
 
       return $.evolve({ failure: null, submitting: true, validationError: null }).run(
-        AllocateIdCommand.make({ prefix: "thr_" }).pipe(
+        AllocateIdCommand.make({ prefix: "thr" }).pipe(
           Command.map((threadId) => ReviewVisitMsg.AllocatedThreadForComment({ threadId })),
         ),
       );
@@ -1783,7 +2446,6 @@ const ReviewVisitView = Html.component({
 const ReviewShellMsg = UiSchema.TaggedEnum({
   ResolvedFragment: {
     linkId: Schema.NullOr(LinkId),
-    token: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
   },
 });
 
@@ -1793,10 +2455,9 @@ const readReviewFragmentCmd = Command.make("Review/ReadFragment", {}, () =>
     const token = tokenOfFragment(hash).trim();
 
     return token === ""
-      ? ReviewShellMsg.ResolvedFragment({ linkId: null, token: null })
+      ? ReviewShellMsg.ResolvedFragment({ linkId: null })
       : ReviewShellMsg.ResolvedFragment({
           linkId: linkOfToken(token),
-          token: Redacted.make(token),
         });
   }),
 );
@@ -1806,7 +2467,6 @@ export const ReviewPage = Html.component({
   model: Schema.Struct({
     linkId: Schema.NullOr(LinkId),
     ready: Schema.Boolean,
-    token: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
   }),
   name: "ReviewPage",
   props: Schema.Struct({
@@ -1816,10 +2476,10 @@ export const ReviewPage = Html.component({
 }).make({
   init: ($) =>
     $.props.initialLinkId !== null
-      ? $.set({ linkId: $.props.initialLinkId, ready: true, token: null })
-      : $.set({ linkId: null, ready: false, token: null }).run(readReviewFragmentCmd.make()),
+      ? $.set({ linkId: $.props.initialLinkId, ready: true })
+      : $.set({ linkId: null, ready: false }).run(readReviewFragmentCmd.make()),
   update: {
-    ResolvedFragment: ($, { linkId, token }) => $.evolve({ linkId, ready: true, token }),
+    ResolvedFragment: ($, { linkId }) => $.evolve({ linkId, ready: true }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);

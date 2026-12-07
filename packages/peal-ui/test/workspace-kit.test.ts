@@ -1,0 +1,86 @@
+import { Effect, Layer } from "effect";
+import { HtmlServer } from "effect/ui/html";
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { Locator, Story, TestHost } from "effect/ui/testing";
+import { describe, expect, it } from "vitest";
+import { WorkspaceKitCases, WorkspaceKitShowcase } from "./workspace-kit.cases";
+
+describe("peal-ui workspace kit (Case, HtmlPlay, flush fuzzing, pure replay, SSR)", () => {
+  it("navigates uiCommand with ArrowDown + Enter, drills into sub-pages, and pops via Backspace", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.fromCase(WorkspaceKitCases.commandOpen);
+      const input = HtmlLocator.role("combobox", { name: "Command menu" });
+
+      yield* play.expect(input).toExist();
+      // ArrowDown moves highlight: -1 -> Go to Posts -> Go to Inbox -> Switch theme…
+      yield* play.keydown(input, "ArrowDown");
+      yield* play.keydown(input, "ArrowDown");
+      yield* play.keydown(input, "ArrowDown");
+      yield* play.keydown(input, "Enter");
+
+      // Inside nested "Theme" sub-page: Dark mode is visible.
+      yield* play.expect(Locator.text("Dark mode")).toExist();
+
+      // Backspace on empty input pops back to root palette.
+      yield* play.keydown(input, "Backspace");
+      yield* play.expect(Locator.text("Go to Posts")).toExist();
+
+      // Filter & select Go to Inbox via Enter.
+      yield* play.type(input, "inbox");
+      yield* play.keydown(input, "Enter");
+      yield* play.expect(Locator.text("nav:inbox")).toExist();
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise));
+
+  it("toggles uiToggleGroup, uiCollapsible, and uiInspectorPane under seeded flush fuzzing + pure Story.fromLog replay", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.fromCase(WorkspaceKitCases.default);
+
+      // Toggle collapsible Views section closed & open again.
+      const viewsTrigger = HtmlLocator.role("button", { name: /Views/u });
+      yield* play.click(viewsTrigger);
+      yield* play.expect(viewsTrigger).toHaveAttribute("aria-expanded", "false");
+      yield* play.click(viewsTrigger);
+      yield* play.expect(viewsTrigger).toHaveAttribute("aria-expanded", "true");
+
+      // Switch layout to Split via uiToggleGroup.
+      const splitBtn = HtmlLocator.role("button", { name: "Split" });
+      yield* play.click(splitBtn);
+      yield* play.expect(splitBtn).toHaveAttribute("aria-pressed", "true");
+      yield* play.expect(Locator.text("Scheduled posts")).toExist();
+
+      // Pure replay check on the recorded log verifies update() has zero hidden impurity.
+      const log = play.root.log();
+      const replay = Story.fromLog(WorkspaceKitShowcase, log);
+      expect(replay.divergence).toBeUndefined();
+    }).pipe(
+      Effect.provide(TestHost.layer({ flush: { seed: 42 } })),
+      Effect.scoped,
+      Effect.runPromise,
+    ));
+
+  it("renders inspector and collapsed cases cleanly via HtmlPlay.fromCase", () =>
+    Effect.gen(function* () {
+      const inspected = yield* HtmlPlay.fromCase(WorkspaceKitCases.withInspector);
+      yield* inspected
+        .expect(HtmlLocator.role("complementary", { name: "Spring launch thread" }))
+        .toExist();
+
+      const collapsed = yield* HtmlPlay.fromCase(WorkspaceKitCases.collapsed);
+      yield* collapsed.expect(HtmlLocator.role("button", { name: "Expand sidebar" })).toExist();
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise));
+
+  it("SSR renders WorkspaceKitShowcase with semantic data-slot markers and zero dark: sprawl", () =>
+    Effect.gen(function* () {
+      const { html } = yield* HtmlServer.renderToHtml(WorkspaceKitShowcase, {}).pipe(
+        Effect.provide(Layer.empty),
+      );
+
+      expect(html).toContain('data-slot="workspace-shell"');
+      expect(html).toContain('data-slot="workspace-rail"');
+      expect(html).toContain('data-slot="workspace-header"');
+      expect(html).toContain('data-slot="view-bar"');
+      expect(html).toContain('data-slot="data-list"');
+      expect(html).toContain('data-slot="data-row"');
+      expect(html).not.toMatch(/\bdark:[a-z]/u);
+    }).pipe(Effect.runPromise));
+});

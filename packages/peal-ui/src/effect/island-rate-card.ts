@@ -55,7 +55,7 @@ const planCell = "w-1/3 min-w-0 shrink-0 px-6 sm:px-8";
 const renderRateRow = <Msg>(h: Html.H<Msg>, plans: readonly string[], row: RateCardRow) =>
   h.div
     .key(row.name)
-    .class("border-border flex items-center border-b py-5")
+    .class("hairline-b flex items-center py-5")
     .children(
       h.div.class(nameCell).children(
         h.div.class("flex flex-wrap items-center gap-2").children(
@@ -110,18 +110,16 @@ export const RateCardIsland = Html.component({
     const planNames = plans.map((plan) => plan.name);
 
     return h.div.attr("data-slot", "rate-card").children(
-      h.div
-        .class("border-border relative overflow-hidden border-b px-6 py-16 text-center sm:py-20")
-        .children(
-          uiPixelFieldCss(h),
-          h.div.class("relative mx-auto flex max-w-3xl flex-col items-center gap-5").children(
-            uiSiteEyebrow(h, eyebrow),
-            uiSiteSectionHeadline(h, {
-              id: headingId,
-              title: { text: title },
-            }),
-          ),
+      h.div.class("hairline-b relative overflow-hidden px-6 py-16 text-center sm:py-20").children(
+        uiPixelFieldCss(h),
+        h.div.class("relative mx-auto flex max-w-3xl flex-col items-center gap-5").children(
+          uiSiteEyebrow(h, eyebrow),
+          uiSiteSectionHeadline(h, {
+            id: headingId,
+            title: { text: title },
+          }),
         ),
+      ),
       h.div.class("overflow-x-auto").children(
         h.div.class("min-w-[720px]").children(
           h.div.class("border-border flex border-b").children(

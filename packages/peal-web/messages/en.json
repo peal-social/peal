@@ -1237,7 +1237,8 @@
     "retry": "Try again",
     "empty": "No account is connected yet.",
     "listTitle": "Connected accounts",
-    "platform": "{platform, select, bluesky {Bluesky} facebook {Facebook} googleBusiness {Google Business Profile} discord {Discord} telegram {Telegram} slack {Slack} instagram {Instagram} linkedin {LinkedIn} mastodon {Mastodon} pinterest {Pinterest} threads {Threads} tiktok {TikTok} snapchat {Snapchat} wordpress {WordPress} devto {DEV} hashnode {Hashnode} wordpressCom {WordPress.com} x {X} youtube {YouTube} other {{platform}}}",
+    "platform": "{platform, select, bluesky {Bluesky} facebook {Facebook} googleBusiness {Google Business Profile} discord {Discord} telegram {Telegram} slack {Slack} whatsapp {WhatsApp} instagram {Instagram} linkedin {LinkedIn} mastodon {Mastodon} pinterest {Pinterest} threads {Threads} tiktok {TikTok} snapchat {Snapchat} wordpress {WordPress} devto {DEV} hashnode {Hashnode} wordpressCom {WordPress.com} x {X} youtube {YouTube} other {{platform}}}",
+    "channelOnPlatform": "{channel} on {platform}",
     "platformVia": "{platform, select, instagram {Instagram} linkedin {LinkedIn} other {{platform}}} ({connection, select, instagramLogin {Instagram Login} facebookLogin {through a Facebook Page} unifiedLogin {through a business portfolio} linkedinProfile {profile} linkedinPage {company page} other {{connection}}})",
     "status": {
       "active": "Connected",
@@ -3716,7 +3717,16 @@
       "shortLinks": "Short links"
     },
     "help": "Help",
-    "shortcuts": "Keyboard shortcuts"
+    "shortcuts": "Keyboard shortcuts",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar",
+    "closeMenu": "Close menu",
+    "admin": "Admin"
+  },
+  "CommandPalette": {
+    "footer": {
+      "open": "Open"
+    }
   },
   "CommandMenu": {
     "title": "Command menu",
@@ -3729,11 +3739,28 @@
       "create": "Create",
       "goTo": "Go to",
       "workspaces": "Workspaces",
+      "appearance": "Appearance",
       "help": "Help"
     },
     "newPost": "New post",
     "goTo": "Go to {page}",
     "switchTo": "Open {workspace}",
+    "switchWorkspace": "Switch workspace…",
+    "filterPosts": "Filter posts…",
+    "switchTheme": "Switch theme…",
+    "theme": {
+      "system": "System",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "postStates": {
+      "draft": "Drafts",
+      "scheduled": "Scheduled",
+      "awaitingApproval": "Awaiting approval",
+      "failed": "Failed",
+      "partiallyPublished": "Partially published",
+      "unconfirmed": "Unconfirmed"
+    },
     "footer": {
       "move": "Move",
       "open": "Open",
@@ -5461,6 +5488,7 @@
       "description": "A post that asks for short links goes out with its long links replaced by short addresses, one per channel, which count their clicks. The text kept stays as written, Pinterest, Instagram and TikTok keep links as written, as does a link to a channel's own platform, and the short addresses stop working when the workspace is deleted.",
       "unavailable": "This server has no short links: its operator has not set where they live.",
       "label": "Shorten links in new posts by default",
+      "toggle": "Shorten links in new posts by default",
       "hint": "Posts made through the API, an agent, the command line or a feed take it too, unless they say otherwise. Each post can still choose for itself in the composer.",
       "readOnly": "Owners and admins choose the default.",
       "saved": "Default saved.",
@@ -5734,6 +5762,7 @@
   },
   "Shortcuts": {
     "title": "Keyboard shortcuts",
+    "description": "Press any shortcut while not typing in a field.",
     "search": "Search shortcuts",
     "empty": "No shortcut matches “{query}”.",
     "close": "Close",

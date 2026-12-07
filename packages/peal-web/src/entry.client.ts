@@ -1,4 +1,5 @@
 import { Effect, Layer } from "effect";
+import { FetchHttpClient } from "effect/http";
 import { Component, Query, Router } from "effect/ui";
 import { BrowserHost, BrowserRouter, HtmlHydrate } from "effect/ui/html";
 import { Toaster } from "effect/ui/kit";
@@ -22,6 +23,7 @@ if (container !== null) {
     BrowserRouter.layer({ routes: AppRoute }),
     BrowserDomainLayer,
     AppRuntimeServicesLayer,
+    FetchHttpClient.layer,
   ).pipe(Layer.provideMerge(Query.layer()));
 
   let main;

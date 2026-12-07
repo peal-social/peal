@@ -40,6 +40,9 @@ import { serverUrl } from "#api/server-url.ts";
 import { boundedReauthWebSocket, byWorkspace } from "#api/workspace-protocol.ts";
 import { generateTraceparent, rememberTraceId } from "#errors/trace-context.ts";
 import { namedSession, sessionHeader } from "#measurement/session-header.ts";
+import { browserTransfer, Transfer } from "#media/transfer.ts";
+import { uploadApiOf } from "#media/upload-api.ts";
+import { uploadFile } from "#media/upload-file.ts";
 
 const viewIdle = { idleTimeToLive: "30 seconds" } as const;
 
@@ -92,10 +95,40 @@ export const AccessUI = DomainEffectUI.make(AccessApi, {
 
 export const AdsUI = DomainEffectUI.make(AdsApi, {
   commands: {
-    PauseBoost: { consistency: "strong" },
+    PauseBoost: {
+      consistency: "strong",
+      optimistic: ({ input }, q) => [
+        q.Boosts.patchAll((page) => ({
+          ...page,
+          entries: page.entries.map((row) =>
+            row.boostId === input.boostId ? { ...row, status: "Paused" as const } : row,
+          ),
+        })),
+      ],
+    },
     RequestBoost: { consistency: "strong" },
-    ResumeBoost: { consistency: "strong" },
-    StopBoost: { consistency: "strong" },
+    ResumeBoost: {
+      consistency: "strong",
+      optimistic: ({ input }, q) => [
+        q.Boosts.patchAll((page) => ({
+          ...page,
+          entries: page.entries.map((row) =>
+            row.boostId === input.boostId ? { ...row, status: "Active" as const } : row,
+          ),
+        })),
+      ],
+    },
+    StopBoost: {
+      consistency: "strong",
+      optimistic: ({ input }, q) => [
+        q.Boosts.patchAll((page) => ({
+          ...page,
+          entries: page.entries.map((row) =>
+            row.boostId === input.boostId ? { ...row, status: "Stopped" as const } : row,
+          ),
+        })),
+      ],
+    },
   },
   queries: {
     Accounts: { key: (row) => row.adAccountId, take: 50 },
@@ -114,8 +147,61 @@ export const AnalyticsUI = DomainEffectUI.make(AnalyticsApi);
 
 export const AgentUI = DomainEffectUI.make(AgentApi, {
   commands: {
-    DeleteConversation: { consistency: "strong" },
+    DeleteConversation: {
+      consistency: "strong",
+      optimistic: ({ input }, q) => [
+        q.History.patchAll((snapshot) => ({
+          ...snapshot,
+          state: Option.map(snapshot.state, (history) => ({
+            ...history,
+            listed: history.listed.filter((one) => one.conversationId !== input.conversationId),
+          })),
+        })),
+      ],
+    },
+    RenameConversation: {
+      optimistic: ({ input }, q) => [
+        q.Details.patch({ key: input.conversationId }, (snapshot) => ({
+          ...snapshot,
+          state: Option.map(snapshot.state, (details) => ({
+            ...details,
+            title: input.title,
+          })),
+        })),
+        q.History.patchAll((snapshot) => ({
+          ...snapshot,
+          state: Option.map(snapshot.state, (history) => ({
+            ...history,
+            listed: history.listed.map((one) =>
+              one.conversationId === input.conversationId ? { ...one, title: input.title } : one,
+            ),
+          })),
+        })),
+      ],
+    },
     SendMessage: { consistency: "strong" },
+    StarConversation: {
+      optimistic: ({ input }, q) => [
+        q.Details.patch({ key: input.conversationId }, (snapshot) => ({
+          ...snapshot,
+          state: Option.map(snapshot.state, (details) => ({
+            ...details,
+            starred: input.starred,
+          })),
+        })),
+        q.History.patchAll((snapshot) => ({
+          ...snapshot,
+          state: Option.map(snapshot.state, (history) => ({
+            ...history,
+            listed: history.listed.map((one) =>
+              one.conversationId === input.conversationId
+                ? { ...one, starred: input.starred }
+                : one,
+            ),
+          })),
+        })),
+      ],
+    },
     StartConversation: { consistency: "strong" },
   },
   views: {
@@ -165,6 +251,69 @@ export const BlogsUI = DomainEffectUI.make(BlogsApi, {
 });
 
 export const InboxUI = DomainEffectUI.make(InboxApi, {
+  commands: {
+    ArchiveComment: {
+      optimistic: ({ input }, q) => [
+        q.Handling.patch({ key: input.commentId }, (snapshot) => ({
+          ...snapshot,
+          state: Option.map(snapshot.state, (handling) =>
+            handling._tag === "Known" ? { ...handling, archived: true } : handling,
+          ),
+        })),
+      ],
+    },
+    ArchiveReview: {
+      optimistic: ({ input }, q) => [
+        q.Reviews.patchAll((page) => ({
+          ...page,
+          entries: page.entries.map((row) =>
+            row.reviewId === input.reviewId ? { ...row, archived: true, waiting: false } : row,
+          ),
+        })),
+      ],
+    },
+    MarkConversationRead: {
+      optimistic: ({ input }, q) => [
+        q.Conversations.patchAll((page) => ({
+          ...page,
+          entries: page.entries.map((row) =>
+            row.conversationId === input.conversationId ? { ...row, unread: false } : row,
+          ),
+        })),
+      ],
+    },
+    OpenComment: {
+      optimistic: ({ input }, q) => [
+        q.Handling.patch({ key: input.commentId }, (snapshot) => ({
+          ...snapshot,
+          state: Option.map(snapshot.state, (handling) =>
+            handling._tag === "Known" ? { ...handling, archived: false } : handling,
+          ),
+        })),
+      ],
+    },
+    OpenReview: {
+      optimistic: ({ input }, q) => [
+        q.Reviews.patchAll((page) => ({
+          ...page,
+          entries: page.entries.map((row) =>
+            row.reviewId === input.reviewId ? { ...row, archived: false } : row,
+          ),
+        })),
+      ],
+    },
+    TurnOffMessages: {
+      optimistic: ({ input }, q) => [
+        q.Messaging.patch({ key: input.socialAccountId }, (snapshot) => ({
+          ...snapshot,
+          state: Option.map(snapshot.state, (messaging) => ({
+            _tag: "Off" as const,
+            workspaceId: messaging.workspaceId,
+          })),
+        })),
+      ],
+    },
+  },
   queries: {
     Comments: { key: (row) => row.commentId, take: 50 },
     Conversations: { key: (row) => row.conversationId, take: 30 },
@@ -192,7 +341,54 @@ export const LegalUI = DomainEffectUI.make(LegalApi, {
 export const MediaUI = DomainEffectUI.make(MediaApi, {
   commands: {
     CompleteUpload: { consistency: "strong" },
-    DeleteAsset: { consistency: "strong" },
+    DeleteAsset: {
+      consistency: "strong",
+      optimistic: ({ input }, q) => [
+        q.List.patchAll((page) => ({
+          ...page,
+          entries: page.entries.filter((row) => row.assetId !== input.assetId),
+        })),
+        q.Details.patch({ key: input.assetId }, (snapshot) => ({
+          ...snapshot,
+          state: Option.map(snapshot.state, (details) => ({
+            ...details,
+            status: null,
+          })),
+        })),
+      ],
+    },
+    DescribeAsset: {
+      optimistic: ({ input }, q) => [
+        q.Details.patch({ key: input.assetId }, (snapshot) => {
+          const trimmed = input.altText.trim();
+
+          return {
+            ...snapshot,
+            state: Option.map(snapshot.state, (details) => ({
+              ...details,
+              altText: trimmed === "" ? null : trimmed,
+            })),
+          };
+        }),
+      ],
+    },
+    MarkAiGenerated: {
+      optimistic: ({ input }, q) => [
+        q.List.patchAll((page) => ({
+          ...page,
+          entries: page.entries.map((row) =>
+            row.assetId === input.assetId ? { ...row, aiGenerated: input.aiGenerated } : row,
+          ),
+        })),
+        q.Details.patch({ key: input.assetId }, (snapshot) => ({
+          ...snapshot,
+          state: Option.map(snapshot.state, (details) => ({
+            ...details,
+            aiGenerated: input.aiGenerated,
+          })),
+        })),
+      ],
+    },
   },
   queries: {
     List: { key: (row) => row.assetId, take: 40 },
@@ -217,15 +413,38 @@ export const NotificationsUI = DomainEffectUI.make(NotificationsApi, {
       ],
     },
     MarkAllRead: {
-      invalidates: ({ input }, q) => [
-        q.List.entry({ input: { userId: input.userId } }),
-        q.Unread.entry({ input: { userId: input.userId } }),
+      invalidates: ({ input }, q) => [q.List, q.Unread.entry({ input: { userId: input.userId } })],
+      optimistic: ({ input }, q) => [
+        q.List.patchAll((page, args) =>
+          args.input.userId !== input.userId
+            ? page
+            : {
+                ...page,
+                entries:
+                  args.input.unread === true
+                    ? []
+                    : page.entries.map((row) => ({ ...row, read: true })),
+              },
+        ),
+        q.Unread.patch({ input: { userId: input.userId } }, () => ({ count: 0 })),
       ],
     },
     MarkRead: {
-      invalidates: ({ input }, q) => [
-        q.List.entry({ input: { userId: input.userId } }),
-        q.Unread.entry({ input: { userId: input.userId } }),
+      invalidates: ({ input }, q) => [q.List, q.Unread.entry({ input: { userId: input.userId } })],
+      optimistic: ({ input }, q) => [
+        q.List.patchAll((page, args) =>
+          args.input.userId !== input.userId
+            ? page
+            : {
+                ...page,
+                entries:
+                  args.input.unread === true
+                    ? page.entries.filter((row) => row.noticeId !== input.noticeId)
+                    : page.entries.map((row) =>
+                        row.noticeId === input.noticeId ? { ...row, read: true } : row,
+                      ),
+              },
+        ),
       ],
     },
   },
@@ -239,11 +458,41 @@ export const NotificationsUI = DomainEffectUI.make(NotificationsApi, {
 
 export const PublishingUI = DomainEffectUI.make(PublishingApi, {
   commands: {
+    CancelPost: {
+      optimistic: ({ input }, q) => [
+        q.List.patchAll((page) => ({
+          ...page,
+          entries: page.entries.map((row) =>
+            row.postId === input.postId ? { ...row, status: "cancelled" as const } : row,
+          ),
+        })),
+      ],
+    },
     CreatePost: { consistency: "strong" },
-    DeletePost: { consistency: "strong" },
+    DeletePost: {
+      consistency: "strong",
+      optimistic: ({ input }, q) => [
+        q.List.patchAll((page) => ({
+          ...page,
+          entries: page.entries.filter((row) => row.postId !== input.postId),
+        })),
+      ],
+    },
     ImportPosts: { consistency: "strong" },
     SchedulePost: { consistency: "strong" },
     SendPost: { consistency: "strong" },
+    UnschedulePost: {
+      optimistic: ({ input }, q) => [
+        q.List.patchAll((page) => ({
+          ...page,
+          entries: page.entries.map((row) =>
+            row.postId === input.postId
+              ? { ...row, scheduledAt: null, status: "draft" as const }
+              : row,
+          ),
+        })),
+      ],
+    },
   },
   queries: {
     List: { key: (row) => row.postId, take: 30 },
@@ -302,17 +551,117 @@ export const SocialAccountsUI = DomainEffectUI.make(SocialAccountsApi, {
             details._tag === "Present" ? { ...details, status: "disabled" as const } : details,
           ),
         })),
+        q.Roster.patchAll((snapshot) => ({
+          ...snapshot,
+          state: Option.map(snapshot.state, (roster) => {
+            const entry = roster.accounts[input.accountId];
+
+            if (entry === undefined) {
+              return roster;
+            }
+
+            return {
+              ...roster,
+              accounts: {
+                ...roster.accounts,
+                [input.accountId]: { ...entry, status: "disabled" as const },
+              },
+            };
+          }),
+        })),
       ],
     },
-    DisconnectAccount: { consistency: "strong" },
+    DisconnectAccount: {
+      consistency: "strong",
+      optimistic: ({ input }, q) => [
+        q.Details.patch({ key: input.accountId }, (snapshot) => ({
+          ...snapshot,
+          state: Option.map(snapshot.state, (details) =>
+            details._tag === "Present"
+              ? { _tag: "Gone" as const, workspaceId: details.workspaceId }
+              : details,
+          ),
+        })),
+        q.Roster.patchAll((snapshot) => ({
+          ...snapshot,
+          state: Option.map(snapshot.state, (roster) => {
+            if (!(input.accountId in roster.accounts)) {
+              return roster;
+            }
+
+            const { [input.accountId]: _gone, ...rest } = roster.accounts;
+
+            return { ...roster, accounts: rest };
+          }),
+        })),
+      ],
+    },
     EnableAccount: {
       consistency: "strong",
       optimistic: ({ input }, q) => [
         q.Details.patch({ key: input.accountId }, (snapshot) => ({
           ...snapshot,
           state: Option.map(snapshot.state, (details) =>
-            details._tag === "Present" ? { ...details, status: "active" as const } : details,
+            details._tag === "Present"
+              ? {
+                  ...details,
+                  status: details.reconnectNeeded
+                    ? ("reconnectNeeded" as const)
+                    : ("active" as const),
+                }
+              : details,
           ),
+        })),
+        q.Roster.patchAll((snapshot) => ({
+          ...snapshot,
+          state: Option.map(snapshot.state, (roster) => {
+            const entry = roster.accounts[input.accountId];
+
+            if (entry === undefined) {
+              return roster;
+            }
+
+            return {
+              ...roster,
+              accounts: {
+                ...roster.accounts,
+                [input.accountId]: {
+                  ...entry,
+                  status: entry.reconnectNeeded
+                    ? ("reconnectNeeded" as const)
+                    : ("active" as const),
+                },
+              },
+            };
+          }),
+        })),
+      ],
+    },
+    RenameAccount: {
+      optimistic: ({ input }, q) => [
+        q.Details.patch({ key: input.accountId }, (snapshot) => ({
+          ...snapshot,
+          state: Option.map(snapshot.state, (details) =>
+            details._tag === "Present" ? { ...details, label: input.label } : details,
+          ),
+        })),
+        q.Roster.patchAll((snapshot) => ({
+          ...snapshot,
+          state: Option.map(snapshot.state, (roster) => {
+            const entry = roster.accounts[input.accountId];
+
+            if (entry === undefined) {
+              return roster;
+            }
+
+            return {
+              ...roster,
+              accounts: {
+                ...roster.accounts,
+                [input.accountId]: { ...entry, label: input.label },
+              },
+            };
+          }),
         })),
       ],
     },
@@ -418,6 +767,39 @@ export class CheckExistingWorkspaceCommand extends Command.Service<CheckExisting
   );
 }
 
+/** Uploads a browser `File` into the workspace's media library via the shared `MediaApi.Client`. */
+export class UploadMediaFileCommand extends Command.Service<UploadMediaFileCommand>()(
+  "peal/UploadMediaFile",
+  {
+    args: Schema.Struct({
+      file: Schema.instanceOf(File),
+      workspaceId: Schema.String,
+    }),
+    error: Schema.String,
+    success: Schema.Struct({ assetId: Schema.String }),
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* uploadMediaFileLayer() {
+      const client = yield* MediaApi.Client;
+
+      return ({ file, workspaceId }) =>
+        uploadFile(uploadApiOf(client, workspaceId), file, {
+          altText: "",
+          events: {
+            onCompleting: () => {},
+            onPrepared: () => {},
+            onProgress: () => {},
+          },
+        }).pipe(
+          Effect.provideService(Transfer, browserTransfer),
+          Effect.map((media) => ({ assetId: media.id })),
+          Effect.mapError((err) => err.reason),
+        );
+    }),
+  );
+}
+
 const BaseDomainUILayers = Layer.mergeAll(
   AccessUI.layer,
   AccessStaffUI.layer,
@@ -447,7 +829,7 @@ const BaseDomainUILayers = Layer.mergeAll(
 
 /** All 24 Domain EffectUI layers (17 Member/Visitor + 7 Staff) + derived domain commands. */
 export const AllDomainUILayers = Layer.provideMerge(
-  CheckExistingWorkspaceCommand.layer,
+  Layer.mergeAll(CheckExistingWorkspaceCommand.layer, UploadMediaFileCommand.layer),
   BaseDomainUILayers,
 );
 

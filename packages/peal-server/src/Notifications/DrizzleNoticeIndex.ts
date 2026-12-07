@@ -178,7 +178,13 @@ export const DrizzleNoticeIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
                 yield* tx
                   .update(readers)
                   .set({ read: true })
-                  .where(and(eq(readers.userId, userId), lte(readers.issuedAt, effective)));
+                  .where(
+                    and(
+                      eq(readers.userId, userId),
+                      eq(readers.read, false),
+                      lte(readers.issuedAt, effective),
+                    ),
+                  );
               }),
             ),
           ).pipe(Effect.asVoid),

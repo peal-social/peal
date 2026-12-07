@@ -27,7 +27,7 @@ import { personOnlyPermissions, roleTable } from "../src/Auth/Roles.ts";
 import { servePeal } from "../src/Http.ts";
 import { outsideInMemory } from "../src/Outside.ts";
 import { hostPeal, MemoryStores } from "../src/PealLive.ts";
-import { browser, openWorkspace, origin, signUp } from "./accounts.ts";
+import { browser, keyOf, openWorkspace, origin, signUp } from "./accounts.ts";
 import { byText } from "./order.ts";
 import { unique } from "./stores/support.ts";
 import { ports } from "./support.ts";
@@ -399,8 +399,10 @@ describe("the command line's sign-in and OAuth discovery", () => {
           resource: "http://localhost:8787/api",
           authorization_servers: ["http://localhost:8787/api/auth"],
         });
+        assert.include(api.body.scopes_supported, "workspace:ads");
         const mcp = yield* call(HttpClientRequest.get("/.well-known/oauth-protected-resource/mcp"));
         assert.strictEqual(mcp.body.resource, "http://localhost:8787/mcp");
+        assert.notInclude(mcp.body.scopes_supported, "workspace:ads");
         // The public address, `/api/mcp`, is a resource of its own, named as clients reach it.
         const publicMcp = yield* call(
           HttpClientRequest.get("/.well-known/oauth-protected-resource/api/mcp"),
@@ -410,6 +412,27 @@ describe("the command line's sign-in and OAuth discovery", () => {
           resource: "http://localhost:8787/api/mcp",
           authorization_servers: ["http://localhost:8787/api/auth"],
         });
+        assert.include(publicMcp.body.scopes_supported, "offline_access");
+        assert.notInclude(publicMcp.body.scopes_supported, "workspace:ads");
+
+        // Root fallbacks for MCP 2025-03-26 / RFC 9728 root discovery clients.
+        const rootResource = yield* call(
+          HttpClientRequest.get("/.well-known/oauth-protected-resource"),
+        );
+        assert.strictEqual(rootResource.status, 200);
+        assert.strictEqual(rootResource.body.resource, "http://localhost:8787/api/mcp");
+
+        const rootAuthServer = yield* call(
+          HttpClientRequest.get("/.well-known/oauth-authorization-server"),
+        );
+        assert.strictEqual(rootAuthServer.status, 200);
+        assert.strictEqual(rootAuthServer.body.issuer, "http://localhost:8787/api/auth");
+
+        // OpenAI Apps domain challenge returns 404 when unconfigured.
+        const missingChallenge = yield* call(
+          HttpClientRequest.get("/.well-known/openai-apps-challenge"),
+        );
+        assert.strictEqual(missingChallenge.status, 404);
       }).pipe(Effect.provide(served())),
   );
 
@@ -606,6 +629,87 @@ describe("the command line's sign-in and OAuth discovery", () => {
         assert.strictEqual(refusedAtPublic.body.error.code, -32000);
       }).pipe(Effect.provide(served())),
   );
+
+  it.live(
+    "serves the OpenAI Apps domain challenge token and honors MCP_ALLOWED_ORIGINS when configured",
+    () =>
+      Effect.gen(function* () {
+        const challenge = yield* HttpClientRequest.get("/.well-known/openai-apps-challenge").pipe(
+          HttpClient.execute,
+          Effect.flatMap((res) =>
+            Effect.map(res.text, (text) => ({ status: res.status, headers: res.headers, text })),
+          ),
+        );
+        assert.strictEqual(challenge.status, 200);
+        assert.strictEqual(challenge.text, "openai-challenge-token-123");
+        assert.include(challenge.headers["content-type"] ?? "", "text/plain");
+
+        const preflight = yield* HttpClientRequest.options("/api/mcp").pipe(
+          HttpClientRequest.setHeaders({ origin: "https://inspector.example" }),
+          HttpClient.execute,
+        );
+        assert.strictEqual(preflight.status, 204);
+        assert.strictEqual(
+          preflight.headers["access-control-allow-origin"],
+          "https://inspector.example",
+        );
+
+        // Authenticated POST with an explicitly allowed Origin must pass both McpOriginGuard and
+        // Effect's McpServer.layerHttp allowedOrigins check.
+        const wsId = WorkspaceId.make("ws-origin-check");
+        const owner = yield* openWorkspace(wsId);
+        const credential = yield* keyOf(owner, wsId, ["post:read"]);
+        const allowedPost = yield* HttpClientRequest.post("/api/mcp").pipe(
+          HttpClientRequest.setHeaders({
+            accept: "application/json, text/event-stream",
+            origin: "https://inspector.example",
+            ...credential,
+          }),
+          HttpClientRequest.bodyJsonUnsafe({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "initialize",
+            params: {
+              protocolVersion: "2025-11-25",
+              capabilities: {},
+              clientInfo: { name: "inspector", version: "1.0.0" },
+            },
+          }),
+          HttpClient.execute,
+        );
+        assert.strictEqual(allowedPost.status, 200);
+        assert.strictEqual(
+          allowedPost.headers["access-control-allow-origin"],
+          "https://inspector.example",
+        );
+
+        // Cookie sessions without a Bearer token are refused on `/api/mcp` with HTTP 401.
+        const cookieOnly = yield* HttpClientRequest.post("/api/mcp").pipe(
+          HttpClientRequest.setHeaders({
+            accept: "application/json, text/event-stream",
+            ...owner,
+          }),
+          HttpClientRequest.bodyJsonUnsafe({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
+          HttpClient.execute,
+        );
+        assert.strictEqual(cookieOnly.status, 401);
+
+        const blocked = yield* call(
+          HttpClientRequest.post("/api/mcp").pipe(
+            HttpClientRequest.bodyJsonUnsafe({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+          ),
+          { origin: "https://untrusted.example" },
+        );
+        assert.strictEqual(blocked.status, 403);
+      }).pipe(
+        Effect.provide(
+          served({
+            OPENAI_APPS_CHALLENGE: "openai-challenge-token-123",
+            MCP_ALLOWED_ORIGINS: "https://inspector.example",
+          }),
+        ),
+      ),
+  );
 });
 
 describe("OAuth workspace scope permission mapping", () => {
@@ -622,19 +726,25 @@ describe("OAuth workspace scope permission mapping", () => {
     assert.isTrue(publishingPermissions.has("messages:read"));
     assert.isTrue(publishingPermissions.has("messages:send"));
     assert.isTrue(publishingPermissions.has("inbox:reply"));
+    assert.isTrue(publishingPermissions.has("automations:manage"));
+    assert.isTrue(publishingPermissions.has("webhooks:manage"));
     assert.deepStrictEqual(scopesFor("messages:read"), ["workspace:publish"]);
     assert.deepStrictEqual(scopesFor("messages:send"), ["workspace:publish"]);
     assert.deepStrictEqual(scopesFor("inbox:reply"), ["workspace:publish"]);
+    assert.deepStrictEqual(scopesFor("automations:manage"), ["workspace:publish"]);
+    assert.deepStrictEqual(scopesFor("webhooks:manage"), ["workspace:publish"]);
     assert.deepStrictEqual(scopesFor("inbox:read"), ["workspace:read"]);
 
-    // workspace:read-only OAuth app must NOT receive messages:read, messages:send, or inbox:reply
-    // while still receiving inbox:read and post:read.
+    // workspace:read-only OAuth app must NOT receive messages:read, messages:send, inbox:reply,
+    // automations:manage, or webhooks:manage while still receiving inbox:read and post:read.
     const readOnly = grantWith(["workspace:read"]);
     assert.isTrue(readOnly.includes("inbox:read"));
     assert.isTrue(readOnly.includes("post:read"));
     assert.isFalse(readOnly.includes("messages:read"));
     assert.isFalse(readOnly.includes("messages:send"));
     assert.isFalse(readOnly.includes("inbox:reply"));
+    assert.isFalse(readOnly.includes("automations:manage"));
+    assert.isFalse(readOnly.includes("webhooks:manage"));
 
     // workspace:write-only OAuth app (without workspace:publish) must NOT receive them either.
     const writeOnly = grantWith(["workspace:write"]);
@@ -644,6 +754,8 @@ describe("OAuth workspace scope permission mapping", () => {
     assert.isFalse(writeOnly.includes("messages:read"));
     assert.isFalse(writeOnly.includes("messages:send"));
     assert.isFalse(writeOnly.includes("inbox:reply"));
+    assert.isFalse(writeOnly.includes("automations:manage"));
+    assert.isFalse(writeOnly.includes("webhooks:manage"));
 
     const readAndWrite = grantWith(["workspace:read", "workspace:write"]);
     assert.isFalse(readAndWrite.includes("messages:read"));

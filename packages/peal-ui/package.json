@@ -20,6 +20,10 @@
   "exports": {
     "./brand-marks/*": "./src/brand-marks/*",
     "./effect/*": "./src/effect/*.ts",
+    "./effect/keyboard/*": "./src/effect/keyboard/*.ts",
+    "./effect/overlays/*": "./src/effect/overlays/*.ts",
+    "./effect/primitives/*": "./src/effect/primitives/*.ts",
+    "./effect/workspace/*": "./src/effect/workspace/*.ts",
     "./lib/*": "./src/lib/*.ts",
     "./styles/*": "./src/styles/*"
   },

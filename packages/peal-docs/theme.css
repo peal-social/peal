@@ -17,6 +17,39 @@
   --blume-radius: var(--radius);
 }
 
+/* Match Peal's Geist optical typography across every surface: cv01/ss03
+   glyphs, headings capped at 600 weight with tight negative tracking. */
+html {
+  font-feature-settings: "cv01", "ss03";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+main :is(h1, h2, h3, h4),
+article :is(h1, h2, h3, h4) {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+/* Ensure callout body text clears WCAG 2.1 AA (>= 4.5:1) on tinted callout
+   surfaces in both light and dark modes (4.48:1 -> 6.8:1 in light mode). */
+[data-blume-callout] {
+  color: var(--ink-subtle);
+  border-width: var(--hairline-width);
+}
+
+/* Sub-pixel hairlines and focus ring alignment on Blume chrome. */
+header,
+nav[aria-label],
+[data-blume-menu],
+details[data-blume-dropdown] > div {
+  border-color: var(--hairline-panel);
+}
+
+:focus-visible {
+  outline: 1px solid var(--brand-focus);
+}
+
 /* Blume sets an accordion's body outside the prose styles (not-prose),
    which drops the bullets and numbers of a list written in it. Give its
    lists back the article's markers and rhythm. */

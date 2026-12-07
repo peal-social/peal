@@ -99,12 +99,12 @@ Chaque point d’accès demande un identifiant, envoyé sous la forme `Authoriza
 
 La référence de chaque point d’accès nomme la permission qu’il demande. Un jeton OAuth a aussi besoin du scope qui la porte :
 
-| Scope               | Nécessaire pour                                                                                            |
-| ------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `workspace:read`    | Lire                                                                                                       |
-| `workspace:write`   | Changer quelque chose, sauf ce qui fait partir des publications                                            |
-| `workspace:publish` | Ce qui fait partir des publications (`post:schedule`, `post:publish`, `post:approve`), et lire             |
-| `workspace:ads`     | Rien seul. Avec `workspace:write`, connecter des comptes publicitaires. Avec `workspace:publish`, dépenser |
+| Scope               | Nécessaire pour                                                                                                                                                      |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workspace:read`    | Lire                                                                                                                                                                 |
+| `workspace:write`   | Changer quelque chose, sauf ce qui fait partir des publications ou déclenche des automatisations/webhooks                                                            |
+| `workspace:publish` | Ce qui fait partir des publications (`post:schedule`, `post:publish`, `post:approve`, `inbox:reply`, `messages:*`, `automations:manage`, `webhooks:manage`), et lire |
+| `workspace:ads`     | Rien seul. Avec `workspace:write`, connecter des comptes publicitaires. Avec `workspace:publish`, dépenser                                                           |
 
 Quand l’identifiant ne passe pas, vous verrez l’une de ces réponses :
 

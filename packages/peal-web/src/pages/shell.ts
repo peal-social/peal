@@ -7,7 +7,6 @@ import {
   Bell,
   BookOpen,
   Bot,
-  ChevronRight,
   Film,
   FileText,
   FolderOpen,
@@ -16,13 +15,10 @@ import {
   Inbox,
   KeyRound,
   LogOut,
+  Maximize2,
   Megaphone,
-  Menu as MenuIcon,
   Minus,
-  PenSquare,
-  Plus,
   Radio,
-  Search,
   Settings,
   Shield,
   Sparkles,
@@ -32,15 +28,27 @@ import {
 } from "lucide";
 import type { IconNode } from "lucide";
 import { icon } from "peal-ui/effect/icon";
+import type { MenuEntry } from "peal-ui/effect/overlays";
 import { pealMark } from "peal-ui/effect/peal-mark";
-import { uiButton, uiKbd, uiLinkButton, uiThemeToggle } from "peal-ui/effect/primitives";
+import { uiButton, uiLinkButton, uiSkeleton, uiThemeToggle } from "peal-ui/effect/primitives";
+import { uiWorkspaceShell } from "peal-ui/effect/workspace/shell";
+import {
+  uiAccountMenu,
+  uiSidebarItem,
+  uiSidebarSection,
+  uiWorkspaceSwitcher,
+} from "peal-ui/effect/workspace/sidebar";
+import type { WorkspaceOption } from "peal-ui/effect/workspace/sidebar";
 import type { ThemePreference } from "peal-ui/lib/theme";
 import type { SessionUser } from "#app-context.ts";
 import type { Translator } from "#i18n/translator.ts";
+import { AgentPage } from "#pages/agent.ts";
 import { localizePath } from "#routes.ts";
 import type { Locale } from "#routes.ts";
+import { goKeys } from "#shell/keys.ts";
 import { crumbHrefOf, navigationOf } from "#shell/navigation.ts";
 import type { Navigation, Page } from "#shell/navigation.ts";
+import { pageLabelOf } from "#shell/workspace-commands.ts";
 
 export { pealMark } from "peal-ui/effect/peal-mark";
 
@@ -57,7 +65,7 @@ export const plainFrame = <Msg, R = never>(
   content: View.Content<Msg, R>,
 ) =>
   h.div
-    .class("flex min-h-screen flex-col items-center justify-center bg-background px-4 py-10")
+    .class("flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-10")
     .children(
       h.main.class(Html.classNames("w-full", options.wide ? "max-w-2xl" : "max-w-sm")).children(
         h.div
@@ -75,9 +83,7 @@ export const plainFrame = <Msg, R = never>(
               h.p.class("text-sm text-muted-foreground").children(options.subtitle),
           ),
         h.div
-          .class(
-            "surface-highlight rounded-xl border border-border bg-card p-6 text-sm text-card-foreground",
-          )
+          .class("hairline rounded-dialog bg-card p-6 text-sm text-card-foreground shadow-panel")
           .children(content),
         h.div
           .class("mt-5 flex items-center justify-center gap-3 text-xs text-muted-foreground")
@@ -117,30 +123,28 @@ export const setupFrame = <Msg, R = never>(
   },
   content: View.Content<Msg, R>,
 ) =>
-  h.div.class("flex min-h-screen flex-col bg-background").children(
-    h.header
-      .class("flex h-14 items-center justify-between border-b border-border/60 px-6")
-      .children(
-        h.div.class("flex items-center gap-3").children(
-          pealMark(h, "size-6"),
-          h.span.class("text-sm font-semibold text-foreground").children("Peal"),
-          options.backHref !== null &&
-            h.a
-              .attr("href", localizePath(options.backHref, options.locale))
-              .class(
-                "ml-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground",
-              )
-              .children(icon(h, ArrowLeft, "size-3.5"), options.tr.t("AppPage.back")),
-        ),
-        h.div.class("flex items-center gap-3 text-xs text-muted-foreground").children(
-          h.span(options.user.email),
-          uiButton(h, {
-            onPress: options.onSignOut,
-            size: "xs",
-            variant: "ghost",
-          }).children(icon(h, LogOut, "size-3.5"), options.tr.t("UserMenu.signOut")),
-        ),
+  h.div.class("flex min-h-screen flex-col bg-canvas").children(
+    h.header.class("hairline-b flex h-11 items-center justify-between px-6").children(
+      h.div.class("flex items-center gap-3").children(
+        pealMark(h, "size-6"),
+        h.span.class("text-sm font-semibold text-foreground").children("Peal"),
+        options.backHref !== null &&
+          h.a
+            .attr("href", localizePath(options.backHref, options.locale))
+            .class(
+              "ml-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground",
+            )
+            .children(icon(h, ArrowLeft, "size-3.5"), options.tr.t("AppPage.back")),
       ),
+      h.div.class("flex items-center gap-3 text-xs text-muted-foreground").children(
+        h.span(options.user.email),
+        uiButton(h, {
+          onPress: options.onSignOut,
+          size: "xs",
+          variant: "ghost",
+        }).children(icon(h, LogOut, "size-3.5"), options.tr.t("UserMenu.signOut")),
+      ),
+    ),
     h.main
       .class("flex flex-1 items-center justify-center px-4 py-10")
       .children(h.div.class("w-full max-w-lg").children(content)),
@@ -170,33 +174,49 @@ export interface WorkspaceFrameOptions<Msg, R = never> {
   readonly user: SessionUser;
   readonly workspaceId: string;
   readonly workspaceName: string;
+  readonly workspaces: readonly WorkspaceOption[];
   readonly pathname: string;
   readonly permissions: readonly string[];
+  readonly permissionsPending?: boolean;
   readonly unreadNotifications: number;
+  readonly sidebarCollapsed: boolean;
+  readonly switcherOpen: boolean;
+  readonly accountMenuOpen: boolean;
   readonly mobileMenuOpen: boolean;
   readonly agentPanelOpen?: boolean;
+  readonly onToggleSidebar: Msg;
+  readonly onOpenSwitcher: () => Msg;
+  readonly onCloseSwitcher: () => Msg;
+  readonly onSelectWorkspace: (workspaceId: string) => Msg;
+  readonly onCreateWorkspace: Msg;
+  readonly onNewPost?: Msg;
+  readonly onOpenAccountMenu: () => Msg;
+  readonly onCloseAccountMenu: () => Msg;
+  readonly onSelectAccountAction: (action: string) => Msg;
   readonly onToggleAgentPanel?: Msg;
   readonly onCloseAgentPanel?: Msg;
-  readonly onToggleMobileMenu: Msg;
+  readonly onOpenMobileMenu: Msg;
+  readonly onCloseMobileMenu: Msg;
   readonly onSignOut: Msg;
   readonly onOpenCommandMenu?: Msg;
   readonly onOpenShortcuts?: Msg;
   readonly onStopImpersonating?: Msg;
+  readonly stoppingImpersonation?: boolean;
   readonly theme?: ThemePreference;
   readonly onChangeTheme?: (preference: ThemePreference) => Msg;
   readonly actions?: View.Content<Msg, R>;
+  readonly overlays?: View.Input<Msg, R>;
   readonly pageTitleOverride?: string;
 }
 
 /**
- * Signed-in workspace frame (DESIGN.md, "The frame"):
- * - Impersonation banner when staff is acting as another account
- * - Left sidebar on page background with workspace header, Search, New post,
- *   mode groups / drill-down section links, and Settings at foot
- * - Main white rounded panel with 48px header (breadcrumb, one `<h1>`, actions)
- *   and scrolling `relative` content pane
- * - Bottom bar across the window with AccountMenu, ModeSwitch (PealCreative / PealAPI),
- *   Help, and Agent link
+ * Dense keyboard-first workspace shell backed by `uiWorkspaceShell`:
+ * - `8px` `--canvas` floor gutter (`p-2`)
+ * - Collapsible `244px` / `52px` left sidebar rail with workspace switcher,
+ *   dense `28px` nav items, section drill-down, and consolidated account menu
+ * - Inset `rounded-xl` `--surface-1` workspace frame (`border-border` + `surface-highlight`)
+ * - Sticky `44px` location header (`h-11`) with breadcrumbs + `<h1>` + right actions
+ * - Zero bottom bar; mobile navigation uses `uiDrawer`
  */
 export const workspaceFrame = <Msg, R = never>(
   h: Html.H<Msg>,
@@ -209,404 +229,385 @@ export const workspaceFrame = <Msg, R = never>(
     workspace: options.workspaceId,
   });
 
-  const pageLabel = (page: string): string =>
-    options.tr.has(`WorkspaceShell.pages.${page}`)
-      ? options.tr.t(`WorkspaceShell.pages.${page}`)
-      : options.tr.t(`WorkspaceShell.sections.${page}`);
-
   const activeTitle =
     options.pageTitleOverride ??
-    (nav.breadcrumb.page === null ? "Peal" : pageLabel(nav.breadcrumb.page));
+    (nav.breadcrumb.page === null ? "Peal" : pageLabelOf(options.tr, nav.breadcrumb.page));
 
   const linkHref = (path: string): string => localizePath(path, options.locale);
-
-  const sidebarContent = h.nav
-    .attr("aria-label", options.tr.t("WorkspaceShell.label"))
-    .class("relative flex h-full flex-col gap-2.5 px-3 pt-2 pb-2 text-sm")
-    .children(
-      // Workspace head (48px per DESIGN.md)
-      h.div.class("flex h-12 shrink-0 items-center justify-between gap-2 px-1").children(
-        h.a
-          .attr("href", linkHref(`/${options.workspaceId}`))
-          .class("flex min-w-0 items-center gap-2 font-semibold text-foreground")
-          .children(
-            pealMark(h, "size-6 shrink-0"),
-            h.span.class("truncate tracking-tight").children(options.workspaceName),
-          ),
-        h.a
-          .attr("href", linkHref("/create"))
-          .attr("aria-label", options.tr.t("WorkspaceShell.workspaces.create"))
-          .class(
-            "rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-          )
-          .children(icon(h, Plus, "size-4")),
-      ),
-      // Quick actions: Search & New post
-      h.div.class("flex flex-col gap-1.5").children(
-        options.onOpenCommandMenu !== undefined &&
-          uiButton(h, {
-            className: "w-full justify-between text-muted-foreground font-normal",
-            onPress: options.onOpenCommandMenu,
-            size: "default",
-            variant: "outline",
-          }).children(
-            h.span
-              .class("inline-flex items-center gap-2")
-              .children(icon(h, Search, "size-3.5"), options.tr.t("CommandMenu.trigger")),
-            uiKbd(h, "⌘K"),
-          ),
-        uiLinkButton(h, {
-          className: "w-full justify-start",
-          href: linkHref(`/${options.workspaceId}/posts/new`),
-          size: "default",
-          variant: "default",
-        }).children(icon(h, PenSquare, "size-3.5"), options.tr.t("WorkspaceShell.pages.newPost")),
-      ),
-      // Navigation list (section drill-down or top-level mode groups)
-      h.div.class("relative flex-1 overflow-y-auto pr-1").children(
-        nav.section === null
-          ? h.div.class("flex flex-col gap-3").children(
-              ...nav.groups.map((group, gi) =>
-                h.div
-                  .key(String(gi))
-                  .class("flex flex-col gap-0.5")
-                  .children(
-                    group.group !== null &&
-                      h.p
-                        .class(
-                          "px-2 pt-2 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground",
-                        )
-                        .children(options.tr.t(`WorkspaceShell.groups.${group.group}`)),
-                    ...group.links.map((item) => {
-                      const ic = pageIconMap[item.page];
-
-                      return h.a
-                        .key(item.page)
-                        .attr("href", linkHref(item.href))
-                        .attr("aria-current", item.current ? "page" : undefined)
-                        .class(
-                          Html.classNames(
-                            "flex h-8.5 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors",
-                            item.current
-                              ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
-                              : "text-sidebar-foreground hover:bg-sidebar-accent/60",
-                          ),
-                        )
-                        .children(
-                          ic !== undefined &&
-                            icon(
-                              h,
-                              ic,
-                              Html.classNames(
-                                "size-4 shrink-0",
-                                item.current ? "text-foreground" : "text-muted-foreground",
-                              ),
-                            ),
-                          h.span.class("truncate").children(pageLabel(item.page)),
-                        );
-                    }),
-                  ),
-              ),
-            )
-          : h.div.class("flex flex-col gap-3").children(
-              h.a
-                .attr("href", linkHref(`/${options.workspaceId}`))
-                .class(
-                  "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
-                )
-                .children(
-                  icon(h, ArrowLeft, "size-3.5"),
-                  options.tr.t("WorkspaceShell.back", {
-                    section: options.tr.t(`WorkspaceShell.sections.${nav.section}`),
-                  }),
-                ),
-              ...nav.sectionGroups.map((group, gi) =>
-                h.div
-                  .key(String(gi))
-                  .class("flex flex-col gap-0.5")
-                  .children(
-                    group.group !== null &&
-                      h.p
-                        .class(
-                          "px-2 pt-2 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground",
-                        )
-                        .children(options.tr.t(`WorkspaceShell.sectionGroups.${group.group}`)),
-                    ...group.links.map((item) =>
-                      h.a
-                        .key(item.page)
-                        .attr("href", linkHref(item.href))
-                        .attr("aria-current", item.current ? "page" : undefined)
-                        .class(
-                          Html.classNames(
-                            "flex h-8.5 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors",
-                            item.current
-                              ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
-                              : "text-sidebar-foreground hover:bg-sidebar-accent/60",
-                          ),
-                        )
-                        .children(pageLabel(item.page)),
-                    ),
-                  ),
-              ),
-            ),
-      ),
-      // Settings link at sidebar foot (when not already in Settings section)
-      nav.section !== "settings" &&
-        h.a
-          .attr("href", linkHref(nav.settings.href))
-          .class(
-            "flex h-8.5 items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-sidebar-foreground transition-colors hover:bg-sidebar-accent/60",
-          )
-          .children(
-            icon(h, Settings, "size-4 text-muted-foreground"),
-            options.tr.t("WorkspaceShell.sections.settings"),
-          ),
-    );
-
   const isStaff = options.user.role?.split(",").some((r) => r.trim() === "admin") ?? false;
-
   const otherMode = nav.mode === "studio" ? "api" : "studio";
   const otherModeHref = nav.modes[otherMode];
 
-  return h.div.class("flex h-screen flex-col overflow-hidden bg-background").children(
-    // Impersonation banner
-    options.user.impersonatedBy !== null &&
-      h.div
-        .attr("role", "status")
-        .class(
-          "flex items-center justify-between gap-3 border-b border-warning/30 bg-warning-tint px-4 py-1.5 text-xs font-medium text-warning-text",
-        )
-        .children(
-          h.span(
-            options.tr.t("Impersonation.notice", {
-              email: options.user.email,
-              name: options.user.name || options.user.email,
-            }),
-          ),
-          options.onStopImpersonating !== undefined &&
-            uiButton(h, {
-              onPress: options.onStopImpersonating,
-              size: "xs",
-              variant: "outline",
-            }).children(options.tr.t("Impersonation.stop")),
-        ),
-    // Middle row: sidebar + white panel
-    h.div.class("flex min-h-0 flex-1").children(
-      // Desktop sidebar (240px per DESIGN.md)
-      h.aside.class("hidden w-60 shrink-0 md:block").children(sidebarContent),
-      // Mobile drawer overlay
-      options.mobileMenuOpen &&
-        h.div.class("fixed inset-0 z-40 flex md:hidden").children(
-          h.div
-            .class("w-64 border-e border-border bg-background shadow-overlay")
-            .children(sidebarContent),
-          uiButton(h, {
-            ariaLabel: "Close menu",
-            className:
-              "h-full flex-1 rounded-none border-0 bg-background/60 backdrop-blur-xs hover:bg-background/60",
-            onPress: options.onToggleMobileMenu,
-            variant: "ghost",
-          }),
-        ),
-      // Main rounded panel (12px radius, 1px hairline border — DESIGN.md)
-      h.div
-        .class(
-          "surface-highlight m-2 ml-0 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card",
-        )
-        .children(
-          // 48px panel header
-          h.header
-            .class(
-              "flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border px-4",
-            )
-            .children(
-              h.div.class("flex min-w-0 items-center gap-2").children(
-                uiButton(h, {
-                  ariaLabel: options.tr.t("WorkspaceShell.openMenu"),
-                  className: "md:hidden",
-                  onPress: options.onToggleMobileMenu,
-                  size: "icon-sm",
-                  variant: "ghost",
-                }).children(icon(h, MenuIcon, "size-4")),
-                h.nav
-                  .attr("aria-label", options.tr.t("WorkspaceShell.breadcrumb"))
-                  .class("flex min-w-0 items-center gap-1")
-                  .children(
-                    ...nav.breadcrumb.trail.map((crumb) =>
-                      h.span
-                        .key(crumb)
-                        .class("inline-flex items-center gap-1 text-sm text-muted-foreground")
-                        .children(
-                          h.a
-                            .attr(
-                              "href",
-                              linkHref(crumbHrefOf(options.workspaceId, crumb, nav.site)),
-                            )
-                            .class("hover:text-foreground")
-                            .children(pageLabel(crumb)),
-                          icon(h, ChevronRight, "size-3.5"),
-                        ),
-                    ),
-                    h.h1
-                      .class("truncate text-sm font-semibold text-foreground")
-                      .children(activeTitle),
-                  ),
-              ),
-              options.actions !== undefined &&
-                h.div.class("flex shrink-0 items-center gap-1.5").children(options.actions),
-            ),
-          // Scrolling pane (`relative` per AGENTS.md)
-          h.main.class("relative min-h-0 flex-1 overflow-y-auto").children(content),
-        ),
-    ),
-    // Bottom bar across the window (44px per DESIGN.md)
-    h.footer
-      .class(
-        "flex h-11 shrink-0 items-center justify-between gap-3 bg-background px-3 text-xs text-muted-foreground",
-      )
+  const accountItems: MenuEntry[] = [
+    {
+      label: options.tr.t("WorkspaceShell.pages.account"),
+      value: `nav:/${options.workspaceId}/settings/account`,
+    },
+    {
+      label:
+        options.unreadNotifications > 0
+          ? `${options.tr.t("WorkspaceShell.pages.notifications")} (${options.unreadNotifications})`
+          : options.tr.t("WorkspaceShell.pages.notifications"),
+      value: `nav:/${options.workspaceId}/notifications`,
+    },
+    ...(options.onToggleAgentPanel !== undefined
+      ? [
+          {
+            label: options.tr.t("WorkspaceShell.pages.agent"),
+            shortcut: "⌘J",
+            value: "action:agent",
+          },
+        ]
+      : []),
+    {
+      label: options.tr.t("WorkspaceShell.shortcuts"),
+      shortcut: "?",
+      value: "action:shortcuts",
+    },
+    {
+      label: options.tr.t("WorkspaceShell.docs"),
+      value: "external:docs",
+    },
+    {
+      label: options.tr.t("UserMenu.signOut"),
+      value: "action:signout",
+    },
+  ];
+
+  const renderSidebar = (surface: "desktop" | "mobile") => {
+    const isMobile = surface === "mobile";
+    const isCollapsed = isMobile ? false : options.sidebarCollapsed;
+    const keyPrefix = isMobile ? "mobile-" : "";
+
+    return h.nav
+      .attr("aria-label", options.tr.t("WorkspaceShell.label"))
+      .class("flex min-h-0 flex-1 flex-col gap-2")
       .children(
-        h.div.class("flex items-center gap-1.5").children(
-          h.a
-            .attr("href", linkHref(`/${options.workspaceId}/settings/account`))
-            .class(
-              "inline-flex items-center gap-2 rounded-lg px-2 py-1 text-foreground transition-colors hover:bg-accent",
-            )
-            .children(
-              h.span
-                .class(
-                  "relative flex size-5 items-center justify-center rounded-full bg-brand-tint text-[10px] font-semibold text-brand-text",
-                )
+        uiWorkspaceSwitcher(h, {
+          collapsed: isCollapsed,
+          createLabel: options.tr.t("WorkspaceShell.workspaces.create"),
+          currentName: options.workspaceName,
+          key: `${keyPrefix}ws-switcher-${options.workspaceId}`,
+          newActionLabel: options.tr.t("WorkspaceShell.pages.newPost"),
+          onClose: options.onCloseSwitcher,
+          onCreateWorkspace: options.onCreateWorkspace,
+          ...(options.onNewPost !== undefined ? { onNewAction: options.onNewPost } : {}),
+          onOpen: options.onOpenSwitcher,
+          ...(options.onOpenCommandMenu !== undefined
+            ? { onOpenCommand: options.onOpenCommandMenu }
+            : {}),
+          onSelectWorkspace: options.onSelectWorkspace,
+          open: isMobile
+            ? options.switcherOpen && options.mobileMenuOpen
+            : options.switcherOpen && !options.mobileMenuOpen,
+          searchLabel: options.tr.t("CommandMenu.trigger"),
+          workspaces: options.workspaces,
+        }),
+        h.div.class("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5").children(
+          options.permissionsPending === true
+            ? h.div
+                .class("flex flex-col gap-1 px-1 py-0.5")
                 .children(
-                  (options.user.name || options.user.email).slice(0, 1).toUpperCase(),
-                  options.unreadNotifications > 0 &&
-                    h.span.class("absolute -top-0.5 -right-0.5 size-2 rounded-full bg-brand"),
+                  uiSkeleton(h, "h-7 w-full rounded-lg"),
+                  uiSkeleton(h, "h-7 w-full rounded-lg"),
+                  uiSkeleton(h, "h-7 w-full rounded-lg"),
+                  uiSkeleton(h, "h-7 w-full rounded-lg"),
+                )
+            : nav.section !== "settings"
+              ? nav.groups.map((group, gi) =>
+                  group.group === null
+                    ? h.div
+                        .key(`g-${gi}`)
+                        .class("flex flex-col gap-0.5")
+                        .children(
+                          ...group.links.map((item) => {
+                            const itemIcon = pageIconMap[item.page];
+                            const goLetter = goKeys[item.page];
+
+                            return uiSidebarItem(h, {
+                              active: item.current,
+                              collapsed: isCollapsed,
+                              href: linkHref(item.href),
+                              ...(itemIcon !== undefined ? { icon: itemIcon } : {}),
+                              label: pageLabelOf(options.tr, item.page),
+                              ...(goLetter !== undefined
+                                ? { shortcut: ["G", goLetter.toUpperCase()] }
+                                : {}),
+                            });
+                          }),
+                        )
+                    : uiSidebarSection(h, {
+                        children: group.links.map((item) => {
+                          const itemIcon = pageIconMap[item.page];
+                          const goLetter = goKeys[item.page];
+
+                          return uiSidebarItem(h, {
+                            active: item.current,
+                            collapsed: isCollapsed,
+                            href: linkHref(item.href),
+                            ...(itemIcon !== undefined ? { icon: itemIcon } : {}),
+                            label: pageLabelOf(options.tr, item.page),
+                            ...(goLetter !== undefined
+                              ? { shortcut: ["G", goLetter.toUpperCase()] }
+                              : {}),
+                          });
+                        }),
+                        collapsed: isCollapsed,
+                        title: options.tr.t(`WorkspaceShell.groups.${group.group}`),
+                      }),
+                )
+              : h.div.class("flex flex-col gap-2").children(
+                  uiSidebarItem(h, {
+                    className: "rounded-full text-ink-tertiary hover:text-foreground",
+                    collapsed: isCollapsed,
+                    href: linkHref(`/${options.workspaceId}`),
+                    icon: ArrowLeft,
+                    label: options.tr.t("WorkspaceShell.back", {
+                      section: options.tr.t(`WorkspaceShell.sections.${nav.section}`),
+                    }),
+                  }),
+                  ...nav.sectionGroups.map((group, gi) =>
+                    group.group === null
+                      ? h.div
+                          .key(`sg-${gi}`)
+                          .class("flex flex-col gap-0.5")
+                          .children(
+                            ...group.links.map((item) =>
+                              uiSidebarItem(h, {
+                                active: item.current,
+                                ...(item.page === "notifications" && options.unreadNotifications > 0
+                                  ? { badge: options.unreadNotifications }
+                                  : {}),
+                                collapsed: isCollapsed,
+                                href: linkHref(item.href),
+                                label: pageLabelOf(options.tr, item.page),
+                              }),
+                            ),
+                          )
+                      : uiSidebarSection(h, {
+                          children: group.links.map((item) =>
+                            uiSidebarItem(h, {
+                              active: item.current,
+                              ...(item.page === "notifications" && options.unreadNotifications > 0
+                                ? { badge: options.unreadNotifications }
+                                : {}),
+                              collapsed: isCollapsed,
+                              href: linkHref(item.href),
+                              label: pageLabelOf(options.tr, item.page),
+                            }),
+                          ),
+                          collapsed: isCollapsed,
+                          title: options.tr.t(`WorkspaceShell.sectionGroups.${group.group}`),
+                        }),
+                  ),
                 ),
-              h.span
-                .class("max-w-32 truncate font-medium")
-                .children(options.user.name || options.user.email),
-            ),
-          h.a
-            .attr("href", linkHref(`/${options.workspaceId}/notifications`))
-            .class(
-              "inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-muted hover:text-foreground",
-            )
-            .children(
-              icon(h, Bell, "size-3.5"),
-              options.unreadNotifications > 0 &&
-                h.span
-                  .class("font-medium text-foreground tabular-nums")
-                  .children(String(options.unreadNotifications)),
-            ),
-          otherModeHref !== null &&
-            h.a
-              .attr("href", linkHref(otherModeHref))
-              .class(
-                "inline-flex items-center gap-1.5 rounded-md px-2 py-1 hover:bg-muted hover:text-foreground",
-              )
-              .children(
-                icon(h, ArrowRightLeft, "size-3.5"),
-                nav.mode === "studio" ? "PealCreative" : "PealAPI",
+        ),
+        // Rail footer: quiet Settings, Mode switch, Admin (staff), sleek Account row + Sign out
+        h.div
+          .attr("data-slot", "sidebar-footer")
+          .class("flex shrink-0 flex-col gap-0.5 pt-2")
+          .children(
+            nav.section !== "settings" &&
+              uiSidebarItem(h, {
+                collapsed: isCollapsed,
+                href: linkHref(nav.settings.href),
+                icon: Settings,
+                label: options.tr.t("WorkspaceShell.sections.settings"),
+                shortcut: ["G", "S"],
+              }),
+            otherModeHref !== null &&
+              uiSidebarItem(h, {
+                collapsed: isCollapsed,
+                href: linkHref(otherModeHref),
+                icon: ArrowRightLeft,
+                label:
+                  nav.mode === "studio"
+                    ? options.tr.t("WorkspaceShell.modes.api")
+                    : options.tr.t("WorkspaceShell.modes.studio"),
+              }),
+            isStaff &&
+              uiSidebarItem(h, {
+                collapsed: isCollapsed,
+                href: linkHref("/admin"),
+                icon: Shield,
+                label: options.tr.t("WorkspaceShell.admin"),
+              }),
+            h.div.class("mt-1 flex items-center gap-1").children(
+              h.div.class("min-w-0 flex-1").children(
+                uiAccountMenu(h, {
+                  collapsed: isCollapsed,
+                  items: accountItems,
+                  key: `${keyPrefix}account-menu-${options.workspaceId}`,
+                  name: options.user.name || options.user.email,
+                  onClose: options.onCloseAccountMenu,
+                  onOpen: options.onOpenAccountMenu,
+                  onSelect: options.onSelectAccountAction,
+                  open: isMobile
+                    ? options.accountMenuOpen && options.mobileMenuOpen
+                    : options.accountMenuOpen && !options.mobileMenuOpen,
+                  unreadBadge: options.unreadNotifications,
+                }),
               ),
-          isStaff &&
-            h.a
-              .attr("href", linkHref("/admin"))
-              .class(
-                "inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-muted hover:text-foreground",
-              )
-              .children(icon(h, Shield, "size-3.5"), "Admin"),
-        ),
-        h.div.class("flex items-center gap-2").children(
-          options.theme !== undefined &&
-            options.onChangeTheme !== undefined &&
-            uiThemeToggle(h, {
-              compact: true,
-              onChange: options.onChangeTheme,
-              preference: options.theme,
-            }),
-          options.onOpenShortcuts !== undefined &&
-            uiButton(h, {
-              ariaLabel: "Keyboard shortcuts",
-              onPress: options.onOpenShortcuts,
-              size: "xs",
-              variant: "ghost",
-            }).children(uiKbd(h, "?")),
-          h.a
-            .attr("href", "https://peal.social/docs")
-            .attrs({ rel: "noreferrer", target: "_blank" })
-            .class(
-              "inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-muted hover:text-foreground",
-            )
-            .children(icon(h, HelpCircle, "size-3.5"), options.tr.t("WorkspaceShell.docs")),
-          options.onToggleAgentPanel !== undefined
-            ? uiButton(h, {
-                onPress: options.onToggleAgentPanel,
+              !isCollapsed &&
+                uiButton(h, {
+                  ariaLabel: options.tr.t("UserMenu.signOut"),
+                  className: "shrink-0",
+                  onPress: options.onSignOut,
+                  size: "icon-xs",
+                  variant: "ghost",
+                }).children(icon(h, LogOut, "size-3.5")),
+            ),
+          ),
+      );
+  };
+
+  const sidebar = renderSidebar("desktop");
+  const mobileSidebar = renderSidebar("mobile");
+
+  const sidebarBottom = h.div.class("flex w-full items-center justify-between gap-1").children(
+    options.onOpenShortcuts !== undefined &&
+      uiButton(h, {
+        ariaLabel: options.tr.t("WorkspaceShell.shortcuts"),
+        className: "rounded-lg text-ink-tertiary hover:text-foreground",
+        onPress: options.onOpenShortcuts,
+        size: "icon-xs",
+        title: `${options.tr.t("WorkspaceShell.shortcuts")} (?)`,
+        variant: "ghost",
+      }).children(icon(h, HelpCircle, "size-3.5")),
+    !options.sidebarCollapsed &&
+      options.theme !== undefined &&
+      options.onChangeTheme !== undefined &&
+      uiThemeToggle(h, {
+        compact: true,
+        onChange: options.onChangeTheme,
+        preference: options.theme,
+      }),
+  );
+
+  const bottomTray =
+    options.onToggleAgentPanel !== undefined
+      ? uiButton(h, {
+          className:
+            "h-7 rounded-lg pl-2.5 pr-3 text-ui-xs font-medium text-ink-tertiary hover:text-foreground",
+          onPress: options.onToggleAgentPanel,
+          size: "xs",
+          title: `${options.tr.t("Agent.dock.toggle")} (⌘J)`,
+          variant: "ghost",
+        }).children(icon(h, Bot, "size-3.5"), options.tr.t("Agent.dock.agent"))
+      : undefined;
+
+  const banner =
+    options.user.impersonatedBy !== null
+      ? h.div
+          .attr("role", "status")
+          .class(
+            "flex items-center justify-between gap-3 border-b border-warning/30 bg-warning-tint px-4 py-1.5 text-xs font-medium text-warning-text",
+          )
+          .children(
+            h.span(
+              options.tr.t("Impersonation.notice", {
+                email: options.user.email,
+                name: options.user.name || options.user.email,
+              }),
+            ),
+            options.onStopImpersonating !== undefined &&
+              uiButton(h, {
+                disabled: options.stoppingImpersonation === true,
+                onPress: options.onStopImpersonating,
                 size: "xs",
-                variant: "ghost",
-              }).children(icon(h, Bot, "size-3.5"), options.tr.t("WorkspaceShell.pages.agent"))
-            : h.a
-                .attr("href", linkHref(`/${options.workspaceId}/agent`))
-                .class(
-                  "inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-muted hover:text-foreground",
-                )
-                .children(icon(h, Bot, "size-3.5"), options.tr.t("WorkspaceShell.pages.agent")),
-          uiButton(h, {
-            onPress: options.onSignOut,
-            size: "xs",
-            variant: "ghost",
-          }).children(icon(h, LogOut, "size-3.5"), options.tr.t("UserMenu.signOut")),
-        ),
-      ),
-    options.agentPanelOpen === true &&
-      h.section
-        .attrs({
-          "aria-label": "Peal's agent",
-          role: "region",
-        })
-        .class(
-          "fixed right-4 bottom-14 z-40 flex h-[420px] w-full max-w-sm flex-col overflow-hidden rounded-xl border border-border bg-card shadow-lg",
-        )
-        .children(
-          h.div
-            .class("flex h-11 shrink-0 items-center justify-between border-b border-border px-3")
-            .children(
+                variant: "outline",
+              }).children(
+                options.stoppingImpersonation === true
+                  ? options.tr.t("Impersonation.stopping")
+                  : options.tr.t("Impersonation.stop"),
+              ),
+          )
+      : undefined;
+
+  const agentFloatingPanel =
+    options.agentPanelOpen === true
+      ? h.section
+          .attrs({
+            "aria-label": options.tr.t("Agent.panel.label"),
+            "data-slot": "agent-drawer",
+            role: "region",
+          })
+          .class(
+            "hairline-strong rounded-dialog fixed right-4 bottom-11 z-40 flex h-128 max-h-dvh w-full max-w-md flex-col overflow-hidden bg-popover shadow-dialog",
+          )
+          .children(
+            h.div.class("hairline-b flex h-11 shrink-0 items-center justify-between px-3").children(
               h.span
-                .class("inline-flex items-center gap-2 text-xs font-semibold text-foreground")
-                .children(
-                  icon(h, Bot, "size-4 text-brand"),
-                  options.tr.t("WorkspaceShell.pages.agent"),
-                ),
+                .class("inline-flex items-center gap-2 text-ui font-medium text-foreground")
+                .children(icon(h, Bot, "size-4 text-brand"), options.tr.t("Agent.panel.label")),
               h.div.class("flex items-center gap-1").children(
+                uiLinkButton(h, {
+                  ariaLabel: options.tr.t("Agent.panel.fullPage"),
+                  href: linkHref(`/${options.workspaceId}/agent`),
+                  size: "icon-xs",
+                  variant: "ghost",
+                })
+                  .attr("title", options.tr.t("Agent.panel.fullPage"))
+                  .children(icon(h, Maximize2, "size-3.5")),
                 options.onToggleAgentPanel !== undefined &&
                   uiButton(h, {
-                    ariaLabel: "Minimize",
+                    ariaLabel: options.tr.t("Agent.panel.minimize"),
                     onPress: options.onToggleAgentPanel,
                     size: "icon-xs",
+                    title: options.tr.t("Agent.panel.minimize"),
                     variant: "ghost",
                   }).children(icon(h, Minus, "size-3.5")),
                 options.onCloseAgentPanel !== undefined &&
                   uiButton(h, {
-                    ariaLabel: "Close",
+                    ariaLabel: options.tr.t("Agent.panel.close"),
                     onPress: options.onCloseAgentPanel,
                     size: "icon-xs",
+                    title: options.tr.t("Agent.panel.close"),
                     variant: "ghost",
                   }).children(icon(h, X, "size-3.5")),
               ),
             ),
-          h.div
-            .class("flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center")
-            .children(
-              h.p
-                .class("text-sm font-semibold text-foreground")
-                .children(options.tr.t("Agent.welcome")),
-              h.p
-                .class("text-xs text-muted-foreground")
-                .children(options.tr.t("Agent.welcomeLine")),
-              uiLinkButton(h, {
-                href: linkHref(`/${options.workspaceId}/agent`),
-                size: "sm",
-                variant: "outline",
-              }).children(options.tr.t("WorkspaceShell.pages.agent")),
+            h.div.class("flex min-h-0 flex-1 flex-col overflow-hidden").children(
+              AgentPage(h, {
+                key: `agent-drawer-${options.workspaceId}`,
+                props: {
+                  chatId: null,
+                  compact: true,
+                  locale: options.locale,
+                  userId: options.user.id,
+                  workspaceId: options.workspaceId,
+                },
+              }),
             ),
-        ),
-  );
+          )
+      : false;
+
+  const breadcrumbs = nav.breadcrumb.trail.map((crumb) => ({
+    href: linkHref(crumbHrefOf(options.workspaceId, crumb, nav.site)),
+    label: pageLabelOf(options.tr, crumb),
+  }));
+
+  return uiWorkspaceShell(h, {
+    ...(options.actions !== undefined ? { actions: options.actions } : {}),
+    ...(banner !== undefined ? { banner } : {}),
+    ...(bottomTray !== undefined ? { bottomTray } : {}),
+    breadcrumbLabel: options.tr.t("WorkspaceShell.breadcrumb"),
+    breadcrumbs,
+    collapseLabel: options.tr.t("WorkspaceShell.collapseSidebar"),
+    collapsed: options.sidebarCollapsed,
+    drawerKey: `mobile-nav-${options.workspaceId}`,
+    expandLabel: options.tr.t("WorkspaceShell.expandSidebar"),
+    main: content,
+    mobileMenuLabel: options.tr.t("WorkspaceShell.openMenu"),
+    mobileNavLabel: options.tr.t("WorkspaceShell.label"),
+    mobileOpen: options.mobileMenuOpen,
+    mobileSidebar,
+    onCloseMobile: options.onCloseMobileMenu,
+    onOpenMobile: options.onOpenMobileMenu,
+    onToggleCollapsed: options.onToggleSidebar,
+    overlays: h.div.class("contents").children(agentFloatingPanel, options.overlays),
+    sidebar,
+    sidebarBottom,
+    title: activeTitle,
+  });
 };

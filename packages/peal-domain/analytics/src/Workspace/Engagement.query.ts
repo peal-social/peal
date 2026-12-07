@@ -1,7 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { CalendarDay, calendarDayOf, instantOf } from "peal-domain-shared/CalendarDay";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
@@ -11,7 +10,7 @@ import type { PostMetrics } from "../Metrics.ts";
 import { readAnalytics } from "../Permissions.ts";
 import { PostLedger } from "../Post/PostLedger.projection.ts";
 import { checkRange, InvalidRange, maxRangeDays, type Range } from "../Range.ts";
-import { type Cursor, maxPage, type PostPage, type Snapshot, Snapshots } from "../Snapshots.ts";
+import { type Snapshot, Snapshots } from "../Snapshots.ts";
 
 /**
  * What the posts of a range gained on one of its days: the likes,
@@ -96,21 +95,18 @@ export const EngagementLive = Engagement.toLayer(
       const actor = yield* memberWith(readAnalytics);
       const invalid = checkRange(range);
       if (invalid !== undefined) return yield* invalid;
-      const series: Array<ReadonlyArray<Snapshot>> = [];
-      let after: Cursor | null = null;
-      do {
-        const page: PostPage = yield* snapshots.published(
-          actor.workspaceId,
-          { socialAccountId: null, range },
-          { after, take: maxPage },
-        );
-        for (const post of page.posts) {
-          const history = yield* snapshots.post(actor.workspaceId, post.targetId);
-          if (Option.isSome(history)) series.push(history.value.snapshots);
-        }
-        after = page.cursor;
-      } while (after !== null);
-      return { days: gainsOf(range, series) };
+      const timelines = yield* snapshots.postTimelines(actor.workspaceId, {
+        socialAccountId: null,
+        platform: null,
+        source: null,
+        range,
+      });
+      return {
+        days: gainsOf(
+          range,
+          timelines.map((post) => post.snapshots),
+        ),
+      };
     });
   }),
 );

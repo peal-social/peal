@@ -1,4 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
+import { Option } from "effect";
+import { AppRoute, localizedRouteOf, unwrapLocaleRoute } from "#routes.ts";
 import {
   homeWorkspaceOf,
   isWorkspaceSegment,
@@ -75,5 +77,107 @@ describe(isWorkspaceSegment, () => {
     expect(isWorkspaceSegment("create")).toBeFalsy();
     expect(isWorkspaceSegment("login")).toBeFalsy();
     expect(isWorkspaceSegment("")).toBeFalsy();
+  });
+});
+
+describe("locale route search preservation", () => {
+  it("preserves query parameters when localizing to /fr and unwrapping back", () => {
+    const enRoute = AppRoute.WorkspacePosts({
+      params: { workspaceId: "ws_synth" },
+      search: { outcome: "failed", q: "launch", status: "draft" },
+    });
+
+    const frRoute = localizedRouteOf(enRoute, "fr");
+    const printed = AppRoute.print(frRoute);
+
+    expect(printed).toContain("/fr/ws_synth/posts?");
+    expect(printed).toContain("status=draft");
+    expect(printed).toContain("outcome=failed");
+    expect(printed).toContain("q=launch");
+
+    const resolved = AppRoute.resolve(printed);
+
+    expect(Option.isSome(resolved)).toBe(true);
+
+    if (Option.isSome(resolved)) {
+      const unwrapped = unwrapLocaleRoute(resolved.value.route);
+
+      expect(unwrapped.locale).toBe("fr");
+      expect(unwrapped.route._tag).toBe("WorkspacePosts");
+
+      if (unwrapped.route._tag === "WorkspacePosts") {
+        expect(unwrapped.route.search.status).toBe("draft");
+        expect(unwrapped.route.search.outcome).toBe("failed");
+        expect(unwrapped.route.search.q).toBe("launch");
+      }
+    }
+  });
+
+  it("preserves email, token, and user_code on /fr auth, confirm, reset, device, and link routes", () => {
+    const cases = [
+      {
+        path: "/fr/reset-password?token=tok_reset_123",
+        tag: "ResetPassword",
+        search: { token: "tok_reset_123" },
+      },
+      {
+        path: "/fr/confirm-email?email=synth%40example.test&token=tok_confirm_456&next=%2Fws",
+        tag: "ConfirmEmail",
+        search: { email: "synth@example.test", next: "/ws", token: "tok_confirm_456" },
+      },
+      {
+        path: "/fr/verify-email?email=synth%40example.test&token=tok_verify_789",
+        tag: "VerifyEmail",
+        search: { email: "synth@example.test", token: "tok_verify_789" },
+      },
+      {
+        path: "/fr/signup?email=synth%40example.test&next=%2Fcreate",
+        tag: "Signup",
+        search: { email: "synth@example.test", next: "/create" },
+      },
+      {
+        path: "/fr/device?user_code=ABCD-EFGH",
+        tag: "Device",
+        search: { user_code: "ABCD-EFGH" },
+      },
+      {
+        path: "/fr/connect/link?token=tok_connect_111",
+        tag: "ConnectLink",
+        search: { token: "tok_connect_111" },
+      },
+      {
+        path: "/fr/contract-request?token=tok_contract_222",
+        tag: "ContractRequest",
+        search: { token: "tok_contract_222" },
+      },
+    ] as const;
+
+    for (const entry of cases) {
+      const resolved = AppRoute.resolve(entry.path);
+      expect(Option.isSome(resolved)).toBe(true);
+
+      if (Option.isSome(resolved)) {
+        const unwrapped = unwrapLocaleRoute(resolved.value.route);
+        expect(unwrapped.locale).toBe("fr");
+        expect(unwrapped.route._tag).toBe(entry.tag);
+
+        if ("search" in unwrapped.route) {
+          expect(unwrapped.route.search).toMatchObject(entry.search);
+        }
+
+        // Round-trip via localizedRouteOf preserves the same search parameters.
+        const roundTripped = AppRoute.print(localizedRouteOf(unwrapped.route, "fr"));
+        const reparsed = AppRoute.resolve(roundTripped);
+        expect(Option.isSome(reparsed)).toBe(true);
+
+        if (Option.isSome(reparsed)) {
+          const again = unwrapLocaleRoute(reparsed.value.route);
+          expect(again.route._tag).toBe(entry.tag);
+          if ("search" in again.route) {
+            expect(again.route.search).toMatchObject(entry.search);
+          }
+        }
+      }
+    }
   });
 });

@@ -1,19 +1,20 @@
 {
   "name": "peal",
   "displayName": "Peal",
-  "version": "0.1.1",
-  "description": "Unified AI infrastructure for marketing teams and agents. With Peal's MCP server and skill, your agent drafts, schedules and publishes posts to your connected accounts, answers comments and messages, runs automations, boosts posts as ads and reads your analytics, in the Peal workspace you sign in to.",
+  "version": "0.2.0",
+  "description": "Social media publishing, inbox, and analytics for teams and AI agents. With Peal's MCP server and skill, your agent lists connected accounts, writes drafts, checks platform rules, schedules and publishes posts, answers comments, and reads analytics in the Peal workspace you sign in to.",
+  "publisher": "Peal",
   "author": {
-    "name": "Peal"
+    "name": "Peal",
+    "email": "hello@peal.social"
   },
   "homepage": "https://docs.peal.social/developers/mcp",
   "repository": "https://github.com/peal-social/peal",
   "license": "Apache-2.0",
   "keywords": ["social media", "scheduling", "publishing", "analytics", "mcp"],
+  "category": "productivity",
+  "tags": ["social-media", "scheduling", "publishing", "analytics", "mcp"],
   "logo": "assets/logo.svg",
-  "mcpServers": {
-    "peal": {
-      "url": "https://app.peal.social/api/mcp"
-    }
-  }
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json"
 }

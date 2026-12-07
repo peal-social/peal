@@ -174,8 +174,12 @@ export default defineConfig({
     typeCheck: false,
   },
   plugins: ["import", "effecttsgo", "typescript", "node", "unicorn", "oxc"],
+  jsPlugins: ["./scripts/oxlint-peal-design.ts"],
   ignorePatterns: ["**/node_modules/**", "**/dist/**", "**/drizzle/**"],
   rules: {
+    "peal-design/no-design-drift": "error",
+    "peal-design/no-location-assign": "error",
+    "peal-design/no-async-result-match": "error",
     "no-irregular-whitespace": "off",
     "no-unused-vars": [
       "error",

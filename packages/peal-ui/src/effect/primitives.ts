@@ -41,31 +41,31 @@ type ButtonSize = "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" 
 type ButtonCorners = "default" | "round";
 
 const buttonBaseClass =
-  "group/button focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-3 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 aria-invalid:ring-3 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
+  "group/button focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 aria-invalid:border-destructive aria-invalid:ring-destructive/20 inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full border border-transparent bg-clip-padding font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity,box-shadow] duration-150 ease-ui outline-none select-none focus-visible:ring-1 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 aria-invalid:ring-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5";
 
 const buttonVariantClasses: Readonly<Record<ButtonVariant, string>> = {
-  brand: "bg-brand text-white hover:bg-brand-hover active:bg-brand-pressed surface-highlight",
-  default: "bg-primary text-primary-foreground hover:bg-primary/85",
+  brand: "bg-brand text-white shadow-button hover:bg-brand-hover active:bg-brand-pressed",
+  default: "bg-primary text-primary-foreground shadow-button hover:bg-primary/88",
   destructive:
-    "bg-destructive-tint text-destructive-text border-destructive/25 hover:bg-destructive/15 focus-visible:border-destructive/50 focus-visible:ring-destructive/25",
+    "bg-destructive-tint text-destructive-text hairline hover:bg-destructive/15 focus-visible:border-destructive/50 focus-visible:ring-destructive/25",
   ghost:
-    "text-foreground hover:bg-accent hover:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground",
+    "text-ink-tertiary hover:bg-surface-3/70 hover:text-foreground aria-expanded:bg-surface-3/70 aria-expanded:text-foreground",
   link: "text-brand-text underline-offset-4 hover:underline",
   outline:
-    "border-border bg-card text-foreground hover:bg-accent hover:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground",
+    "hairline-strong bg-surface-2/65 text-ink-muted shadow-control hover:bg-surface-3 hover:text-foreground aria-expanded:bg-surface-3 aria-expanded:text-foreground",
   secondary:
-    "bg-secondary text-secondary-foreground hover:bg-accent aria-expanded:bg-accent aria-expanded:text-accent-foreground",
+    "hairline bg-surface-2/85 text-ink-muted shadow-control hover:bg-surface-3 hover:text-foreground aria-expanded:bg-surface-3 aria-expanded:text-foreground",
 };
 
 const buttonSizeClasses: Readonly<Record<ButtonSize, string>> = {
-  default: "h-8.5 gap-1.5 px-3.5",
-  icon: "size-8.5",
+  default: "h-8 gap-1.5 px-3 text-ui",
+  icon: "size-8",
   "icon-lg": "size-9.5",
-  "icon-sm": "size-7.5 rounded-md",
-  "icon-xs": "size-6 rounded-sm [&_svg:not([class*='size-'])]:size-3",
-  lg: "h-9.5 gap-1.5 px-4",
-  sm: "h-7.5 gap-1 rounded-md px-2.5 text-[0.8rem] [&_svg:not([class*='size-'])]:size-3.5",
-  xs: "h-6 gap-1 rounded-sm px-2 text-xs [&_svg:not([class*='size-'])]:size-3",
+  "icon-sm": "size-7.5",
+  "icon-xs": "size-7 [&_svg:not([class*='size-'])]:size-3.5",
+  lg: "h-9.5 gap-1.5 px-4 text-sm",
+  sm: "h-7.5 gap-1.5 px-3 text-ui-xs [&_svg:not([class*='size-'])]:size-3.5",
+  xs: "h-7 gap-1.5 px-2.5 text-ui-xs [&_svg:not([class*='size-'])]:size-3.5",
 };
 
 const buttonClasses = (
@@ -152,21 +152,21 @@ const uiLinkButton = <Msg>(
 // ---------------------------------------------------------------------------
 
 const inputClasses =
-  "border-input bg-card text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[invalid]:border-destructive data-[disabled]:opacity-50 h-8.5 w-full min-w-0 rounded-lg border px-2.5 py-1 text-sm transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium focus-visible:ring-3 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-3";
+  "hairline-strong bg-surface-2/55 text-foreground placeholder:text-ink-tertiary focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[invalid]:border-destructive data-[disabled]:opacity-50 h-8 w-full min-w-0 rounded-lg px-3 py-1.5 text-ui transition-[background-color,border-color,box-shadow] duration-150 outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-ui file:font-medium focus-visible:bg-surface-1 focus-visible:ring-1 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-2";
 
 const textareaClasses =
-  "border-input bg-card text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[invalid]:border-destructive flex field-sizing-content min-h-20 w-full rounded-lg border px-2.5 py-2 text-sm transition-colors outline-none focus-visible:ring-3 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-3";
+  "hairline-strong bg-surface-2/55 text-foreground placeholder:text-ink-tertiary focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[invalid]:border-destructive flex field-sizing-content min-h-20 w-full rounded-lg px-3 py-2 text-ui transition-[background-color,border-color,box-shadow] duration-150 outline-none focus-visible:bg-surface-1 focus-visible:ring-1 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-2";
 
 const selectClasses =
-  "border-input bg-card text-foreground focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive h-8.5 w-full rounded-lg border px-2.5 py-1 text-sm transition-colors outline-none focus-visible:ring-3 disabled:cursor-not-allowed disabled:opacity-50";
+  "hairline-strong bg-surface-2/55 text-foreground focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 aria-invalid:border-destructive h-8 w-full rounded-lg px-2.5 py-1 text-ui transition-[background-color,border-color,box-shadow] duration-150 outline-none focus-visible:ring-1 disabled:cursor-not-allowed disabled:opacity-50";
 
 const labelClasses =
-  "flex items-center gap-2 text-sm leading-none font-medium text-foreground select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50";
+  "flex items-center gap-2 text-ui leading-none font-medium text-foreground select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50";
 
 const inputSizeClasses: Readonly<Record<"default" | "search" | "sm", string>> = {
   default: "",
   search: "h-9.5",
-  sm: "h-7.5 text-[13px]",
+  sm: "h-7.5 text-ui",
 };
 
 const uiInput = <Msg>(
@@ -555,19 +555,19 @@ type BadgeVariant =
   | "warning";
 
 const badgeBaseClass =
-  "group/badge focus-visible:border-ring focus-visible:ring-ring inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-sm border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap tabular-nums transition-colors focus-visible:ring-3 [&>svg]:pointer-events-none [&>svg]:size-3!";
+  "group/badge focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border border-transparent px-2 py-0.5 text-ui-xs font-medium whitespace-nowrap tabular-nums transition-colors focus-visible:ring-1 [&>svg]:pointer-events-none [&>svg]:size-3!";
 
 const badgeVariantClasses: Readonly<Record<BadgeVariant, string>> = {
-  brand: "bg-brand-tint text-brand-text border-brand/20",
-  default: "bg-primary text-primary-foreground",
-  destructive: "bg-destructive-tint text-destructive-text border-destructive/20",
-  ghost: "hover:bg-muted text-muted-foreground",
+  brand: "bg-brand-tint text-brand-text",
+  default: "bg-surface-3 text-foreground",
+  destructive: "bg-destructive-tint text-destructive-text",
+  ghost: "hover:bg-surface-2 text-ink-tertiary",
   link: "text-brand-text underline-offset-4 hover:underline",
-  outline: "border-border bg-card text-foreground",
-  secondary: "bg-secondary text-secondary-foreground",
-  success: "bg-success-tint text-success-text border-success/20",
-  unconfirmed: "bg-unconfirmed-tint text-unconfirmed-text border-border",
-  warning: "bg-warning-tint text-warning-text border-warning/25",
+  outline: "hairline bg-surface-2/50 text-ink-muted",
+  secondary: "bg-surface-2/80 text-ink-muted",
+  success: "bg-success-tint text-success-text",
+  unconfirmed: "bg-unconfirmed-tint text-unconfirmed-text",
+  warning: "bg-warning-tint text-warning-text",
 };
 
 const uiBadge = <Msg>(
@@ -586,7 +586,7 @@ const uiCard = <Msg>(h: Html.H<Msg>, className?: string, size: "default" | "sm" 
     .attrs({ "data-size": size, "data-slot": "card" })
     .class(
       cx(
-        "border-border bg-card text-card-foreground surface-highlight flex flex-col gap-3 rounded-xl border p-4 text-sm",
+        "hairline rounded-card bg-surface-2/45 text-card-foreground shadow-card flex flex-col gap-3 p-4 text-ui",
         size === "sm" && "gap-2 p-3",
         className,
       ),
@@ -609,15 +609,15 @@ const uiCardContent = <Msg>(h: Html.H<Msg>, className?: string) =>
 const uiCardFooter = <Msg>(h: Html.H<Msg>, className?: string) =>
   h.div
     .attr("data-slot", "card-footer")
-    .class(cx("border-border flex items-center justify-end gap-2 border-t pt-3", className));
+    .class(cx("hairline-t flex items-center justify-end gap-2 pt-3", className));
 
 type AlertVariant = "default" | "destructive" | "success" | "warning";
 
 const alertVariantClasses: Readonly<Record<AlertVariant, string>> = {
-  default: "border-border bg-card text-card-foreground",
-  destructive: "border-destructive/30 bg-destructive-tint text-destructive-text",
-  success: "border-success/30 bg-success-tint text-success-text",
-  warning: "border-warning/30 bg-warning-tint text-warning-text",
+  default: "hairline bg-card text-card-foreground",
+  destructive: "hairline border-destructive/35 bg-destructive-tint text-destructive-text",
+  success: "hairline border-success/35 bg-success-tint text-success-text",
+  warning: "hairline border-warning/35 bg-warning-tint text-warning-text",
 };
 
 const uiAlert = <Msg>(
@@ -635,7 +635,7 @@ const uiAlert = <Msg>(
     .attrs({ "data-slot": "alert", role: "alert" })
     .class(
       cx(
-        "relative grid w-full gap-0.5 rounded-lg border px-3 py-2.5 text-left text-sm",
+        "relative grid w-full gap-0.5 rounded-lg px-3 py-2.5 text-left text-ui",
         alertVariantClasses[variant],
         options.className,
       ),
@@ -711,7 +711,7 @@ const uiTag = <Msg>(h: Html.H<Msg>, text: string, colour?: TagColour, className?
     .attr("data-slot", "tag")
     .class(
       cx(
-        "border-border bg-card text-foreground inline-flex h-5 w-fit max-w-full shrink-0 items-center gap-1.5 rounded-md border px-2 text-xs font-medium whitespace-nowrap tabular-nums",
+        "hairline bg-surface-2/60 text-ink-muted inline-flex h-5 w-fit max-w-full shrink-0 items-center gap-1.5 rounded-full px-2 text-ui-xs font-medium whitespace-nowrap tabular-nums",
         className,
       ),
     )
@@ -725,20 +725,22 @@ const uiKbd = <Msg>(h: Html.H<Msg>, text: string, className?: string) =>
     .attr("data-slot", "kbd")
     .class(
       cx(
-        "border-border bg-muted text-muted-foreground pointer-events-none inline-flex h-5 w-fit min-w-5 items-center justify-center gap-1 rounded-sm border px-1 font-mono text-[11px] leading-none font-normal select-none",
+        "hairline-strong bg-surface-2 text-ink-muted pointer-events-none inline-flex h-5 w-fit min-w-5 items-center justify-center gap-1 rounded-sm px-1 font-mono text-[11px] leading-none font-normal select-none",
         className,
       ),
     )
     .children(text);
 
+const modifierKeySymbols = new Set(["⌘", "⇧", "⌥", "⌃", "Ctrl", "Alt", "Shift", "Cmd", "Meta"]);
+
 const uiKbdSequence = <Msg>(h: Html.H<Msg>, keys: readonly string[], className?: string) =>
   h.span
     .attr("data-slot", "kbd-group")
-    .class(cx("inline-flex items-center gap-1", className))
+    .class(cx("inline-flex shrink-0 items-center gap-1", className))
     .children(
       ...keys.flatMap((key, index) => [
-        index > 0
-          ? h.span.class("text-muted-foreground font-sans text-xs").children("then")
+        index > 0 && !modifierKeySymbols.has(keys[index - 1] ?? "")
+          ? h.span.class("font-sans text-[11px] text-current").children("then")
           : undefined,
         uiKbd(h, key),
       ]),
@@ -756,10 +758,13 @@ const uiSwitch = <Msg>(
     readonly id?: string;
     readonly name?: string;
     readonly ariaLabel?: string;
+    readonly size?: "default" | "sm";
     readonly onToggle: (checked: boolean) => Msg;
   },
-) =>
-  Switch(h, {
+) => {
+  const size = options.size ?? "default";
+
+  return Switch(h, {
     onToggle: ({ checked }) => options.onToggle(checked),
     props: {
       checked: options.checked,
@@ -770,9 +775,12 @@ const uiSwitch = <Msg>(
       const root = parts
         .root(
           h.button
-            .attr("data-slot", "switch")
+            .attrs({ "data-size": size, "data-slot": "switch" })
             .class(
-              "group/switch data-[checked]:bg-brand data-[unchecked]:bg-input focus-visible:border-ring focus-visible:ring-ring/50 inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent p-0.5 transition-colors outline-none focus-visible:ring-3 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+              cx(
+                "group/switch data-[checked]:bg-brand data-[unchecked]:bg-input focus-visible:ring-brand-focus inline-flex shrink-0 cursor-pointer items-center rounded-full border-0 p-0.5 transition-colors duration-150 outline-none focus-visible:ring-1 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+                size === "sm" ? "h-3.5 w-5.5" : "h-5 w-7.5",
+              ),
             ),
         )
         .children(
@@ -780,7 +788,12 @@ const uiSwitch = <Msg>(
             h.span
               .attr("data-slot", "switch-thumb")
               .class(
-                "bg-card pointer-events-none block size-4 rounded-full shadow-xs ring-0 transition-transform data-[checked]:translate-x-4 data-[unchecked]:translate-x-0",
+                cx(
+                  "bg-card pointer-events-none block rounded-full shadow-xs ring-0 transition-transform duration-150 data-[unchecked]:translate-x-0",
+                  size === "sm"
+                    ? "size-2.5 data-[checked]:translate-x-2"
+                    : "size-4 data-[checked]:translate-x-2.5",
+                ),
               ),
           ),
         );
@@ -792,6 +805,7 @@ const uiSwitch = <Msg>(
         : withId.attr("aria-label", options.ariaLabel);
     },
   });
+};
 
 const uiCheckbox = <Msg>(
   h: Html.H<Msg>,
@@ -820,14 +834,16 @@ const uiCheckbox = <Msg>(
           h.button
             .attr("data-slot", "checkbox")
             .class(
-              "border-input bg-card data-[checked]:bg-brand data-[checked]:border-brand data-[checked]:text-white focus-visible:border-ring focus-visible:ring-ring/50 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm border transition-colors outline-none focus-visible:ring-3 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+              "hairline-strong bg-card data-[checked]:bg-brand data-[checked]:border-brand data-[checked]:text-white focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm transition-colors duration-150 outline-none focus-visible:ring-1 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
             ),
         )
         .children(
           parts.indicator(
             h.span
               .attr("data-slot", "checkbox-indicator")
-              .class("grid place-content-center text-current")
+              .class(
+                "grid place-content-center text-current transition-opacity data-[unchecked]:opacity-0",
+              )
               .children(
                 h.svg
                   .class("size-3")
@@ -916,7 +932,7 @@ const uiRadioGroup = <Msg>(
                     element: h.button
                       .attr("data-slot", "radio-group-item")
                       .class(
-                        "border-input bg-card data-[checked]:border-brand focus-visible:border-ring focus-visible:ring-ring/50 mt-0.5 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors outline-none focus-visible:ring-3 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+                        "hairline-strong bg-card data-[checked]:border-brand focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 mt-0.5 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-150 outline-none focus-visible:ring-1 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
                       ),
                     value: item.value,
                   })
@@ -1009,7 +1025,7 @@ const uiSlider = <Msg>(
                     element: h.div
                       .attr("data-slot", "slider-thumb")
                       .class(
-                        "border-brand bg-card focus-within:ring-ring/50 absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 shadow-xs transition-transform hover:scale-110 focus-within:ring-3",
+                        "border-brand bg-card focus-within:ring-brand-focus/40 absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 shadow-xs transition-transform hover:scale-110 focus-within:ring-1",
                       ),
                     input: h.input
                       .attr("aria-label", options.ariaLabel)
@@ -1085,7 +1101,7 @@ const uiAvatar = <Msg>(
             .attr("data-slot", "avatar")
             .class(
               cx(
-                "border-border bg-muted text-muted-foreground relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border font-medium select-none",
+                "hairline bg-muted text-muted-foreground relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-medium select-none",
                 sizeClass,
                 options.className,
               ),
@@ -1248,10 +1264,7 @@ const uiThemeToggle = <Msg>(
       role: "group",
     })
     .class(
-      cx(
-        "border-border bg-muted inline-flex items-center rounded-lg border p-0.5",
-        options.className,
-      ),
+      cx("hairline bg-surface-2/60 inline-flex items-center rounded-full p-0.5", options.className),
     )
     .children(
       ...items.map((item) => {
@@ -1269,11 +1282,11 @@ const uiThemeToggle = <Msg>(
           })
           .class(
             cx(
-              "inline-flex cursor-pointer items-center justify-center gap-1 rounded-md text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              options.compact === true ? "size-7" : "h-7 px-2",
+              "inline-flex cursor-pointer items-center justify-center gap-1 rounded-full text-ui-xs font-medium transition-colors duration-150 outline-none focus-visible:ring-1 focus-visible:ring-brand-focus",
+              options.compact === true ? "size-6" : "h-6.5 px-2.5",
               active
-                ? "bg-card text-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground",
+                ? "bg-surface-3 text-foreground shadow-control"
+                : "text-ink-tertiary hover:text-ink-muted",
             ),
           )
           .children(
@@ -1300,7 +1313,7 @@ const uiTable = <Msg, R = never>(
     .attr("data-slot", "table-container")
     .class(
       cx(
-        "border-border bg-card w-full overflow-x-auto rounded-xl border",
+        "hairline rounded-card bg-surface-2/35 w-full overflow-x-auto",
         options.containerClassName,
       ),
     )
@@ -1309,7 +1322,7 @@ const uiTable = <Msg, R = never>(
         .attr("data-slot", "table")
         .class(
           cx(
-            "w-full caption-bottom border-collapse text-left text-sm tabular-nums",
+            "w-full caption-bottom border-collapse text-left text-ui tabular-nums",
             options.className,
           ),
         )
@@ -1322,13 +1335,13 @@ const uiTableHeader = <Msg, R = never>(
 ) =>
   h.thead
     .attr("data-slot", "table-header")
-    .class("border-border bg-muted/60 border-b text-xs text-muted-foreground")
+    .class("hairline-b bg-surface-2/45 text-ui-xs text-ink-tertiary")
     .children(...children);
 
 const uiTableBody = <Msg, R = never>(h: Html.H<Msg>, ...children: readonly View.Input<Msg, R>[]) =>
   h.tbody
     .attr("data-slot", "table-body")
-    .class("divide-hairline-tertiary divide-y")
+    .class("hairline-divide")
     .children(...children);
 
 const uiTableRow = <Msg, R = never>(
@@ -1338,7 +1351,12 @@ const uiTableRow = <Msg, R = never>(
 ) =>
   h.tr
     .attr("data-slot", "table-row")
-    .class(cx("transition-colors hover:bg-muted/50 data-[selected]:bg-brand-tint", className))
+    .class(
+      cx(
+        "transition-colors duration-100 hover:bg-surface-2/60 data-[selected]:bg-brand-tint",
+        className,
+      ),
+    )
     .children(...children);
 
 const uiTableHead = <Msg, R = never>(
@@ -1407,7 +1425,7 @@ const uiSelectionBar = <Msg, R = never>(
     })
     .class(
       cx(
-        "border-hairline-strong bg-popover text-popover-foreground shadow-overlay fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border px-3 py-1.5 text-sm",
+        "hairline-strong bg-popover/96 text-popover-foreground shadow-overlay fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full px-3 py-1.5 text-ui backdrop-blur-xl",
         options.className,
       ),
     )
@@ -1434,7 +1452,7 @@ const uiSettingsPage = <Msg, R = never>(
 ) =>
   h.div
     .attr("data-slot", "settings-page")
-    .class("mx-auto flex w-full max-w-2xl flex-col gap-8 px-6 py-6")
+    .class("mx-auto flex w-full max-w-160 flex-col gap-7 px-6 py-10")
     .children(...children);
 
 const uiSettingsGroup = <Msg, R = never>(
@@ -1451,18 +1469,18 @@ const uiSettingsGroup = <Msg, R = never>(
     .class("flex flex-col gap-3")
     .children(
       h.div
-        .class("flex flex-col gap-0.5")
+        .class("flex flex-col gap-0.5 px-1")
         .children(
           h.h2
             .class(
               cx(
-                "text-[15px] font-semibold tracking-tight",
+                "text-[15px] leading-[23px] font-medium tracking-tight",
                 options.danger === true ? "text-destructive-text" : "text-foreground",
               ),
             )
             .children(options.title),
           options.description !== undefined &&
-            h.p.class("text-[13px] text-muted-foreground").children(options.description),
+            h.p.class("text-ui text-ink-tertiary").children(options.description),
         ),
       ...children,
     );
@@ -1474,7 +1492,7 @@ const uiSettingsCard = <Msg, R = never>(
   h.div
     .attr("data-slot", "settings-card")
     .class(
-      "divide-hairline-tertiary border-border bg-card surface-highlight divide-y overflow-hidden rounded-xl border",
+      "hairline hairline-divide-inset rounded-card bg-surface-2/45 shadow-card overflow-hidden",
     )
     .children(...children);
 
@@ -1490,22 +1508,20 @@ const uiSettingsRow = <Msg, R = never>(
   h.div
     .attr("data-slot", "settings-row")
     .class(
-      "flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6",
+      "flex min-h-15 flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6",
     )
     .children(
       h.div
         .class("flex min-w-0 flex-1 flex-col gap-0.5")
         .children(
           options.htmlFor === undefined
-            ? h.p.class("text-sm font-medium text-foreground").children(options.label)
+            ? h.p.class("text-ui font-medium text-foreground").children(options.label)
             : h.label
                 .attr("for", options.htmlFor)
-                .class("block text-sm font-medium text-foreground")
+                .class("block text-ui font-medium text-foreground")
                 .children(options.label),
           options.description !== undefined &&
-            h.p
-              .class("text-[13px] leading-snug text-muted-foreground")
-              .children(options.description),
+            h.p.class("text-ui-xs leading-snug text-ink-tertiary").children(options.description),
         ),
       h.div.class("flex shrink-0 flex-wrap items-center gap-2 sm:justify-end").children(control),
     );
@@ -1519,7 +1535,7 @@ const uiListFrame = <Msg, R = never>(h: Html.H<Msg>, ...children: readonly View.
   h.div
     .attr("data-slot", "list-frame")
     .class(
-      "divide-hairline-tertiary border-border bg-card surface-highlight divide-y overflow-hidden rounded-xl border",
+      "hairline hairline-divide-inset rounded-card bg-surface-2/45 shadow-card overflow-hidden",
     )
     .children(...children);
 
@@ -1536,18 +1552,18 @@ const uiEmptyState = <Msg, R = never>(
     .attr("data-slot", "empty-state")
     .class(
       cx(
-        "border-border bg-card/50 mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed px-6 py-10 text-center",
+        "mx-auto flex min-h-0 w-full max-w-sm flex-1 flex-col items-center justify-center gap-2.5 px-6 py-16 text-center",
         options.className,
       ),
     )
     .children(
       h.h2
         .attr("data-slot", "empty-state-title")
-        .class("text-[15px] font-semibold tracking-tight text-foreground")
+        .class("text-[15px] font-medium tracking-tight text-foreground")
         .children(options.title),
       options.description !== undefined &&
         h.p
-          .class("max-w-[28rem] text-sm text-balance text-muted-foreground")
+          .class("max-w-xs text-ui leading-relaxed text-balance text-ink-tertiary")
           .children(options.description),
       options.action !== undefined &&
         h.div.class("mt-2 flex flex-wrap justify-center gap-2").children(options.action),
@@ -1610,3 +1626,17 @@ export {
 };
 
 export type { AlertVariant, BadgeVariant, ButtonCorners, ButtonSize, ButtonVariant, TagColour };
+
+export { uiCollapsible } from "./primitives/collapsible";
+export {
+  uiCopyButton,
+  uiFilterChip,
+  uiKeyValueRow,
+  uiMetricTile,
+  uiStatusDot,
+} from "./primitives/display";
+export type { StatusTone } from "./primitives/display";
+export { uiToggle, uiToggleGroup } from "./primitives/toggle";
+export type { ToggleGroupItemOption } from "./primitives/toggle";
+export { uiToolbar } from "./primitives/toolbar";
+export type { ToolbarControl } from "./primitives/toolbar";

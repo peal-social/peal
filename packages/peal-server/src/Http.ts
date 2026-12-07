@@ -49,6 +49,8 @@ import { PartnerRoutes } from "./Access/PartnerRoutes.ts";
 import { AdsSignInRoutes } from "./Ads/SignInRoutes.ts";
 import { AiRoutes } from "./Agent/Routes.ts";
 import { MakingRoutes } from "./Assistant/MakingRoutes.ts";
+import { Auth } from "./Auth/Auth.ts";
+import { Authenticator } from "./Auth/Authenticator.ts";
 import { MeExportRoutes, MeRoutes } from "./Auth/Me.ts";
 import { MemberDirectoryRoutes } from "./Auth/MemberDirectory.ts";
 import { AuthRoutes, KeyRoutes } from "./Auth/Routes.ts";
@@ -365,6 +367,25 @@ const servedAt = <E, R>(
     HttpRouter.add("*", inWorkspacePath(`/api${path}`), fetch.pipe(atRpc, inWorkspaceOfPath)),
   );
 
+const McpCallerResolverLive = Layer.effect(
+  PealMcp.McpCallerResolver,
+  Effect.map(Authenticator, (authenticator) => ({
+    resolve: (requestHeaders: Headers.Input) =>
+      authenticator.authenticate(Headers.fromInput(requestHeaders), { write: false }).pipe(
+        Effect.map((actor) =>
+          actor._tag === "Member"
+            ? Option.some<PealMcp.McpCaller>({
+                workspaceId: actor.workspaceId,
+                credential: actor.via?._tag ?? "Session",
+                permissions: actor.permissions,
+              })
+            : Option.none<PealMcp.McpCaller>(),
+        ),
+        Effect.orElseSucceed(() => Option.none<PealMcp.McpCaller>()),
+      ),
+  })),
+);
+
 /**
  * Every route the server answers, on one router. Whatever serves a model's
  * Api is given that model's host alone (see `hostPeal`); the public API,
@@ -546,7 +567,14 @@ export const routesOf = <CS, ES, RS, CA, EA, RA, CX, EX, RX, CC, EC, RC>(
     ClientErrorRoutes,
     // The public API's rate limit, on the Domain protocol and MCP too, for keys and applications.
     ProtocolRateLimit,
-    PealMcp.layerHttp(host, "/mcp"),
+    // Keep AuthRoutes (`McpOriginGuard`) registered before `McpPublicAddress` so origin/auth checks
+    // run outermost before `/api/mcp` is rewritten to `/mcp`; forward `mcpAllowedOrigins` to
+    // `McpServer.layerHttp` so Effect's own origin check allows the same configured origins.
+    Layer.unwrap(
+      Effect.map(Auth, (auth) =>
+        PealMcp.layerHttp(host, "/mcp", { allowedOrigins: auth.settings.mcpAllowedOrigins }),
+      ),
+    ).pipe(Layer.provide(McpCallerResolverLive)),
     // The same MCP server at its public address, `/api/mcp`.
     McpPublicAddress,
   ).pipe(Layer.provide(host.clients));

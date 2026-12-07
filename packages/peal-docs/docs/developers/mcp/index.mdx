@@ -11,7 +11,7 @@ The client signs in as you, in a browser. It acts in the one workspace you pick,
 
 ## The endpoint [#endpoint]
 
-The endpoint is `/api/mcp` at the address you open Peal at: `https://app.peal.social/api/mcp` on Peal Cloud, or `https://peal.example.com/api/mcp` on your own server. It speaks Streamable HTTP, in the protocol revision 2025-11-25.
+The endpoint is `/api/mcp` at the address you open Peal at: `https://app.peal.social/api/mcp` on Peal Cloud, or `https://peal.example.com/api/mcp` on your own server. It speaks Streamable HTTP across protocol revisions `2025-11-25`, `2025-06-18`, and `2025-03-26`, and returns HTTP `401` with RFC 9728 `WWW-Authenticate` discovery headers when unauthenticated.
 
 Most clients take it as a remote server over HTTP:
 
@@ -52,7 +52,7 @@ On its first request, the client opens Peal in your browser. You sign in, pick t
 | ------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `workspace:read`    | Read, and change nothing. Every client gets it.                                                                      |
 | `workspace:write`   | What your role allows, but put posts out.                                                                            |
-| `workspace:publish` | Schedule and publish posts, approve them, reply to comments and send messages.                                       |
+| `workspace:publish` | Schedule and publish posts, approve them, reply to comments, send messages, and manage automations or webhooks.      |
 | `workspace:ads`     | Beside `workspace:write`, connect ad accounts. Beside `workspace:publish`, boost posts within what an owner allowed. |
 
 Leave publishing unticked and the client writes drafts for you to send. A token never does more than your role allows today, and only in the workspace you picked.
@@ -79,9 +79,9 @@ The key acts in its own workspace, with at most what its maker's role allows tod
 
 ## The tools [#tools]
 
-Each tool is one call to one of Peal's domain models, named `<model>_<call>_<kind>`: `publishing_SendPost_send` sends a command, `publishing_Details_get` reads one thing by its `key`, `publishing_List_ask` asks a question. A command's answer is its receipt, with what the model answered in `reply`. [MCP tools](/developers/mcp/tools) lists them all.
+Each tool is named `<model>_<call>_<kind>` (for example `workspace_Current_get`, `social-accounts_Roster_get`, `publishing_SendPost_send`, `publishing_Details_get`, `publishing_List_ask`). Every tool declares a human-readable title and safety annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), and workspace-scoped tools default `workspaceId` / `key` to the signed-in workspace when omitted. Directory clients (Claude, ChatGPT, Codex, Cursor, and default) automatically receive a curated 35-tool core catalog; clients such as Hermes Agent or OpenClaw can request the extended 129-tool safe catalog with `?provider=full` (or `?provider=hermes` / `?provider=openclaw`). Provider visibility is catalog curation for client limits and directory policies, not access control — every tool call still enforces your workspace role and OAuth scopes. [MCP tools](/developers/mcp/tools) lists them all.
 
-Some things are never a tool and stay with people in the web app: deleting, approving, confirming what happened to a post Peal couldn't confirm, spending money and setting spend caps, disconnecting accounts, webhook secrets, uploads, and your own notifications.
+Some things are never a tool and stay with people in the web app: AI media generation, deleting resources or comments, replying to reviews, approving posts, confirming what happened to a post Peal couldn't confirm, spending money or creating/activating automations, setting spend caps, disconnecting accounts, webhook secrets, binary uploads, and your own notifications.
 
 ## The plugin [#plugin]
 

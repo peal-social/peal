@@ -1,0 +1,36 @@
+{
+  "name": "peal",
+  "version": "0.2.0",
+  "description": "Social media publishing, inbox, and analytics for teams and AI agents. With Peal's MCP server and skill, your agent lists connected accounts, writes drafts, checks platform rules, schedules and publishes posts, answers comments, and reads analytics in the Peal workspace you sign in to.",
+  "author": {
+    "name": "Peal",
+    "email": "hello@peal.social",
+    "url": "https://peal.social"
+  },
+  "homepage": "https://docs.peal.social/developers/mcp",
+  "repository": "https://github.com/peal-social/peal",
+  "license": "Apache-2.0",
+  "keywords": ["social media", "scheduling", "publishing", "analytics", "mcp"],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Peal",
+    "shortDescription": "Schedule social media posts",
+    "longDescription": "Peal schedules posts for teams across the social platforms they connect. With this plugin, Codex and ChatGPT work in the one Peal workspace you pick when you sign in: listing connected channels, writing drafts for review, checking posts against each platform's rules, and reading analytics. When you allow publishing on Peal's consent page, it can also schedule and publish posts and reply to comments. Leave publishing unticked and it writes drafts only.",
+    "developerName": "Peal",
+    "category": "Productivity",
+    "capabilities": ["Interactive", "Read", "Write"],
+    "websiteURL": "https://peal.social",
+    "privacyPolicyURL": "https://peal.social/privacy",
+    "termsOfServiceURL": "https://peal.social/terms",
+    "defaultPrompt": [
+      "Draft a LinkedIn post announcing our new feature, for me to review in Peal",
+      "Which of my posts did best last month, and on which channel?",
+      "What is scheduled to go out this week?"
+    ],
+    "brandColor": "#415EEE",
+    "logo": "./assets/icon.png",
+    "composerIcon": "./assets/logo.svg",
+    "screenshots": []
+  }
+}

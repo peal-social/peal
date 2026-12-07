@@ -5,7 +5,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Toaster } from "effect/ui/kit";
 import { TestHost } from "effect/ui/testing";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
+import { PublishingUI, SocialAccountsUI, UploadMediaFileCommand } from "#api/domain-ui.ts";
 import { NewEntitySuffix } from "#api/entity-ids.ts";
 import { ShowToastCommand } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
@@ -163,6 +163,9 @@ const makeComposerLayer = (options: {
               })
             : Effect.succeed({ postId: input.postId })) as never,
       ),
+    ),
+    UploadMediaFileCommand.toLayer(
+      Effect.succeed(() => Effect.die(new Error("unexpected upload in composer-unknown test"))),
     ),
     Layer.succeed(
       NewEntitySuffix,

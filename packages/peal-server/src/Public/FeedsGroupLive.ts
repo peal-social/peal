@@ -123,11 +123,14 @@ export const FeedsGroupLive = HttpApiBuilder.group(
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const shelf = yield* shelfOf(workspaceId, request.headers);
           const ids = shelf === null ? [] : shelf.feed;
-          const cards = yield* Effect.forEach(ids, (id) =>
-            readFeed(id, request.headers, publishing).pipe(
-              Effect.map((feed) => [feed]),
-              Effect.catchTag("FeedNotFound", () => Effect.succeed([])),
-            ),
+          const cards = yield* Effect.forEach(
+            ids,
+            (id) =>
+              readFeed(id, request.headers, publishing).pipe(
+                Effect.map((feed) => [feed]),
+                Effect.catchTag("FeedNotFound", () => Effect.succeed([])),
+              ),
+            { concurrency: 8 },
           );
           return { items: cards.flat() };
         }),

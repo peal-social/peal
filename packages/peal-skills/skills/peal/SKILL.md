@@ -1,8 +1,8 @@
 ---
 name: peal
-description: Draft, schedule and publish social media posts through a Peal server, with its HTTP API (curl), the peal command line or its MCP tools, and read how they went. Use when a task writes, schedules, publishes, moves, cancels or checks posts in Peal, uploads media to it, reads its social accounts, short links, usage or audit logs, answers comments, reads analytics, boosts a published post as an ad, or sets up a script or an agent that does. Covers API keys and sign-in, finding social account and media ids, idempotent sending, reading outcomes, errors and rate limits.
+description: Draft, schedule and publish social media posts through a Peal server, with its MCP tools, HTTP API (curl) or the peal command line, and read how they went. Use when a task writes, schedules, publishes, moves, cancels or checks posts in Peal, uploads or describes media, reads its social accounts, short links, usage or audit logs, answers comments, reads analytics, or sets up a script or an agent that does. Covers OAuth sign-in and API keys, finding workspace, social account and media ids, idempotent sending, reading outcomes, errors and rate limits.
 license: Apache-2.0
-compatibility: Needs curl, or the peal command line run with Bun from a checkout of Peal's repository, and network access to a Peal server. Reads PEAL_URL and PEAL_API_KEY from the environment.
+compatibility: Connects over Streamable HTTP MCP (OAuth 2.1, no local tools required). Optional headless HTTP API calls need curl with PEAL_URL and PEAL_API_KEY; optional CLI commands need a Peal checkout with Bun.
 metadata:
   homepage: https://peal.social
   source: https://github.com/peal-social/peal/tree/main/packages/peal-skills/skills/peal
@@ -27,16 +27,16 @@ Two rules come before everything else.
 
 ## Three ways in
 
-| Way in       | What it reaches                                                                                                                                      |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| HTTP API     | `/api/v1`: social accounts, connect links, media, posts, approvals, queues, tags, signatures, social account sets, usage, short links, audit logs.   |
-| Command line | `peal <domain> <command>`: the same domains through their own Apis, and the inbox, analytics, ads, blogs, webhooks, notifications and the assistant. |
-| MCP          | `$PEAL_URL/api/mcp`: tools over the same Apis, without what only a person does (deleting, approving, confirming, spending, uploads).                 |
+| Way in       | What it reaches                                                                                                                                                                                                                                                                                                           |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MCP          | `$PEAL_URL/api/mcp`: curated OAuth 2.1 tools for the workspace, social accounts, publishing, media alt text, comments, analytics and short links (extended read/pause tools are available on the `full` profile; AI media generation, deletions, approvals, confirming, spending and binary uploads are never MCP tools). |
+| HTTP API     | `/api/v1`: social accounts, connect links, media, posts, approvals, queues, tags, signatures, social account sets, usage, short links, audit logs.                                                                                                                                                                        |
+| Command line | `peal <domain> <command>`: developer CLI in a Peal repository checkout, reaching the same domains plus inbox, analytics, ads, blogs and webhooks.                                                                                                                                                                         |
 
-Use the HTTP API for posts and media: it is the public, stable surface, and
-every call in this file is one of its operations. Use the command line or
-the MCP tools for what the HTTP API does not cover yet. The full curl
-reference is [references/http.md](references/http.md).
+Prefer the MCP tools when connected as an assistant or plugin: they sign in
+with OAuth 2.1 and default `workspaceId` to the signed-in workspace
+(`workspace_Current_get` returns it when needed). Use the HTTP API for
+headless scripts and media uploads ([references/http.md](references/http.md)).
 
 ## Set up
 
@@ -81,13 +81,17 @@ Ask for the least a task needs:
 | Short links       | `analytics:read`                                            |
 | Audit logs        | `audit-logs:read`, which owners hold                        |
 
-### A person: `peal login`
+### A person: OAuth sign-in (MCP or `peal login`)
 
-The command line runs with Bun from a checkout of Peal's repository; there
-is no released binary yet:
+MCP clients sign in automatically through OAuth 2.1 when they connect to
+`$PEAL_URL/api/mcp`: Peal opens in the browser, the person picks one
+workspace, and decides which scopes to allow. Leave publishing unticked and
+the client can read and write drafts only.
+
+For developers running the optional CLI from a local checkout of Peal's
+repository, `peal login` uses the device authorization flow:
 
 ```sh
-alias peal="bun $PWD/packages/peal-cli/src/bin.ts"
 peal login
 ```
 
@@ -297,12 +301,13 @@ asked. The commands: [references/inbox.md](references/inbox.md).
 
 ## Ads and boosts
 
-A boost promotes a published post as an ad. **BOOSTING SPENDS THE USER'S
-MONEY**: the ad network charges the ad account, up to the budget, until the
-end date. Never request a boost unless the user asked, in this
-conversation, for that exact post, budget, currency and dates; never guess
-one of them. Allowing an account to spend and its monthly ceiling are an
-owner's, in person. Everything else: [references/ads.md](references/ads.md).
+Peal's MCP server never starts or increases ad spend: directory profiles hide
+all ad tools, and extended profiles only read ad insights or pause/stop an
+active boost. If a developer explicitly asks to use the `peal` CLI for ad
+boosts, treat every boost as real ad spend: never request a boost without
+explicit budget, dates, and targeting from the user in the current
+conversation, and restate the maximum spend before sending
+([references/ads.md](references/ads.md)).
 
 ## Webhooks
 
@@ -361,11 +366,17 @@ another, never in parallel.
 
 - The API describes itself at `$PEAL_URL/api/v1/openapi.json`, which is
   enough when this file is all you have.
-- MCP clients connect to `$PEAL_URL/api/mcp` (Streamable HTTP) with OAuth or
+- MCP clients connect to `$PEAL_URL/api/mcp` (Streamable HTTP, protocol
+  revisions `2025-11-25`, `2025-06-18` and `2025-03-26`) with OAuth 2.1 or
   an API key as the bearer token. Each tool is named
-  `<domain>_<Name>_<send|get|ask>` (`publishing_SendPost_send`,
-  `publishing_List_ask`, `social-accounts_Roster_get`). The same rules
-  apply.
-- What none of these reach (connecting a social account, creating an API
-  key or a webhook endpoint, approving a post, allowing an ad account to
-  spend, recurring posts and feeds) is done by a person in the web app.
+  `<domain>_<Name>_<send|get|ask>` (`workspace_Current_get`,
+  `social-accounts_Roster_get`, `publishing_CreatePost_send`,
+  `publishing_SendPost_send`, `publishing_List_ask`). Directory clients
+  (Claude, ChatGPT, Codex, Cursor) receive a focused core catalog (`<= 40`
+  tools); power clients can opt into the extended safe catalog with
+  `?provider=full`. The same rules apply.
+- What none of these reach (AI media generation, connecting a social
+  account, creating an API key or a webhook endpoint, approving a post,
+  deleting comments over MCP, allowing an ad account to spend or starting ad
+  spend, creating or activating automations over MCP, recurring posts and
+  feeds) stays with a person in the web app.

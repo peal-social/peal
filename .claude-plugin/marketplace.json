@@ -2,6 +2,7 @@
   "name": "peal",
   "owner": {
     "name": "Peal",
+    "email": "hello@peal.social",
     "url": "https://peal.social"
   },
   "metadata": {
@@ -11,7 +12,7 @@
     {
       "name": "peal",
       "source": "./packages/peal-skills",
-      "description": "Unified AI infrastructure for marketing teams and agents: Peal's MCP server and skill, for posts, the inbox, automations, ads and analytics.",
+      "description": "Social media publishing, inbox, and analytics for teams and AI agents: Peal's MCP server and skill.",
       "category": "productivity"
     }
   ]

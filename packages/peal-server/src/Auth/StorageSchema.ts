@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { index, text, timestamp } from "drizzle-orm/pg-core";
 import { authSchema } from "./AuthSchema.ts";
 
@@ -14,5 +15,9 @@ export const storage = authSchema.table(
     value: text("value").notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }),
   },
-  (table) => [index("storage_expires_at").on(table.expiresAt)],
+  (table) => [
+    index("storage_expires_at")
+      .on(table.expiresAt)
+      .where(sql`${table.expiresAt} is not null`),
+  ],
 );

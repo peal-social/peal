@@ -5,6 +5,8 @@
     "": {
       "name": "peal",
       "devDependencies": {
+        "@distilled.cloud/clawhub": "https://pkg.distilled.cloud/@distilled.cloud/clawhub/pr:2337:baf07d1",
+        "@distilled.cloud/mcp-registry": "https://pkg.distilled.cloud/@distilled.cloud/mcp-registry/pr:2524:69dd5dd",
         "@effect/platform-bun": "4.2.0",
         "@effect/tsgo": "0.74.3",
         "@peal-social/sdk": "workspace:*",
@@ -398,12 +400,12 @@
     },
     "packages/peal-mcp": {
       "name": "peal-mcp",
+      "version": "0.2.0",
       "dependencies": {
         "@alchemy.run/domain": "2.0.0-beta.88",
         "effect": "4.2.0",
         "peal-domain-ads": "workspace:*",
         "peal-domain-analytics": "workspace:*",
-        "peal-domain-assistant": "workspace:*",
         "peal-domain-audit-logs": "workspace:*",
         "peal-domain-automations": "workspace:*",
         "peal-domain-billing": "workspace:*",
@@ -424,7 +426,7 @@
     },
     "packages/peal-n8n": {
       "name": "@peal-social/n8n-nodes-peal",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "devDependencies": {
         "@n8n/node-cli": "0.59.6",
         "@n8n/scan-community-package": "1.5.0",
@@ -806,6 +808,7 @@
         "qrcode": "1.5.4",
       },
       "devDependencies": {
+        "@effect/ui-devtools": "4.2.0",
         "@effect/vitest": "4.2.0",
         "@tailwindcss/vite": "4.3.5",
         "@types/node": "26.6.6",
@@ -1146,6 +1149,8 @@
 
     "@distilled.cloud/bluesky": ["@distilled.cloud/bluesky@https://pkg.distilled.cloud/@distilled.cloud/bluesky/pr:2023:7bf8f1c", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-C6iAN+uS9U0JRklCpMCBYcj/aXK+Un0u77k/DmcQmeg9HgE9SJjyevkLAX2v8kT8DguSL8xRDgNaTMBp6ImaMA=="],
 
+    "@distilled.cloud/clawhub": ["@distilled.cloud/clawhub@https://pkg.distilled.cloud/@distilled.cloud/clawhub/pr:2337:baf07d1", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/65b9b616c170c0cfae650def304a5404687f751826a183b2ca9bb12a390be706.tgz" }, "peerDependencies": { "effect": "~4.2.0" } }, "sha512-1kzX+q5nqR8Pcn8MJSEhkQa935ZfbyzVULgnHKnqbty2EkFOTT3IdEue+zV+ALNLLMug3vOXG1rACV1LxZ3JcQ=="],
+
     "@distilled.cloud/cloudflare": ["@distilled.cloud/cloudflare@1.0.0-rc.23", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.23", "@distilled.cloud/s3": "1.0.0-rc.23" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-7V/Ks5d5BI/gxiNia7IHevyQQdOUVMFvzSU/GvxAcbWijgSI0wz84oUkcWS8+NmnOhcw9nb/yBJU4ldbdI86Rg=="],
 
     "@distilled.cloud/core": ["@distilled.cloud/core@1.0.0-rc.23", "", { "peerDependencies": { "effect": "~4.1.7" } }, "sha512-l5ZY88rb4gU8DT2gyg/yXBz6QTgfK8LzogavFLpe4b04dJ8eZXKRpBPGMtytAa15TltT3wRfEZJQn5Qd1ieNQw=="],
@@ -1161,6 +1166,8 @@
     "@distilled.cloud/iceberg": ["@distilled.cloud/iceberg@1.0.0-rc.23", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.23" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-R69oW90+u7r7bw3tYJ1yKhpdugT7qQHLlOAE2JVI5IpJd+7RE7HF26AgBMTANUdo2ZTCS/Qzb1ztmwQUsub6rw=="],
 
     "@distilled.cloud/linkedin": ["@distilled.cloud/linkedin@https://pkg.distilled.cloud/@distilled.cloud/linkedin/pr:2294:3a117ab", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/487527796ec4d2bae311b64475cd3fdf24e95a624111fcaec68aa2cae39f60c4.tgz" }, "peerDependencies": { "effect": "~4.2.0" } }, "sha512-fxyYymgerO5An08jAf4524Vt3Dr9OaKnt4ONzH3F/Q8Dpx0bCJiC6y8xGKxARueqK1YkeVkc9XBgBTdkI9zBtQ=="],
+
+    "@distilled.cloud/mcp-registry": ["@distilled.cloud/mcp-registry@https://pkg.distilled.cloud/@distilled.cloud/mcp-registry/pr:2524:69dd5dd", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/65b9b616c170c0cfae650def304a5404687f751826a183b2ca9bb12a390be706.tgz" }, "peerDependencies": { "effect": "~4.2.0" } }, "sha512-XyCZ4E4TUo3VW4dF0BDSVlg4PD7/uINOAY9q/ILAehPpQeXgDsvSGpmz44XODsGVfvPtjS7tBXrMGWlH29JsGg=="],
 
     "@distilled.cloud/meta-business": ["@distilled.cloud/meta-business@https://pkg.distilled.cloud/@distilled.cloud/meta-business/pr:2014:f6b0c71", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-ZpDLj0Lc2A1hBBQl5iUbsxvUY2R4BXppfoTJ+ViJ+yFyxa4Cc2BmM4o7oA0vriIuoFSch4HnKmJlGjFPfIFtbw=="],
 
@@ -1253,6 +1260,8 @@
     "@effect/tsgo-win32-arm64": ["@effect/tsgo-win32-arm64@0.74.3", "", { "os": "win32", "cpu": "arm64" }, "sha512-uYAg1zXTYItknhWPGF9jsuphXzI7ohIWkh7WMTIyzmzS0+jNF6C6kMBRMeWUlSf6tWvk0OcgKW/1A78OnfQELw=="],
 
     "@effect/tsgo-win32-x64": ["@effect/tsgo-win32-x64@0.74.3", "", { "os": "win32", "cpu": "x64" }, "sha512-iwZzR0+TN4oETzKQQNNKBbKo9/bE2Lz6orMHgRF3c7EhSw0HnhgEXO21/TzeFDK6CUL5+4Vzx9chfvXOi5ERqg=="],
+
+    "@effect/ui-devtools": ["@effect/ui-devtools@4.2.0", "", { "peerDependencies": { "@effect/platform-node": "^4.2.0", "effect": "^4.2.0" }, "optionalPeers": ["@effect/platform-node"], "bin": { "effect-ui-devtools": "./dist/node/internal/bin.js" } }, "sha512-E830ux0P0YtfYFI/GgDSc3jY4J+QECp1WRvcCPzGYjxnLCIkxTJlgwuNM9V72WQOsn1L8TCLjuxEpI+c/l1BLw=="],
 
     "@effect/vitest": ["@effect/vitest@4.2.0", "", { "peerDependencies": { "effect": "^4.2.0", "vitest": ">=5.0.0 <6.0.0" } }, "sha512-Aifs7PrGY+6tSYrUjHsnWsdA/DY3RmPiwom0kIbF4U7pf3KwVPe5OllrBhUTQabdFiS4+trc76rPbPEwQBWIfA=="],
 
@@ -4786,9 +4795,13 @@
 
     "@distilled.cloud/bluesky/@distilled.cloud/core": ["@distilled.cloud/core@https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz", { "peerDependencies": { "effect": "~4.1.7" } }, "sha512-GkrE5Gzf9CWRzX0pZIQ1aFzk7juy9bBlU8FROCdaD5gNQ5H5cPFBxF/DZa4SIpp+UYzmOslzWLglNF4oUDEBBA=="],
 
+    "@distilled.cloud/clawhub/@distilled.cloud/core": ["@distilled.cloud/core@https://pkg.distilled.cloud/@distilled.cloud/core/-/65b9b616c170c0cfae650def304a5404687f751826a183b2ca9bb12a390be706.tgz", { "peerDependencies": { "effect": "~4.2.0" } }, "sha512-HIGAJoRk2HJtvTX10xM0QaKm5VdUGtw+INlBITZY44uD57NwoSqfNMKShkbV7IPy4EkveZdDjIJ6vG0WkQb3ZQ=="],
+
     "@distilled.cloud/gcp/@distilled.cloud/core": ["@distilled.cloud/core@https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz", { "peerDependencies": { "effect": "~4.1.7" } }, "sha512-GkrE5Gzf9CWRzX0pZIQ1aFzk7juy9bBlU8FROCdaD5gNQ5H5cPFBxF/DZa4SIpp+UYzmOslzWLglNF4oUDEBBA=="],
 
     "@distilled.cloud/linkedin/@distilled.cloud/core": ["@distilled.cloud/core@https://pkg.distilled.cloud/@distilled.cloud/core/-/487527796ec4d2bae311b64475cd3fdf24e95a624111fcaec68aa2cae39f60c4.tgz", { "peerDependencies": { "effect": "~4.2.0" } }, "sha512-PI7EPEYkGVNHh7VzWDy6WCE9x35XLYkPqzNIfDSJJF6x/aWLb2ZpzPNALGT4tgsT5mlmo4352/w09ZHrbdj3Fw=="],
+
+    "@distilled.cloud/mcp-registry/@distilled.cloud/core": ["@distilled.cloud/core@https://pkg.distilled.cloud/@distilled.cloud/core/-/65b9b616c170c0cfae650def304a5404687f751826a183b2ca9bb12a390be706.tgz", { "peerDependencies": { "effect": "~4.2.0" } }, "sha512-HIGAJoRk2HJtvTX10xM0QaKm5VdUGtw+INlBITZY44uD57NwoSqfNMKShkbV7IPy4EkveZdDjIJ6vG0WkQb3ZQ=="],
 
     "@distilled.cloud/meta-business/@distilled.cloud/core": ["@distilled.cloud/core@https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz", { "peerDependencies": { "effect": "~4.1.7" } }, "sha512-GkrE5Gzf9CWRzX0pZIQ1aFzk7juy9bBlU8FROCdaD5gNQ5H5cPFBxF/DZa4SIpp+UYzmOslzWLglNF4oUDEBBA=="],
 

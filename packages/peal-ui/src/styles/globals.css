@@ -35,6 +35,7 @@
   --color-brand-focus: var(--brand-focus);
   --color-brand-tint: var(--brand-tint);
   --color-brand-text: var(--brand-text);
+  --color-field-ink: var(--field-ink);
   --color-lavender: var(--lavender);
   --color-sun: var(--sun);
   --color-success: var(--success);
@@ -47,6 +48,10 @@
   --color-unconfirmed: var(--unconfirmed);
   --color-unconfirmed-text: var(--unconfirmed-text);
   --color-unconfirmed-tint: var(--unconfirmed-tint);
+  --shadow-button: var(--shadow-button);
+  --shadow-control: var(--shadow-control);
+  --shadow-panel: var(--shadow-panel);
+  --shadow-card: var(--shadow-card);
   --shadow-overlay: var(--shadow-overlay);
   --shadow-dialog: var(--shadow-dialog);
   --color-code-background: var(--code-background);
@@ -171,9 +176,9 @@
 @utility text-shimmer-brand {
   background-image: linear-gradient(
     90deg,
-    var(--brand) 35%,
+    var(--brand-text) 35%,
     var(--lavender) 50%,
-    var(--brand) 65%
+    var(--brand-text) 65%
   );
   background-size: 200% 100%;
   background-clip: text;
@@ -184,7 +189,7 @@
   @media (prefers-reduced-motion: reduce) {
     animation: none;
     background-image: none;
-    color: var(--brand);
+    color: var(--brand-text);
   }
 }
 
@@ -300,16 +305,194 @@
     @apply border-border outline-ring;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
   }
   html {
     @apply font-sans;
+    font-feature-settings: "cv01", "ss03";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  :focus-visible {
+    outline: 1px solid var(--brand-focus);
+  }
+  ::selection {
+    background-color: color-mix(in oklab, var(--ink-tertiary) 32%, transparent);
+  }
+  input:focus::selection,
+  textarea:focus::selection {
+    background-color: color-mix(in oklab, var(--brand) 36%, transparent);
+  }
+  [data-hide-scrollbar] {
+    scrollbar-width: none;
+    scrollbar-color: transparent transparent;
+  }
+  [data-hide-scrollbar]::-webkit-scrollbar {
+    display: none;
+  }
+  /* Top-layer kit popovers, backdrops, positioners, and toast viewports render
+     as popover="manual"; strip browser UA border/padding/background/margin. */
+  [popover]:is(
+    [data-slot$="-backdrop"],
+    [data-slot$="-viewport"],
+    [data-slot$="-positioner"],
+    [data-slot="dialog-portal"],
+    [data-slot="toast-viewport"]
+  ) {
+    margin: 0;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    overflow: visible;
+  }
+}
+
+/* Kit overlay entrance/exit transitions driven by data-starting-style / data-ending-style. */
+@utility overlay-motion {
+  transition-property: opacity, transform;
+  transition-duration: var(--speed-quick);
+  transition-timing-function: var(--ease-out-quad);
+
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+
+  &[data-instant] {
+    transition-duration: 0ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition-duration: 0ms;
+    &[data-starting-style],
+    &[data-ending-style] {
+      transform: none;
+    }
+  }
+}
+
+/* Subtle route view transitions triggered via Effect UI `.viewTransition(["nav"])`. */
+@media (prefers-reduced-motion: no-preference) {
+  :active-view-transition-type(nav)::view-transition-old(root) {
+    animation-duration: var(--speed-quick);
+  }
+  :active-view-transition-type(nav)::view-transition-new(root) {
+    animation-duration: var(--speed-quick);
   }
 }
 
 /* Lifted dark panels gain a crisp 1px top inner highlight without drop shadows. */
 @utility surface-highlight {
   box-shadow: inset 0 1px 0 0 var(--surface-highlight);
+}
+
+/* Sub-pixel 0.5px hairlines matching retina workspace panels, dividers, and overlays. */
+@utility hairline {
+  border-width: var(--hairline-width);
+  border-style: solid;
+  border-color: var(--hairline-panel);
+}
+
+@utility hairline-strong {
+  border-width: var(--hairline-width);
+  border-style: solid;
+  border-color: var(--hairline-overlay);
+}
+
+@utility hairline-b {
+  border-bottom-width: var(--hairline-width);
+  border-bottom-style: solid;
+  border-bottom-color: var(--hairline-panel);
+}
+
+@utility hairline-t {
+  border-top-width: var(--hairline-width);
+  border-top-style: solid;
+  border-top-color: var(--hairline-panel);
+}
+
+@utility hairline-r {
+  border-right-width: var(--hairline-width);
+  border-right-style: solid;
+  border-right-color: var(--hairline-panel);
+}
+
+@utility hairline-l {
+  border-left-width: var(--hairline-width);
+  border-left-style: solid;
+  border-left-color: var(--hairline-panel);
+}
+
+@utility hairline-divide {
+  & > :not(:first-child) {
+    border-top-width: var(--hairline-width);
+    border-top-style: solid;
+    border-top-color: var(--hairline-panel);
+  }
+}
+
+/* Settings card inset 16px row dividers. */
+@utility hairline-divide-inset {
+  & > :not(:first-child) {
+    position: relative;
+  }
+  & > :not(:first-child)::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 1rem;
+    right: 1rem;
+    height: var(--hairline-width);
+    background-color: var(--hairline-panel);
+    pointer-events: none;
+  }
+}
+
+@utility ease-ui {
+  transition-timing-function: var(--ease-out-quad);
+}
+
+/* Dense workspace typography scale with crisp optical tracking. */
+@utility text-ui {
+  font-size: 0.8125rem;
+  line-height: 1.38;
+  letter-spacing: -0.006em;
+}
+
+@utility text-ui-xs {
+  font-size: 0.75rem;
+  line-height: 1.33;
+  letter-spacing: -0.004em;
+}
+
+@utility text-ui-id {
+  font-size: 0.8125rem;
+  line-height: 1.38;
+  font-weight: 450;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+@utility text-ui-lg {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+@utility text-modal-title {
+  font-size: 1.125rem;
+  line-height: 1.6;
+  font-weight: 600;
+  letter-spacing: -0.1px;
+}
+
+@utility rounded-card {
+  border-radius: 0.625rem;
+}
+
+@utility rounded-dialog {
+  border-radius: 1rem;
 }
 
 /* Touch targets expand to >= 44px on coarse pointers (DESIGN.md). */

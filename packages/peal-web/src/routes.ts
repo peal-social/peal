@@ -38,6 +38,58 @@ export const localizePath = (pathname: string, locale: Locale): string => {
 
 const optionalString = Schema.optionalKey(Schema.String);
 
+const frSearchKeys = [
+  "answer",
+  "channel",
+  "code",
+  "date",
+  "email",
+  "error",
+  "from",
+  "iss",
+  "layout",
+  "media",
+  "next",
+  "oauth_token",
+  "oauth_verifier",
+  "outcome",
+  "q",
+  "reconnect",
+  "state",
+  "status",
+  "tab",
+  "token",
+  "user_code",
+  "view",
+] as const;
+
+type FrSearchKey = (typeof frSearchKeys)[number];
+
+const frSearchSchema: Record<FrSearchKey, typeof optionalString> = {
+  answer: optionalString,
+  channel: optionalString,
+  code: optionalString,
+  date: optionalString,
+  email: optionalString,
+  error: optionalString,
+  from: optionalString,
+  iss: optionalString,
+  layout: optionalString,
+  media: optionalString,
+  next: optionalString,
+  oauth_token: optionalString,
+  oauth_verifier: optionalString,
+  outcome: optionalString,
+  q: optionalString,
+  reconnect: optionalString,
+  state: optionalString,
+  status: optionalString,
+  tab: optionalString,
+  token: optionalString,
+  user_code: optionalString,
+  view: optionalString,
+};
+
 // Every route of the Peal web app (unprefixed canonical paths).
 // French `/fr/...` URLs are normalized by the router layer while preserving locale.
 export const AppRoute = Route.union({
@@ -164,7 +216,9 @@ export const AppRoute = Route.union({
 
   // French locale prefix routes (matched before /:workspaceId)
   FrRoot: Route.make("/fr"),
-  FrPath: Route.make("/fr/*"),
+  FrPath: Route.make("/fr/*", {
+    search: frSearchSchema,
+  }),
 
   // Workspace routes
   WorkspaceHome: Route.make("/:workspaceId", {
@@ -189,6 +243,8 @@ export const AppRoute = Route.union({
     params: { workspaceId: Schema.String },
     search: {
       layout: optionalString,
+      outcome: optionalString,
+      q: optionalString,
       status: optionalString,
       tab: optionalString,
     },
@@ -368,7 +424,16 @@ export const unwrapLocaleRoute = (
 
   if (route._tag === "FrPath") {
     const rest = route.params["*"] ?? "";
-    const inner = AppRoute.resolve(`/${rest}`);
+    const query = new URLSearchParams();
+
+    for (const [key, value] of Object.entries(route.search)) {
+      if (typeof value === "string") {
+        query.set(key, value);
+      }
+    }
+
+    const suffix = query.size > 0 ? `?${query.toString()}` : "";
+    const inner = AppRoute.resolve(`/${rest}${suffix}`);
 
     if (Option.isSome(inner)) {
       return { locale: "fr", route: inner.value.route };
@@ -388,11 +453,31 @@ export const localizedRouteOf = (route: AppRouteValue, locale: Locale): AppRoute
     return canonical;
   }
 
-  const pathOnly = AppRoute.print(canonical).split("?")[0] ?? "/";
+  const printed = AppRoute.print(canonical);
+  const [pathOnly = "/", rawQuery] = printed.split("?");
 
   if (pathOnly === "/") {
     return AppRoute.FrRoot();
   }
 
-  return AppRoute.FrPath({ params: { "*": pathOnly.replace(/^\/+/u, "") } });
+  if (rawQuery === undefined || rawQuery === "") {
+    return AppRoute.FrPath({ params: { "*": pathOnly.replace(/^\/+/u, "") } });
+  }
+
+  const params = new URLSearchParams(rawQuery);
+  const pick = (key: string): string | undefined => params.get(key) ?? undefined;
+  const search: Partial<Record<FrSearchKey, string>> = {};
+
+  for (const key of frSearchKeys) {
+    const value = pick(key);
+
+    if (value !== undefined) {
+      search[key] = value;
+    }
+  }
+
+  return AppRoute.FrPath({
+    params: { "*": pathOnly.replace(/^\/+/u, "") },
+    search,
+  });
 };

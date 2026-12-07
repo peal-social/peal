@@ -532,10 +532,16 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
                 };
           if (inlineRecycling !== undefined) {
             const excluded = new Set<string>();
-            for (const target of targets) {
-              const access = yield* socialAccountsInternal.Access.get(target.socialAccountId, {
-                atLeast: [],
-              }).pipe(Effect.orDie);
+            const uniqueAccountIds = [...new Set(targets.map((target) => target.socialAccountId))];
+            const accesses = yield* Effect.forEach(
+              uniqueAccountIds,
+              (socialAccountId) =>
+                socialAccountsInternal.Access.get(socialAccountId, { atLeast: [] }).pipe(
+                  Effect.orDie,
+                ),
+              { concurrency: 8 },
+            );
+            for (const access of accesses) {
               if (
                 access !== null &&
                 access._tag === "Connected" &&

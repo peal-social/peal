@@ -621,8 +621,9 @@ export const navigationOf = ({
 }): Navigation => {
   const may = new Set(permissions);
   const base = workspacePath(workspace);
-  const inside = pathname === base || pathname.startsWith(`${base}/`);
-  const path = inside ? pathname.slice(base.length) : null;
+  const cleanPathname = pathname.split(/[?#]/u, 1)[0] ?? pathname;
+  const inside = cleanPathname === base || cleanPathname.startsWith(`${base}/`);
+  const path = inside ? cleanPathname.slice(base.length) : null;
 
   const { detail, page: current } = path === null ? { detail: null, page: null } : pageAt(path);
 

@@ -176,35 +176,39 @@ export const DrizzleAutomationIndex = <E, R>(url: Url<E, R>) =>
           }),
         page: ({ workspaceId, kind, status, after, take }) =>
           Effect.gen(function* () {
-            const rows = yield* run(
+            const filters = [
+              eq(rules.workspaceId, workspaceId),
+              ...Option.match(kind, { onNone: () => [], onSome: (k) => [eq(rules.kind, k)] }),
+              ...Option.match(status, { onNone: () => [], onSome: (s) => [eq(rules.status, s)] }),
+            ];
+            if (Option.isSome(after)) {
+              const cursorRows = yield* run(
+                db
+                  .select({ createdAt: rules.createdAt, automationId: rules.automationId })
+                  .from(rules)
+                  .where(
+                    and(eq(rules.workspaceId, workspaceId), eq(rules.automationId, after.value)),
+                  )
+                  .limit(1),
+              );
+              const cursor = cursorRows[0];
+              if (cursor === undefined) return { entries: [], cursor: null };
+              filters.push(
+                sql`(${rules.createdAt}, ${rules.automationId}) < (${cursor.createdAt}, ${cursor.automationId})`,
+              );
+            }
+            const fetched = yield* run(
               db
                 .select()
                 .from(rules)
-                .where(
-                  and(
-                    eq(rules.workspaceId, workspaceId),
-                    ...Option.match(kind, { onNone: () => [], onSome: (k) => [eq(rules.kind, k)] }),
-                    ...Option.match(status, {
-                      onNone: () => [],
-                      onSome: (s) => [eq(rules.status, s)],
-                    }),
-                  ),
-                )
-                .orderBy(desc(rules.createdAt), desc(rules.automationId)),
+                .where(and(...filters))
+                .orderBy(desc(rules.createdAt), desc(rules.automationId))
+                .limit(take + 1),
             );
-            const all = yield* Effect.forEach(rows, toAutomationRow);
-            const start = Option.match(after, {
-              onNone: () => 0,
-              onSome: (cursor) => {
-                const idx = all.findIndex((r) => r.automationId === cursor);
-                return idx === -1 ? all.length : idx + 1;
-              },
-            });
-            const slice = all.slice(start, start + take + 1);
-            const entries = slice.slice(0, take);
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toAutomationRow);
             return {
               entries,
-              cursor: slice.length > take ? (entries.at(-1)?.automationId ?? null) : null,
+              cursor: fetched.length > take ? (entries.at(-1)?.automationId ?? null) : null,
             };
           }),
         listActiveByEvent: (workspaceId, eventType) =>
@@ -337,26 +341,42 @@ export const DrizzleRunStore = <E, R>(url: Url<E, R>) =>
           }),
         pageRuns: ({ workspaceId, automationId, after, take }) =>
           Effect.gen(function* () {
-            const rows = yield* run(
+            const filters = [
+              eq(runs.workspaceId, workspaceId),
+              eq(runs.automationId, automationId),
+            ];
+            if (Option.isSome(after)) {
+              const cursorRows = yield* run(
+                db
+                  .select({ startedAt: runs.startedAt, runId: runs.runId })
+                  .from(runs)
+                  .where(
+                    and(
+                      eq(runs.workspaceId, workspaceId),
+                      eq(runs.automationId, automationId),
+                      eq(runs.runId, after.value),
+                    ),
+                  )
+                  .limit(1),
+              );
+              const cursor = cursorRows[0];
+              if (cursor === undefined) return { entries: [], cursor: null };
+              filters.push(
+                sql`(${runs.startedAt}, ${runs.runId}) < (${cursor.startedAt}, ${cursor.runId})`,
+              );
+            }
+            const fetched = yield* run(
               db
                 .select()
                 .from(runs)
-                .where(and(eq(runs.workspaceId, workspaceId), eq(runs.automationId, automationId)))
-                .orderBy(desc(runs.startedAt), desc(runs.runId)),
+                .where(and(...filters))
+                .orderBy(desc(runs.startedAt), desc(runs.runId))
+                .limit(take + 1),
             );
-            const all = yield* Effect.forEach(rows, toRunRow);
-            const start = Option.match(after, {
-              onNone: () => 0,
-              onSome: (cursor) => {
-                const idx = all.findIndex((r) => r.runId === cursor);
-                return idx === -1 ? all.length : idx + 1;
-              },
-            });
-            const slice = all.slice(start, start + take + 1);
-            const entries = slice.slice(0, take);
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toRunRow);
             return {
               entries,
-              cursor: slice.length > take ? (entries.at(-1)?.runId ?? null) : null,
+              cursor: fetched.length > take ? (entries.at(-1)?.runId ?? null) : null,
             };
           }),
         recordCheck: (row) =>
@@ -383,28 +403,42 @@ export const DrizzleRunStore = <E, R>(url: Url<E, R>) =>
           ).pipe(Effect.asVoid),
         pageChecks: ({ workspaceId, automationId, after, take }) =>
           Effect.gen(function* () {
-            const rows = yield* run(
+            const filters = [
+              eq(checks.workspaceId, workspaceId),
+              eq(checks.automationId, automationId),
+            ];
+            if (Option.isSome(after)) {
+              const cursorRows = yield* run(
+                db
+                  .select({ checkedAt: checks.checkedAt, checkId: checks.checkId })
+                  .from(checks)
+                  .where(
+                    and(
+                      eq(checks.workspaceId, workspaceId),
+                      eq(checks.automationId, automationId),
+                      eq(checks.checkId, after.value),
+                    ),
+                  )
+                  .limit(1),
+              );
+              const cursor = cursorRows[0];
+              if (cursor === undefined) return { entries: [], cursor: null };
+              filters.push(
+                sql`(${checks.checkedAt}, ${checks.checkId}) < (${cursor.checkedAt}, ${cursor.checkId})`,
+              );
+            }
+            const fetched = yield* run(
               db
                 .select()
                 .from(checks)
-                .where(
-                  and(eq(checks.workspaceId, workspaceId), eq(checks.automationId, automationId)),
-                )
-                .orderBy(desc(checks.checkedAt), desc(checks.checkId)),
+                .where(and(...filters))
+                .orderBy(desc(checks.checkedAt), desc(checks.checkId))
+                .limit(take + 1),
             );
-            const all = yield* Effect.forEach(rows, toCheckRow);
-            const start = Option.match(after, {
-              onNone: () => 0,
-              onSome: (cursor) => {
-                const idx = all.findIndex((c) => c.checkId === cursor);
-                return idx === -1 ? all.length : idx + 1;
-              },
-            });
-            const slice = all.slice(start, start + take + 1);
-            const entries = slice.slice(0, take);
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toCheckRow);
             return {
               entries,
-              cursor: slice.length > take ? (entries.at(-1)?.checkId ?? null) : null,
+              cursor: fetched.length > take ? (entries.at(-1)?.checkId ?? null) : null,
             };
           }),
         recordAction: (row) =>
@@ -433,34 +467,39 @@ export const DrizzleRunStore = <E, R>(url: Url<E, R>) =>
           ).pipe(Effect.asVoid),
         pageActions: ({ workspaceId, automationId, after, take }) =>
           Effect.gen(function* () {
-            const rows = yield* run(
+            const filters = [
+              eq(actions.workspaceId, workspaceId),
+              ...Option.match(automationId, {
+                onNone: () => [],
+                onSome: (id) => [eq(actions.automationId, id)],
+              }),
+            ];
+            if (Option.isSome(after)) {
+              const cursorRows = yield* run(
+                db
+                  .select({ executedAt: actions.executedAt, actionId: actions.actionId })
+                  .from(actions)
+                  .where(and(...filters, eq(actions.actionId, after.value)))
+                  .limit(1),
+              );
+              const cursor = cursorRows[0];
+              if (cursor === undefined) return { entries: [], cursor: null };
+              filters.push(
+                sql`(${actions.executedAt}, ${actions.actionId}) < (${cursor.executedAt}, ${cursor.actionId})`,
+              );
+            }
+            const fetched = yield* run(
               db
                 .select()
                 .from(actions)
-                .where(
-                  and(
-                    eq(actions.workspaceId, workspaceId),
-                    ...Option.match(automationId, {
-                      onNone: () => [],
-                      onSome: (id) => [eq(actions.automationId, id)],
-                    }),
-                  ),
-                )
-                .orderBy(desc(actions.executedAt), desc(actions.actionId)),
+                .where(and(...filters))
+                .orderBy(desc(actions.executedAt), desc(actions.actionId))
+                .limit(take + 1),
             );
-            const all = yield* Effect.forEach(rows, toActionRow);
-            const start = Option.match(after, {
-              onNone: () => 0,
-              onSome: (cursor) => {
-                const idx = all.findIndex((a) => a.actionId === cursor);
-                return idx === -1 ? all.length : idx + 1;
-              },
-            });
-            const slice = all.slice(start, start + take + 1);
-            const entries = slice.slice(0, take);
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toActionRow);
             return {
               entries,
-              cursor: slice.length > take ? (entries.at(-1)?.actionId ?? null) : null,
+              cursor: fetched.length > take ? (entries.at(-1)?.actionId ?? null) : null,
             };
           }),
         countActionsOnDay: ({ workspaceId, automationId, dayUtc }) => {
@@ -1474,42 +1513,41 @@ export const DrizzleAdRuleStore = <E, R>(url: Url<E, R>) =>
           run(db.delete(adRules).where(eq(adRules.ruleId, ruleId))).pipe(Effect.asVoid),
         pageRules: ({ workspaceId, status, adAccountId, level, after, take }) =>
           Effect.gen(function* () {
-            const rows = yield* run(
+            const filters = [
+              eq(adRules.workspaceId, workspaceId),
+              ...Option.match(status, { onNone: () => [], onSome: (s) => [eq(adRules.status, s)] }),
+              ...Option.match(adAccountId, {
+                onNone: () => [],
+                onSome: (id) => [eq(adRules.adAccountId, id)],
+              }),
+              ...Option.match(level, { onNone: () => [], onSome: (l) => [eq(adRules.level, l)] }),
+            ];
+            if (Option.isSome(after)) {
+              const cursorRows = yield* run(
+                db
+                  .select({ createdAt: adRules.createdAt, ruleId: adRules.ruleId })
+                  .from(adRules)
+                  .where(and(...filters, eq(adRules.ruleId, after.value)))
+                  .limit(1),
+              );
+              const cursor = cursorRows[0];
+              if (cursor === undefined) return { entries: [], cursor: null };
+              filters.push(
+                sql`(${adRules.createdAt}, ${adRules.ruleId}) < (${cursor.createdAt}, ${cursor.ruleId})`,
+              );
+            }
+            const fetched = yield* run(
               db
                 .select()
                 .from(adRules)
-                .where(
-                  and(
-                    eq(adRules.workspaceId, workspaceId),
-                    ...Option.match(status, {
-                      onNone: () => [],
-                      onSome: (s) => [eq(adRules.status, s)],
-                    }),
-                    ...Option.match(adAccountId, {
-                      onNone: () => [],
-                      onSome: (id) => [eq(adRules.adAccountId, id)],
-                    }),
-                    ...Option.match(level, {
-                      onNone: () => [],
-                      onSome: (l) => [eq(adRules.level, l)],
-                    }),
-                  ),
-                )
-                .orderBy(desc(adRules.createdAt), desc(adRules.ruleId)),
+                .where(and(...filters))
+                .orderBy(desc(adRules.createdAt), desc(adRules.ruleId))
+                .limit(take + 1),
             );
-            const all = yield* Effect.forEach(rows, toAdRuleRow);
-            const start = Option.match(after, {
-              onNone: () => 0,
-              onSome: (cursor) => {
-                const idx = all.findIndex((r) => r.ruleId === cursor);
-                return idx === -1 ? all.length : idx + 1;
-              },
-            });
-            const slice = all.slice(start, start + take + 1);
-            const entries = slice.slice(0, take);
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toAdRuleRow);
             return {
               entries,
-              cursor: slice.length > take ? (entries.at(-1)?.ruleId ?? null) : null,
+              cursor: fetched.length > take ? (entries.at(-1)?.ruleId ?? null) : null,
             };
           }),
         listActiveRules: () =>
@@ -1565,38 +1603,46 @@ export const DrizzleAdRuleStore = <E, R>(url: Url<E, R>) =>
           ),
         pageActivity: ({ workspaceId, ruleId, adAccountId, after, take }) =>
           Effect.gen(function* () {
-            const rows = yield* run(
+            const filters = [
+              eq(adRuleActivity.workspaceId, workspaceId),
+              ...Option.match(ruleId, {
+                onNone: () => [],
+                onSome: (id) => [eq(adRuleActivity.ruleId, id)],
+              }),
+              ...Option.match(adAccountId, {
+                onNone: () => [],
+                onSome: (id) => [eq(adRuleActivity.adAccountId, id)],
+              }),
+            ];
+            if (Option.isSome(after)) {
+              const cursorRows = yield* run(
+                db
+                  .select({
+                    executedAt: adRuleActivity.executedAt,
+                    activityId: adRuleActivity.activityId,
+                  })
+                  .from(adRuleActivity)
+                  .where(and(...filters, eq(adRuleActivity.activityId, after.value)))
+                  .limit(1),
+              );
+              const cursor = cursorRows[0];
+              if (cursor === undefined) return { entries: [], cursor: null };
+              filters.push(
+                sql`(${adRuleActivity.executedAt}, ${adRuleActivity.activityId}) < (${cursor.executedAt}, ${cursor.activityId})`,
+              );
+            }
+            const fetched = yield* run(
               db
                 .select()
                 .from(adRuleActivity)
-                .where(
-                  and(
-                    eq(adRuleActivity.workspaceId, workspaceId),
-                    ...Option.match(ruleId, {
-                      onNone: () => [],
-                      onSome: (id) => [eq(adRuleActivity.ruleId, id)],
-                    }),
-                    ...Option.match(adAccountId, {
-                      onNone: () => [],
-                      onSome: (id) => [eq(adRuleActivity.adAccountId, id)],
-                    }),
-                  ),
-                )
-                .orderBy(desc(adRuleActivity.executedAt), desc(adRuleActivity.activityId)),
+                .where(and(...filters))
+                .orderBy(desc(adRuleActivity.executedAt), desc(adRuleActivity.activityId))
+                .limit(take + 1),
             );
-            const all = yield* Effect.forEach(rows, toAdRuleActivityRow);
-            const start = Option.match(after, {
-              onNone: () => 0,
-              onSome: (cursor) => {
-                const idx = all.findIndex((a) => a.activityId === cursor);
-                return idx === -1 ? all.length : idx + 1;
-              },
-            });
-            const slice = all.slice(start, start + take + 1);
-            const entries = slice.slice(0, take);
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toAdRuleActivityRow);
             return {
               entries,
-              cursor: slice.length > take ? (entries.at(-1)?.activityId ?? null) : null,
+              cursor: fetched.length > take ? (entries.at(-1)?.activityId ?? null) : null,
             };
           }),
         sumDailyRaises: ({ workspaceId, adAccountId, dayUtc }) => {
@@ -1755,35 +1801,40 @@ export const DrizzleApprovalStore = <E, R>(url: Url<E, R>) =>
           ),
         pageApprovals: ({ workspaceId, automationId, status, after, take }) =>
           Effect.gen(function* () {
-            const rows = yield* run(
+            const filters = [
+              eq(approvals.workspaceId, workspaceId),
+              eq(approvals.automationId, automationId),
+              ...Option.match(status, {
+                onNone: () => [],
+                onSome: (s) => [eq(approvals.status, s)],
+              }),
+            ];
+            if (Option.isSome(after)) {
+              const cursorRows = yield* run(
+                db
+                  .select({ createdAt: approvals.createdAt, approvalId: approvals.approvalId })
+                  .from(approvals)
+                  .where(and(...filters, eq(approvals.approvalId, after.value)))
+                  .limit(1),
+              );
+              const cursor = cursorRows[0];
+              if (cursor === undefined) return { entries: [], cursor: null };
+              filters.push(
+                sql`(${approvals.createdAt}, ${approvals.approvalId}) < (${cursor.createdAt}, ${cursor.approvalId})`,
+              );
+            }
+            const fetched = yield* run(
               db
                 .select()
                 .from(approvals)
-                .where(
-                  and(
-                    eq(approvals.workspaceId, workspaceId),
-                    eq(approvals.automationId, automationId),
-                    ...Option.match(status, {
-                      onNone: () => [],
-                      onSome: (s) => [eq(approvals.status, s)],
-                    }),
-                  ),
-                )
-                .orderBy(desc(approvals.createdAt), desc(approvals.approvalId)),
+                .where(and(...filters))
+                .orderBy(desc(approvals.createdAt), desc(approvals.approvalId))
+                .limit(take + 1),
             );
-            const all = yield* Effect.forEach(rows, toApprovalRow);
-            const start = Option.match(after, {
-              onNone: () => 0,
-              onSome: (cursor) => {
-                const idx = all.findIndex((a) => a.approvalId === cursor);
-                return idx === -1 ? all.length : idx + 1;
-              },
-            });
-            const slice = all.slice(start, start + take + 1);
-            const entries = slice.slice(0, take);
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toApprovalRow);
             return {
               entries,
-              cursor: slice.length > take ? (entries.at(-1)?.approvalId ?? null) : null,
+              cursor: fetched.length > take ? (entries.at(-1)?.approvalId ?? null) : null,
             };
           }),
         listExpiredPending: (now, limit) =>
@@ -1879,26 +1930,6 @@ export const DrizzleTemplateStore = <E, R>(url: Url<E, R>) =>
           ),
         pageTemplates: ({ workspaceId, kind, category, includeBuiltIn, after, take }) =>
           Effect.gen(function* () {
-            const rows = yield* run(
-              db
-                .select()
-                .from(templates)
-                .where(
-                  and(
-                    eq(templates.workspaceId, workspaceId),
-                    ...Option.match(kind, {
-                      onNone: () => [],
-                      onSome: (k) => [eq(templates.kind, k)],
-                    }),
-                    ...Option.match(category, {
-                      onNone: () => [],
-                      onSome: (c) => [eq(templates.category, c)],
-                    }),
-                  ),
-                )
-                .orderBy(desc(templates.createdAt), desc(templates.templateId)),
-            );
-            const wsTemplates = yield* Effect.forEach(rows, toTemplateRow);
             const biFiltered = includeBuiltIn
               ? builtInTemplates.filter(
                   (t) =>
@@ -1906,19 +1937,62 @@ export const DrizzleTemplateStore = <E, R>(url: Url<E, R>) =>
                     Option.match(category, { onNone: () => true, onSome: (c) => t.category === c }),
                 )
               : [];
-            const all = [...wsTemplates, ...biFiltered];
-            const start = Option.match(after, {
-              onNone: () => 0,
-              onSome: (cursor) => {
-                const idx = all.findIndex((t) => t.templateId === cursor);
-                return idx === -1 ? all.length : idx + 1;
-              },
-            });
-            const slice = all.slice(start, start + take + 1);
-            const entries = slice.slice(0, take);
+            if (
+              Option.isSome(after) &&
+              builtInTemplates.some((t) => t.templateId === after.value)
+            ) {
+              const idx = biFiltered.findIndex((t) => t.templateId === after.value);
+              const start = idx === -1 ? biFiltered.length : idx + 1;
+              const slice = biFiltered.slice(start, start + take + 1);
+              const entries = slice.slice(0, take);
+              return {
+                entries,
+                cursor: slice.length > take ? (entries.at(-1)?.templateId ?? null) : null,
+              };
+            }
+            const filters = [
+              eq(templates.workspaceId, workspaceId),
+              ...Option.match(kind, { onNone: () => [], onSome: (k) => [eq(templates.kind, k)] }),
+              ...Option.match(category, {
+                onNone: () => [],
+                onSome: (c) => [eq(templates.category, c)],
+              }),
+            ];
+            if (Option.isSome(after)) {
+              const cursorRows = yield* run(
+                db
+                  .select({ createdAt: templates.createdAt, templateId: templates.templateId })
+                  .from(templates)
+                  .where(and(...filters, eq(templates.templateId, after.value)))
+                  .limit(1),
+              );
+              const cursor = cursorRows[0];
+              if (cursor === undefined) return { entries: [], cursor: null };
+              filters.push(
+                sql`(${templates.createdAt}, ${templates.templateId}) < (${cursor.createdAt}, ${cursor.templateId})`,
+              );
+            }
+            const fetched = yield* run(
+              db
+                .select()
+                .from(templates)
+                .where(and(...filters))
+                .orderBy(desc(templates.createdAt), desc(templates.templateId))
+                .limit(take + 1),
+            );
+            const wsTemplates = yield* Effect.forEach(fetched.slice(0, take), toTemplateRow);
+            if (fetched.length > take) {
+              return {
+                entries: wsTemplates,
+                cursor: wsTemplates.at(-1)?.templateId ?? null,
+              };
+            }
+            const remaining = take - wsTemplates.length;
+            const entries = [...wsTemplates, ...biFiltered.slice(0, remaining)];
+            const hasMore = biFiltered.length > remaining;
             return {
               entries,
-              cursor: slice.length > take ? (entries.at(-1)?.templateId ?? null) : null,
+              cursor: hasMore ? (entries.at(-1)?.templateId ?? null) : null,
             };
           }),
         removeWorkspace: (workspaceId) =>

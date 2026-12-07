@@ -46,6 +46,8 @@ const simpleIconMap = new Map<string, SimpleIcon>([
   ["youtube", siYoutube],
 ]);
 
+const monochromeDarkPlatforms = new Set(["devto", "ghost", "threads", "tiktok", "x"]);
+
 const simpleIconFor = (key: string): SimpleIcon | undefined => simpleIconMap.get(key);
 
 const linkedinPath =
@@ -87,11 +89,13 @@ const platformMark = <Msg>(h: Html.H<Msg>, platform: string, sizeClass = "size-4
   const si = simpleIconFor(key);
 
   if (si !== undefined) {
+    const isMonoDark = monochromeDarkPlatforms.has(key);
+
     return h.svg
-      .class(sizeClass)
+      .class(isMonoDark ? Html.classNames(sizeClass, "text-foreground") : sizeClass)
       .attrs({
         "aria-hidden": "true",
-        fill: `#${si.hex}`,
+        fill: isMonoDark ? "currentColor" : `#${si.hex}`,
         viewBox: "0 0 24 24",
       })
       .children(h.path.attrs({ d: si.path }));

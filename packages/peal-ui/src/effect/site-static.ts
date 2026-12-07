@@ -122,10 +122,10 @@ export const uiMockWindow = <Msg>(
 ) =>
   h.div
     .attr("aria-hidden", "true")
-    .class("bg-card border-border surface-highlight overflow-hidden rounded-xl border")
+    .class("bg-card hairline surface-highlight shadow-panel overflow-hidden rounded-xl")
     .children(
       h.div
-        .class("border-border flex items-center gap-3 border-b px-3 py-2")
+        .class("hairline-b flex items-center gap-3 px-3 py-2")
         .children(
           h.span
             .class("flex gap-1")
@@ -145,7 +145,7 @@ export const uiMockWindow = <Msg>(
           h.li
             .key(`${row.label}${row.value}`)
             .class(
-              "border-border flex items-center justify-between gap-3 border-b px-3 py-2 text-[13px] last:border-b-0",
+              "hairline-b flex items-center justify-between gap-3 px-3 py-2 text-[13px] last:border-b-0",
             )
             .children(
               h.span.class("text-muted-foreground truncate").children(row.label),
@@ -238,7 +238,7 @@ export const uiSiteSectionOpener = <Msg>(
     uiSiteSectionCounter(h, props.counter),
     h.div
       .class(
-        "border-border relative mx-auto max-w-6xl overflow-hidden border-t px-6 py-16 text-center sm:py-20",
+        "hairline-t relative mx-auto max-w-6xl overflow-hidden px-6 py-16 text-center sm:py-20",
       )
       .children(
         uiPixelFieldCss(h),
@@ -277,7 +277,7 @@ export const uiProductIntro = <Msg>(
     h.div
       .class(
         cx(
-          "border-border relative mx-auto max-w-6xl overflow-hidden border-t px-6 py-16 sm:px-8 sm:py-20",
+          "hairline-t relative mx-auto max-w-6xl overflow-hidden px-6 py-16 sm:px-8 sm:py-20",
           props.className,
         ),
       )
@@ -445,7 +445,7 @@ export const uiAppMock = <Msg>(h: Html.H<Msg>, props: AppMockProps) =>
     .attrs({ "aria-hidden": "true", "data-slot": "app-mock" })
     .class(
       cx(
-        "bg-background border-border surface-highlight flex min-w-0 flex-col overflow-hidden rounded-xl border text-start",
+        "bg-background hairline surface-highlight shadow-panel flex min-w-0 flex-col overflow-hidden rounded-xl text-start",
         props.className,
       ),
     )
@@ -510,35 +510,33 @@ export const uiAppMock = <Msg>(h: Html.H<Msg>, props: AppMockProps) =>
         h.div.class("flex min-w-0 flex-1 flex-col sm:pe-1.5 sm:pt-1.5").children(
           h.div
             .class(
-              "bg-card border-border flex flex-1 flex-col overflow-hidden border-b sm:rounded-lg sm:border",
+              "bg-card hairline-b sm:hairline flex flex-1 flex-col overflow-hidden sm:rounded-lg",
             )
             .children(
-              h.div
-                .class("border-border flex h-12 shrink-0 items-center gap-3 border-b px-3")
-                .children(
-                  h.span.class("sm:hidden").children(renderModeSwitch(h, props.mode, props.modes)),
-                  h.span
-                    .class("flex min-w-0 flex-1 items-center gap-1.5 text-[13px]")
-                    .children(
-                      props.section === undefined
-                        ? null
-                        : h.span
-                            .class("text-muted-foreground flex shrink-0 items-center gap-1.5")
-                            .children(
-                              props.section,
-                              h.span.class("text-muted-foreground/60").children("›"),
-                            ),
-                      h.span.class("text-foreground truncate font-medium").children(props.page),
-                    ),
-                  ...(props.actions ?? []).map((action) =>
-                    h.span
-                      .key(action)
-                      .class(
-                        "text-foreground flex h-6 shrink-0 items-center gap-1 rounded-[6px] px-1.5 text-xs font-medium [&_svg]:size-3.5",
-                      )
-                      .children(icon(h, Plus, "size-3.5"), action),
+              h.div.class("hairline-b flex h-12 shrink-0 items-center gap-3 px-3").children(
+                h.span.class("sm:hidden").children(renderModeSwitch(h, props.mode, props.modes)),
+                h.span
+                  .class("flex min-w-0 flex-1 items-center gap-1.5 text-[13px]")
+                  .children(
+                    props.section === undefined
+                      ? null
+                      : h.span
+                          .class("text-muted-foreground flex shrink-0 items-center gap-1.5")
+                          .children(
+                            props.section,
+                            h.span.class("text-muted-foreground/60").children("›"),
+                          ),
+                    h.span.class("text-foreground truncate font-medium").children(props.page),
                   ),
+                ...(props.actions ?? []).map((action) =>
+                  h.span
+                    .key(action)
+                    .class(
+                      "text-foreground flex h-6 shrink-0 items-center gap-1 rounded-[6px] px-1.5 text-xs font-medium [&_svg]:size-3.5",
+                    )
+                    .children(icon(h, Plus, "size-3.5"), action),
                 ),
+              ),
               h.div
                 .class("flex flex-1 p-3")
                 .children(
@@ -631,10 +629,10 @@ const renderBentoPreviews = <Msg>(h: Html.H<Msg>, previews: readonly BentoPrevie
 const renderBentoReview = <Msg>(h: Html.H<Msg>, review: BentoReview) =>
   h.div
     .attr("aria-hidden", "true")
-    .class("bg-card border-border surface-highlight overflow-hidden rounded-xl border")
+    .class("bg-card hairline surface-highlight shadow-panel overflow-hidden rounded-xl")
     .children(
       h.div
-        .class("border-border flex items-center gap-3 border-b px-3 py-2")
+        .class("hairline-b flex items-center gap-3 px-3 py-2")
         .children(
           h.span
             .class("flex gap-1")

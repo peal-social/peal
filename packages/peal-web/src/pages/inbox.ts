@@ -2,17 +2,18 @@ import { DateTime, Option, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Archive, ExternalLink, Eye, EyeOff, MessageSquare, Send } from "lucide";
+import { Archive, ExternalLink, Eye, EyeOff, MessageSquare, Send, Star, Trash2 } from "lucide";
 import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
 import { ReplyId } from "peal-domain-inbox/Comment/Reply.id";
 import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
 import { MessageId } from "peal-domain-inbox/Conversation/Message.id";
+import { ReviewId } from "peal-domain-inbox/Review/Review.id";
 import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { icon } from "peal-ui/effect/icon";
-import { uiTabs } from "peal-ui/effect/overlays";
+import { uiAlertDialog, uiTabs } from "peal-ui/effect/overlays";
 import {
   labelClasses,
   uiAlert,
@@ -20,11 +21,13 @@ import {
   uiButton,
   uiCard,
   uiEmptyState,
-  uiListFrame,
   uiSkeleton,
+  uiStatusDot,
   uiTextarea,
 } from "peal-ui/effect/primitives";
+import { uiSplitPane } from "peal-ui/effect/workspace/split-pane";
 import { InboxUI, SocialAccountsUI } from "#api/domain-ui.ts";
+import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { channelTitle } from "#channels/channel-name.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { localizePath } from "#routes.ts";
@@ -43,14 +46,30 @@ const isSafeExternalUrl = (url: string | null | undefined): url is string =>
 // Archive/Open, and manual confirmation for unconfirmed replies
 // ---------------------------------------------------------------------------
 
+const CommentCommandError = Schema.Union([
+  InboxUI.ArchiveComment.error,
+  InboxUI.ConfirmReply.error,
+  InboxUI.ModerateComment.error,
+  InboxUI.OpenComment.error,
+  InboxUI.ReplyToComment.error,
+]);
+
+const CommentRetryAction = Schema.Union([
+  Schema.TaggedStruct("Archive", { archived: Schema.Boolean }),
+  Schema.TaggedStruct("ConfirmReply", { found: Schema.Boolean, replyId: Schema.String }),
+  Schema.TaggedStruct("Moderate", { action: Schema.Literals(["hide", "unhide"]) }),
+  Schema.TaggedStruct("Reply", { text: Schema.String }),
+]);
+
 const CommentItemMsg = UiSchema.TaggedEnum({
   ChangedReplyText: { value: Schema.String },
   ClickedArchive: { archived: Schema.Boolean },
   ClickedConfirmReply: { found: Schema.Boolean, replyId: Schema.String },
   ClickedModerate: { action: Schema.Literals(["hide", "unhide"]) },
+  ClickedRetryCommand: { commandId: Schema.String },
   ClickedToggleReply: {},
   CommandDone: {},
-  CommandFailed: { message: Schema.String },
+  CommandFailed: { action: CommentRetryAction, failure: CommentCommandError },
   ReplySubmitted: {},
 });
 
@@ -82,7 +101,12 @@ const outboxMessagesOf = <M, S extends { readonly _tag: string }, E>(
 export const CommentItem = Html.component({
   message: CommentItemMsg,
   model: Schema.Struct({
-    error: Schema.NullOr(Schema.String),
+    failure: Schema.NullOr(
+      Schema.Struct({
+        action: CommentRetryAction,
+        error: CommentCommandError,
+      }),
+    ),
     replyOpen: Schema.Boolean,
     replyText: Schema.String,
     submitting: Schema.Boolean,
@@ -99,6 +123,7 @@ export const CommentItem = Html.component({
     permalink: Schema.NullOr(Schema.String),
     shown: Schema.Boolean,
     text: Schema.String,
+    workspaceId: Schema.optionalKey(Schema.String),
     writtenAtLabel: Schema.String,
   }),
   queries: {
@@ -109,31 +134,32 @@ export const CommentItem = Html.component({
   },
 }).make({
   init: () => ({
-    error: null,
+    failure: null,
     replyOpen: false,
     replyText: "",
     submitting: false,
   }),
   update: {
-    ChangedReplyText: ($, { value }) => $.evolve({ error: null, replyText: value }),
+    ChangedReplyText: ($, { value }) => $.evolve({ failure: null, replyText: value }),
     ClickedArchive: ($, { archived }) => {
       if ($.model.submitting) {
         return $.model;
       }
 
       const commentId = CommentId.make($.props.commentId);
+      const action = { _tag: "Archive" as const, archived };
 
-      return $.evolve({ error: null, submitting: true }).run(
+      return $.evolve({ failure: null, submitting: true }).run(
         archived
           ? InboxUI.OpenComment.make({ input: { commentId } }).pipe(
               Command.match({
-                onFailure: (f) => CommentItemMsg.CommandFailed({ message: f._tag }),
+                onFailure: (failure) => CommentItemMsg.CommandFailed({ action, failure }),
                 onSuccess: () => CommentItemMsg.CommandDone(),
               }),
             )
           : InboxUI.ArchiveComment.make({ input: { commentId } }).pipe(
               Command.match({
-                onFailure: (f) => CommentItemMsg.CommandFailed({ message: f._tag }),
+                onFailure: (failure) => CommentItemMsg.CommandFailed({ action, failure }),
                 onSuccess: () => CommentItemMsg.CommandDone(),
               }),
             ),
@@ -144,7 +170,9 @@ export const CommentItem = Html.component({
         return $.model;
       }
 
-      return $.evolve({ error: null, submitting: true }).run(
+      const action = { _tag: "ConfirmReply" as const, found, replyId };
+
+      return $.evolve({ failure: null, submitting: true }).run(
         InboxUI.ConfirmReply.make({
           input: {
             commentId: CommentId.make($.props.commentId),
@@ -153,7 +181,7 @@ export const CommentItem = Html.component({
           },
         }).pipe(
           Command.match({
-            onFailure: (f) => CommentItemMsg.CommandFailed({ message: f._tag }),
+            onFailure: (failure) => CommentItemMsg.CommandFailed({ action, failure }),
             onSuccess: () => CommentItemMsg.CommandDone(),
           }),
         ),
@@ -164,7 +192,9 @@ export const CommentItem = Html.component({
         return $.model;
       }
 
-      return $.evolve({ error: null, submitting: true }).run(
+      const retryAction = { _tag: "Moderate" as const, action };
+
+      return $.evolve({ failure: null, submitting: true }).run(
         InboxUI.ModerateComment.make({
           input: {
             action,
@@ -172,16 +202,97 @@ export const CommentItem = Html.component({
           },
         }).pipe(
           Command.match({
-            onFailure: (f) => CommentItemMsg.CommandFailed({ message: f._tag }),
+            onFailure: (failure) => CommentItemMsg.CommandFailed({ action: retryAction, failure }),
             onSuccess: () => CommentItemMsg.CommandDone(),
           }),
         ),
       );
     },
-    ClickedToggleReply: ($) => $.evolve({ error: null, replyOpen: !$.model.replyOpen }),
+    ClickedRetryCommand: ($, { commandId }) => {
+      if ($.model.submitting || $.model.failure === null) {
+        return $.model;
+      }
+
+      const { action } = $.model.failure;
+      const commentId = CommentId.make($.props.commentId);
+
+      switch (action._tag) {
+        case "Archive": {
+          return $.evolve({ failure: null, submitting: true }).run(
+            action.archived
+              ? InboxUI.OpenComment.make({ commandId, input: { commentId } }).pipe(
+                  Command.match({
+                    onFailure: (failure) => CommentItemMsg.CommandFailed({ action, failure }),
+                    onSuccess: () => CommentItemMsg.CommandDone(),
+                  }),
+                )
+              : InboxUI.ArchiveComment.make({ commandId, input: { commentId } }).pipe(
+                  Command.match({
+                    onFailure: (failure) => CommentItemMsg.CommandFailed({ action, failure }),
+                    onSuccess: () => CommentItemMsg.CommandDone(),
+                  }),
+                ),
+          );
+        }
+
+        case "ConfirmReply": {
+          return $.evolve({ failure: null, submitting: true }).run(
+            InboxUI.ConfirmReply.make({
+              commandId,
+              input: {
+                commentId,
+                found: action.found,
+                replyId: ReplyId.make(action.replyId),
+              },
+            }).pipe(
+              Command.match({
+                onFailure: (failure) => CommentItemMsg.CommandFailed({ action, failure }),
+                onSuccess: () => CommentItemMsg.CommandDone(),
+              }),
+            ),
+          );
+        }
+
+        case "Moderate": {
+          return $.evolve({ failure: null, submitting: true }).run(
+            InboxUI.ModerateComment.make({
+              commandId,
+              input: {
+                action: action.action,
+                commentId,
+              },
+            }).pipe(
+              Command.match({
+                onFailure: (failure) => CommentItemMsg.CommandFailed({ action, failure }),
+                onSuccess: () => CommentItemMsg.CommandDone(),
+              }),
+            ),
+          );
+        }
+
+        case "Reply": {
+          return $.evolve({ failure: null, submitting: true }).run(
+            InboxUI.ReplyToComment.make({
+              commandId,
+              input: {
+                commentId,
+                text: action.text,
+              },
+            }).pipe(
+              Command.match({
+                onFailure: (failure) => CommentItemMsg.CommandFailed({ action, failure }),
+                onSuccess: () => CommentItemMsg.CommandDone(),
+              }),
+            ),
+          );
+        }
+      }
+    },
+    ClickedToggleReply: ($) => $.evolve({ failure: null, replyOpen: !$.model.replyOpen }),
     CommandDone: ($) =>
-      $.evolve({ error: null, replyOpen: false, replyText: "", submitting: false }),
-    CommandFailed: ($, { message }) => $.evolve({ error: message, submitting: false }),
+      $.evolve({ failure: null, replyOpen: false, replyText: "", submitting: false }),
+    CommandFailed: ($, { action, failure }) =>
+      $.evolve({ failure: { action, error: failure }, submitting: false }),
     ReplySubmitted: ($) => {
       const trimmed = $.model.replyText.trim();
       const handlingState = handlingStateOf($.queries.handling);
@@ -194,7 +305,9 @@ export const CommentItem = Html.component({
         return $.model;
       }
 
-      return $.evolve({ error: null, submitting: true }).run(
+      const action = { _tag: "Reply" as const, text: trimmed };
+
+      return $.evolve({ failure: null, submitting: true }).run(
         InboxUI.ReplyToComment.make({
           input: {
             commentId: CommentId.make($.props.commentId),
@@ -202,7 +315,7 @@ export const CommentItem = Html.component({
           },
         }).pipe(
           Command.match({
-            onFailure: (f) => CommentItemMsg.CommandFailed({ message: f._tag }),
+            onFailure: (failure) => CommentItemMsg.CommandFailed({ action, failure }),
             onSuccess: () => CommentItemMsg.CommandDone(),
           }),
         ),
@@ -252,12 +365,18 @@ export const CommentItem = Html.component({
             .children(tr.t("Inbox.comment.onPlatform"), icon(h, ExternalLink, "size-3")),
       ),
       h.p
-        .class("whitespace-pre-wrap text-sm text-foreground")
+        .class("whitespace-pre-wrap text-ui text-foreground")
         .children(h.props.shown ? h.props.text : tr.t("Inbox.comment.deleted")),
-      model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
+      model.failure !== null &&
+        commandFailureAlert(h, model.failure.error, {
+          locale: h.props.locale,
+          onRetry: (commandId) => CommentItemMsg.ClickedRetryCommand({ commandId }),
+          tr,
+          workspaceId: h.props.workspaceId,
+        }),
       // Replies sent from Peal
       replies.length > 0 &&
-        h.div.class("flex flex-col gap-2 border-l-2 border-border pl-3").children(
+        h.div.class("hairline-l flex flex-col gap-2 pl-3").children(
           ...replies.map((reply) => {
             const statusTag = reply.status._tag;
             const statusKey =
@@ -275,7 +394,7 @@ export const CommentItem = Html.component({
 
             return h.div
               .key(reply.replyId)
-              .class("flex flex-col gap-1.5 rounded-lg bg-muted/40 p-3 text-sm")
+              .class("hairline rounded-card flex flex-col gap-1.5 bg-surface-2/55 p-3 text-ui")
               .children(
                 h.div.class("flex flex-wrap items-center justify-between gap-2").children(
                   h.span.class("text-xs font-medium text-muted-foreground").children(
@@ -378,7 +497,7 @@ export const CommentItem = Html.component({
       model.replyOpen &&
         h.form
           .on("submit", () => CommentItemMsg.ReplySubmitted(), { preventDefault: true })
-          .class("flex flex-col gap-2 border-t border-border pt-3")
+          .class("hairline-t flex flex-col gap-2 pt-3")
           .children(
             h.label
               .attr("for", `reply-${h.props.commentId}`)
@@ -410,8 +529,12 @@ export const CommentItem = Html.component({
 // Comment Thread Detail Pane (/inbox/:threadId)
 // ---------------------------------------------------------------------------
 
+const ThreadDetailMsg = UiSchema.TaggedEnum({
+  ClickedLoadMoreComments: {},
+});
+
 const InboxThreadDetail = Html.component({
-  message: UiSchema.TaggedEnum({}),
+  message: ThreadDetailMsg,
   model: Schema.Struct({}),
   name: "InboxThreadDetail",
   props: Schema.Struct({
@@ -419,14 +542,18 @@ const InboxThreadDetail = Html.component({
     locale: Schema.Literals(["en", "fr"]),
     socialAccountId: Schema.NullOr(Schema.String),
     threadId: Schema.String,
+    workspaceId: Schema.optionalKey(Schema.String),
   }),
   queries: {
     abilities: {
-      args: ({ props }) => ({
-        input: {
-          socialAccountId: SocialAccountId.make(props.socialAccountId ?? "sa_unknown"),
-        },
-      }),
+      args: ({ props }) =>
+        props.socialAccountId === null
+          ? undefined
+          : {
+              input: {
+                socialAccountId: SocialAccountId.make(props.socialAccountId),
+              },
+            },
       query: InboxUI.Abilities,
     },
     comments: {
@@ -441,17 +568,20 @@ const InboxThreadDetail = Html.component({
   },
 }).make({
   init: () => ({}),
-  update: {},
+  update: {
+    ClickedLoadMoreComments: ($) => $.loadMore("comments"),
+  },
   view: (h) => {
     const tr = createTranslator(h.props.locale);
 
     const abilities = h.queries.abilities.pipe(AsyncResult.value, Option.getOrNull);
+    const commentsFailure = readFailureOf(h.queries.comments);
 
     const canReply = abilities === null ? true : abilities.reply === "available";
     const canHide = abilities === null ? true : abilities.hide === "available";
 
     return h.div.class("flex flex-col gap-4").children(
-      h.div.class("flex flex-col gap-1 border-b border-border pb-3").children(
+      h.div.class("hairline-b flex flex-col gap-1 pb-3").children(
         h.h2
           .class("text-base font-semibold text-foreground")
           .children(tr.t("Inbox.row.thread", { channel: h.props.channelLabel })),
@@ -461,17 +591,21 @@ const InboxThreadDetail = Html.component({
             description: tr.t("Inbox.standing", { standing: abilities.reply }),
           }),
       ),
-      AsyncResult.match(h.queries.comments, {
-        onFailure: () =>
-          uiAlert(h, {
-            description: tr.t("Inbox.loadFailed"),
-            variant: "destructive",
-          }),
-        onInitial: () =>
-          h.div
-            .class("flex flex-col gap-3")
-            .children(uiSkeleton(h, "h-24 w-full"), uiSkeleton(h, "h-24 w-full")),
-        onSuccess: ({ value }) => {
+      AsyncResult.isFailure(h.queries.comments) &&
+        readFailureAlert(h, commentsFailure, {
+          fallbackKey: "Inbox.loadFailed",
+          locale: h.props.locale,
+          tr,
+          workspaceId: h.props.workspaceId,
+        }),
+      Option.match(AsyncResult.value(h.queries.comments), {
+        onNone: () =>
+          AsyncResult.isFailure(h.queries.comments)
+            ? null
+            : h.div
+                .class("flex flex-col gap-3")
+                .children(uiSkeleton(h, "h-24 w-full"), uiSkeleton(h, "h-24 w-full")),
+        onSome: (value) => {
           const ordered = [...value.items].reverse();
 
           if (ordered.length === 0) {
@@ -479,6 +613,14 @@ const InboxThreadDetail = Html.component({
           }
 
           return h.div.class("flex flex-col gap-3").children(
+            value.more._tag === "Available" &&
+              h.div.class("flex justify-center").children(
+                uiButton(h, {
+                  onPress: ThreadDetailMsg.ClickedLoadMoreComments(),
+                  size: "xs",
+                  variant: "outline",
+                }).children(tr.t("Inbox.thread.older")),
+              ),
             ...ordered.map((comment) => {
               const authorName = comment.fromSocialAccount
                 ? h.props.channelLabel
@@ -499,6 +641,9 @@ const InboxThreadDetail = Html.component({
                   permalink: comment.permalink,
                   shown: comment.shown,
                   text: comment.text,
+                  ...(h.props.workspaceId !== undefined
+                    ? { workspaceId: h.props.workspaceId }
+                    : {}),
                   writtenAtLabel: formatTimestamp(comment.writtenAt, h.props.locale),
                 },
               });
@@ -514,11 +659,23 @@ const InboxThreadDetail = Html.component({
 // Direct Message Conversation Detail Pane (/inbox/messages/:conversationId)
 // ---------------------------------------------------------------------------
 
+const ConversationCommandError = Schema.Union([
+  InboxUI.ConfirmMessage.error,
+  InboxUI.SendMessage.error,
+]);
+
+const ConversationRetryAction = Schema.Union([
+  Schema.TaggedStruct("Confirm", { found: Schema.Boolean, messageId: Schema.String }),
+  Schema.TaggedStruct("Send", { text: Schema.String }),
+]);
+
 const ConversationDetailMsg = UiSchema.TaggedEnum({
   ChangedText: { value: Schema.String },
   ClickedConfirmMessage: { found: Schema.Boolean, messageId: Schema.String },
+  ClickedLoadMoreMessages: {},
+  ClickedRetryCommand: { commandId: Schema.String },
   ConfirmDone: {},
-  Failed: { message: Schema.String },
+  Failed: { action: ConversationRetryAction, failure: ConversationCommandError },
   MarkedRead: {},
   Sent: {},
   Submitted: {},
@@ -527,7 +684,12 @@ const ConversationDetailMsg = UiSchema.TaggedEnum({
 export const InboxConversationDetail = Html.component({
   message: ConversationDetailMsg,
   model: Schema.Struct({
-    error: Schema.NullOr(Schema.String),
+    failure: Schema.NullOr(
+      Schema.Struct({
+        action: ConversationRetryAction,
+        error: ConversationCommandError,
+      }),
+    ),
     sending: Schema.Boolean,
     text: Schema.String,
   }),
@@ -538,6 +700,7 @@ export const InboxConversationDetail = Html.component({
     locale: Schema.Literals(["en", "fr"]),
     peopleLabel: Schema.String,
     unread: Schema.Boolean,
+    workspaceId: Schema.optionalKey(Schema.String),
   }),
   queries: {
     messages: {
@@ -555,7 +718,7 @@ export const InboxConversationDetail = Html.component({
   },
 }).make({
   init: ($) => {
-    const initial = $.set({ error: null, sending: false, text: "" });
+    const initial = $.set({ failure: null, sending: false, text: "" });
 
     if (!$.props.unread) {
       return initial;
@@ -573,13 +736,15 @@ export const InboxConversationDetail = Html.component({
     );
   },
   update: {
-    ChangedText: ($, { value }) => $.evolve({ error: null, text: value }),
+    ChangedText: ($, { value }) => $.evolve({ failure: null, text: value }),
     ClickedConfirmMessage: ($, { found, messageId }) => {
       if ($.model.sending) {
         return $.model;
       }
 
-      return $.evolve({ error: null, sending: true }).run(
+      const action = { _tag: "Confirm" as const, found, messageId };
+
+      return $.evolve({ failure: null, sending: true }).run(
         InboxUI.ConfirmMessage.make({
           input: {
             conversationId: ConversationId.make($.props.conversationId),
@@ -588,16 +753,59 @@ export const InboxConversationDetail = Html.component({
           },
         }).pipe(
           Command.match({
-            onFailure: (f) => ConversationDetailMsg.Failed({ message: f._tag }),
+            onFailure: (failure) => ConversationDetailMsg.Failed({ action, failure }),
             onSuccess: () => ConversationDetailMsg.ConfirmDone(),
           }),
         ),
       );
     },
-    ConfirmDone: ($) => $.evolve({ error: null, sending: false }),
-    Failed: ($, { message }) => $.evolve({ error: message, sending: false }),
+    ClickedLoadMoreMessages: ($) => $.loadMore("messages"),
+    ClickedRetryCommand: ($, { commandId }) => {
+      if ($.model.sending || $.model.failure === null) {
+        return $.model;
+      }
+
+      const { action } = $.model.failure;
+      const conversationId = ConversationId.make($.props.conversationId);
+
+      if (action._tag === "Confirm") {
+        return $.evolve({ failure: null, sending: true }).run(
+          InboxUI.ConfirmMessage.make({
+            commandId,
+            input: {
+              conversationId,
+              found: action.found,
+              messageId: MessageId.make(action.messageId),
+            },
+          }).pipe(
+            Command.match({
+              onFailure: (failure) => ConversationDetailMsg.Failed({ action, failure }),
+              onSuccess: () => ConversationDetailMsg.ConfirmDone(),
+            }),
+          ),
+        );
+      }
+
+      return $.evolve({ failure: null, sending: true }).run(
+        InboxUI.SendMessage.make({
+          commandId,
+          input: {
+            conversationId,
+            text: action.text,
+          },
+        }).pipe(
+          Command.match({
+            onFailure: (failure) => ConversationDetailMsg.Failed({ action, failure }),
+            onSuccess: () => ConversationDetailMsg.Sent(),
+          }),
+        ),
+      );
+    },
+    ConfirmDone: ($) => $.evolve({ failure: null, sending: false }),
+    Failed: ($, { action, failure }) =>
+      $.evolve({ failure: { action, error: failure }, sending: false }),
     MarkedRead: ($) => $.model,
-    Sent: ($) => $.evolve({ error: null, sending: false, text: "" }),
+    Sent: ($) => $.evolve({ failure: null, sending: false, text: "" }),
     Submitted: ($) => {
       const trimmed = $.model.text.trim();
       const outboxMessages = outboxMessagesOf($.queries.outbox, (s) => s.messages);
@@ -609,7 +817,9 @@ export const InboxConversationDetail = Html.component({
         return $.model;
       }
 
-      return $.evolve({ error: null, sending: true }).run(
+      const action = { _tag: "Send" as const, text: trimmed };
+
+      return $.evolve({ failure: null, sending: true }).run(
         InboxUI.SendMessage.make({
           input: {
             conversationId: ConversationId.make($.props.conversationId),
@@ -617,7 +827,7 @@ export const InboxConversationDetail = Html.component({
           },
         }).pipe(
           Command.match({
-            onFailure: (f) => ConversationDetailMsg.Failed({ message: f._tag }),
+            onFailure: (failure) => ConversationDetailMsg.Failed({ action, failure }),
             onSuccess: () => ConversationDetailMsg.Sent(),
           }),
         ),
@@ -628,6 +838,7 @@ export const InboxConversationDetail = Html.component({
     const tr = createTranslator(h.props.locale);
 
     const outboxMessages = outboxMessagesOf(h.queries.outbox, (s) => s.messages);
+    const messagesFailure = readFailureOf(h.queries.messages);
 
     const hasPending = outboxMessages.some(
       (m) => m.status._tag === "Pending" || m.status._tag === "Unconfirmed",
@@ -635,34 +846,46 @@ export const InboxConversationDetail = Html.component({
 
     return h.div.class("flex flex-col gap-4").children(
       h.div
-        .class("flex flex-col gap-1 border-b border-border pb-3")
+        .class("hairline-b flex flex-col gap-1 pb-3")
         .children(
           h.h2
             .class("text-base font-semibold text-foreground")
             .children(tr.t("InboxMessages.row.with", { people: h.props.peopleLabel })),
           h.p.class("text-xs text-muted-foreground").children(h.props.channelLabel),
         ),
-      AsyncResult.match(h.queries.messages, {
-        onFailure: () =>
-          uiAlert(h, {
-            description: tr.t("InboxMessages.loadFailed"),
-            variant: "destructive",
-          }),
-        onInitial: () =>
-          h.div
-            .class("flex flex-col gap-3")
-            .children(uiSkeleton(h, "h-16 w-full"), uiSkeleton(h, "h-16 w-full")),
-        onSuccess: ({ value }) => {
+      AsyncResult.isFailure(h.queries.messages) &&
+        readFailureAlert(h, messagesFailure, {
+          fallbackKey: "InboxMessages.loadFailed",
+          locale: h.props.locale,
+          tr,
+          workspaceId: h.props.workspaceId,
+        }),
+      Option.match(AsyncResult.value(h.queries.messages), {
+        onNone: () =>
+          AsyncResult.isFailure(h.queries.messages)
+            ? null
+            : h.div
+                .class("flex flex-col gap-3")
+                .children(uiSkeleton(h, "h-16 w-full"), uiSkeleton(h, "h-16 w-full")),
+        onSome: (value) => {
           const chronological = [...value.items].reverse();
 
           return h.div.class("flex flex-col gap-3").children(
+            value.more._tag === "Available" &&
+              h.div.class("flex justify-center").children(
+                uiButton(h, {
+                  onPress: ConversationDetailMsg.ClickedLoadMoreMessages(),
+                  size: "xs",
+                  variant: "outline",
+                }).children(tr.t("InboxMessages.thread.older")),
+              ),
             ...chronological.map((msg) =>
               h.div
                 .key(msg.platformMessageId)
                 .class(
                   msg.fromSocialAccount
-                    ? "ml-auto flex max-w-lg flex-col gap-1 rounded-xl border border-border bg-muted/60 px-3.5 py-2.5 text-sm"
-                    : "mr-auto flex max-w-lg flex-col gap-1 rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm",
+                    ? "hairline rounded-card ml-auto flex max-w-lg flex-col gap-1 bg-surface-2/70 px-3.5 py-2.5 text-ui"
+                    : "hairline rounded-card mr-auto flex max-w-lg flex-col gap-1 bg-surface-2/40 px-3.5 py-2.5 text-ui",
                 )
                 .children(
                   h.div
@@ -675,10 +898,12 @@ export const InboxConversationDetail = Html.component({
                             ? tr.t("InboxMessages.message.account")
                             : h.props.peopleLabel,
                         ),
-                      h.span(formatTimestamp(msg.sentAt, h.props.locale)),
+                      h.span
+                        .class("font-mono tabular-nums")
+                        .children(formatTimestamp(msg.sentAt, h.props.locale)),
                     ),
                   h.p
-                    .class("whitespace-pre-wrap text-sm text-foreground")
+                    .class("whitespace-pre-wrap text-ui text-foreground")
                     .children(msg.text !== "" ? msg.text : tr.t("InboxMessages.message.noText")),
                   msg.files > 0 &&
                     uiBadge(
@@ -691,7 +916,7 @@ export const InboxConversationDetail = Html.component({
           );
         },
       }),
-      // Outbox status for messages sent from Peal
+      // Outbox status for messages sent from Peal (NEVER offer Resend on Unconfirmed)
       outboxMessages.length > 0 &&
         h.div.class("flex flex-col gap-2").children(
           ...outboxMessages.map((out) => {
@@ -707,7 +932,7 @@ export const InboxConversationDetail = Html.component({
             return h.div
               .key(out.messageId)
               .class(
-                "ml-auto flex max-w-lg flex-col gap-1.5 rounded-xl border border-border bg-muted/30 px-3.5 py-2.5 text-sm",
+                "hairline rounded-card ml-auto flex max-w-lg flex-col gap-1.5 bg-surface-2/55 px-3.5 py-2.5 text-ui",
               )
               .children(
                 h.div.class("flex items-center justify-between gap-2").children(
@@ -726,7 +951,7 @@ export const InboxConversationDetail = Html.component({
                         : "secondary",
                   ),
                 ),
-                h.p.class("whitespace-pre-wrap text-sm text-foreground").children(out.text),
+                h.p.class("whitespace-pre-wrap text-ui text-foreground").children(out.text),
                 out.status._tag === "Unconfirmed" &&
                   h.div.class("flex flex-wrap gap-2 pt-1").children(
                     uiButton(h, {
@@ -751,11 +976,17 @@ export const InboxConversationDetail = Html.component({
               );
           }),
         ),
-      model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
+      model.failure !== null &&
+        commandFailureAlert(h, model.failure.error, {
+          locale: h.props.locale,
+          onRetry: (commandId) => ConversationDetailMsg.ClickedRetryCommand({ commandId }),
+          tr,
+          workspaceId: h.props.workspaceId,
+        }),
       // DM answer composer
       h.form
         .on("submit", () => ConversationDetailMsg.Submitted(), { preventDefault: true })
-        .class("flex flex-col gap-2 border-t border-border pt-4")
+        .class("hairline-t flex flex-col gap-2 pt-4")
         .children(
           h.label
             .attr("for", `dm-reply-${h.props.conversationId}`)
@@ -786,11 +1017,323 @@ export const InboxConversationDetail = Html.component({
 });
 
 // ---------------------------------------------------------------------------
+// Google Business Profile Review Detail Pane (/inbox/reviews/:reviewId)
+// ---------------------------------------------------------------------------
+
+const ReviewCommandError = Schema.Union([
+  InboxUI.ArchiveReview.error,
+  InboxUI.OpenReview.error,
+  InboxUI.ReplyToReview.error,
+  InboxUI.WithdrawReviewReply.error,
+]);
+
+const ReviewRetryAction = Schema.Union([
+  Schema.TaggedStruct("Archive", { archived: Schema.Boolean }),
+  Schema.TaggedStruct("Reply", { text: Schema.String }),
+  Schema.TaggedStruct("Withdraw", {}),
+]);
+
+const ReviewDetailMsg = UiSchema.TaggedEnum({
+  ChangedReplyText: { value: Schema.String },
+  ClickedArchive: { archived: Schema.Boolean },
+  ClickedRetryCommand: { commandId: Schema.String },
+  ClickedWithdraw: {},
+  ClosedWithdrawConfirm: {},
+  CommandDone: {},
+  CommandFailed: { action: ReviewRetryAction, failure: ReviewCommandError },
+  OpenedWithdrawConfirm: {},
+  ReplySubmitted: {},
+});
+
+const InboxReviewDetail = Html.component({
+  message: ReviewDetailMsg,
+  model: Schema.Struct({
+    confirmWithdraw: Schema.Boolean,
+    failure: Schema.NullOr(
+      Schema.Struct({
+        action: ReviewRetryAction,
+        error: ReviewCommandError,
+      }),
+    ),
+    replyText: Schema.String,
+    submitting: Schema.Boolean,
+  }),
+  name: "InboxReviewDetail",
+  props: Schema.Struct({
+    archived: Schema.Boolean,
+    channelLabel: Schema.String,
+    hasPendingReply: Schema.Boolean,
+    locale: Schema.Literals(["en", "fr"]),
+    locationReply: Schema.NullOr(Schema.String),
+    photos: Schema.Int,
+    reviewId: Schema.String,
+    reviewer: Schema.NullOr(Schema.String),
+    stars: Schema.NullOr(Schema.Int),
+    text: Schema.String,
+    updatedAtLabel: Schema.String,
+    waiting: Schema.Boolean,
+    workspaceId: Schema.optionalKey(Schema.String),
+  }),
+}).make({
+  init: () => ({
+    confirmWithdraw: false,
+    failure: null,
+    replyText: "",
+    submitting: false,
+  }),
+  update: {
+    ChangedReplyText: ($, { value }) => $.evolve({ failure: null, replyText: value }),
+    ClickedArchive: ($, { archived }) => {
+      if ($.model.submitting) {
+        return $.model;
+      }
+
+      const reviewId = ReviewId.make($.props.reviewId);
+      const action = { _tag: "Archive" as const, archived };
+
+      return $.evolve({ failure: null, submitting: true }).run(
+        archived
+          ? InboxUI.OpenReview.make({ input: { reviewId } }).pipe(
+              Command.match({
+                onFailure: (failure) => ReviewDetailMsg.CommandFailed({ action, failure }),
+                onSuccess: () => ReviewDetailMsg.CommandDone(),
+              }),
+            )
+          : InboxUI.ArchiveReview.make({ input: { reviewId } }).pipe(
+              Command.match({
+                onFailure: (failure) => ReviewDetailMsg.CommandFailed({ action, failure }),
+                onSuccess: () => ReviewDetailMsg.CommandDone(),
+              }),
+            ),
+      );
+    },
+    ClickedRetryCommand: ($, { commandId }) => {
+      if ($.model.submitting || $.model.failure === null) {
+        return $.model;
+      }
+
+      const { action } = $.model.failure;
+      const reviewId = ReviewId.make($.props.reviewId);
+
+      switch (action._tag) {
+        case "Archive": {
+          return $.evolve({ failure: null, submitting: true }).run(
+            action.archived
+              ? InboxUI.OpenReview.make({ commandId, input: { reviewId } }).pipe(
+                  Command.match({
+                    onFailure: (failure) => ReviewDetailMsg.CommandFailed({ action, failure }),
+                    onSuccess: () => ReviewDetailMsg.CommandDone(),
+                  }),
+                )
+              : InboxUI.ArchiveReview.make({ commandId, input: { reviewId } }).pipe(
+                  Command.match({
+                    onFailure: (failure) => ReviewDetailMsg.CommandFailed({ action, failure }),
+                    onSuccess: () => ReviewDetailMsg.CommandDone(),
+                  }),
+                ),
+          );
+        }
+
+        case "Reply": {
+          return $.evolve({ failure: null, submitting: true }).run(
+            InboxUI.ReplyToReview.make({
+              commandId,
+              input: { reviewId, text: action.text },
+            }).pipe(
+              Command.match({
+                onFailure: (failure) => ReviewDetailMsg.CommandFailed({ action, failure }),
+                onSuccess: () => ReviewDetailMsg.CommandDone(),
+              }),
+            ),
+          );
+        }
+
+        case "Withdraw": {
+          return $.evolve({ failure: null, submitting: true }).run(
+            InboxUI.WithdrawReviewReply.make({
+              commandId,
+              input: { reviewId },
+            }).pipe(
+              Command.match({
+                onFailure: (failure) => ReviewDetailMsg.CommandFailed({ action, failure }),
+                onSuccess: () => ReviewDetailMsg.CommandDone(),
+              }),
+            ),
+          );
+        }
+      }
+    },
+    ClickedWithdraw: ($) => {
+      if ($.model.submitting) {
+        return $.model;
+      }
+
+      const action = { _tag: "Withdraw" as const };
+
+      return $.evolve({ confirmWithdraw: false, failure: null, submitting: true }).run(
+        InboxUI.WithdrawReviewReply.make({
+          input: { reviewId: ReviewId.make($.props.reviewId) },
+        }).pipe(
+          Command.match({
+            onFailure: (failure) => ReviewDetailMsg.CommandFailed({ action, failure }),
+            onSuccess: () => ReviewDetailMsg.CommandDone(),
+          }),
+        ),
+      );
+    },
+    ClosedWithdrawConfirm: ($) => $.evolve({ confirmWithdraw: false }),
+    CommandDone: ($) => $.evolve({ failure: null, replyText: "", submitting: false }),
+    CommandFailed: ($, { action, failure }) =>
+      $.evolve({ failure: { action, error: failure }, submitting: false }),
+    OpenedWithdrawConfirm: ($) => $.evolve({ confirmWithdraw: true }),
+    ReplySubmitted: ($) => {
+      const trimmed = $.model.replyText.trim();
+
+      if ($.model.submitting || $.props.hasPendingReply || trimmed === "") {
+        return $.model;
+      }
+
+      const action = { _tag: "Reply" as const, text: trimmed };
+
+      return $.evolve({ failure: null, submitting: true }).run(
+        InboxUI.ReplyToReview.make({
+          input: {
+            reviewId: ReviewId.make($.props.reviewId),
+            text: trimmed,
+          },
+        }).pipe(
+          Command.match({
+            onFailure: (failure) => ReviewDetailMsg.CommandFailed({ action, failure }),
+            onSuccess: () => ReviewDetailMsg.CommandDone(),
+          }),
+        ),
+      );
+    },
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+    const reviewerName = h.props.reviewer ?? tr.t("InboxReviews.review.anonymous");
+
+    return h.div.class("flex flex-col gap-4").children(
+      h.div.class("hairline-b flex flex-wrap items-start justify-between gap-3 pb-3").children(
+        h.div.class("flex flex-col gap-1").children(
+          h.div.class("flex flex-wrap items-center gap-2").children(
+            h.h2.class("text-base font-semibold text-foreground").children(reviewerName),
+            h.props.stars !== null &&
+              uiBadge(h, tr.t("InboxReviews.review.stars", { rating: h.props.stars }), "secondary"),
+            uiBadge(
+              h,
+              tr.t("InboxReviews.review.state", {
+                state: h.props.waiting ? "new" : "answered",
+              }),
+              h.props.waiting ? "default" : "outline",
+            ),
+          ),
+          h.p
+            .class("text-xs text-muted-foreground")
+            .children(
+              `${h.props.channelLabel} · ${tr.t("InboxReviews.review.written", { at: h.props.updatedAtLabel })}`,
+            ),
+        ),
+        uiButton(h, {
+          disabled: model.submitting,
+          onPress: ReviewDetailMsg.ClickedArchive({ archived: h.props.archived }),
+          size: "xs",
+          variant: "outline",
+        }).children(
+          icon(h, Archive, "size-3"),
+          h.props.archived
+            ? tr.t("InboxReviews.review.markWaiting")
+            : tr.t("InboxReviews.review.markAnswered"),
+        ),
+      ),
+      uiCard(h, "gap-3").children(
+        h.p
+          .class("whitespace-pre-wrap text-ui text-foreground")
+          .children(h.props.text.trim() !== "" ? h.props.text : tr.t("InboxReviews.review.noText")),
+        h.props.photos > 0 &&
+          uiBadge(h, tr.t("InboxReviews.review.photos", { count: h.props.photos }), "secondary"),
+        h.props.locationReply !== null &&
+          h.div.class("hairline rounded-card flex flex-col gap-2 bg-surface-2/60 p-3").children(
+            h.div.class("flex items-center justify-between gap-2").children(
+              h.span
+                .class("text-xs font-medium text-ink-tertiary")
+                .children(tr.t("InboxReviews.review.ownerReply")),
+              uiButton(h, {
+                disabled: model.submitting || h.props.hasPendingReply,
+                onPress: ReviewDetailMsg.OpenedWithdrawConfirm(),
+                size: "xs",
+                variant: "ghost",
+              }).children(icon(h, Trash2, "size-3"), tr.t("InboxReviews.review.withdraw")),
+            ),
+            h.p
+              .class("whitespace-pre-wrap text-ui text-foreground")
+              .children(h.props.locationReply),
+          ),
+      ),
+      h.props.hasPendingReply && uiAlert(h, { description: tr.t("InboxReviews.box.pending") }),
+      model.failure !== null &&
+        commandFailureAlert(h, model.failure.error, {
+          locale: h.props.locale,
+          onRetry: (commandId) => ReviewDetailMsg.ClickedRetryCommand({ commandId }),
+          tr,
+          workspaceId: h.props.workspaceId,
+        }),
+      h.form
+        .on("submit", () => ReviewDetailMsg.ReplySubmitted(), { preventDefault: true })
+        .class("hairline-t flex flex-col gap-2 pt-4")
+        .children(
+          h.label
+            .attr("for", `review-reply-${h.props.reviewId}`)
+            .class(labelClasses)
+            .children(
+              h.props.reviewer !== null
+                ? tr.t("InboxReviews.box.label", { reviewer: h.props.reviewer })
+                : tr.t("InboxReviews.box.labelAnonymous"),
+            ),
+          uiTextarea(h, {
+            id: `review-reply-${h.props.reviewId}`,
+            onUpdate: (value) => ReviewDetailMsg.ChangedReplyText({ value }),
+            rows: 3,
+            value: model.replyText,
+          }),
+          h.div.class("flex items-center justify-between gap-2").children(
+            h.span.class("text-xs text-muted-foreground").children(tr.t("InboxReviews.box.public")),
+            uiButton(h, {
+              disabled:
+                model.submitting || h.props.hasPendingReply || model.replyText.trim() === "",
+              size: "sm",
+              type: "submit",
+            }).children(
+              icon(h, Send, "size-3.5"),
+              model.submitting ? tr.t("InboxReviews.box.sending") : tr.t("InboxReviews.box.send"),
+            ),
+          ),
+        ),
+      uiAlertDialog(h, {
+        cancelLabel: tr.t("InboxReviews.review.cancel"),
+        confirmLabel: tr.t("InboxReviews.review.withdraw"),
+        description: tr.t("InboxReviews.review.withdrawDescription"),
+        destructive: true,
+        key: `withdraw-review-${h.props.reviewId}`,
+        onCancel: () => ReviewDetailMsg.ClosedWithdrawConfirm(),
+        onConfirm: () => ReviewDetailMsg.ClickedWithdraw(),
+        open: model.confirmWithdraw,
+        title: tr.t("InboxReviews.review.withdrawTitle"),
+      }),
+    );
+  },
+});
+
+// ---------------------------------------------------------------------------
 // Inbox Split Page (/inbox, /inbox/:threadId, /inbox/messages/:conversationId)
 // ---------------------------------------------------------------------------
 
 const InboxMsg = UiSchema.TaggedEnum({
   ChangedTab: { tab: Schema.String },
+  ClickedLoadMoreConversations: {},
+  ClickedLoadMoreReviews: {},
+  ClickedLoadMoreThreads: {},
 });
 
 export const InboxPage = Html.component({
@@ -808,15 +1351,11 @@ export const InboxPage = Html.component({
   }),
   queries: {
     conversations: {
-      args: ({ props }) => ({
-        input: { workspaceId: WorkspaceId.make(props.workspaceId) } as never,
-      }),
+      args: () => ({ input: {} }),
       query: InboxUI.Conversations,
     },
     reviews: {
-      args: ({ props }) => ({
-        input: { workspaceId: WorkspaceId.make(props.workspaceId) } as never,
-      }),
+      args: () => ({ input: {} }),
       query: InboxUI.Reviews,
     },
     roster: {
@@ -824,9 +1363,7 @@ export const InboxPage = Html.component({
       query: SocialAccountsUI.Roster,
     },
     threads: {
-      args: ({ props }) => ({
-        input: { workspaceId: WorkspaceId.make(props.workspaceId) } as never,
-      }),
+      args: () => ({ input: {} }),
       query: InboxUI.Threads,
     },
   },
@@ -841,10 +1378,16 @@ export const InboxPage = Html.component({
   }),
   update: {
     ChangedTab: ($, { tab }) => $.evolve({ tab }),
+    ClickedLoadMoreConversations: ($) => $.loadMore("conversations"),
+    ClickedLoadMoreReviews: ($) => $.loadMore("reviews"),
+    ClickedLoadMoreThreads: ($) => $.loadMore("threads"),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
     const ws = h.props.workspaceId;
+    const threadsFailure = readFailureOf(h.queries.threads);
+    const conversationsFailure = readFailureOf(h.queries.conversations);
+    const reviewsFailure = readFailureOf(h.queries.reviews);
 
     const accountsById = Option.match(AsyncResult.value(h.queries.roster), {
       onNone: () =>
@@ -878,7 +1421,13 @@ export const InboxPage = Html.component({
       const acc = accountsById.get(socialAccountId);
 
       if (acc !== undefined) {
-        return `${channelTitle(acc)} on ${platformName}`;
+        const channel = channelTitle(acc);
+
+        return tr.has("ChannelsPage.channelOnPlatform")
+          ? tr.t("ChannelsPage.channelOnPlatform", { channel, platform: platformName })
+          : h.props.locale === "fr"
+            ? `${channel} sur ${platformName}`
+            : `${channel} on ${platformName}`;
       }
 
       return platformName;
@@ -894,6 +1443,11 @@ export const InboxPage = Html.component({
       onSome: ({ items }) => items,
     });
 
+    const reviewsList = Option.match(AsyncResult.value(h.queries.reviews), {
+      onNone: () => [],
+      onSome: ({ items }) => items,
+    });
+
     const activeThread =
       h.props.activeKind === "comment" && h.props.activeId !== null
         ? (threadsList.find((t) => t.threadId === h.props.activeId) ?? null)
@@ -902,6 +1456,11 @@ export const InboxPage = Html.component({
     const activeConversation =
       h.props.activeKind === "message" && h.props.activeId !== null
         ? (conversationsList.find((c) => c.conversationId === h.props.activeId) ?? null)
+        : null;
+
+    const activeReview =
+      h.props.activeKind === "review" && h.props.activeId !== null
+        ? (reviewsList.find((r) => r.reviewId === h.props.activeId) ?? null)
         : null;
 
     const peopleLabelOf = (
@@ -914,185 +1473,337 @@ export const InboxPage = Html.component({
       return names.length > 0 ? names.join(", ") : tr.t("InboxMessages.message.them");
     };
 
-    return h.div.class("grid h-full grid-cols-1 md:grid-cols-[360px_1fr]").children(
-      // Left list pane
-      h.div.class("overflow-y-auto border-r border-border p-4").children(
+    return uiSplitPane(h, {
+      className: "h-full",
+      listClassName: "md:w-100",
+      detail: h.div
+        .class(
+          h.props.activeId === null
+            ? "flex min-h-full flex-1 flex-col items-center justify-center p-6"
+            : "flex flex-col p-6",
+        )
+        .children(
+          h.props.activeId === null
+            ? uiEmptyState(h, {
+                description: tr.t("InboxList.nothingOpenHint"),
+                title: tr.t("InboxList.nothingOpen"),
+              })
+            : h.props.activeKind === "comment"
+              ? InboxThreadDetail(h, {
+                  key: `thread-${h.props.activeId}`,
+                  props: {
+                    channelLabel:
+                      activeThread !== null
+                        ? channelLabelOf(activeThread.socialAccountId, activeThread.platform)
+                        : tr.t("Inbox.comment.somePlatform"),
+                    locale: h.props.locale,
+                    socialAccountId: activeThread?.socialAccountId ?? null,
+                    threadId: h.props.activeId,
+                    workspaceId: ws,
+                  },
+                })
+              : h.props.activeKind === "message"
+                ? InboxConversationDetail(h, {
+                    key: `conv-${h.props.activeId}`,
+                    props: {
+                      channelLabel:
+                        activeConversation !== null
+                          ? channelLabelOf(
+                              activeConversation.socialAccountId,
+                              activeConversation.platform,
+                            )
+                          : tr.t("Inbox.comment.somePlatform"),
+                      conversationId: h.props.activeId,
+                      locale: h.props.locale,
+                      peopleLabel:
+                        activeConversation !== null
+                          ? peopleLabelOf(activeConversation.participants)
+                          : tr.t("InboxMessages.message.them"),
+                      unread: activeConversation?.unread ?? false,
+                      workspaceId: ws,
+                    },
+                  })
+                : activeReview !== null
+                  ? InboxReviewDetail(h, {
+                      key: `review-${activeReview.reviewId}`,
+                      props: {
+                        archived: activeReview.archived,
+                        channelLabel: channelLabelOf(
+                          activeReview.socialAccountId,
+                          activeReview.platform ?? "googleBusiness",
+                        ),
+                        hasPendingReply: activeReview.replies.some(
+                          (r) => r.status._tag === "Pending" || r.status._tag === "Unconfirmed",
+                        ),
+                        locale: h.props.locale,
+                        locationReply: activeReview.locationReply,
+                        photos: activeReview.photos,
+                        reviewId: activeReview.reviewId,
+                        reviewer: activeReview.reviewer,
+                        stars: activeReview.stars,
+                        text: activeReview.text,
+                        updatedAtLabel: formatTimestamp(activeReview.updatedAt, h.props.locale),
+                        waiting: activeReview.waiting,
+                        workspaceId: ws,
+                      },
+                    })
+                  : uiEmptyState(h, {
+                      description: tr.t("InboxList.nothingOpenHint"),
+                      title: tr.t("InboxReviews.thread.title"),
+                    }),
+        ),
+      list: h.div.class("p-2 pb-2").children(
         uiTabs(h, {
           key: "inbox-tabs",
           onChange: (tab) => InboxMsg.ChangedTab({ tab }),
           panel: (active) => {
             if (active === "reviews") {
-              return AsyncResult.match(h.queries.reviews, {
-                onFailure: () =>
-                  uiAlert(h, {
-                    description: tr.t("InboxReviews.loadFailed"),
-                    variant: "destructive",
+              return h.div.class("flex flex-col gap-2").children(
+                AsyncResult.isFailure(h.queries.reviews) &&
+                  readFailureAlert(h, reviewsFailure, {
+                    fallbackKey: "InboxReviews.loadFailed",
+                    locale: h.props.locale,
+                    tr,
+                    workspaceId: ws,
                   }),
-                onInitial: () => uiSkeleton(h, "h-24 w-full"),
-                onSuccess: ({ value }) => {
-                  const { items } = value;
+                Option.match(AsyncResult.value(h.queries.reviews), {
+                  onNone: () =>
+                    AsyncResult.isFailure(h.queries.reviews) ? null : uiSkeleton(h, "h-24 w-full"),
+                  onSome: ({ items, more }) =>
+                    items.length === 0
+                      ? uiEmptyState(h, {
+                          description: tr.t("InboxList.reviewsKept", { days: 30 }),
+                          title: tr.t("InboxList.noReviews"),
+                        })
+                      : h.div.class("flex flex-col gap-0.5").children(
+                          ...items.map((rev) => {
+                            const isSelected =
+                              h.props.activeKind === "review" && h.props.activeId === rev.reviewId;
 
-                  return items.length === 0
-                    ? uiEmptyState(h, {
-                        description: tr.t("InboxList.reviewsKept", { days: 30 }),
-                        title: tr.t("InboxList.noReviews"),
-                      })
-                    : uiListFrame(
-                        h,
-                        ...items.map((rev) =>
-                          h.a
-                            .key(rev.reviewId)
-                            .attr(
-                              "href",
-                              localizePath(`/${ws}/inbox/reviews/${rev.reviewId}`, h.props.locale),
-                            )
-                            .class("flex flex-col gap-1 px-3 py-2.5 text-sm hover:bg-muted/40")
-                            .children(
-                              h.span.class("font-medium").children(rev.reviewer ?? rev.reviewId),
-                              rev.stars !== null &&
-                                h.p
-                                  .class("text-xs text-muted-foreground")
-                                  .children(`${String(rev.stars)} / 5`),
+                            return h.a
+                              .key(rev.reviewId)
+                              .attr(
+                                "href",
+                                localizePath(
+                                  `/${ws}/inbox/reviews/${rev.reviewId}`,
+                                  h.props.locale,
+                                ),
+                              )
+                              .class(
+                                isSelected
+                                  ? "flex h-13.75 items-center justify-between gap-2 rounded-lg bg-surface-3 px-2.5 text-[13px] transition-colors duration-150"
+                                  : "flex h-13.75 items-center justify-between gap-2 rounded-lg px-2.5 text-[13px] transition-colors duration-150 hover:bg-surface-2/80",
+                              )
+                              .children(
+                                h.div.class("flex min-w-0 flex-1 flex-col gap-0.5").children(
+                                  h.div.class("flex items-center gap-1.5").children(
+                                    uiStatusDot(h, rev.waiting ? "brand" : "neutral", {
+                                      className: "size-1.5",
+                                    }),
+                                    h.span
+                                      .class("truncate font-medium text-foreground")
+                                      .children(
+                                        rev.reviewer ?? tr.t("InboxReviews.review.anonymous"),
+                                      ),
+                                  ),
+                                  rev.text.trim() !== "" &&
+                                    h.p
+                                      .class("truncate text-xs text-ink-tertiary")
+                                      .children(rev.text),
+                                ),
+                                rev.stars !== null &&
+                                  h.span
+                                    .class(
+                                      "inline-flex shrink-0 items-center gap-0.5 font-mono text-xs tabular-nums text-ink-muted",
+                                    )
+                                    .children(
+                                      icon(h, Star, "size-3 text-warning"),
+                                      String(rev.stars),
+                                    ),
+                              );
+                          }),
+                          more._tag === "Available" &&
+                            h.div.class("flex justify-center pt-2").children(
+                              uiButton(h, {
+                                onPress: InboxMsg.ClickedLoadMoreReviews(),
+                                size: "xs",
+                                variant: "outline",
+                              }).children(tr.t("InboxList.showMore")),
                             ),
                         ),
-                      );
-                },
-              });
+                }),
+              );
             }
 
             if (active === "messages") {
-              return AsyncResult.match(h.queries.conversations, {
-                onFailure: () =>
-                  uiAlert(h, {
-                    description: tr.t("InboxMessages.loadFailed"),
-                    variant: "destructive",
+              return h.div.class("flex flex-col gap-2").children(
+                AsyncResult.isFailure(h.queries.conversations) &&
+                  readFailureAlert(h, conversationsFailure, {
+                    fallbackKey: "InboxMessages.loadFailed",
+                    locale: h.props.locale,
+                    tr,
+                    workspaceId: ws,
                   }),
-                onInitial: () => uiSkeleton(h, "h-24 w-full"),
-                onSuccess: ({ value }) => {
-                  const { items } = value;
+                Option.match(AsyncResult.value(h.queries.conversations), {
+                  onNone: () =>
+                    AsyncResult.isFailure(h.queries.conversations)
+                      ? null
+                      : uiSkeleton(h, "h-24 w-full"),
+                  onSome: ({ items, more }) =>
+                    items.length === 0
+                      ? uiEmptyState(h, {
+                          description: tr.t("InboxList.messagesKept", { days: 30 }),
+                          title: tr.t("InboxList.noMessages"),
+                        })
+                      : h.div.class("flex flex-col gap-0.5").children(
+                          ...items.map((conv) => {
+                            const people = peopleLabelOf(conv.participants);
+                            const channelLabel = channelLabelOf(
+                              conv.socialAccountId,
+                              conv.platform,
+                            );
+                            const isSelected =
+                              h.props.activeKind === "message" &&
+                              h.props.activeId === conv.conversationId;
 
-                  return items.length === 0
-                    ? uiEmptyState(h, {
-                        description: tr.t("InboxList.messagesKept", { days: 30 }),
-                        title: tr.t("InboxList.noMessages"),
-                      })
-                    : uiListFrame(
-                        h,
-                        ...items.map((conv) => {
-                          const people = peopleLabelOf(conv.participants);
-                          const channelLabel = channelLabelOf(conv.socialAccountId, conv.platform);
+                            return h.a
+                              .key(conv.conversationId)
+                              .attr(
+                                "href",
+                                localizePath(
+                                  `/${ws}/inbox/messages/${conv.conversationId}`,
+                                  h.props.locale,
+                                ),
+                              )
+                              .class(
+                                isSelected
+                                  ? "flex h-13.75 items-center justify-between gap-2 rounded-lg bg-surface-3 px-2.5 text-[13px] transition-colors duration-150"
+                                  : "flex h-13.75 items-center justify-between gap-2 rounded-lg px-2.5 text-[13px] transition-colors duration-150 hover:bg-surface-2/80",
+                              )
+                              .children(
+                                h.div
+                                  .class("min-w-0 flex-1")
+                                  .children(
+                                    h.div
+                                      .class("flex items-center gap-1.5")
+                                      .children(
+                                        conv.unread &&
+                                          uiStatusDot(h, "brand", { className: "size-1.5" }),
+                                        platformMark(h, conv.platform, "size-3.5 shrink-0"),
+                                        h.span
+                                          .class("truncate font-medium text-foreground")
+                                          .children(tr.t("InboxMessages.row.with", { people })),
+                                      ),
+                                    h.p
+                                      .class("truncate text-xs text-ink-tertiary")
+                                      .children(channelLabel),
+                                  ),
+                                conv.unread &&
+                                  h.span
+                                    .class(
+                                      "inline-flex h-5 shrink-0 items-center rounded-full bg-brand-tint px-2 text-xs font-medium text-brand-text",
+                                    )
+                                    .children(tr.t("InboxMessages.row.unread")),
+                              );
+                          }),
+                          more._tag === "Available" &&
+                            h.div.class("flex justify-center pt-2").children(
+                              uiButton(h, {
+                                onPress: InboxMsg.ClickedLoadMoreConversations(),
+                                size: "xs",
+                                variant: "outline",
+                              }).children(tr.t("InboxList.showMore")),
+                            ),
+                        ),
+                }),
+              );
+            }
+
+            return h.div.class("flex flex-col gap-2").children(
+              AsyncResult.isFailure(h.queries.threads) &&
+                readFailureAlert(h, threadsFailure, {
+                  fallbackKey: "InboxList.loadFailed",
+                  locale: h.props.locale,
+                  tr,
+                  workspaceId: ws,
+                }),
+              Option.match(AsyncResult.value(h.queries.threads), {
+                onNone: () =>
+                  AsyncResult.isFailure(h.queries.threads) ? null : uiSkeleton(h, "h-24 w-full"),
+                onSome: ({ items, more }) =>
+                  items.length === 0
+                    ? uiEmptyState(h, { title: tr.t("InboxList.noComments") })
+                    : h.div.class("flex flex-col gap-0.5").children(
+                        ...items.map((thread) => {
+                          const channelLabel = channelLabelOf(
+                            thread.socialAccountId,
+                            thread.platform,
+                          );
                           const isSelected =
-                            h.props.activeKind === "message" &&
-                            h.props.activeId === conv.conversationId;
+                            h.props.activeKind === "comment" &&
+                            h.props.activeId === thread.threadId;
 
                           return h.a
-                            .key(conv.conversationId)
+                            .key(thread.threadId)
                             .attr(
                               "href",
-                              localizePath(
-                                `/${ws}/inbox/messages/${conv.conversationId}`,
-                                h.props.locale,
-                              ),
+                              localizePath(`/${ws}/inbox/${thread.threadId}`, h.props.locale),
                             )
                             .class(
                               isSelected
-                                ? "flex items-center justify-between gap-2 bg-muted/60 px-3 py-2.5 text-sm"
-                                : "flex items-center justify-between gap-2 px-3 py-2.5 text-sm hover:bg-muted/40",
+                                ? "flex h-13.75 flex-col justify-center gap-0.5 rounded-lg bg-surface-3 px-2.5 text-[13px] transition-colors duration-150"
+                                : "flex h-13.75 flex-col justify-center gap-0.5 rounded-lg px-2.5 text-[13px] transition-colors duration-150 hover:bg-surface-2/80",
                             )
                             .children(
                               h.div
-                                .class("min-w-0 flex-1")
+                                .class("flex items-center justify-between gap-2")
                                 .children(
-                                  h.div
-                                    .class("flex items-center gap-1.5")
+                                  h.span
+                                    .class(
+                                      "inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground",
+                                    )
                                     .children(
-                                      platformMark(h, conv.platform, "size-3.5 shrink-0"),
+                                      thread.unanswered > 0 &&
+                                        uiStatusDot(h, "brand", { className: "size-1.5" }),
+                                      platformMark(h, thread.platform, "size-3.5 shrink-0"),
                                       h.span
-                                        .class("truncate font-medium text-foreground")
-                                        .children(tr.t("InboxMessages.row.with", { people })),
+                                        .class("truncate")
+                                        .children(
+                                          tr.t("Inbox.row.thread", { channel: channelLabel }),
+                                        ),
                                     ),
-                                  h.p
-                                    .class("truncate text-xs text-muted-foreground")
-                                    .children(channelLabel),
                                 ),
-                              conv.unread &&
-                                uiBadge(h, tr.t("InboxMessages.row.unread"), "default"),
+                              h.div
+                                .class(
+                                  "flex items-center justify-between gap-2 text-xs text-ink-tertiary",
+                                )
+                                .children(
+                                  h.span.class("font-mono tabular-nums").children(
+                                    tr.t("Inbox.row.counts", {
+                                      comments: thread.comments,
+                                      unanswered: thread.unanswered,
+                                    }),
+                                  ),
+                                  thread.unanswered > 0 &&
+                                    h.span
+                                      .class(
+                                        "shrink-0 font-mono text-ui-xs font-medium tabular-nums text-brand-text",
+                                      )
+                                      .children(String(thread.unanswered)),
+                                ),
                             );
                         }),
-                      );
-                },
-              });
-            }
-
-            return AsyncResult.match(h.queries.threads, {
-              onFailure: () =>
-                uiAlert(h, {
-                  description: tr.t("InboxList.loadFailed"),
-                  variant: "destructive",
-                }),
-              onInitial: () => uiSkeleton(h, "h-24 w-full"),
-              onSuccess: ({ value }) => {
-                const { items } = value;
-
-                return items.length === 0
-                  ? uiEmptyState(h, { title: tr.t("InboxList.noComments") })
-                  : uiListFrame(
-                      h,
-                      ...items.map((thread) => {
-                        const channelLabel = channelLabelOf(
-                          thread.socialAccountId,
-                          thread.platform,
-                        );
-                        const isSelected =
-                          h.props.activeKind === "comment" && h.props.activeId === thread.threadId;
-
-                        return h.a
-                          .key(thread.threadId)
-                          .attr(
-                            "href",
-                            localizePath(`/${ws}/inbox/${thread.threadId}`, h.props.locale),
-                          )
-                          .class(
-                            isSelected
-                              ? "flex flex-col gap-1 bg-muted/60 px-3 py-2.5 text-sm"
-                              : "flex flex-col gap-1 px-3 py-2.5 text-sm hover:bg-muted/40",
-                          )
-                          .children(
-                            h.div
-                              .class("flex items-center justify-between gap-2")
-                              .children(
-                                h.span
-                                  .class(
-                                    "inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground",
-                                  )
-                                  .children(
-                                    platformMark(h, thread.platform, "size-3.5 shrink-0"),
-                                    h.span
-                                      .class("truncate")
-                                      .children(
-                                        tr.t("Inbox.row.thread", { channel: channelLabel }),
-                                      ),
-                                  ),
-                              ),
-                            h.div
-                              .class(
-                                "flex items-center justify-between gap-2 text-xs text-muted-foreground",
-                              )
-                              .children(
-                                h.span(
-                                  tr.t("Inbox.row.counts", {
-                                    comments: thread.comments,
-                                    unanswered: thread.unanswered,
-                                  }),
-                                ),
-                                thread.unanswered > 0 &&
-                                  uiBadge(h, String(thread.unanswered), "default"),
-                              ),
-                          );
-                      }),
-                    );
-              },
-            });
+                        more._tag === "Available" &&
+                          h.div.class("flex justify-center pt-2").children(
+                            uiButton(h, {
+                              onPress: InboxMsg.ClickedLoadMoreThreads(),
+                              size: "xs",
+                              variant: "outline",
+                            }).children(tr.t("InboxList.showMore")),
+                          ),
+                      ),
+              }),
+            );
           },
           tabs: [
             { label: tr.t("InboxList.comments"), value: "comments" },
@@ -1102,53 +1813,6 @@ export const InboxPage = Html.component({
           value: model.tab,
         }),
       ),
-      // Right detail pane
-      h.div.class("flex flex-col overflow-y-auto p-6").children(
-        h.props.activeId === null
-          ? uiEmptyState(h, {
-              description: tr.t("InboxList.nothingOpenHint"),
-              title: tr.t("InboxList.nothingOpen"),
-            })
-          : h.props.activeKind === "comment"
-            ? InboxThreadDetail(h, {
-                key: `thread-${h.props.activeId}`,
-                props: {
-                  channelLabel:
-                    activeThread !== null
-                      ? channelLabelOf(activeThread.socialAccountId, activeThread.platform)
-                      : tr.t("Inbox.comment.somePlatform"),
-                  locale: h.props.locale,
-                  socialAccountId: activeThread?.socialAccountId ?? null,
-                  threadId: h.props.activeId,
-                },
-              })
-            : h.props.activeKind === "message"
-              ? InboxConversationDetail(h, {
-                  key: `conv-${h.props.activeId}`,
-                  props: {
-                    channelLabel:
-                      activeConversation !== null
-                        ? channelLabelOf(
-                            activeConversation.socialAccountId,
-                            activeConversation.platform,
-                          )
-                        : tr.t("Inbox.comment.somePlatform"),
-                    conversationId: h.props.activeId,
-                    locale: h.props.locale,
-                    peopleLabel:
-                      activeConversation !== null
-                        ? peopleLabelOf(activeConversation.participants)
-                        : tr.t("InboxMessages.message.them"),
-                    unread: activeConversation?.unread ?? false,
-                  },
-                })
-              : h.div
-                  .class("flex flex-col gap-3")
-                  .children(
-                    h.h2.class("text-base font-semibold").children(h.props.activeId),
-                    h.p.class("text-xs text-muted-foreground").children(h.props.activeKind),
-                  ),
-      ),
-    );
+    });
   },
 });

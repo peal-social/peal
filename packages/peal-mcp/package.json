@@ -1,7 +1,8 @@
 {
   "name": "peal-mcp",
+  "version": "0.2.0",
   "private": true,
-  "description": "Peal's Model Context Protocol (MCP) server exposing 112 scoped social media publishing, inbox, analytics, media, and ads tools for AI agents.",
+  "description": "Peal's Model Context Protocol (MCP) server with per-provider tool visibility for drafting, scheduling, publishing, reading analytics, and managing the inbox across social platforms.",
   "keywords": [
     "peal",
     "mcp",
@@ -31,7 +32,6 @@
     "peal-domain-social-accounts": "workspace:*",
     "peal-domain-ads": "workspace:*",
     "peal-domain-analytics": "workspace:*",
-    "peal-domain-assistant": "workspace:*",
     "peal-domain-audit-logs": "workspace:*",
     "peal-domain-automations": "workspace:*",
     "peal-domain-blogs": "workspace:*",

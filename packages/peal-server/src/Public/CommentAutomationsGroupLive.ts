@@ -242,28 +242,46 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
       const resolveLinkClicks = Effect.fn(function* (
         texts: ReadonlyArray<string>,
         requestHeaders: Headers.Headers,
+        prefetched?: ReadonlyMap<string, PublicLinkClicks>,
       ): Effect.fn.Return<ReadonlyArray<PublicLinkClicks>> {
         const codes = extractShortCodes(shortLinkBase, texts);
         if (codes.length === 0) return [];
-        const results: Array<PublicLinkClicks> = [];
-        for (const code of codes) {
-          const state = yield* shortLinks.Clicks.get(code, {
-            headers: atSurface("api", requestHeaders),
-          }).pipe(Effect.orElseSucceed(() => null));
-          if (state === null || state.workspaceId === null) continue;
-          const total = Object.values(state.days).reduce((sum, count) => sum + count, 0);
-          results.push({
-            code,
-            shortUrl: Option.getOrNull(Option.map(shortLinkBase, (url) => shortUrlOf(url, code))),
-            clicks: total,
+        if (prefetched !== undefined) {
+          return codes.flatMap((code) => {
+            const hit = prefetched.get(code);
+            return hit === undefined ? [] : [hit];
           });
         }
-        return results;
+        const entries = yield* Effect.forEach(
+          codes,
+          (code) =>
+            shortLinks.Clicks.get(code, {
+              headers: atSurface("api", requestHeaders),
+            }).pipe(
+              Effect.orElseSucceed(() => null),
+              Effect.map((state): ReadonlyArray<PublicLinkClicks> => {
+                if (state === null || state.workspaceId === null) return [];
+                const total = Object.values(state.days).reduce((sum, count) => sum + count, 0);
+                return [
+                  {
+                    code,
+                    shortUrl: Option.getOrNull(
+                      Option.map(shortLinkBase, (url) => shortUrlOf(url, code)),
+                    ),
+                    clicks: total,
+                  },
+                ];
+              }),
+            ),
+          { concurrency: 8 },
+        );
+        return entries.flat();
       });
 
       const fromRow = Effect.fn(function* (
         row: AutomationRow,
         requestHeaders: Headers.Headers,
+        prefetched?: ReadonlyMap<string, PublicLinkClicks>,
       ): Effect.fn.Return<PublicAutomation> {
         const dm = row.dm ?? null;
         const commentReply =
@@ -278,6 +296,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
         const linkClicks = yield* resolveLinkClicks(
           templateTextsOf(dm, commentReply),
           requestHeaders,
+          prefetched,
         );
         return {
           id: row.automationId,
@@ -413,7 +432,21 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
               }
               return true;
             });
-            const items = yield* Effect.forEach(filtered, (row) => fromRow(row, request.headers));
+            const allTexts = filtered.flatMap((row) => {
+              const dm = row.dm ?? null;
+              const commentReply =
+                row.commentReply !== undefined
+                  ? row.commentReply
+                  : row.reply !== ""
+                    ? { variations: [row.reply] }
+                    : null;
+              return templateTextsOf(dm, commentReply);
+            });
+            const resolvedClicks = yield* resolveLinkClicks(allTexts, request.headers);
+            const clicksByCode = new Map(resolvedClicks.map((entry) => [entry.code, entry]));
+            const items = yield* Effect.forEach(filtered, (row) =>
+              fromRow(row, request.headers, clicksByCode),
+            );
             return { items };
           }),
         )

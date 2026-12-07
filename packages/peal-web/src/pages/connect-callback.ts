@@ -25,7 +25,7 @@ import { chooseAccounts, completeConnect, ConnectOptionSchema } from "#channels/
 import { forgetConnection, pendingWorkspace } from "#channels/pending-connection.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { plainFrame } from "#pages/shell.ts";
-import { AppRoute, localizePath } from "#routes.ts";
+import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
 
 // ---------------------------------------------------------------------------
 // Social Account OAuth Callback & Multi-Account Picker
@@ -232,9 +232,10 @@ export const PlatformConnectCallbackPage = Html.component({
       }),
     Connected: ($, { workspaceId }) =>
       $.run(
-        Router.push(AppRoute, AppRoute.WorkspaceChannels({ params: { workspaceId } })).pipe(
-          Command.asNoop,
-        ),
+        Router.push(
+          AppRoute,
+          localizedRouteOf(AppRoute.WorkspaceChannels({ params: { workspaceId } }), $.props.locale),
+        ).pipe(Command.asNoop),
       ),
     Failed: ($, { message, workspaceId }) =>
       $.evolve({
@@ -345,9 +346,7 @@ export const PlatformConnectCallbackPage = Html.component({
 
               return h.div
                 .key(opt.platformAccountId)
-                .class(
-                  "flex items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm",
-                )
+                .class("hairline flex items-center gap-3 rounded-card px-3 py-2.5 text-sm")
                 .children(
                   uiCheckbox(h, {
                     checked,
@@ -563,9 +562,10 @@ export const AdsConnectCallbackPage = Html.component({
   update: {
     Connected: ($, { workspaceId }) =>
       $.run(
-        Router.push(AppRoute, AppRoute.WorkspaceAds({ params: { workspaceId } })).pipe(
-          Command.asNoop,
-        ),
+        Router.push(
+          AppRoute,
+          localizedRouteOf(AppRoute.WorkspaceAds({ params: { workspaceId } }), $.props.locale),
+        ).pipe(Command.asNoop),
       ),
     Failed: ($, { message, workspaceId }) =>
       $.evolve({
@@ -700,9 +700,7 @@ export const AdsConnectCallbackPage = Html.component({
 
               return h.div
                 .key(acc.networkAccountId)
-                .class(
-                  "flex items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm",
-                )
+                .class("hairline flex items-center gap-3 rounded-card px-3 py-2.5 text-sm")
                 .children(
                   uiCheckbox(h, {
                     checked,

@@ -10,6 +10,7 @@ import * as Layer from "effect/Layer";
 import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
+import { providerHeader } from "peal-mcp/PealMcp";
 import { rpcPaths, servePeal } from "../src/Http.ts";
 import { pealInMemory } from "../src/PealLive.ts";
 import { browser, join, keyOf, openWorkspace } from "./accounts.ts";
@@ -99,7 +100,7 @@ const mcp = (body: object, headers: Record<string, string>) =>
 /** The same command through an MCP tool call, after the session's handshake. */
 const throughMcp = (actor: Record<string, string>, requestId: string, byDefault: boolean) =>
   Effect.gen(function* () {
-    const headers = forged(actor, requestId);
+    const headers = { ...forged(actor, requestId), [providerHeader]: "full" };
     const init = yield* mcp(
       {
         jsonrpc: "2.0",

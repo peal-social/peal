@@ -68,7 +68,7 @@ describe("the sandbox's routes", () => {
       ],
       [
         "sandbox.peal.social",
-        String.raw`^/+(api/|\.well-known/oauth-)`,
+        String.raw`^/+(api/|\.well-known/(?:oauth-|openid-configuration|openai-apps-challenge))`,
         "http://api:3000",
         "app-aud",
       ],
@@ -91,7 +91,12 @@ describe("production's routes", () => {
       ["app.peal.social", "(?i)^/+api/+auth/+admin(/|$)", "http://api:3000", "admin-aud"],
       ["app.peal.social", "(?i)^/+api/+admin(/|$)", "http://api:3000", "admin-aud"],
       ["app.peal.social", "(?i)^/+((en|fr)/+)?admin(/|$)", "http://web:3001", "admin-aud"],
-      ["app.peal.social", String.raw`^/+(api/|\.well-known/oauth-)`, "http://api:3000", "-"],
+      [
+        "app.peal.social",
+        String.raw`^/+(api/|\.well-known/(?:oauth-|openid-configuration|openai-apps-challenge))`,
+        "http://api:3000",
+        "-",
+      ],
       ["app.peal.social", "*", "http://web:3001", "-"],
       ["peal.social", "^/+pulse/+site/", "http://web:3001", "-"],
       ["docs.peal.social", "^/+pulse/+site/", "http://web:3001", "-"],
@@ -206,7 +211,10 @@ describe("the sandbox's routes at the App stack", () => {
     const serviceOf = (hostname: string, path?: string) =>
       rules.find((rule) => rule.hostname === hostname && rule.path === path)?.service;
     assert.strictEqual(
-      serviceOf("sandbox.peal.social", String.raw`^/+(api/|\.well-known/oauth-)`),
+      serviceOf(
+        "sandbox.peal.social",
+        String.raw`^/+(api/|\.well-known/(?:oauth-|openid-configuration|openai-apps-challenge))`,
+      ),
       "http://api:3000",
     );
     assert.strictEqual(serviceOf("sandbox.peal.social"), "http://web:3001");

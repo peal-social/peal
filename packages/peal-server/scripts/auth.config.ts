@@ -26,6 +26,8 @@ export const auth = betterAuth({
       signUp: "open",
       staffTwoStep: false,
       dynamicClientRegistration: true,
+      mcpAllowedOrigins: [],
+      openaiAppsChallenge: Option.none(),
       captcha: Option.none(),
       google: Option.none(),
       oidc: Option.none(),

@@ -653,7 +653,7 @@ export const uiCtaBand = <Msg>(
             h.a
               .attr("href", options.primaryAction.href)
               .class(
-                "bg-white text-[#0c0a09] hover:bg-white/90 inline-flex h-9.5 items-center justify-center rounded-lg px-4 text-sm font-medium transition-colors",
+                "bg-white text-field-ink hover:bg-white/90 inline-flex h-9.5 items-center justify-center rounded-lg px-4 text-sm font-medium transition-colors",
               )
               .children(options.primaryAction.label),
             options.secondaryAction !== undefined &&

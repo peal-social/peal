@@ -2,13 +2,15 @@ import { Effect, Option, Redacted, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Plus, Power, RefreshCw, Trash2 } from "lucide";
+import { Pencil, Plus, Power, RefreshCw, Trash2 } from "lucide";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { Label, maxLabelLength } from "peal-domain-social-accounts/Account/Profile";
 import { Login, Platform as ChannelPlatformSchema } from "peal-domain-social-accounts/Platform";
 import type { Platform as ChannelPlatform } from "peal-domain-social-accounts/Platform";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { icon } from "peal-ui/effect/icon";
+import { uiAlertDialog, uiDialog } from "peal-ui/effect/overlays";
 import {
   labelClasses,
   uiAlert,
@@ -19,9 +21,14 @@ import {
   uiLinkButton,
   uiListFrame,
   uiSkeleton,
+  uiStatusDot,
+  uiToggleGroup,
 } from "peal-ui/effect/primitives";
+import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
+import { loadAnew } from "#app-context.ts";
+import { viewOfChannel } from "#channels/channel-filter.ts";
 import { channelTitle } from "#channels/channel-name.ts";
 import { channelErrorOf } from "#channels/channel-refusal.ts";
 import {
@@ -32,30 +39,44 @@ import {
 } from "#channels/connect-api.ts";
 import { rememberConnection } from "#channels/pending-connection.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { AppRoute, localizePath } from "#routes.ts";
+import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
 
 // ---------------------------------------------------------------------------
 // Channels List Page (live SocialAccountsUI.Roster stream query)
 // ---------------------------------------------------------------------------
 
-const ChannelAction = Schema.Struct({
-  accountId: Schema.String,
-  kind: Schema.Literals(["disable", "disconnect", "enable"]),
-});
+const ChannelViewFilter = Schema.Literals(["all", "attention", "off"]);
+
+const ChannelAction = Schema.Union([
+  Schema.TaggedStruct("Disable", { accountId: Schema.String }),
+  Schema.TaggedStruct("Disconnect", { accountId: Schema.String }),
+  Schema.TaggedStruct("Enable", { accountId: Schema.String }),
+  Schema.TaggedStruct("Rename", { accountId: Schema.String, label: Schema.NullOr(Schema.String) }),
+]);
 
 const ChannelFailure = Schema.Union([
   SocialAccountsUI.DisableAccount.error,
   SocialAccountsUI.EnableAccount.error,
   SocialAccountsUI.DisconnectAccount.error,
+  SocialAccountsUI.RenameAccount.error,
 ]);
 
 const ChannelsMsg = UiSchema.TaggedEnum({
-  ClickedDisconnect: { accountId: Schema.String },
+  ChangedRenameLabel: { value: Schema.String },
+  ChangedSearch: { value: Schema.String },
+  ChangedView: { view: ChannelViewFilter },
+  ClickedClearRename: {},
+  ClickedConfirmDisconnect: {},
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryRead: {},
+  ClickedSaveRename: {},
   ClickedToggle: { accountId: Schema.String, enabled: Schema.Boolean },
+  ClosedDisconnectDialog: {},
+  ClosedRenameDialog: {},
   CommandDone: {},
   CommandFailed: { action: ChannelAction, failure: ChannelFailure },
+  OpenedRenameDialog: { accountId: Schema.String, currentLabel: Schema.NullOr(Schema.String) },
+  RequestedDisconnect: { accountId: Schema.String },
 });
 
 const retryRosterCmd = Command.make(
@@ -64,12 +85,15 @@ const retryRosterCmd = Command.make(
   ({ workspaceId }) => SocialAccountsUI.Roster.invalidate({ key: WorkspaceId.make(workspaceId) }),
 );
 
+const decodeLabel = Schema.decodeOption(Label);
+
 const runChannelAction = (action: typeof ChannelAction.Type, commandId?: string) => {
   const accountId = SocialAccountId.make(action.accountId);
+  const idPart = commandId !== undefined ? { commandId } : {};
 
-  if (action.kind === "disconnect") {
+  if (action._tag === "Disconnect") {
     return SocialAccountsUI.DisconnectAccount.make({
-      commandId,
+      ...idPart,
       input: { accountId },
     }).pipe(
       Command.match({
@@ -79,10 +103,25 @@ const runChannelAction = (action: typeof ChannelAction.Type, commandId?: string)
     );
   }
 
-  if (action.kind === "disable") {
+  if (action._tag === "Disable") {
     return SocialAccountsUI.DisableAccount.make({
-      commandId,
+      ...idPart,
       input: { accountId },
+    }).pipe(
+      Command.match({
+        onFailure: (failure) => ChannelsMsg.CommandFailed({ action, failure }),
+        onSuccess: () => ChannelsMsg.CommandDone(),
+      }),
+    );
+  }
+
+  if (action._tag === "Rename") {
+    const trimmed = action.label === null ? "" : action.label.trim();
+    const parsedLabel = trimmed === "" ? null : Option.getOrNull(decodeLabel(trimmed));
+
+    return SocialAccountsUI.RenameAccount.make({
+      ...idPart,
+      input: { accountId, label: parsedLabel },
     }).pipe(
       Command.match({
         onFailure: (failure) => ChannelsMsg.CommandFailed({ action, failure }),
@@ -92,7 +131,7 @@ const runChannelAction = (action: typeof ChannelAction.Type, commandId?: string)
   }
 
   return SocialAccountsUI.EnableAccount.make({
-    commandId,
+    ...idPart,
     input: { accountId },
   }).pipe(
     Command.match({
@@ -105,8 +144,13 @@ const runChannelAction = (action: typeof ChannelAction.Type, commandId?: string)
 export const ChannelsPage = Html.component({
   message: ChannelsMsg,
   model: Schema.Struct({
+    confirmDisconnectId: Schema.NullOr(Schema.String),
     failedAction: Schema.NullOr(ChannelAction),
     failure: Schema.NullOr(ChannelFailure),
+    renameAccountId: Schema.NullOr(Schema.String),
+    renameLabel: Schema.String,
+    search: Schema.String,
+    view: ChannelViewFilter,
   }),
   name: "ChannelsPage",
   props: Schema.Struct({
@@ -120,12 +164,46 @@ export const ChannelsPage = Html.component({
     },
   },
 }).make({
-  init: () => ({ failedAction: null, failure: null }),
+  init: () => ({
+    confirmDisconnectId: null,
+    failedAction: null,
+    failure: null,
+    renameAccountId: null,
+    renameLabel: "",
+    search: "",
+    view: "all",
+  }),
   update: {
-    ClickedDisconnect: ($, { accountId }) =>
-      $.evolve({ failedAction: null, failure: null }).run(
-        runChannelAction({ accountId, kind: "disconnect" }),
-      ),
+    ChangedRenameLabel: ($, { value }) => $.evolve({ renameLabel: value }),
+    ChangedSearch: ($, { value }) => $.evolve({ search: value }),
+    ChangedView: ($, { view }) => $.evolve({ view }),
+    ClickedClearRename: ($) => {
+      const accountId = $.model.renameAccountId;
+
+      if (accountId === null) {
+        return $.model;
+      }
+
+      return $.evolve({
+        failedAction: null,
+        failure: null,
+        renameAccountId: null,
+        renameLabel: "",
+      }).run(runChannelAction({ _tag: "Rename", accountId, label: null }));
+    },
+    ClickedConfirmDisconnect: ($) => {
+      const accountId = $.model.confirmDisconnectId;
+
+      if (accountId === null) {
+        return $.model;
+      }
+
+      return $.evolve({
+        confirmDisconnectId: null,
+        failedAction: null,
+        failure: null,
+      }).run(runChannelAction({ _tag: "Disconnect", accountId }));
+    },
     ClickedRetryCommand: ($, { commandId }) =>
       $.model.failedAction === null
         ? $.model
@@ -134,12 +212,49 @@ export const ChannelsPage = Html.component({
           ),
     ClickedRetryRead: ($) =>
       $.run(retryRosterCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
+    ClickedSaveRename: ($) => {
+      const accountId = $.model.renameAccountId;
+
+      if (accountId === null) {
+        return $.model;
+      }
+
+      const trimmed = $.model.renameLabel.trim();
+
+      if (
+        trimmed.length > maxLabelLength ||
+        (trimmed !== "" && Option.isNone(decodeLabel(trimmed)))
+      ) {
+        return $.model;
+      }
+
+      return $.evolve({
+        failedAction: null,
+        failure: null,
+        renameAccountId: null,
+        renameLabel: "",
+      }).run(
+        runChannelAction({
+          _tag: "Rename",
+          accountId,
+          label: trimmed === "" ? null : trimmed,
+        }),
+      );
+    },
     ClickedToggle: ($, { accountId, enabled }) =>
       $.evolve({ failedAction: null, failure: null }).run(
-        runChannelAction({ accountId, kind: enabled ? "disable" : "enable" }),
+        runChannelAction({ _tag: enabled ? "Disable" : "Enable", accountId }),
       ),
+    ClosedDisconnectDialog: ($) => $.evolve({ confirmDisconnectId: null }),
+    ClosedRenameDialog: ($) => $.evolve({ renameAccountId: null, renameLabel: "" }),
     CommandDone: ($) => $.evolve({ failedAction: null, failure: null }),
     CommandFailed: ($, { action, failure }) => $.evolve({ failedAction: action, failure }),
+    OpenedRenameDialog: ($, { accountId, currentLabel }) =>
+      $.evolve({
+        renameAccountId: accountId,
+        renameLabel: currentLabel ?? "",
+      }),
+    RequestedDisconnect: ($, { accountId }) => $.evolve({ confirmDisconnectId: accountId }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -147,150 +262,331 @@ export const ChannelsPage = Html.component({
     const snapshot = AsyncResult.value(h.queries.roster);
     const readFailure = readFailureOf(h.queries.roster);
 
-    return h.div.class("mx-auto flex max-w-4xl flex-col gap-4 p-6").children(
-      model.failure !== null &&
-        commandFailureAlert(h, model.failure, {
-          locale: h.props.locale,
-          onRetry: (commandId) => ChannelsMsg.ClickedRetryCommand({ commandId }),
-          tr,
-          workspaceId: h.props.workspaceId,
+    const allAccounts = Option.match(snapshot, {
+      onNone: () => [],
+      onSome: ({ state }) =>
+        Option.match(state, {
+          onNone: () => [],
+          onSome: (s) =>
+            Object.entries(s.accounts).map(([socialAccountId, info]) => ({
+              ...info,
+              socialAccountId,
+            })),
         }),
-      h.div
-        .class("flex items-center justify-between gap-2")
-        .children(
-          h.div.children(
-            h.queries.roster.waiting && uiBadge(h, tr.t("ChannelsPage.reconnecting"), "outline"),
-          ),
-          uiLinkButton(h, { href: newHref, size: "sm" }).children(
-            icon(h, Plus, "size-3.5"),
-            tr.t("ChannelsPage.list.newChannel"),
-          ),
-        ),
-      Option.match(snapshot, {
-        onNone: () =>
-          AsyncResult.isFailure(h.queries.roster)
-            ? readFailureAlert(h, readFailure, {
-                fallbackKey: "ChannelsPage.loadFailed",
-                locale: h.props.locale,
-                onRetry: ChannelsMsg.ClickedRetryRead(),
-                tr,
-                workspaceId: h.props.workspaceId,
-              })
-            : h.div
-                .class("flex flex-col gap-2")
-                .children(uiSkeleton(h, "h-14 w-full"), uiSkeleton(h, "h-14 w-full")),
-        onSome: ({ state }) => {
-          const accounts = Option.match(state, {
-            onNone: () => [],
-            onSome: (s) =>
-              Object.entries(s.accounts).map(([socialAccountId, info]) => ({
-                ...info,
-                socialAccountId,
-              })),
-          });
+    });
 
-          return h.div.class("flex flex-col gap-3").children(
-            AsyncResult.isFailure(h.queries.roster) &&
-              readFailureAlert(h, readFailure, {
-                fallbackKey: "ChannelsPage.loadFailed",
-                locale: h.props.locale,
-                onRetry: ChannelsMsg.ClickedRetryRead(),
-                tr,
-                workspaceId: h.props.workspaceId,
-              }),
-            accounts.length === 0
-              ? uiEmptyState(h, {
-                  action: uiLinkButton(h, { href: newHref, size: "sm" }).children(
-                    icon(h, Plus, "size-3.5"),
-                    tr.t("WorkspaceHome.channels.connect"),
+    const connectedCount = Option.isSome(snapshot) ? allAccounts.length : null;
+    const renameTarget =
+      model.renameAccountId !== null
+        ? (allAccounts.find((a) => a.socialAccountId === model.renameAccountId) ?? null)
+        : null;
+    const disconnectTarget =
+      model.confirmDisconnectId !== null
+        ? (allAccounts.find((a) => a.socialAccountId === model.confirmDisconnectId) ?? null)
+        : null;
+    const renameTooLong = model.renameLabel.trim().length > maxLabelLength;
+
+    return h.div.class("flex min-h-0 flex-1 flex-col").children(
+      uiViewBar(h, {
+        left: [
+          uiToggleGroup(h, {
+            ariaLabel: tr.t("ChannelsPage.list.views"),
+            items: [
+              { label: tr.t("ChannelsPage.list.view", { view: "all" }), value: "all" },
+              { label: tr.t("ChannelsPage.list.view", { view: "attention" }), value: "attention" },
+              { label: tr.t("ChannelsPage.list.view", { view: "off" }), value: "off" },
+            ],
+            key: "channels-view-tabs",
+            onChange: (values) => {
+              const next = values[0];
+
+              return ChannelsMsg.ChangedView({
+                view: next === "attention" || next === "off" ? next : "all",
+              });
+            },
+            value: [model.view],
+            variant: "pill",
+          }),
+          uiInput(h, {
+            ariaLabel: tr.t("ChannelsPage.catalogue.search"),
+            className: "h-7 w-44 shrink-0 rounded-full",
+            onUpdate: (value) => ChannelsMsg.ChangedSearch({ value }),
+            placeholder: tr.t("ChannelsPage.catalogue.searchPlaceholder"),
+            size: "search",
+            type: "search",
+            value: model.search,
+          }),
+          h.queries.roster.waiting && Option.isNone(snapshot)
+            ? uiBadge(h, tr.t("ChannelsPage.reconnecting"), "outline")
+            : h.span
+                .class(
+                  "hidden items-center gap-1.5 text-ui-xs font-medium tabular-nums text-ink-muted sm:inline-flex",
+                )
+                .children(
+                  uiStatusDot(
+                    h,
+                    connectedCount !== null && connectedCount > 0 ? "success" : "neutral",
                   ),
-                  description: tr.t("ChannelsPage.connectDescription"),
-                  title: tr.t("ChannelsPage.empty"),
-                })
-              : uiListFrame(
-                  h,
-                  ...accounts.map((acc) => {
-                    const isEnabled = acc.status === "active";
-                    const title = channelTitle(acc);
-                    const platformLabel = tr.t("ChannelsPage.platform", {
-                      platform: acc.platform,
-                    });
-                    const reconnectHref = localizePath(
-                      `/${h.props.workspaceId}/channels/new/${encodeURIComponent(acc.platform)}?reconnect=${encodeURIComponent(acc.socialAccountId)}`,
-                      h.props.locale,
-                    );
-
-                    return h.div
-                      .key(acc.socialAccountId)
-                      .class("flex items-center justify-between gap-3 px-4 py-3")
-                      .children(
-                        h.div
-                          .class("min-w-0 flex-1")
-                          .children(
-                            h.div
-                              .class("flex flex-wrap items-center gap-2")
-                              .children(
-                                platformMark(h, acc.platform, "size-4 shrink-0"),
-                                h.span
-                                  .class("truncate font-medium text-foreground")
-                                  .children(title),
-                                uiBadge(h, platformLabel, "secondary"),
-                                acc.reconnectNeeded &&
-                                  uiBadge(
-                                    h,
-                                    tr.t("ChannelsPage.status.refreshNeeded"),
-                                    "destructive",
-                                  ),
-                                uiBadge(
-                                  h,
-                                  isEnabled
-                                    ? tr.t("ChannelsPage.status.active")
-                                    : tr.t("ChannelsPage.status.disabled"),
-                                  isEnabled ? "outline" : "destructive",
-                                ),
-                              ),
-                            acc.handle !== null &&
-                              acc.handle !== title &&
-                              h.p
-                                .class("truncate text-xs text-muted-foreground")
-                                .children(acc.handle),
-                          ),
-                        h.div.class("flex shrink-0 items-center gap-1.5").children(
-                          h.a
-                            .attr("href", reconnectHref)
-                            .attr(
-                              "aria-label",
-                              `${tr.t("ChannelsPage.reconnect")} ${title} on ${platformLabel}`,
-                            )
-                            .class(
-                              "inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/50",
-                            )
-                            .children(icon(h, RefreshCw, "size-3"), tr.t("ChannelsPage.reconnect")),
-                          uiButton(h, {
-                            ariaLabel: isEnabled
-                              ? tr.t("ChannelsPage.power.off")
-                              : tr.t("ChannelsPage.power.on"),
-                            onPress: ChannelsMsg.ClickedToggle({
-                              accountId: acc.socialAccountId,
-                              enabled: isEnabled,
-                            }),
-                            size: "icon-sm",
-                            variant: "ghost",
-                          }).children(icon(h, Power, "size-3.5")),
-                          uiButton(h, {
-                            ariaLabel: tr.t("ChannelsPage.disconnect"),
-                            onPress: ChannelsMsg.ClickedDisconnect({
-                              accountId: acc.socialAccountId,
-                            }),
-                            size: "icon-sm",
-                            variant: "ghost",
-                          }).children(icon(h, Trash2, "size-3.5")),
-                        ),
-                      );
-                  }),
+                  connectedCount !== null
+                    ? tr.t("ChannelsPage.catalogue.connected", { count: connectedCount })
+                    : tr.t("WorkspaceShell.pages.channels"),
                 ),
-          );
-        },
+        ],
+        right: uiLinkButton(h, {
+          className: "h-7 rounded-full px-3 text-ui-xs",
+          href: newHref,
+          size: "xs",
+          variant: "brand",
+        }).children(icon(h, Plus, "size-3.5"), tr.t("ChannelsPage.list.newChannel")),
+      }),
+      h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-4 p-6").children(
+        model.failure !== null &&
+          commandFailureAlert(h, model.failure, {
+            locale: h.props.locale,
+            onRetry: (commandId) => ChannelsMsg.ClickedRetryCommand({ commandId }),
+            tr,
+            workspaceId: h.props.workspaceId,
+          }),
+        Option.match(snapshot, {
+          onNone: () =>
+            AsyncResult.isFailure(h.queries.roster)
+              ? readFailureAlert(h, readFailure, {
+                  fallbackKey: "ChannelsPage.loadFailed",
+                  locale: h.props.locale,
+                  onRetry: ChannelsMsg.ClickedRetryRead(),
+                  tr,
+                  workspaceId: h.props.workspaceId,
+                })
+              : h.div
+                  .class("flex flex-col gap-2")
+                  .children(uiSkeleton(h, "h-14 w-full"), uiSkeleton(h, "h-14 w-full")),
+          onSome: () => {
+            const q = model.search.trim().toLowerCase();
+            const filtered = allAccounts.filter((acc) => {
+              if (model.view !== "all" && viewOfChannel(acc) !== model.view) {
+                return false;
+              }
+
+              if (q === "") {
+                return true;
+              }
+
+              const title = channelTitle(acc).toLowerCase();
+              const platformLabel = tr
+                .t("ChannelsPage.platform", { platform: acc.platform })
+                .toLowerCase();
+
+              return (
+                title.includes(q) ||
+                acc.handle.toLowerCase().includes(q) ||
+                platformLabel.includes(q) ||
+                acc.platform.toLowerCase().includes(q)
+              );
+            });
+
+            return h.div.class("flex flex-col gap-3").children(
+              AsyncResult.isFailure(h.queries.roster) &&
+                readFailureAlert(h, readFailure, {
+                  fallbackKey: "ChannelsPage.loadFailed",
+                  locale: h.props.locale,
+                  onRetry: ChannelsMsg.ClickedRetryRead(),
+                  tr,
+                  workspaceId: h.props.workspaceId,
+                }),
+              filtered.length === 0
+                ? uiEmptyState(h, {
+                    ...(allAccounts.length === 0
+                      ? {
+                          action: uiLinkButton(h, {
+                            className: "rounded-full",
+                            href: newHref,
+                            size: "sm",
+                            variant: "brand",
+                          }).children(
+                            icon(h, Plus, "size-3.5"),
+                            tr.t("WorkspaceHome.channels.connect"),
+                          ),
+                        }
+                      : {}),
+                    description:
+                      allAccounts.length === 0
+                        ? tr.t("ChannelsPage.connectDescription")
+                        : tr.t("ChannelsPage.list.viewText", { view: model.view }),
+                    title:
+                      allAccounts.length === 0
+                        ? tr.t("ChannelsPage.empty")
+                        : tr.t("ChannelsPage.list.noMatchTitle"),
+                  })
+                : uiListFrame(
+                    h,
+                    ...filtered.map((acc) => {
+                      const isPending = acc.status === "pending";
+                      const isEnabled = acc.status !== "disabled";
+                      const title = channelTitle(acc);
+                      const platformLabel = tr.t("ChannelsPage.platform", {
+                        platform: acc.platform,
+                      });
+                      const reconnectHref = localizePath(
+                        `/${h.props.workspaceId}/channels/new/${encodeURIComponent(acc.platform)}?reconnect=${encodeURIComponent(acc.socialAccountId)}`,
+                        h.props.locale,
+                      );
+
+                      return h.div
+                        .key(acc.socialAccountId)
+                        .class(
+                          "flex items-center justify-between gap-3 px-4 py-3 transition-colors duration-150 hover:bg-surface-2/60",
+                        )
+                        .children(
+                          h.div
+                            .class("min-w-0 flex-1")
+                            .children(
+                              h.div
+                                .class("flex flex-wrap items-center gap-2")
+                                .children(
+                                  platformMark(h, acc.platform, "size-4 shrink-0"),
+                                  h.span
+                                    .class("truncate text-ui font-medium text-foreground")
+                                    .children(title),
+                                  uiBadge(h, platformLabel, "secondary"),
+                                  acc.reconnectNeeded &&
+                                    uiBadge(
+                                      h,
+                                      tr.t("ChannelsPage.status.refreshNeeded"),
+                                      "destructive",
+                                    ),
+                                  isPending &&
+                                    uiBadge(h, tr.t("ChannelsPage.status.pending"), "secondary"),
+                                  !isEnabled &&
+                                    uiBadge(h, tr.t("ChannelsPage.status.disabled"), "destructive"),
+                                ),
+                              acc.handle !== null &&
+                                acc.handle !== title &&
+                                h.p
+                                  .class("truncate text-ui-xs text-ink-tertiary")
+                                  .children(acc.handle),
+                            ),
+                          h.div.class("flex shrink-0 items-center gap-1.5").children(
+                            !isPending &&
+                              h.a
+                                .attr("href", reconnectHref)
+                                .attr(
+                                  "aria-label",
+                                  `${tr.t("ChannelsPage.reconnect")} ${title} on ${platformLabel}`,
+                                )
+                                .class(
+                                  "hairline inline-flex h-7 items-center gap-1.5 rounded-full bg-surface-2/70 px-2.5 text-ui-xs font-medium text-ink-muted transition-colors duration-150 hover:bg-surface-3 hover:text-foreground",
+                                )
+                                .children(
+                                  icon(h, RefreshCw, "size-3"),
+                                  tr.t("ChannelsPage.reconnect"),
+                                ),
+                            uiButton(h, {
+                              ariaLabel: tr.t("ChannelsPage.rename.account", {
+                                handle: acc.handle,
+                              }),
+                              disabled: isPending,
+                              onPress: ChannelsMsg.OpenedRenameDialog({
+                                accountId: acc.socialAccountId,
+                                currentLabel: acc.label,
+                              }),
+                              size: "icon-sm",
+                              variant: "ghost",
+                            }).children(icon(h, Pencil, "size-3.5")),
+                            uiButton(h, {
+                              ariaLabel: isEnabled
+                                ? tr.t("ChannelsPage.power.off")
+                                : tr.t("ChannelsPage.power.on"),
+                              disabled: isPending,
+                              onPress: ChannelsMsg.ClickedToggle({
+                                accountId: acc.socialAccountId,
+                                enabled: isEnabled,
+                              }),
+                              size: "icon-sm",
+                              variant: "ghost",
+                            }).children(icon(h, Power, "size-3.5")),
+                            uiButton(h, {
+                              ariaLabel: tr.t("ChannelsPage.disconnect"),
+                              disabled: isPending,
+                              onPress: ChannelsMsg.RequestedDisconnect({
+                                accountId: acc.socialAccountId,
+                              }),
+                              size: "icon-sm",
+                              variant: "ghost",
+                            }).children(icon(h, Trash2, "size-3.5")),
+                          ),
+                        );
+                    }),
+                  ),
+            );
+          },
+        }),
+      ),
+      uiDialog(h, {
+        closeLabel: tr.t("ChannelsPage.rename.close"),
+        content: h.div.class("flex flex-col gap-2").children(
+          h.label
+            .attr("for", "channel-rename-input")
+            .class(labelClasses)
+            .children(tr.t("ChannelsPage.rename.name")),
+          uiInput(h, {
+            id: "channel-rename-input",
+            onUpdate: (value) => ChannelsMsg.ChangedRenameLabel({ value }),
+            type: "text",
+            value: model.renameLabel,
+          }),
+          h.p
+            .class(renameTooLong ? "text-ui-xs text-destructive" : "text-ui-xs text-ink-tertiary")
+            .children(
+              renameTooLong
+                ? tr.t("ChannelsPage.rename.tooLong", { max: maxLabelLength })
+                : tr.t("ChannelsPage.rename.hint", { max: maxLabelLength }),
+            ),
+        ),
+        description: tr.t("ChannelsPage.rename.description"),
+        footer: [
+          renameTarget?.label !== null &&
+            renameTarget !== null &&
+            uiButton(h, {
+              className: "rounded-full",
+              onPress: ChannelsMsg.ClickedClearRename(),
+              size: "xs",
+              variant: "ghost",
+            }).children(tr.t("ChannelsPage.rename.clear")),
+          uiButton(h, {
+            className: "rounded-full",
+            onPress: ChannelsMsg.ClosedRenameDialog(),
+            size: "xs",
+            variant: "outline",
+          }).children(tr.t("ChannelsPage.cancel")),
+          uiButton(h, {
+            className: "rounded-full",
+            disabled: renameTooLong,
+            onPress: ChannelsMsg.ClickedSaveRename(),
+            size: "xs",
+            variant: "brand",
+          }).children(tr.t("ChannelsPage.rename.save")),
+        ],
+        key: "channel-rename-dialog",
+        onClose: () => ChannelsMsg.ClosedRenameDialog(),
+        open: model.renameAccountId !== null,
+        title: tr.t("ChannelsPage.rename.title", {
+          handle: renameTarget?.handle ?? "",
+        }),
+      }),
+      uiAlertDialog(h, {
+        cancelLabel: tr.t("ChannelsPage.cancel"),
+        confirmLabel: tr.t("ChannelsPage.disconnect"),
+        description: tr.t("ChannelsPage.disconnectDescription", {
+          channel: disconnectTarget !== null ? channelTitle(disconnectTarget) : "",
+        }),
+        destructive: true,
+        key: "channel-disconnect-confirm",
+        onCancel: () => ChannelsMsg.ClosedDisconnectDialog(),
+        onConfirm: () => ChannelsMsg.ClickedConfirmDisconnect(),
+        open: model.confirmDisconnectId !== null,
+        title: tr.t("ChannelsPage.disconnectTitle", {
+          channel: disconnectTarget !== null ? channelTitle(disconnectTarget) : "",
+        }),
       }),
     );
   },
@@ -301,24 +597,22 @@ export const ChannelsPage = Html.component({
 // ---------------------------------------------------------------------------
 
 const knownPlatforms: readonly {
-  readonly id: string;
+  readonly id: ChannelPlatform;
   readonly name: string;
 }[] = [
   { id: "bluesky", name: "Bluesky" },
   { id: "facebook", name: "Facebook" },
-  { id: "googleBusinessProfile", name: "Google Business Profile" },
+  { id: "googleBusiness", name: "Google Business Profile" },
   { id: "instagram", name: "Instagram" },
   { id: "linkedin", name: "LinkedIn" },
   { id: "mastodon", name: "Mastodon" },
   { id: "pinterest", name: "Pinterest" },
-  { id: "reddit", name: "Reddit" },
   { id: "snapchat", name: "Snapchat" },
   { id: "threads", name: "Threads" },
   { id: "tiktok", name: "TikTok" },
+  { id: "whatsapp", name: "WhatsApp" },
   { id: "x", name: "X" },
   { id: "youtube", name: "YouTube" },
-  { id: "ghost", name: "Ghost" },
-  { id: "shopify", name: "Shopify" },
   { id: "wordpress", name: "WordPress" },
   { id: "wordpressCom", name: "WordPress.com" },
   { id: "devto", name: "DEV" },
@@ -331,17 +625,22 @@ const knownPlatforms: readonly {
 const decodePlatform = Schema.decodeUnknownOption(ChannelPlatformSchema);
 const decodeLogin = Schema.decodeUnknownOption(Login);
 
-const NewChannelMsg = UiSchema.TaggedEnum({
+const NewChannelSecretMsg = UiSchema.TaggedEnum({
   ChangedIdentifier: { value: Schema.String },
-  ChangedQuery: { value: Schema.String },
   ChangedSecret: { value: Schema.Redacted(Schema.String) },
+  ChangedServer: { value: Schema.String },
+  ConnectFailed: { message: Schema.String },
+  SecretConnected: {},
+  SubmittedSecret: {},
+});
+
+const NewChannelMsg = UiSchema.TaggedEnum({
+  ChangedQuery: { value: Schema.String },
   ChangedServer: { value: Schema.String },
   ClickedOAuthConnect: { login: Schema.NullOr(Schema.String) },
   ConnectablesFailed: { message: Schema.String },
   ConnectablesLoaded: { connectables: Schema.Array(ConnectableSchema) },
   ConnectFailed: { message: Schema.String },
-  SecretConnected: {},
-  SubmittedSecret: {},
 });
 
 const loadConnectablesCmd = Command.make(
@@ -411,7 +710,7 @@ const startOAuthConnectCmd = Command.make(
           });
         },
         onSuccess: (url) => {
-          globalThis.location.assign(url);
+          loadAnew(url);
 
           return NewChannelMsg.ConnectFailed({ message: "" });
         },
@@ -439,7 +738,7 @@ const submitSecretConnectCmd = Command.make(
 
     if (Option.isNone(parsedPlatform)) {
       return Effect.succeed(
-        NewChannelMsg.ConnectFailed({
+        NewChannelSecretMsg.ConnectFailed({
           message: tr.t("ChannelsPage.errors.platformNotSupported"),
         }),
       );
@@ -462,13 +761,13 @@ const submitSecretConnectCmd = Command.make(
         onFailure: (refused) => {
           const key = channelErrorOf(refused.kind, refused.reason);
 
-          return NewChannelMsg.ConnectFailed({
+          return NewChannelSecretMsg.ConnectFailed({
             message: tr.has(`ChannelsPage.errors.${key}`)
               ? tr.t(`ChannelsPage.errors.${key}`)
               : tr.t("ChannelsPage.errors.unknown"),
           });
         },
-        onSuccess: () => NewChannelMsg.SecretConnected(),
+        onSuccess: () => NewChannelSecretMsg.SecretConnected(),
       }),
     );
   },
@@ -512,6 +811,140 @@ const connectPlatformDescription = (
   return tr.t("ChannelsPage.connectDescription");
 };
 
+// Secret-holding leaf so NewChannelPage hydrates cleanly on SSR.
+const NewChannelSecretForm = Html.component({
+  message: NewChannelSecretMsg,
+  model: Schema.Struct({
+    connecting: Schema.Boolean,
+    error: Schema.NullOr(Schema.String),
+    identifier: Schema.String,
+    secret: Schema.Redacted(Schema.String),
+    server: Schema.String,
+  }),
+  name: "NewChannelSecretForm",
+  props: Schema.Struct({
+    locale: Schema.Literals(["en", "fr"]),
+    needsServer: Schema.Boolean,
+    platform: ChannelPlatformSchema,
+    platformDisplayName: Schema.String,
+    rawPlatform: Schema.String,
+    reconnectAccountId: Schema.NullOr(Schema.String),
+    workspaceId: Schema.String,
+  }),
+}).make({
+  init: () => ({
+    connecting: false,
+    error: null,
+    identifier: "",
+    secret: Redacted.make(""),
+    server: "",
+  }),
+  update: {
+    ChangedIdentifier: ($, { value }) => $.evolve({ error: null, identifier: value }),
+    ChangedSecret: ($, { value }) => $.evolve({ error: null, secret: value }),
+    ChangedServer: ($, { value }) => $.evolve({ error: null, server: value }),
+    ConnectFailed: ($, { message }) =>
+      $.evolve({
+        connecting: message === "",
+        error: message === "" ? null : message,
+      }),
+    SecretConnected: ($) =>
+      $.evolve({ connecting: false }).run(
+        Router.push(
+          AppRoute,
+          localizedRouteOf(
+            AppRoute.WorkspaceChannels({ params: { workspaceId: $.props.workspaceId } }),
+            $.props.locale,
+          ),
+        ).pipe(Command.asNoop),
+      ),
+    SubmittedSecret: ($) => {
+      if ($.model.connecting || Redacted.value($.model.secret).trim() === "") {
+        return $.model;
+      }
+
+      return $.evolve({ connecting: true, error: null }).run(
+        submitSecretConnectCmd.make({
+          identifier: $.model.identifier,
+          locale: $.props.locale,
+          platform: $.props.rawPlatform,
+          reconnectAccountId: $.props.reconnectAccountId,
+          secret: $.model.secret,
+          server: $.model.server,
+          workspaceId: $.props.workspaceId,
+        }),
+      );
+    },
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+
+    return h.div.class("flex flex-col gap-3").children(
+      model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
+      h.form
+        .on("submit", () => NewChannelSecretMsg.SubmittedSecret(), { preventDefault: true })
+        .class("hairline rounded-card flex flex-col gap-3 bg-surface-2/45 p-4 shadow-card")
+        .children(
+          h.props.needsServer &&
+            h.div.class("flex flex-col gap-1.5").children(
+              h.label
+                .attr("for", "connect-server")
+                .class(labelClasses)
+                .children(tr.t("ChannelsPage.websiteAddress")),
+              uiInput(h, {
+                id: "connect-server",
+                onUpdate: (value) => NewChannelSecretMsg.ChangedServer({ value }),
+                placeholder: "https://example.com",
+                type: "url",
+                value: model.server,
+              }),
+            ),
+          h.div.class("flex flex-col gap-1.5").children(
+            h.label
+              .attr("for", "connect-identifier")
+              .class(labelClasses)
+              .children(tr.t("ChannelsPage.handle")),
+            uiInput(h, {
+              id: "connect-identifier",
+              onUpdate: (value) => NewChannelSecretMsg.ChangedIdentifier({ value }),
+              type: "text",
+              value: model.identifier,
+            }),
+          ),
+          h.div.class("flex flex-col gap-1.5").children(
+            h.label
+              .attr("for", "connect-secret")
+              .class(labelClasses)
+              .children(tr.t("ChannelsPage.secret.secret", { platform: h.props.platform })),
+            uiInput(h, {
+              id: "connect-secret",
+              onUpdate: (value) =>
+                NewChannelSecretMsg.ChangedSecret({ value: Redacted.make(value) }),
+              required: true,
+              type: "password",
+              value: Redacted.value(model.secret),
+            }),
+          ),
+          h.div.class("pt-1").children(
+            uiButton(h, {
+              className: "rounded-full",
+              disabled: model.connecting || Redacted.value(model.secret).trim() === "",
+              size: "sm",
+              type: "submit",
+              variant: "brand",
+            }).children(
+              model.connecting
+                ? tr.t("ChannelsPage.connecting")
+                : tr.t("ChannelsPage.catalogue.connect", {
+                    platform: h.props.platformDisplayName,
+                  }),
+            ),
+          ),
+        ),
+    );
+  },
+});
+
 export const NewChannelPage = Html.component({
   message: NewChannelMsg,
   model: Schema.Struct({
@@ -519,9 +952,7 @@ export const NewChannelPage = Html.component({
     connectablesLoaded: Schema.Boolean,
     connecting: Schema.Boolean,
     error: Schema.NullOr(Schema.String),
-    identifier: Schema.String,
     query: Schema.String,
-    secret: Schema.Redacted(Schema.String),
     server: Schema.String,
   }),
   name: "NewChannelPage",
@@ -538,15 +969,11 @@ export const NewChannelPage = Html.component({
       connectablesLoaded: false,
       connecting: false,
       error: null,
-      identifier: "",
       query: "",
-      secret: Redacted.make(""),
       server: "",
     }).run(loadConnectablesCmd.make({ locale: $.props.locale })),
   update: {
-    ChangedIdentifier: ($, { value }) => $.evolve({ error: null, identifier: value }),
     ChangedQuery: ($, { value }) => $.evolve({ query: value }),
-    ChangedSecret: ($, { value }) => $.evolve({ error: null, secret: value }),
     ChangedServer: ($, { value }) => $.evolve({ error: null, server: value }),
     ClickedOAuthConnect: ($, { login }) => {
       if ($.model.connecting || $.props.platform === null) {
@@ -572,34 +999,6 @@ export const NewChannelPage = Html.component({
         connecting: message === "",
         error: message === "" ? null : message,
       }),
-    SecretConnected: ($) =>
-      $.evolve({ connecting: false }).run(
-        Router.push(
-          AppRoute,
-          AppRoute.WorkspaceChannels({ params: { workspaceId: $.props.workspaceId } }),
-        ).pipe(Command.asNoop),
-      ),
-    SubmittedSecret: ($) => {
-      if (
-        $.model.connecting ||
-        $.props.platform === null ||
-        Redacted.value($.model.secret).trim() === ""
-      ) {
-        return $.model;
-      }
-
-      return $.evolve({ connecting: true, error: null }).run(
-        submitSecretConnectCmd.make({
-          identifier: $.model.identifier,
-          locale: $.props.locale,
-          platform: $.props.platform,
-          reconnectAccountId: $.props.reconnectAccountId,
-          secret: $.model.secret,
-          server: $.model.server,
-          workspaceId: $.props.workspaceId,
-        }),
-      );
-    },
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -619,6 +1018,7 @@ export const NewChannelPage = Html.component({
       }
 
       const platform = parsedPlatform.value;
+      const platformDisplayName = tr.t("ChannelsPage.platform", { platform });
       const connectable = model.connectables.find((c) => c.platform === platform);
       const logins = connectable?.logins ?? [];
       const isSecret = connectable?.signIn === "secret";
@@ -629,7 +1029,9 @@ export const NewChannelPage = Html.component({
           .class("flex items-center gap-2.5")
           .children(
             platformMark(h, platform, "size-6 shrink-0"),
-            h.h2.class("text-base font-semibold capitalize").children(h.props.platform),
+            h.h2
+              .class("text-base font-semibold capitalize text-foreground")
+              .children(h.props.platform),
           ),
         h.p
           .class("text-sm text-muted-foreground")
@@ -643,61 +1045,18 @@ export const NewChannelPage = Html.component({
             })
           : null,
         model.connectablesLoaded && connectable !== undefined && isSecret
-          ? h.form
-              .on("submit", () => NewChannelMsg.SubmittedSecret(), { preventDefault: true })
-              .class("flex flex-col gap-3")
-              .children(
-                needsServer &&
-                  h.div.class("flex flex-col gap-1.5").children(
-                    h.label
-                      .attr("for", "connect-server")
-                      .class(labelClasses)
-                      .children(tr.t("ChannelsPage.websiteAddress")),
-                    uiInput(h, {
-                      id: "connect-server",
-                      onUpdate: (value) => NewChannelMsg.ChangedServer({ value }),
-                      placeholder: "https://example.com",
-                      type: "url",
-                      value: model.server,
-                    }),
-                  ),
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.label
-                    .attr("for", "connect-identifier")
-                    .class(labelClasses)
-                    .children(tr.t("ChannelsPage.handle")),
-                  uiInput(h, {
-                    id: "connect-identifier",
-                    onUpdate: (value) => NewChannelMsg.ChangedIdentifier({ value }),
-                    type: "text",
-                    value: model.identifier,
-                  }),
-                ),
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.label
-                    .attr("for", "connect-secret")
-                    .class(labelClasses)
-                    .children(tr.t("ChannelsPage.secret.secret", { platform })),
-                  uiInput(h, {
-                    id: "connect-secret",
-                    onUpdate: (value) =>
-                      NewChannelMsg.ChangedSecret({ value: Redacted.make(value) }),
-                    required: true,
-                    type: "password",
-                    value: Redacted.value(model.secret),
-                  }),
-                ),
-                uiButton(h, {
-                  disabled: model.connecting || Redacted.value(model.secret).trim() === "",
-                  type: "submit",
-                }).children(
-                  model.connecting
-                    ? tr.t("ChannelsPage.connecting")
-                    : tr.t("ChannelsPage.catalogue.connect", {
-                        platform: tr.t("ChannelsPage.platform", { platform }),
-                      }),
-                ),
-              )
+          ? NewChannelSecretForm(h, {
+              key: `channel-secret-${h.props.workspaceId}-${h.props.platform}`,
+              props: {
+                locale: h.props.locale,
+                needsServer,
+                platform,
+                platformDisplayName,
+                rawPlatform: h.props.platform,
+                reconnectAccountId: h.props.reconnectAccountId,
+                workspaceId: h.props.workspaceId,
+              },
+            })
           : null,
         model.connectablesLoaded && connectable !== undefined && !isSecret
           ? h.div.class("flex flex-col gap-3").children(
@@ -720,7 +1079,9 @@ export const NewChannelPage = Html.component({
                     ...logins.map((login) =>
                       h.div
                         .key(login)
-                        .class("flex flex-col gap-2 rounded-xl border border-border bg-card p-4")
+                        .class(
+                          "hairline rounded-card flex flex-col gap-2 bg-surface-2/45 p-4 shadow-card",
+                        )
                         .children(
                           platform === "instagram" &&
                             h.p
@@ -730,8 +1091,11 @@ export const NewChannelPage = Html.component({
                               ),
                           h.div.children(
                             uiButton(h, {
+                              className: "rounded-full",
                               disabled: model.connecting,
                               onPress: NewChannelMsg.ClickedOAuthConnect({ login }),
+                              size: "sm",
+                              variant: "brand",
                             }).children(
                               model.connecting
                                 ? tr.t("PlatformConnect.connecting")
@@ -743,8 +1107,11 @@ export const NewChannelPage = Html.component({
                   )
                 : h.div.children(
                     uiButton(h, {
+                      className: "rounded-full",
                       disabled: model.connecting,
                       onPress: NewChannelMsg.ClickedOAuthConnect({ login: logins[0] ?? null }),
+                      size: "sm",
+                      variant: "brand",
                     }).children(
                       model.connecting
                         ? tr.t("PlatformConnect.connecting")
@@ -760,39 +1127,56 @@ export const NewChannelPage = Html.component({
     const visible =
       q === ""
         ? knownPlatforms
-        : knownPlatforms.filter(
-            (p) => p.name.toLowerCase().includes(q) || p.id.toLowerCase().includes(q),
-          );
+        : knownPlatforms.filter((p) => {
+            const label = tr.t("ChannelsPage.platform", { platform: p.id }).toLowerCase();
+
+            return (
+              p.name.toLowerCase().includes(q) ||
+              p.id.toLowerCase().includes(q) ||
+              label.includes(q)
+            );
+          });
 
     return h.div.class("mx-auto flex max-w-4xl flex-col gap-4 p-6").children(
       uiInput(h, {
-        ariaLabel: "Search platforms",
+        ariaLabel: tr.t("ChannelsPage.catalogue.search"),
         className: "max-w-xs",
         onUpdate: (value) => NewChannelMsg.ChangedQuery({ value }),
-        placeholder: "Search platforms",
+        placeholder: tr.t("ChannelsPage.catalogue.searchPlaceholder"),
         size: "search",
         type: "search",
         value: model.query,
       }),
-      h.div.class("grid gap-3 sm:grid-cols-2 md:grid-cols-3").children(
-        ...visible.map((p) =>
-          h.a
-            .key(p.id)
-            .attr(
-              "href",
-              localizePath(`/${h.props.workspaceId}/channels/new/${p.id}`, h.props.locale),
-            )
-            .class(
-              "flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium text-foreground transition-colors hover:bg-muted/50",
-            )
-            .children(
-              h.span
-                .class("inline-flex items-center gap-2.5")
-                .children(platformMark(h, p.id, "size-4 shrink-0"), p.name),
-              uiBadge(h, tr.t("ChannelsPage.catalogue.connect", { platform: p.name }), "outline"),
-            ),
-        ),
-      ),
+      visible.length === 0
+        ? uiEmptyState(h, {
+            description: tr.t("ChannelsPage.catalogue.noMatchHint"),
+            title: tr.t("ChannelsPage.catalogue.noMatchTitle"),
+          })
+        : h.div.class("grid gap-3 sm:grid-cols-2 md:grid-cols-3").children(
+            ...visible.map((p) => {
+              const label = tr.t("ChannelsPage.platform", { platform: p.id });
+
+              return h.a
+                .key(p.id)
+                .attr(
+                  "href",
+                  localizePath(`/${h.props.workspaceId}/channels/new/${p.id}`, h.props.locale),
+                )
+                .class(
+                  "hairline rounded-card flex items-center justify-between gap-2 bg-surface-2/45 px-4 py-3 text-ui font-medium text-foreground shadow-card transition-colors duration-150 hover:bg-surface-2/75",
+                )
+                .children(
+                  h.span
+                    .class("inline-flex items-center gap-2.5")
+                    .children(platformMark(h, p.id, "size-4 shrink-0"), label),
+                  uiBadge(
+                    h,
+                    tr.t("ChannelsPage.catalogue.connect", { platform: label }),
+                    "outline",
+                  ),
+                );
+            }),
+          ),
     );
   },
 });

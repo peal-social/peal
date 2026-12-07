@@ -219,12 +219,27 @@ export const ContactsGroupLive = HttpApiBuilder.group(PublicApi, "contacts", (ha
           const now = yield* DateTime.now;
           const validatedFields: Record<string, CustomFieldValue> = {};
           if (payload.fields !== undefined) {
-            for (const [slug, rawValue] of Object.entries(payload.fields)) {
-              const def = yield* store.getCustomFieldBySlug(workspaceId, slug);
-              if (Option.isNone(def)) {
-                return yield* CustomFieldNotFound.make({ slug });
+            const entries = Object.entries(payload.fields);
+            if (entries.length === 1) {
+              const first = entries[0];
+              if (first !== undefined) {
+                const [slug, rawValue] = first;
+                const def = yield* store.getCustomFieldBySlug(workspaceId, slug);
+                if (Option.isNone(def)) {
+                  return yield* CustomFieldNotFound.make({ slug });
+                }
+                validatedFields[slug] = yield* validateFieldValue(def.value, rawValue);
               }
-              validatedFields[slug] = yield* validateFieldValue(def.value, rawValue);
+            } else if (entries.length > 1) {
+              const defs = yield* store.listCustomFields(workspaceId);
+              const bySlug = new Map(defs.map((d) => [d.slug, d]));
+              for (const [slug, rawValue] of entries) {
+                const def = bySlug.get(slug);
+                if (def === undefined) {
+                  return yield* CustomFieldNotFound.make({ slug });
+                }
+                validatedFields[slug] = yield* validateFieldValue(def, rawValue);
+              }
             }
           }
           const channels: Array<ContactChannel> = [];

@@ -85,7 +85,7 @@ const headerGlobalEventsStream = Stream.callback<SiteHeaderMsgType>((queue) =>
 );
 
 const navTriggerClass =
-  "text-muted-foreground hover:bg-accent hover:text-foreground data-[open]:bg-accent data-[open]:text-foreground focus-visible:ring-ring/50 inline-flex h-8 cursor-pointer items-center gap-1 rounded-[6px] px-2.5 text-sm font-medium outline-none transition-colors focus-visible:ring-3";
+  "text-ink-muted hover:bg-surface-2 hover:text-foreground data-[open]:bg-surface-2 data-[open]:text-foreground focus-visible:ring-brand-focus/40 inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-ui font-medium outline-none transition-colors duration-150 ease-ui focus-visible:ring-1";
 
 const columnsOf = (groups: readonly SiteMenuGroup[]) => {
   const columns: SiteMenuGroup[][] = [];
@@ -107,14 +107,14 @@ const renderMenuRow = (h: Html.H<SiteHeaderMsgType>, link: SiteMenuLink) =>
   h.a
     .attr("href", link.href)
     .class(
-      "hover:bg-accent focus-visible:bg-accent focus-visible:ring-ring/50 flex items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-sm outline-none focus-visible:ring-3",
+      "hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:ring-brand-focus/40 flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-ui outline-none transition-colors duration-100 ease-ui focus-visible:ring-1",
     )
     .on("pointerenter", () => SiteHeaderMsg.HoverLink({ href: link.href }))
     .on("focus", () => SiteHeaderMsg.HoverLink({ href: link.href }))
     .children(
       h.span
         .class(
-          "bg-card border-border text-foreground flex size-8 shrink-0 items-center justify-center rounded-[6px] border",
+          "bg-card hairline text-foreground flex size-8 shrink-0 items-center justify-center rounded-lg",
         )
         .children(
           link.mark === undefined
@@ -140,7 +140,7 @@ const renderDesktopPanel = (
 
   return h.div
     .class(
-      "bg-popover text-popover-foreground border-border surface-highlight shadow-overlay absolute top-full left-1/2 z-50 mt-2 flex -translate-x-1/2 gap-2 rounded-xl border p-2",
+      "bg-popover/96 text-popover-foreground hairline-strong shadow-overlay absolute top-full left-1/2 z-50 mt-2 flex -translate-x-1/2 gap-2 rounded-xl p-2 backdrop-blur-xl",
     )
     .children(
       h.div.class("flex gap-2").children(
@@ -154,7 +154,7 @@ const renderDesktopPanel = (
                   .key(group.label)
                   .class(
                     cx(
-                      "bg-card border-border flex flex-col gap-1 rounded-lg border p-2 last:flex-1",
+                      "bg-card hairline flex flex-col gap-1 rounded-card p-2 last:flex-1",
                       group.columns === 2 ? "w-[26rem]" : "min-w-52",
                     ),
                   )
@@ -186,7 +186,7 @@ const renderDesktopPanel = (
         ? null
         : h.div
             .class(
-              "bg-muted border-border flex w-60 shrink-0 flex-col justify-between gap-4 rounded-lg border p-4",
+              "bg-muted hairline flex w-60 shrink-0 flex-col justify-between gap-4 rounded-card p-4",
             )
             .children(
               h.div.class("flex flex-col gap-3").children(
@@ -273,7 +273,7 @@ const renderThemeButton = (h: Html.H<SiteHeaderMsgType>, preference: ThemePrefer
       type: "button",
     })
     .class(
-      "text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring/50 inline-flex size-8 cursor-pointer items-center justify-center rounded-[6px] outline-none transition-colors focus-visible:ring-3",
+      "text-ink-muted hover:bg-surface-2 hover:text-foreground focus-visible:ring-brand-focus/40 inline-flex size-8 cursor-pointer items-center justify-center rounded-full outline-none transition-colors duration-150 ease-ui focus-visible:ring-1",
     )
     .on("click", () => SiteHeaderMsg.SetTheme({ preference: nextTheme(preference) }))
     .children(icon(h, iconNode, "size-4 shrink-0"));
@@ -363,15 +363,13 @@ export const SiteHeaderIsland = Html.component({
 
     return h.header
       .attr("data-slot", "site-header")
-      .class(
-        cx("bg-background/95 border-border sticky top-0 z-40 border-b backdrop-blur-sm", className),
-      )
+      .class(cx("bg-background/85 hairline-b sticky top-0 z-40 backdrop-blur-xl", className))
       .children(
         h.div.class("mx-auto flex h-14 max-w-6xl items-center gap-4 px-4").children(
           h.a
             .attrs({ "aria-label": home.label, href: home.href })
             .class(
-              "text-foreground focus-visible:ring-ring/50 -ms-1 flex items-center gap-2 rounded-[6px] px-1 text-[15px] font-semibold tracking-tight outline-none focus-visible:ring-3",
+              "text-foreground focus-visible:ring-brand-focus/40 -ms-1 flex items-center gap-2 rounded-lg px-1 text-[15px] font-semibold tracking-tight outline-none focus-visible:ring-1",
             )
             .children(pealMark(h, "size-6"), home.name),
           h.nav
@@ -517,7 +515,7 @@ export const SiteHeaderIsland = Html.component({
                   .on("click", () => SiteHeaderMsg.CloseDrawer()),
                 h.div
                   .class(
-                    "bg-background border-border relative z-10 flex h-full w-full flex-col border-s sm:max-w-sm",
+                    "bg-background hairline-l relative z-10 flex h-full w-full flex-col sm:max-w-sm",
                   )
                   .children(
                     h.div

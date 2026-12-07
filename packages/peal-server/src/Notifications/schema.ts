@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { boolean, index, jsonb, pgSchema, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
 // The notifications model's index, in a Postgres schema of its own: what
@@ -38,7 +39,15 @@ export const readers = notificationsSchema.table(
   (table) => [
     primaryKey({ columns: [table.noticeId, table.userId] }),
     // A person's notices, newest first, paged by (issued_at, notice_id).
-    index("readers_user_newest").on(table.userId, table.issuedAt.desc(), table.noticeId.desc()),
+    index("readers_user_newest").on(
+      table.userId,
+      table.issuedAt.desc().nullsFirst(),
+      table.noticeId.desc().nullsFirst(),
+    ),
+    // A person's unread notices, for unread counts, unread-only paging, and readAll updates.
+    index("readers_user_unread")
+      .on(table.userId, table.issuedAt.desc().nullsFirst(), table.noticeId.desc().nullsFirst())
+      .where(sql`${table.read} = false`),
   ],
 );
 

@@ -95,12 +95,12 @@ Every endpoint needs a credential, sent as `Authorization: Bearer …`. Two cred
 
 Each endpoint's reference names the permission it needs. An OAuth token also needs the scope that carries it:
 
-| Scope               | Needed for                                                                                            |
-| ------------------- | ----------------------------------------------------------------------------------------------------- |
-| `workspace:read`    | Reading                                                                                               |
-| `workspace:write`   | Changing something, except what puts posts out                                                        |
-| `workspace:publish` | What puts posts out (`post:schedule`, `post:publish`, `post:approve`), and reading                    |
-| `workspace:ads`     | Nothing alone. Beside `workspace:write`, connecting ad accounts. Beside `workspace:publish`, spending |
+| Scope               | Needed for                                                                                                                                               |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workspace:read`    | Reading                                                                                                                                                  |
+| `workspace:write`   | Changing something, except what puts posts out or fires outbound automations/webhooks                                                                    |
+| `workspace:publish` | What puts posts out (`post:schedule`, `post:publish`, `post:approve`, `inbox:reply`, `messages:*`, `automations:manage`, `webhooks:manage`), and reading |
+| `workspace:ads`     | Nothing alone. Beside `workspace:write`, connecting ad accounts. Beside `workspace:publish`, spending                                                    |
 
 When the credential doesn't get through, you'll see one of these:
 

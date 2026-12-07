@@ -28,9 +28,25 @@ export const posts = publishingSchema.table(
     // A workspace's posts, newest first, paged by (created_at, post_id).
     index("posts_workspace_newest").on(
       table.workspaceId,
-      table.createdAt.desc(),
-      table.postId.desc(),
+      table.createdAt.desc().nullsFirst(),
+      table.postId.desc().nullsFirst(),
     ),
+    // A workspace's posts filtered by status (scheduled, pendingApproval, draft, etc.), newest first.
+    index("posts_workspace_status_newest").on(
+      table.workspaceId,
+      table.status,
+      table.createdAt.desc().nullsFirst(),
+      table.postId.desc().nullsFirst(),
+    ),
+    // A workspace's posts filtered by queue, newest first.
+    index("posts_workspace_queue_newest")
+      .on(
+        table.workspaceId,
+        table.queueId,
+        table.createdAt.desc().nullsFirst(),
+        table.postId.desc().nullsFirst(),
+      )
+      .where(sql`${table.queueId} is not null`),
     // A workspace's posts by their time, paged by (scheduled_at, post_id): the calendar's range.
     index("posts_workspace_time").on(table.workspaceId, table.scheduledAt, table.postId),
     // The posts due across every workspace, by their time (`waiting`: the staff's health read): scheduled ones only.

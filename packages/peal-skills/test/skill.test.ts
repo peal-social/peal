@@ -280,29 +280,38 @@ describe("the peal skill", () => {
     }
   });
 
-  it("ships a valid PNG icon under skills/*/assets/icon.png (<=512 KB, <=2048px) unreferenced in manifests", () => {
-    const iconPath = path.join(root, "skills", "peal", "assets", "icon.png");
-    const bytes = readFileSync(iconPath);
-
-    // PNG signature: 89 50 4E 47 0D 0A 1A 0A, IHDR width/height at offsets 16..24.
-    expect([...bytes.subarray(0, 8)]).toStrictEqual([
-      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-    ]);
-    expect(bytes.byteLength).toBeLessThanOrEqual(512 * 1024);
-    const width = bytes.readUInt32BE(16);
-    const height = bytes.readUInt32BE(20);
-    expect(width).toBeGreaterThan(0);
-    expect(width).toBeLessThanOrEqual(2048);
-    expect(height).toBeGreaterThan(0);
-    expect(height).toBeLessThanOrEqual(2048);
-
-    for (const manifestPath of [
-      path.join(root, "plugin.json"),
-      path.join(root, ".claude-plugin", "plugin.json"),
-      path.join(root, ".cursor-plugin", "plugin.json"),
+  it("ships a valid PNG icon under assets/icon.png and skills/*/assets/icon.png (<=512 KB, <=2048px)", () => {
+    for (const iconPath of [
+      path.join(root, "assets", "icon.png"),
+      path.join(root, "skills", "peal", "assets", "icon.png"),
     ]) {
-      expect(read(manifestPath)).not.toContain("icon.png");
+      const bytes = readFileSync(iconPath);
+
+      // PNG signature: 89 50 4E 47 0D 0A 1A 0A, IHDR width/height at offsets 16..24.
+      expect([...bytes.subarray(0, 8)]).toStrictEqual([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      ]);
+      expect(bytes.byteLength).toBeLessThanOrEqual(512 * 1024);
+      const width = bytes.readUInt32BE(16);
+      const height = bytes.readUInt32BE(20);
+      expect(width).toBeGreaterThan(0);
+      expect(width).toBeLessThanOrEqual(2048);
+      expect(height).toBeGreaterThan(0);
+      expect(height).toBeLessThanOrEqual(2048);
     }
+
+    // OpenAI Codex agents/openai.yaml enforces 25–64 char short_description and ./assets/ relative icon paths.
+    const openaiYaml = read(path.join(skill, "agents", "openai.yaml"));
+
+    const shortDescription =
+      /short_description:\s*"(?<value>[^"]+)"/u.exec(openaiYaml)?.groups?.[
+        "value"
+      ] ?? "";
+
+    expect(shortDescription.length).toBeGreaterThanOrEqual(25);
+    expect(shortDescription.length).toBeLessThanOrEqual(64);
+    expect(openaiYaml).toContain('icon_small: "./assets/icon.png"');
+    expect(openaiYaml).toContain('icon_large: "./assets/icon.png"');
   });
 });
 
@@ -319,12 +328,18 @@ describe("the plugin's manifests", () => {
     path.join(root, ".cursor-plugin", "plugin.json")
   );
 
-  it("say the same name, version, description and licence", () => {
-    for (const manifest of [claude, cursor]) {
+  const codex = decodeManifest(path.join(root, ".codex-plugin", "plugin.json"));
+
+  it("say the same name, version, description and licence across all four manifests", () => {
+    for (const manifest of [claude, cursor, codex]) {
       for (const field of ["name", "version", "description", "license"]) {
         expect(manifest[field]).toEqual(agentPlugin[field]);
       }
     }
+
+    expect(String(agentPlugin["description"])).not.toContain(
+      "boosts posts as ads"
+    );
   });
 
   it("connect to Peal Cloud's MCP endpoint alone", () => {
@@ -333,13 +348,29 @@ describe("the plugin's manifests", () => {
     const urls = [
       read(path.join(root, "mcp.json")),
       read(path.join(root, ".mcp.json")),
-      read(path.join(root, ".cursor-plugin", "plugin.json")),
     ].flatMap((text) =>
       [...text.matchAll(/"url": "(?<url>[^"]+)"/gu)].map(
         (match) => match.groups?.["url"] ?? ""
       )
     );
 
-    expect(urls).toEqual([endpoint, endpoint, endpoint]);
+    expect(urls).toEqual([endpoint, endpoint]);
+    expect(cursor["mcpServers"]).toBe("./.mcp.json");
+    expect(codex["mcpServers"]).toBe("./.mcp.json");
+  });
+
+  it("keeps server.json aligned with the plugin version and MCP Registry rules", () => {
+    const server = decodeManifest(path.join(root, "server.json"));
+
+    expect(server["name"]).toBe("io.github.peal-social/peal");
+    expect(server["version"]).toBe(agentPlugin["version"]);
+    expect(String(server["description"]).length).toBeGreaterThan(0);
+    expect(String(server["description"]).length).toBeLessThanOrEqual(100);
+    expect(server["remotes"]).toEqual([
+      {
+        type: "streamable-http",
+        url: "https://app.peal.social/api/mcp",
+      },
+    ]);
   });
 });
