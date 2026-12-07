@@ -249,7 +249,8 @@ export const DrizzleTokenRows = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
   Layer.effect(
     TokenRows,
     Effect.gen(function* () {
-      const { db, run, exclusive } = yield* sharedDrizzle(url);
+      const { db, run, lockGroup } = yield* sharedDrizzle(url);
+      const exclusive = lockGroup(4);
       const rowOf = (row: typeof tokens.$inferSelect) =>
         decodePlatform(row.platform).pipe(
           Effect.map((platform) => ({

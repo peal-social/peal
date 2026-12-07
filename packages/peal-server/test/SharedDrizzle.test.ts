@@ -42,10 +42,10 @@ describe("SharedDrizzle", () => {
   );
 
   it("bounds the per-process pool so 1 API + 2 runners + rollout stay under Postgres max_connections=100", () => {
-    // At most 4 connections hold advisory locks, so at least 8 serve queries.
-    assert.isAtLeast(sharedDrizzlePoolSize, 12);
-    assert.isAtMost(sharedDrizzlePoolSize, 12);
+    // Two lock groups of 4 holders each, so at least 8 connections serve queries.
+    assert.isAtLeast(sharedDrizzlePoolSize, 16);
+    assert.isAtMost(sharedDrizzlePoolSize, 16);
     // 3 steady processes + 1 start-first replacement process = 4 concurrent pools max.
-    assert.isAtMost(sharedDrizzlePoolSize * 4, 48);
+    assert.isAtMost(sharedDrizzlePoolSize * 4, 64);
   });
 });

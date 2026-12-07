@@ -220,7 +220,8 @@ export const DrizzleClaimLedger = <E, R>(url: Effect.Effect<Redacted.Redacted<st
   Layer.effect(
     ClaimLedger,
     Effect.gen(function* () {
-      const { db, run, exclusive } = yield* sharedDrizzle(url);
+      const { db, run, lockGroup } = yield* sharedDrizzle(url);
+      const exclusive = lockGroup(4);
       return {
         get: (claimId) =>
           run(db.select().from(claims).where(eq(claims.claimId, claimId)).limit(1)).pipe(
