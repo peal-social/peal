@@ -209,10 +209,9 @@ from which the SDK is generated, is shaped over them.
 | [`peal-cli`](../packages/peal-cli)           | The `peal` command line over the models' Apis                                |
 | [`peal-docs`](../packages/peal-docs)         | The documentation, with the API reference from the contract's OpenAPI        |
 | [`peal-site`](../packages/peal-site)         | The marketing site (Astro), with the legal pages                             |
-| [`peal-docker`](../packages/peal-docker)     | Every image's Dockerfile, which the stacks build through Alchemy             |
 | [`peal-e2e`](../packages/peal-e2e)           | End-to-end browser tests against the server and the web app's build          |
 | [`peal-load`](../packages/peal-load)         | Load tests with k6, run by hand: the edge, the APIs and live reads           |
-| [`peal-stacks`](../packages/peal-stacks)     | Peal's stacks on Alchemy, the development stack among them                   |
+| [`peal-stacks`](../packages/peal-stacks)     | Peal's stacks on Alchemy, Dockerfiles, and Docker Compose self-hosting       |
 
 The data lives in Postgres, one schema per bounded context, with Drizzle;
 media in any S3 API; and logs, metrics and traces go out over OpenTelemetry.
@@ -570,9 +569,8 @@ how to restore the database.
 
 ### Self-hosting
 
-A self-hoster deploys a stage of the App stack with
-`PEAL_STAGE_KIND=self-host` to their own Docker swarm, from their machine
-over SSH, with Caddy in front of the web app and a Let's Encrypt certificate
-for their domain. From `packages/peal-stacks/stages/app`, `alchemy plan --stage
-<stage>` then `alchemy deploy --stage <stage>`. The docs' self-hosting page
-explains each setting.
+Self-hosters deploy Peal with Docker Compose using
+`packages/peal-stacks/tooling/compose/docker-compose.yml` and the prebuilt
+multi-arch images on GHCR (`peal-api`, `peal-runner`, and `peal-web`), behind
+their own reverse proxy (Traefik, Caddy, Nginx Proxy Manager, or Cloudflare
+Tunnel). The docs' self-hosting page explains each setting.

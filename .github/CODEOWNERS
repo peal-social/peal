@@ -12,7 +12,6 @@
 
 # Infrastructure, images, releases and CI.
 /packages/peal-stacks/              @maximebrmd
-/packages/peal-docker/              @maximebrmd
 /.github/                           @maximebrmd
 
 # Licensing and legal texts.

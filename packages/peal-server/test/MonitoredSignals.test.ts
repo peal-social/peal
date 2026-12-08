@@ -97,7 +97,7 @@ describe("the signals the monitors read", () => {
     const httpMetrics = read("src/HttpMetrics.ts");
     const webInstr = read("../peal-web/src/instrumentation.ts");
     const blogInstr = read("../peal-blog/src/telemetry.ts");
-    const docsInstr = read("../peal-docker/config/docs/serve.ts");
+    const docsInstr = read("../peal-stacks/stages/app/docker/config/docs/serve.ts");
 
     for (const source of [httpMetrics, webInstr, blogInstr, docsInstr]) {
       expect(source).toContain("peal.http.requests");

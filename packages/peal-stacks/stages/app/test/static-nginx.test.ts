@@ -5,27 +5,22 @@
 // repeats it.
 import { readFileSync } from "node:fs";
 import path from "node:path";
-
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 
 const config = readFileSync(
-  path.join(import.meta.dirname, "..", "config", "static", "default.conf"),
-  "utf-8"
+  path.join(import.meta.dirname, "..", "docker", "config", "static", "default.conf"),
+  "utf-8",
 );
 
 // The web app's value (packages/peal-web/next.config.ts).
 const hsts = '"max-age=63072000; includeSubDomains"';
 
 // The docs' server, from its `server {` to the end of the file.
-const docsServer = config.slice(
-  config.lastIndexOf("server {", config.indexOf("listen 8081;"))
-);
+const docsServer = config.slice(config.lastIndexOf("server {", config.indexOf("listen 8081;")));
 
 // The blocks that set headers: each server, and each location in one, with
 // the lines that are its own (not a nested block's).
-const blocksWithHeaders = (
-  text = config
-): { name: string; own: string[] }[] => {
+const blocksWithHeaders = (text = config): { name: string; own: string[] }[] => {
   const blocks: { name: string; own: string[] }[] = [];
   const open: { name: string; own: string[] }[] = [];
 
@@ -50,14 +45,9 @@ const blocksWithHeaders = (
 
 describe("the static image's nginx", () => {
   it("sends HSTS only to readers the edge says came over HTTPS", () => {
-    expect(config).toContain(
-      "map $http_x_forwarded_proto $strict_transport_security {"
-    );
+    expect(config).toContain("map $http_x_forwarded_proto $strict_transport_security {");
     expect(config).toMatch(
-      new RegExp(
-        `\\n\\s+https\\s+${hsts.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&")};`,
-        "u"
-      )
+      new RegExp(`\\n\\s+https\\s+${hsts.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&")};`, "u"),
     );
     expect(config).toMatch(/\n\s+default\s+"";/u);
     expect(config).not.toContain("preload");
@@ -73,10 +63,10 @@ describe("the static image's nginx", () => {
         .filter(
           ({ own }) =>
             !own.includes(
-              "add_header Strict-Transport-Security $strict_transport_security always;"
-            )
+              "add_header Strict-Transport-Security $strict_transport_security always;",
+            ),
         )
-        .map(({ name }) => name)
+        .map(({ name }) => name),
     ).toStrictEqual([]);
   });
 
@@ -86,18 +76,10 @@ describe("the static image's nginx", () => {
 
   it("emits Link discovery headers for llms.txt, Markdown mirrors, and api-catalog", () => {
     expect(config).toContain('rel="describedby"; type="text/markdown"');
-    expect(config).toContain(
-      'rel="api-catalog"; type="application/linkset+json"'
-    );
-    expect(config).toContain(
-      '</index.md>; rel="alternate"; type="text/markdown"'
-    );
-    expect(config).toContain(
-      '</pricing.md>; rel="alternate"; type="text/markdown"'
-    );
-    expect(config).toContain(
-      '</agents.md>; rel="alternate"; type="text/markdown"'
-    );
+    expect(config).toContain('rel="api-catalog"; type="application/linkset+json"');
+    expect(config).toContain('</index.md>; rel="alternate"; type="text/markdown"');
+    expect(config).toContain('</pricing.md>; rel="alternate"; type="text/markdown"');
+    expect(config).toContain('</agents.md>; rel="alternate"; type="text/markdown"');
   });
 
   it("serves /.well-known/api-catalog as application/linkset+json on both site and docs", () => {
@@ -111,9 +93,7 @@ describe("the static image's nginx", () => {
 
   it("quotes nginx map regex keys so directives parse cleanly", () => {
     expect(config).toContain("map $http_accept $docs_prefers_markdown {");
-    expect(config).toContain(
-      "map $docs_prefers_markdown:$uri $docs_md_candidate {"
-    );
+    expect(config).toContain("map $docs_prefers_markdown:$uri $docs_md_candidate {");
     expect(config).not.toMatch(/^\s*~[^"\n]*;/mu);
   });
 
@@ -122,7 +102,7 @@ describe("the static image's nginx", () => {
     expect(docsServer).toContain("add_header Vary Accept always;");
     expect(docsServer).toContain("try_files $docs_root_try /index.html =404;");
     expect(docsServer).toContain(
-      "try_files $docs_md_candidate $uri $uri/index.html $uri.html =404;"
+      "try_files $docs_md_candidate $uri $uri/index.html $uri.html =404;",
     );
     expect(docsServer).toContain("location ~ \\.md$");
   });

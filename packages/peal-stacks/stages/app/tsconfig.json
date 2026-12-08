@@ -9,6 +9,7 @@
   "include": [
     "src/**/*.ts",
     "scripts/**/*.ts",
+    "docker/config/docs/serve.ts",
     "test/**/*.ts",
     "alchemy.run.ts"
   ]

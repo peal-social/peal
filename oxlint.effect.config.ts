@@ -410,6 +410,7 @@ export default defineConfig({
       files: [
         "packages/peal-stacks/stages/app/scripts/keep-secrets.ts",
         "packages/peal-stacks/stages/app/scripts/restore-drill.ts",
+        "packages/peal-stacks/stages/app/docker/config/docs/serve.ts",
       ],
       rules: {
         "no-restricted-imports": "off",

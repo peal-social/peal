@@ -4,29 +4,43 @@
 // without privileges.
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { describe, expect, it } from "@effect/vitest";
+import { findRepositoryRoot } from "peal-stacks-topology";
 
-import { describe, expect, it } from "vitest";
+const repoRoot = findRepositoryRoot();
+const appDockerDir = path.join(repoRoot, "packages/peal-stacks/stages/app/docker");
+const uptimeDockerDir = path.join(repoRoot, "packages/peal-stacks/global/uptime/docker");
 
-const read = (...segments: readonly string[]): string =>
-  readFileSync(path.join(import.meta.dirname, ...segments), "utf-8");
+const readFromRoot = (...segments: readonly string[]): string =>
+  readFileSync(path.join(repoRoot, ...segments), "utf-8");
 
 // A tag for reading, then the digest that fixes the bytes.
 const isPinnedByDigest = (image: string): boolean =>
   /^[^@\s]+:[^@\s]+@sha256:[\da-f]{64}$/u.test(image);
 
-const bunVersion = read("..", "..", "..", ".bun-version").trim();
+const bunVersion = readFromRoot(".bun-version").trim();
 
 // The Node version CI runs, which builds and runs the web app: every job
 // sets it up through the workspace's setup action.
 const nodeVersion =
-  /node-version: (?<version>\S+)/u.exec(
-    read("..", "..", "..", ".github", "actions", "setup", "action.yml")
-  )?.groups?.["version"] ?? "";
+  /node-version: (?<version>\S+)/u.exec(readFromRoot(".github", "actions", "setup", "action.yml"))
+    ?.groups?.["version"] ?? "";
 
-// Every Dockerfile here: the stacks build each one through Alchemy.
-const dockerfiles = readdirSync(path.join(import.meta.dirname, ".."))
-  .filter((file) => file.endsWith(".Dockerfile"))
-  .toSorted();
+const dockerEntries = [
+  ...readdirSync(appDockerDir)
+    .filter((file) => file.endsWith(".Dockerfile"))
+    .map((file) => ({ dir: appDockerDir, file })),
+  ...readdirSync(uptimeDockerDir)
+    .filter((file) => file.endsWith(".Dockerfile"))
+    .map((file) => ({ dir: uptimeDockerDir, file })),
+].toSorted((a, b) => a.file.localeCompare(b.file));
+
+const dockerfiles = dockerEntries.map((entry) => entry.file);
+const dockerfilePath = (file: string): string => {
+  const entry = dockerEntries.find((candidate) => candidate.file === file);
+  return path.join(entry?.dir ?? appDockerDir, file);
+};
+const readDockerfile = (file: string): string => readFileSync(dockerfilePath(file), "utf-8");
 
 // The images built from the repository's sources, the fronts.
 const repositoryImages = [
@@ -54,12 +68,10 @@ const instructionsOf =
       .map((line) => line.slice(keyword.length + 1).trim());
 
 const basesOf = (file: string): string[] =>
-  instructionsOf(read("..", file))("FROM").map(
-    (from) => from.split(" ").at(0) ?? ""
-  );
+  instructionsOf(readDockerfile(file))("FROM").map((from) => from.split(" ").at(0) ?? "");
 
 describe.each(dockerfiles)("%s", (file) => {
-  const dockerfile = read("..", file);
+  const dockerfile = readDockerfile(file);
   const instructions = instructionsOf(dockerfile);
   const bases = basesOf(file);
 
@@ -76,7 +88,7 @@ describe.each(dockerfiles)("%s", (file) => {
         const alias = / AS (?<alias>\S+)$/iu.exec(from)?.groups?.["alias"];
 
         return alias === undefined ? [] : [alias];
-      })
+      }),
     );
 
     const copied = instructions("COPY").flatMap((copy) => {
@@ -85,19 +97,14 @@ describe.each(dockerfiles)("%s", (file) => {
       return source === undefined || stages.has(source) ? [] : [source];
     });
 
-    expect(copied.filter((image) => !isPinnedByDigest(image))).toStrictEqual(
-      []
-    );
+    expect(copied.filter((image) => !isPinnedByDigest(image))).toStrictEqual([]);
   });
 
-  it.skipIf(withoutFrontend.has(file))(
-    "pins its BuildKit frontend by digest",
-    () => {
-      const syntax = dockerfile.split("\n").at(0) ?? "";
+  it.skipIf(withoutFrontend.has(file))("pins its BuildKit frontend by digest", () => {
+    const syntax = dockerfile.split("\n").at(0) ?? "";
 
-      expect(syntax.replace("# syntax=", "")).toSatisfy(isPinnedByDigest);
-    }
-  );
+    expect(syntax.replace("# syntax=", "")).toSatisfy(isPinnedByDigest);
+  });
 
   it("uses the workspace's Bun and CI's Node", () => {
     const runtimes = bases.filter((base) => /^(?:oven\/bun|node):/u.test(base));
@@ -105,9 +112,8 @@ describe.each(dockerfiles)("%s", (file) => {
     expect(
       runtimes.filter(
         (base) =>
-          !base.startsWith(`oven/bun:${bunVersion}-`) &&
-          !base.startsWith(`node:${nodeVersion}-`)
-      )
+          !base.startsWith(`oven/bun:${bunVersion}-`) && !base.startsWith(`node:${nodeVersion}-`),
+      ),
     ).toStrictEqual([]);
   });
 });
@@ -116,10 +122,10 @@ describe.each(dockerfiles)("%s", (file) => {
 // workspace it installs.
 describe("the images that install the workspace", () => {
   it.each(dockerfiles)("%s copies the patches with the lockfile", (file) => {
-    const copies = instructionsOf(read("..", file))("COPY");
+    const copies = instructionsOf(readDockerfile(file))("COPY");
 
     expect(copies.filter((copy) => copy === "patches patches")).toHaveLength(
-      copies.filter((copy) => copy === "package.json bun.lock ./").length
+      copies.filter((copy) => copy === "package.json bun.lock ./").length,
     );
   });
 });
@@ -128,7 +134,7 @@ describe("the images that install the workspace", () => {
 // entrypoint drops to its own user).
 describe.each(repositoryImages)("%s", (file) => {
   it("runs as a user without privileges", () => {
-    const user = instructionsOf(read("..", file))("USER").at(-1);
+    const user = instructionsOf(readDockerfile(file))("USER").at(-1);
 
     expect(user).toBeDefined();
 
@@ -137,29 +143,23 @@ describe.each(repositoryImages)("%s", (file) => {
 });
 
 describe("web.Dockerfile", () => {
-  const webDockerfile = read("..", "web.Dockerfile");
+  const webDockerfile = readDockerfile("web.Dockerfile");
 
   it("copies the Vite client bundle beside the server", () => {
     expect(
       instructionsOf(webDockerfile)("COPY").some((copy) =>
-        copy.endsWith(" packages/peal-web/dist/client")
-      )
+        copy.endsWith(" packages/peal-web/dist/client"),
+      ),
     ).toBeTruthy();
   });
 
   it("uploads PostHog EU source maps only via BuildKit secret and deletes all .map files", () => {
-    expect(webDockerfile).toContain(
-      "--mount=type=secret,id=posthog_cli_api_key,required=false"
-    );
-    expect(webDockerfile).toContain(
-      "SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt"
-    );
-    expect(webDockerfile).toContain(
-      "find packages/peal-web/dist/client -name '*.map' -delete"
-    );
+    expect(webDockerfile).toContain("--mount=type=secret,id=posthog_cli_api_key,required=false");
+    expect(webDockerfile).toContain("SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt");
+    expect(webDockerfile).toContain("find packages/peal-web/dist/client -name '*.map' -delete");
     expect(webDockerfile).not.toMatch(/^(?:ARG|ENV)\s+POSTHOG_CLI_API_KEY\b/mu);
 
-    const viteConfig = read("..", "..", "peal-web", "vite.config.ts");
+    const viteConfig = readFromRoot("packages", "peal-web", "vite.config.ts");
 
     expect(viteConfig).toContain('sourcemap: "hidden"');
   });
@@ -167,14 +167,12 @@ describe("web.Dockerfile", () => {
 
 describe("blog.Dockerfile and static.Dockerfile", () => {
   it("runs blog.Dockerfile through server/serve.ts and never bakes DB or S3 settings", () => {
-    const blogDockerfile = read("..", "blog.Dockerfile");
+    const blogDockerfile = readDockerfile("blog.Dockerfile");
 
     expect(instructionsOf(blogDockerfile)("CMD")).toStrictEqual([
       '["node", "packages/peal-blog/server/serve.ts"]',
     ]);
-    expect(blogDockerfile).not.toMatch(
-      /^(?:ARG|ENV)\s+(?:PG[A-Z_]*|S3_[A-Z_]*)\b/mu
-    );
+    expect(blogDockerfile).not.toMatch(/^(?:ARG|ENV)\s+(?:PG[A-Z_]*|S3_[A-Z_]*)\b/mu);
   });
 });
 
@@ -182,7 +180,7 @@ describe("docs.Dockerfile", () => {
   // The rate limit counts readers by the address serve.ts puts in
   // X-Forwarded-For, from the header the edge sets.
   it("loads serve.ts, which sets the reader's address, before the docs", () => {
-    expect(instructionsOf(read("..", "docs.Dockerfile"))("CMD")).toStrictEqual([
+    expect(instructionsOf(readDockerfile("docs.Dockerfile"))("CMD")).toStrictEqual([
       '["node", "--import", "./packages/peal-docs/serve.ts", "packages/peal-docs/dist/server/entry.mjs"]',
     ]);
   });

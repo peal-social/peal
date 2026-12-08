@@ -60,8 +60,7 @@ flowchart LR
 | [`packages/peal-skills`](packages/peal-skills)     | Agent plugin manifests and [Agent Skills](packages/peal-skills/skills/peal/SKILL.md) for Claude, Codex, Cursor, Hermes, and OpenClaw                                                |
 | [`packages/peal-n8n`](packages/peal-n8n)           | Verified n8n community nodes (`@peal-social/n8n-nodes-peal`, MIT license) for actions and webhook triggers                                                                          |
 | [`packages/peal-ai`](packages/peal-ai)             | Writing assistant and AI agent session processes on `@alchemy.run/ai`                                                                                                               |
-| [`packages/peal-stacks`](packages/peal-stacks)     | Alchemy infrastructure stacks for local dev, self-hosting, production, telemetry, and uptime                                                                                        |
-| [`packages/peal-docker`](packages/peal-docker)     | Container Dockerfiles built by the Alchemy stacks                                                                                                                                   |
+| [`packages/peal-stacks`](packages/peal-stacks)     | Alchemy infrastructure stacks, container Dockerfiles, and Docker Compose self-hosting                                                                                               |
 | [`packages/peal-docs`](packages/peal-docs)         | English and French documentation site with generated API reference                                                                                                                  |
 | [`packages/peal-site`](packages/peal-site)         | Marketing site (Astro), platform spec reference, legal pages, and machine-readable indexes                                                                                          |
 | [`packages/peal-blog`](packages/peal-blog)         | Engineering blog and guides                                                                                                                                                         |
@@ -219,47 +218,16 @@ npx skills add peal-social/peal
 
 ## Self-hosting
 
-### Quick start (Docker Compose)
-
-Run Peal on any `amd64` or `arm64` Docker host (or import into Coolify, Dokploy, or Portainer) using the prebuilt multi-arch images on GHCR (`peal-api`, `peal-runner`, and `peal-web`), Postgres 18, and bundled SeaweedFS S3 storage:
+Run Peal on any `amd64` or `arm64` Docker host (or import into Coolify, Dokploy, or Portainer) using [`packages/peal-stacks/tooling/compose/docker-compose.yml`](packages/peal-stacks/tooling/compose/docker-compose.yml) and the prebuilt multi-arch images on GHCR (`peal-api`, `peal-runner`, and `peal-web`), Postgres 18, and bundled SeaweedFS S3 storage:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/peal-social/peal/main/packages/peal-docker/compose/docker-compose.yml
-curl -fsSL https://raw.githubusercontent.com/peal-social/peal/main/packages/peal-docker/compose/.env.example -o .env
+curl -fsSLO https://raw.githubusercontent.com/peal-social/peal/main/packages/peal-stacks/tooling/compose/docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/peal-social/peal/main/packages/peal-stacks/tooling/compose/.env.example -o .env
 # Set PEAL_SECRET_KEY (openssl rand -hex 32) and PEAL_POSTGRES_PASSWORD (openssl rand -hex 24)
 docker compose up -d
 ```
 
-Peal serves on port `3001` (`PEAL_PORT`) behind your own reverse proxy (Traefik, Caddy, Nginx Proxy Manager, or Cloudflare Tunnel) and requires no Redis or external broker. Back up `PEAL_SECRET_KEY` alongside Postgres so encrypted account tokens remain recoverable.
-
-### Production IaC (Alchemy App stack)
-
-Peal also deploys as the App stack, an [Alchemy](https://alchemy.run) stack that runs the API service, Effect Cluster runners, Postgres (with pgBackRest), optional OpenTelemetry collector, web app, and Caddy on a single-node Docker swarm over SSH.
-
-**Prerequisites:**
-
-- A Linux (`amd64`) server with Docker Engine in swarm mode reachable over SSH, and a domain pointing to it
-- An S3-compatible object store for uploaded media (Postgres is deployed by the stack)
-- An email transport: SMTP or Resend
-
-Billing, captcha, AI writing assistant, ads, and telemetry remain disabled until configured.
-
-```sh
-git clone https://github.com/peal-social/peal.git
-cd peal
-bun install --frozen-lockfile
-
-# Export stage settings (PEAL_STAGE_KIND=self-host, PUBLIC_URL, MAIL_FROM,
-# PEAL_DOCKER_HOST, S3 and mail credentials), then plan and deploy:
-cd packages/peal-stacks/stages/app
-alchemy plan --stage <stage>
-alchemy deploy --stage <stage>
-```
-
-Caddy serves Peal on `PUBLIC_URL` with an automatic Let's Encrypt certificate. See the [self-hosting guide](https://docs.peal.social/peal-api/self-hosting) and [environment variables reference](https://docs.peal.social/peal-api/self-hosting/environment-variables) for every option and platform app setup.
-
-> [!IMPORTANT]
-> The first deploy generates Peal's internal signing and encryption secrets and stores them in `packages/peal-stacks/stages/app/.alchemy/`. Back up that directory and keep a separate copy of `PEAL_BACKUP_CIPHER_PASS` so connected account tokens and encrypted data remain recoverable.
+Peal serves on port `3001` (`PEAL_PORT`) behind your own reverse proxy (Traefik, Caddy, Nginx Proxy Manager, or Cloudflare Tunnel) and requires no Redis or external broker. Billing, captcha, AI writing assistant, ads, and telemetry remain disabled until configured. Back up `PEAL_SECRET_KEY` alongside Postgres so encrypted account tokens remain recoverable. See the [self-hosting guide](https://docs.peal.social/peal-api/self-hosting) and [environment variables reference](https://docs.peal.social/peal-api/self-hosting/environment-variables) for every option and platform app setup.
 
 The optional video editor in [`packages/peal-web`](packages/peal-web) uses `@shotstack/schemas` (MIT) and renders videos only through each workspace's own Shotstack account via the Shotstack Edit API.
 

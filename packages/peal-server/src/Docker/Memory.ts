@@ -28,7 +28,7 @@ import { type AppSettings, Settings } from "./Settings.ts";
  * their share is room kept for them.
  */
 export const memoryShares = {
-  reserve: 26.5,
+  reserve: 28,
   postgres: 18,
   api: 11,
   /** Each runner; the pool runs `runnerReplicas`. */
@@ -41,8 +41,6 @@ export const memoryShares = {
   /** The blog's Astro server. */
   blog: 4,
   tunnel: 2,
-  /** Caddy, in front of a self-hoster's stage (`proxy`). */
-  proxy: 1.5,
   mailCatcher: 1.5,
   /** The backups' scheduler (`Backups.ts`): a shell loop, and pgBackRest while a backup runs. */
   backups: 1,
@@ -69,7 +67,6 @@ export const memoryFloors: Readonly<Record<keyof typeof memoryShares, number>> =
   docsServer: 128,
   blog: 128,
   tunnel: 64,
-  proxy: 64,
   mailCatcher: 64,
   backups: 32,
   site: 32,
@@ -94,8 +91,6 @@ const budgeted = Object.keys(memoryShares).filter((name): name is Budgeted => na
 /** Whether a stage runs a budgeted process: the ones its settings may leave out, else always. */
 export const runs = (settings: AppSettings, name: Budgeted): boolean => {
   switch (name) {
-    case "proxy":
-      return settings.proxy;
     case "tunnel":
       return settings.tunnel;
     case "mailCatcher":

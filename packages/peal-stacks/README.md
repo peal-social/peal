@@ -17,6 +17,7 @@ How Peal's infrastructure and servers run: production and the sandbox behind Clo
 | `tooling/` | `tooling/dev` | `peal-stacks-dev` | `Dev` | local | `.alchemy/` | Local contributor services (Postgres, SeaweedFS, Mailpit, stripe-mock) |
 | `tooling/` | `tooling/app-images` | `peal-stacks-app-images` | `AppImages` | CI / local | `.alchemy/` | Prebuilt GHCR `peal-{api,runner,web}` images |
 | `tooling/` | `tooling/cli-image` | `peal-stacks-cli-image` | `CliImage` | CI / local | `.alchemy/` | Prebuilt GHCR `peal-cli` image |
+| `tooling/` | `tooling/compose` | — | — | self-host | — | Docker Compose (`docker-compose.yml` + `.env.example`) for self-hosting |
 | `lib/` | `lib/providers` | `peal-stacks-providers` | — | library | — | Shared custom Alchemy providers (PostHog, Resend, GoogleWorkspace) |
 | `lib/` | `lib/topology` | `peal-stacks-topology` | — | library | — | Shared domains, environment hostnames/URLs, uptime hosts, admin user, repo root discovery |
 

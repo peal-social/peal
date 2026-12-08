@@ -24,7 +24,6 @@ const roots = [
   "packages/peal-blog",
   "packages/peal-cli",
   "packages/peal-contract",
-  "packages/peal-docker",
   "packages/peal-docs",
   "packages/peal-domain/access",
   "packages/peal-domain/ads",
@@ -414,10 +413,13 @@ describe("the CI plan", () => {
     const crossReads: readonly (readonly [string, string])[] = [
       ["packages/peal-stacks/global/uptime/src/Uptime.ts", "peal-server"],
       [
-        "packages/peal-docker/compose/docker-compose.yml",
+        "packages/peal-stacks/tooling/compose/docker-compose.yml",
         "peal-stacks-app-images",
       ],
-      ["packages/peal-docker/web.Dockerfile", "peal-stacks-app"],
+      [
+        "packages/peal-stacks/stages/app/docker/web.Dockerfile",
+        "peal-stacks-app",
+      ],
       ["packages/peal-web/public/robots.txt", "peal-site"],
       ["README.md", "peal-site"],
       ["packages/peal-sdk/README.md", "peal-site"],

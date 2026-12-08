@@ -15,7 +15,7 @@
 #   image (it reads FROM lines only); pgBackRest's apt pin
 #   (postgres.Dockerfile); the packages the server's runtime
 #   image installs (sharp and its `@img/*` binaries, in
-#   packages/peal-docker/runtime.Dockerfile), which the
+#   packages/peal-stacks/stages/app/docker/runtime.Dockerfile), which the
 #   `sharp` group's pull request must move to the version it brings
 #   (test/Runtime.test.ts fails until it does); the development stack's images
 #   (packages/peal-stacks/tooling/dev/src/Settings.ts), which the App stack's
@@ -243,10 +243,12 @@ updates:
           - "*"
 
   # The images the Dockerfiles build on, pinned by tag and digest. Bun's and
-  # Node's follow .bun-version and CI's Node: peal-docker's
+  # Node's follow .bun-version and CI's Node: stages/app's
   # test/dockerfiles.test.ts fails until those move with them.
   - package-ecosystem: docker
-    directory: /packages/peal-docker
+    directories:
+      - /packages/peal-stacks/stages/app/docker
+      - /packages/peal-stacks/global/uptime/docker
     schedule:
       interval: weekly
       day: monday

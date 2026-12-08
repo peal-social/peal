@@ -1,18 +1,10 @@
 // The docs assistant's rate limit counts readers by the address serve.ts
 // puts in X-Forwarded-For. One IPv6 network (a /64) is one reader there,
 // as anyone holding it can pick any address in it for every question.
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-
-import { describe, expect, it } from "vitest";
-
+import { describe, expect, it } from "@effect/vitest";
 import {
   docsLinkHeaderOf,
   markdownPathFor,
@@ -21,23 +13,21 @@ import {
   prefersMarkdown,
   readerAddressOf,
   resolveMarkdownFile,
-} from "../config/docs/serve.ts";
+} from "../docker/config/docs/serve.ts";
 
-describe("config/docs/serve.ts runtime dependencies", () => {
+describe("docker/config/docs/serve.ts runtime dependencies", () => {
   it("imports only Node built-in modules (node:*)", () => {
     const source = readFileSync(
-      path.join(import.meta.dirname, "../config/docs/serve.ts"),
-      "utf-8"
+      path.join(import.meta.dirname, "../docker/config/docs/serve.ts"),
+      "utf-8",
     );
 
-    const specifiers = [
-      ...source.matchAll(/from\s+["'](?<spec>[^"']+)["']/gu),
-    ].map((match) => match.groups?.["spec"] ?? "");
+    const specifiers = [...source.matchAll(/from\s+["'](?<spec>[^"']+)["']/gu)].map(
+      (match) => match.groups?.["spec"] ?? "",
+    );
 
     expect(specifiers.length).toBeGreaterThan(0);
-    expect(
-      specifiers.filter((spec) => !spec.startsWith("node:"))
-    ).toStrictEqual([]);
+    expect(specifiers.filter((spec) => !spec.startsWith("node:"))).toStrictEqual([]);
   });
 });
 
@@ -59,11 +49,9 @@ describe(readerAddressOf, () => {
 
   it("counts every address of one /64 as one reader, and the next /64 apart", () => {
     expect(readerAddressOf("2001:db8:1:2:1::")).toBe(
-      readerAddressOf("2001:db8:1:2:ffff:ffff:ffff:ffff")
+      readerAddressOf("2001:db8:1:2:ffff:ffff:ffff:ffff"),
     );
-    expect(readerAddressOf("2001:db8:1:3::1")).not.toBe(
-      readerAddressOf("2001:db8:1:2::1")
-    );
+    expect(readerAddressOf("2001:db8:1:3::1")).not.toBe(readerAddressOf("2001:db8:1:2::1"));
   });
 
   it.each([
@@ -79,32 +67,30 @@ describe(readerAddressOf, () => {
     "takes %j for no address",
     (address) => {
       expect(readerAddressOf(address)).toBeUndefined();
-    }
+    },
   );
 });
 
 describe("the docs' Node server", () => {
   it("never emits an X-Robots-Tag noindex header", () => {
     const source = readFileSync(
-      path.join(import.meta.dirname, "../config/docs/serve.ts"),
-      "utf-8"
+      path.join(import.meta.dirname, "../docker/config/docs/serve.ts"),
+      "utf-8",
     );
 
     expect(source).not.toContain("noindex");
   });
 
   it("builds Link headers with alternate Markdown, llms.txt, and api-catalog for HTML routes", () => {
-    expect(docsLinkHeaderOf("/")).toContain(
-      '</index.md>; rel="alternate"; type="text/markdown"'
+    expect(docsLinkHeaderOf("/")).toContain('</index.md>; rel="alternate"; type="text/markdown"');
+    expect(docsLinkHeaderOf("/api-quickstart")).toContain(
+      '</api-quickstart.md>; rel="alternate"; type="text/markdown"',
     );
     expect(docsLinkHeaderOf("/api-quickstart")).toContain(
-      '</api-quickstart.md>; rel="alternate"; type="text/markdown"'
+      '</llms.txt>; rel="describedby"; type="text/markdown"',
     );
     expect(docsLinkHeaderOf("/api-quickstart")).toContain(
-      '</llms.txt>; rel="describedby"; type="text/markdown"'
-    );
-    expect(docsLinkHeaderOf("/api-quickstart")).toContain(
-      '</.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json"'
+      '</.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json"',
     );
   });
 
@@ -149,12 +135,10 @@ describe("the docs' Node server", () => {
       writeFileSync(
         path.join(tempClient, "peal-api", "quickstart.md"),
         "# API Quickstart\n\nHello Peal.\n",
-        "utf-8"
+        "utf-8",
       );
 
-      expect(
-        resolveMarkdownFile(tempClient, "/../etc/passwd.md")
-      ).toBeUndefined();
+      expect(resolveMarkdownFile(tempClient, "/../etc/passwd.md")).toBeUndefined();
 
       const headers = new Map<string, string>();
 
@@ -165,10 +149,7 @@ describe("the docs' Node server", () => {
       };
 
       const res = {
-        setHeader: (
-          name: string,
-          value: string | number | readonly string[]
-        ) => {
+        setHeader: (name: string, value: string | number | readonly string[]) => {
           headers.set(name.toLowerCase(), String(value));
         },
       };
@@ -179,7 +160,7 @@ describe("the docs' Node server", () => {
         "content-type": "text/markdown; charset=utf-8",
         vary: "Accept",
         "x-markdown-tokens": String(
-          markdownTokenEstimate("# API Quickstart\n\nHello Peal.\n".length)
+          markdownTokenEstimate("# API Quickstart\n\nHello Peal.\n".length),
         ),
       });
     } finally {
@@ -195,7 +176,7 @@ describe("the docs' Node server", () => {
       writeFileSync(
         path.join(tempClient, "peal-api", "quickstart.md"),
         "# API Quickstart\n",
-        "utf-8"
+        "utf-8",
       );
 
       const htmlHeaders = new Map<string, string>();
@@ -207,17 +188,12 @@ describe("the docs' Node server", () => {
       };
 
       const htmlRes = {
-        setHeader: (
-          name: string,
-          value: string | number | readonly string[]
-        ) => {
+        setHeader: (name: string, value: string | number | readonly string[]) => {
           htmlHeaders.set(name.toLowerCase(), String(value));
         },
       };
 
-      expect(
-        negotiateMarkdownRequest(htmlReq, htmlRes, tempClient)
-      ).toBeFalsy();
+      expect(negotiateMarkdownRequest(htmlReq, htmlRes, tempClient)).toBeFalsy();
       expect(htmlReq.url).toBe("/peal-api/quickstart");
       expect(htmlHeaders.get("vary")).toBe("Accept");
       expect(htmlHeaders.has("x-markdown-tokens")).toBeFalsy();

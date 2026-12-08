@@ -41,7 +41,7 @@ const state = Layer.unwrap(
   Effect.gen(function* () {
     const stage = yield* Stage;
     // Peal's own servers keep their state at Cloudflare; a developer's stage
-    // and a self-hoster's keep theirs in `.alchemy/` here.
+    // keeps its state in `.alchemy/` here.
     return kindOf(stage) === "sandbox" || kindOf(stage) === "production"
       ? Cloudflare.state()
       : Alchemy.localState();
@@ -74,10 +74,10 @@ export default App.make(
   Effect.gen(function* () {
     const { stage } = yield* Alchemy.Stack;
     const kind = kindOf(stage);
-    // A developer's stage, and a self-hoster's, need neither the Servers nor the Environment stack.
+    // A developer's stage needs neither the Servers nor the Environment stack.
     // Every process's budget is a share of the memory its engine's host has
     // (`peal-server/Docker/Memory`), read here once, before the plan.
-    if (kind === "local" || kind === "self-host") {
+    if (kind === "local") {
       const memory = yield* engineMemory(Effect.succeed(undefined));
       return yield* app(undefined).pipe(Effect.provideService(ServerMemory, memory));
     }

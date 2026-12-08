@@ -8,7 +8,7 @@ import * as Stream from "effect/Stream";
 import { ShippedImage } from "peal-server/Docker/ShippedImage";
 import { findRepositoryRoot } from "peal-stacks-topology";
 
-/** The repository's root: the images of `packages/peal-docker` build from it (`.dockerignore` there). */
+/** The repository's root: the images in `stages/app/docker` build from it (`.dockerignore` there). */
 export const repositoryRoot = findRepositoryRoot();
 
 /** What every build from the root reads besides its Dockerfile's `COPY` lines: which files the context leaves out. */
@@ -115,7 +115,7 @@ export const imageSources = Effect.fn("imageSources")(function* (
   root: string = repositoryRoot,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const dockerfile = `packages/peal-docker/${name}.Dockerfile`;
+  const dockerfile = `packages/peal-stacks/stages/app/docker/${name}.Dockerfile`;
   const text = yield* fs.readFileString(`${root}${dockerfile}`).pipe(Effect.orDie);
   const sources: ReadonlyArray<string> = [dockerfile, ...contextFiles, ...copiedPaths(text)];
   return sources;
@@ -160,7 +160,7 @@ export const RepositoryImage = (
       tag: yield* treeTag(sources, args),
       build: {
         context: repositoryRoot,
-        dockerfile: `${repositoryRoot}packages/peal-docker/${name}.Dockerfile`,
+        dockerfile: `${repositoryRoot}packages/peal-stacks/stages/app/docker/${name}.Dockerfile`,
         args: { ...args, ...lateArgs },
         ...(options === undefined ? {} : { options }),
       },

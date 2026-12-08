@@ -1,11 +1,11 @@
 ---
 title: Self-hosting
-description: How a self-hosted Peal runs, what it needs, and how to deploy it with the App stack on a Docker swarm.
+description: How a self-hosted Peal runs, what it needs, and how to deploy it with Docker Compose.
 sidebar:
   icon: server
 ---
 
-Peal's server runs as the App stack, an [Alchemy](https://alchemy.run) stack that deploys it on a one-node Docker swarm with its Postgres and its telemetry. You bring an S3-compatible store and a way to send email, and every other outside service stays off until you give Peal its settings.
+Self-hosted Peal runs via Docker Compose using prebuilt multi-arch images on GHCR (`peal-api`, `peal-runner`, and `peal-web`), Postgres 18, and bundled SeaweedFS S3 storage (or any external S3-compatible bucket). Every optional service stays off until you configure its settings.
 
 Peal's source is under the [GNU AGPL v3](https://www.gnu.org/licenses/agpl-3.0.html), and a self-hosted server has every feature. If you change the code and let other people use your version over a network, the licence asks you to offer them its source. The repository's [Licensing](https://github.com/peal-social/peal#licensing) section lists each package's licence.
 
@@ -73,11 +73,11 @@ bun nx run peal-stacks-app:destroy
 
 ## Deploy with Docker Compose [#docker-compose]
 
-The quickest way to self-host Peal on any Linux (`amd64` or `arm64`) server, homelab, Coolify, Dokploy, or Portainer instance is [`packages/peal-docker/compose/docker-compose.yml`](https://github.com/peal-social/peal/blob/main/packages/peal-docker/compose/docker-compose.yml) using the prebuilt multi-arch images on GHCR (`ghcr.io/peal-social/peal-api`, `peal-runner`, and `peal-web`). It runs the exact same API and Effect Cluster runner bundles as the Alchemy stack, plus Postgres 18 and a bundled SeaweedFS S3 store:
+Deploy Peal on any Linux (`amd64` or `arm64`) server, homelab, Coolify, Dokploy, or Portainer instance with [`packages/peal-stacks/tooling/compose/docker-compose.yml`](https://github.com/peal-social/peal/blob/main/packages/peal-stacks/tooling/compose/docker-compose.yml) using the prebuilt multi-arch images on GHCR (`ghcr.io/peal-social/peal-api`, `peal-runner`, and `peal-web`). It runs the exact same API and Effect Cluster runner bundles as Peal Cloud, plus Postgres 18 and a bundled SeaweedFS S3 store:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/peal-social/peal/main/packages/peal-docker/compose/docker-compose.yml
-curl -fsSL https://raw.githubusercontent.com/peal-social/peal/main/packages/peal-docker/compose/.env.example -o .env
+curl -fsSLO https://raw.githubusercontent.com/peal-social/peal/main/packages/peal-stacks/tooling/compose/docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/peal-social/peal/main/packages/peal-stacks/tooling/compose/.env.example -o .env
 # Fill in PEAL_SECRET_KEY (openssl rand -hex 32) and PEAL_POSTGRES_PASSWORD (openssl rand -hex 24)
 docker compose up -d
 ```
@@ -91,48 +91,9 @@ Peal listens on port `3001` (`PEAL_PORT`) so you can place it behind your existi
   losing it makes connected account tokens and sealed keys unrecoverable.
 </Callout>
 
-## Deploy on a server with Alchemy [#deploy]
-
-A server's stage runs on a machine whose Docker engine your machine reaches over SSH. Deploy it from your machine:
-
-<Steps>
-<Step title="Prepare the server">
-
-Install Docker, turn on swarm mode, and let your machine sign in over SSH. The stack's images must match the server's architecture, `amd64`.
-
-</Step>
-<Step title="Describe the stage">
-
-Mark the stage as yours with `PEAL_STAGE_KIND=self-host`, and give it the address people reach Peal at, `PUBLIC_URL` (`https://peal.example.com`), and who its mail comes from, `MAIL_FROM`. `SHORT_LINK_BASE` (by default `PUBLIC_URL/api/l/`), `SITE_URL` and `DOCS_URL` are optional. Name the stage as you like, but not `sandbox` or `production`, which are Peal's own.
-
-</Step>
-<Step title="Export the outside services' settings">
-
-Export `PEAL_DOCKER_HOST` (`ssh://<user>@<host>`, or nothing to deploy to this machine's Docker), the media store's `PEAL_S3_*`, the mail transport and any optional service's settings in the shell you deploy from, or put them in a `.env` file kept out of Git. [Environment variables](/peal-api/self-hosting/environment-variables) lists them.
-
-</Step>
-<Step title="Deploy">
-
-From `packages/peal-stacks/stages/app`, run `alchemy plan --stage <stage>`, read what it would change, then `alchemy deploy --stage <stage>`.
-
-</Step>
-</Steps>
-
-A self-hosted stage runs the server, Postgres, an OpenTelemetry collector where you give it somewhere to send, and the web app, with [Caddy in front](#reverse-proxy). The first deploy of a server's stage makes Peal's own secrets (`BETTER_AUTH_SECRET`, `PEAL_TOKEN_KEYS` and the root keys) from random bytes, keeps them in the stack's encrypted state, and gives the same values to the Api and every runner. A value you export wins over the generated one.
-
-<Callout type="warning" title="Keep the stack's state">
-  Losing the stack's state loses the secrets it made, and with them every
-  connected account's tokens and the keys that sealed personal data. A
-  self-hosted stage keeps its state in
-  `packages/peal-stacks/stages/app/.alchemy/`: back that folder up, and keep a
-  copy of `PEAL_BACKUP_CIPHER_PASS` apart from it.
-</Callout>
-
 ## Put a proxy in front [#reverse-proxy]
 
-A self-hosted stage runs Caddy in front of the web app. It's the one service that publishes ports, 80 and 443 on the server itself, and Docker opens them whatever the host's firewall says. With an `https` `PUBLIC_URL`, Caddy gets its certificate from Let's Encrypt, so the host name must point at the server first. Caddy sends every request to the web app, which forwards the server's paths, and passes on the client's address in `X-Forwarded-For`, replacing whatever the client sent.
-
-Behind a proxy of your own as well, route every request to Caddy, or to the web app, and expose only the proxy.
+Place your reverse proxy (Traefik, Caddy, Nginx Proxy Manager, or Cloudflare Tunnel) in front of the `web` service on port `3001` (`PEAL_PORT`). The web app forwards `/api/*` and the OAuth discovery documents (`/.well-known/oauth-*`) to the `api` service internally, so only port `3001` needs to be reachable from your proxy.
 
 ### Pass on the client's address [#client-address]
 
