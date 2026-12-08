@@ -82,6 +82,7 @@ import { channelTitle } from "#channels/channel-name.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { addDays, dateKey, parseDate, renderPostsCalendar } from "#pages/posts/calendar.ts";
 import { PostTargetCountsCard } from "#pages/posts/post-counts.ts";
+import { PostReviewSection } from "#pages/posts/post-review.ts";
 import { allOf, keptTo, mayCancel, mayUnschedule } from "#posts/bulk.ts";
 import { listFilterOf, noFilter } from "#posts/calendar-filter.ts";
 import { CalendarViewSchema } from "#posts/calendar-query.ts";
@@ -122,6 +123,12 @@ import type { PostStatus } from "#posts/shapes.ts";
 import { listPageKey } from "#publishing/listing.ts";
 import { statusOf as standingStatusOf } from "#publishing/standing.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
+import {
+  postFilterCommands,
+  postFilterHref,
+  postFilterKey,
+  postFilterView,
+} from "#shell/post-filter-commands.ts";
 
 const isSafeExternalUrl = (url: string | null | undefined): url is string =>
   typeof url === "string" && isWebAddress(url);
@@ -1107,6 +1114,13 @@ export const PostsPage = Html.component({
                 ] as const
               ).map((item) => {
                 const selected = model.tab === item.value;
+                const matchingCmd = postFilterCommands.find(
+                  (cmd) =>
+                    postFilterView(cmd) === (item.value === "approvals" ? "approval" : item.value),
+                );
+                const shortcut = matchingCmd === undefined ? null : postFilterKey(matchingCmd);
+                const filterUrl =
+                  matchingCmd === undefined ? undefined : postFilterHref(ws, matchingCmd);
 
                 return uiButton(h, {
                   className: selected
@@ -1114,10 +1128,12 @@ export const PostsPage = Html.component({
                     : "h-6 rounded-full px-2.5 text-ui-xs font-medium text-ink-tertiary hover:text-foreground",
                   onPress: PostsListMsg.ChangedTab({ tab: item.value }),
                   size: "xs",
+                  ...(shortcut !== null ? { title: `G ${shortcut.toUpperCase()}` } : {}),
                   variant: "ghost",
                 })
                   .key(item.value)
                   .attrs({
+                    ...(filterUrl !== undefined ? { "data-filter-href": filterUrl } : {}),
                     "aria-selected": selected ? "true" : "false",
                     role: "tab",
                   })
@@ -2765,6 +2781,28 @@ export const PostDetailPage = Html.component({
                         }),
                       ),
                     ),
+                  (isDraft || isScheduled || isPendingApproval) &&
+                    PostReviewSection(h, {
+                      key: `post-review-${h.props.postId}`,
+                      props: {
+                        channelTexts: Object.fromEntries(
+                          post.targets.map((target) => {
+                            const firstPart = post.content.parts[0];
+                            const override = firstPart?.overrides?.find(
+                              (one) => one.socialAccountId === target.socialAccountId,
+                            );
+
+                            return [
+                              target.socialAccountId,
+                              override?.text ?? firstPart?.text ?? "",
+                            ];
+                          }),
+                        ),
+                        locale: h.props.locale,
+                        postId: h.props.postId,
+                        workspaceId: h.props.workspaceId,
+                      },
+                    }),
                 );
               },
             }),
