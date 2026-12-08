@@ -43168,14 +43168,8 @@
             "name": "platform",
             "in": "query",
             "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/Platform"
-                },
-                {
-                  "description": "Filter threads to one social platform."
-                }
-              ]
+              "$ref": "#/components/schemas/Platform",
+              "description": "Filter threads to one social platform."
             },
             "required": false
           },
@@ -43199,14 +43193,8 @@
             "name": "status",
             "in": "query",
             "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/InboxThreadStatus"
-                },
-                {
-                  "description": "Filter by inbox status: `open` or `archived`."
-                }
-              ]
+              "$ref": "#/components/schemas/InboxThreadStatus",
+              "description": "Filter by inbox status: `open` or `archived`."
             },
             "required": false
           },
@@ -48249,14 +48237,8 @@
             "name": "platform",
             "in": "query",
             "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/InboxPlatform_1"
-                },
-                {
-                  "description": "Filter conversations to one social or messaging platform."
-                }
-              ]
+              "$ref": "#/components/schemas/InboxPlatform_1",
+              "description": "Filter conversations to one social or messaging platform."
             },
             "required": false
           },
@@ -48264,14 +48246,8 @@
             "name": "status",
             "in": "query",
             "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/ConversationStatus_1"
-                },
-                {
-                  "description": "Filter by conversation status: `active` or `archived`."
-                }
-              ]
+              "$ref": "#/components/schemas/ConversationStatus_1",
+              "description": "Filter by conversation status: `active` or `archived`."
             },
             "required": false
           },
@@ -48300,14 +48276,8 @@
             "name": "folder",
             "in": "query",
             "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/ConversationFolder"
-                },
-                {
-                  "description": "Filter by folder: `inbox` (accepted) or `requests` (message requests)."
-                }
-              ]
+              "$ref": "#/components/schemas/ConversationFolder",
+              "description": "Filter by folder: `inbox` (accepted) or `requests` (message requests)."
             },
             "required": false
           },
@@ -48674,14 +48644,8 @@
             "name": "platform",
             "in": "query",
             "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/InboxPlatform_1"
-                },
-                {
-                  "description": "Filter conversations to one social or messaging platform."
-                }
-              ]
+              "$ref": "#/components/schemas/InboxPlatform_1",
+              "description": "Filter conversations to one social or messaging platform."
             },
             "required": false
           },
@@ -48689,14 +48653,8 @@
             "name": "status",
             "in": "query",
             "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/ConversationStatus_1"
-                },
-                {
-                  "description": "Filter by conversation status: `active` or `archived`."
-                }
-              ]
+              "$ref": "#/components/schemas/ConversationStatus_1",
+              "description": "Filter by conversation status: `active` or `archived`."
             },
             "required": false
           },
@@ -48725,14 +48683,8 @@
             "name": "folder",
             "in": "query",
             "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/ConversationFolder"
-                },
-                {
-                  "description": "Filter by folder: `inbox` (accepted) or `requests` (message requests)."
-                }
-              ]
+              "$ref": "#/components/schemas/ConversationFolder",
+              "description": "Filter by folder: `inbox` (accepted) or `requests` (message requests)."
             },
             "required": false
           },
@@ -48895,14 +48847,8 @@
             "name": "platform",
             "in": "query",
             "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/InboxPlatform_1"
-                },
-                {
-                  "description": "Filter unread counts to one social or messaging platform."
-                }
-              ]
+              "$ref": "#/components/schemas/InboxPlatform_1",
+              "description": "Filter unread counts to one social or messaging platform."
             },
             "required": false
           }
@@ -51594,14 +51540,8 @@
             "name": "platform",
             "in": "query",
             "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/ReviewPlatform"
-                },
-                {
-                  "description": "Filter reviews to one platform (`googleBusiness` or `facebook`)."
-                }
-              ]
+              "$ref": "#/components/schemas/ReviewPlatform",
+              "description": "Filter reviews to one platform (`googleBusiness` or `facebook`)."
             },
             "required": false
           },
@@ -51638,14 +51578,8 @@
             "name": "status",
             "in": "query",
             "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/ReviewStatus"
-                },
-                {
-                  "description": "Filter by review status in Peal: `active` or `archived`."
-                }
-              ]
+              "$ref": "#/components/schemas/ReviewStatus",
+              "description": "Filter by review status in Peal: `active` or `archived`."
             },
             "required": false
           }
@@ -52590,14 +52524,8 @@
             "name": "platform",
             "in": "query",
             "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/MentionPlatform"
-                },
-                {
-                  "description": "Filter by platform (`instagram`, `facebook`, or `linkedin`)."
-                }
-              ]
+              "$ref": "#/components/schemas/MentionPlatform",
+              "description": "Filter by platform (`instagram`, `facebook`, or `linkedin`)."
             },
             "required": false
           },
@@ -52605,14 +52533,8 @@
             "name": "kind",
             "in": "query",
             "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/MentionKind"
-                },
-                {
-                  "description": "Filter by mention surface (`media`, `comment`, `post`, or `share`)."
-                }
-              ]
+              "$ref": "#/components/schemas/MentionKind",
+              "description": "Filter by mention surface (`media`, `comment`, `post`, or `share`)."
             },
             "required": false
           },
@@ -52625,11 +52547,7 @@
                 "true",
                 "false"
               ],
-              "allOf": [
-                {
-                  "description": "Filter to mentions that have (`true`) or have not (`false`) been replied to via Peal."
-                }
-              ]
+              "description": "Filter to mentions that have (`true`) or have not (`false`) been replied to via Peal."
             },
             "required": false
           },
@@ -52642,11 +52560,7 @@
                 "true",
                 "false"
               ],
-              "allOf": [
-                {
-                  "description": "When `true`, refreshes mentions live from connected Instagram, Facebook, and LinkedIn accounts before returning the page."
-                }
-              ]
+              "description": "When `true`, refreshes mentions live from connected Instagram, Facebook, and LinkedIn accounts before returning the page."
             },
             "required": false
           }
@@ -53925,14 +53839,8 @@
             "name": "platform",
             "in": "query",
             "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/InboxPlatform_1"
-                },
-                {
-                  "description": "Filter to contacts having a linked identity on this platform."
-                }
-              ]
+              "$ref": "#/components/schemas/InboxPlatform_1",
+              "description": "Filter to contacts having a linked identity on this platform."
             },
             "required": false
           },
@@ -53945,11 +53853,7 @@
                 "true",
                 "false"
               ],
-              "allOf": [
-                {
-                  "description": "Filter by subscription/opt-in state (`true` or `false`)."
-                }
-              ]
+              "description": "Filter by subscription/opt-in state (`true` or `false`)."
             },
             "required": false
           }
@@ -55909,14 +55813,8 @@
             "name": "status",
             "in": "query",
             "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/BroadcastStatus"
-                },
-                {
-                  "description": "Filter broadcasts by status."
-                }
-              ]
+              "$ref": "#/components/schemas/BroadcastStatus",
+              "description": "Filter broadcasts by status."
             },
             "required": false
           },
@@ -55932,14 +55830,8 @@
             "name": "platform",
             "in": "query",
             "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/InboxPlatform_1"
-                },
-                {
-                  "description": "Filter broadcasts by platform."
-                }
-              ]
+              "$ref": "#/components/schemas/InboxPlatform_1",
+              "description": "Filter broadcasts by platform."
             },
             "required": false
           }
@@ -56833,14 +56725,8 @@
             "name": "status",
             "in": "query",
             "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/BroadcastRecipientStatus"
-                },
-                {
-                  "description": "Filter recipients by delivery status."
-                }
-              ]
+              "$ref": "#/components/schemas/BroadcastRecipientStatus",
+              "description": "Filter recipients by delivery status."
             },
             "required": false
           }
@@ -74259,14 +74145,8 @@
             "type": "string"
           },
           "platform": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/InboxPlatform_1"
-              },
-              {
-                "description": "Messaging platform this broadcast sends over."
-              }
-            ]
+            "$ref": "#/components/schemas/InboxPlatform_1",
+            "description": "Messaging platform this broadcast sends over."
           },
           "name": {
             "type": "string"
@@ -74291,14 +74171,8 @@
             }
           },
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/BroadcastStatus"
-              },
-              {
-                "description": "Current lifecycle state of the broadcast."
-              }
-            ]
+            "$ref": "#/components/schemas/BroadcastStatus",
+            "description": "Current lifecycle state of the broadcast."
           },
           "scheduledAt": {
             "anyOf": [
@@ -74331,14 +74205,8 @@
             ]
           },
           "counts": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/BroadcastCounts"
-              },
-              {
-                "description": "Summary delivery counts across recipients."
-              }
-            ]
+            "$ref": "#/components/schemas/BroadcastCounts",
+            "description": "Summary delivery counts across recipients."
           },
           "createdAt": {
             "type": "string"
@@ -74571,11 +74439,7 @@
         "properties": {
           "scheduledAt": {
             "type": "string",
-            "allOf": [
-              {
-                "description": "ISO-8601 UTC instant when the scheduled broadcast should run."
-              }
-            ]
+            "description": "ISO-8601 UTC instant when the scheduled broadcast should run."
           }
         },
         "required": [
@@ -74592,11 +74456,7 @@
             "items": {
               "$ref": "#/components/schemas/BroadcastRecipient"
             },
-            "allOf": [
-              {
-                "description": "Recipients of this broadcast."
-              }
-            ]
+            "description": "Recipients of this broadcast."
           },
           "nextCursor": {
             "anyOf": [
@@ -74627,14 +74487,8 @@
             "type": "string"
           },
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/BroadcastRecipientStatus"
-              },
-              {
-                "description": "Per-recipient delivery state."
-              }
-            ]
+            "$ref": "#/components/schemas/BroadcastRecipientStatus",
+            "description": "Per-recipient delivery state."
           },
           "platformMessageId": {
             "anyOf": [
@@ -74932,11 +74786,7 @@
             "items": {
               "$ref": "#/components/schemas/Broadcast"
             },
-            "allOf": [
-              {
-                "description": "Broadcasts ordered newest first (`createdAt` descending)."
-              }
-            ]
+            "description": "Broadcasts ordered newest first (`createdAt` descending)."
           },
           "nextCursor": {
             "anyOf": [
@@ -75006,14 +74856,8 @@
             "type": "string"
           },
           "type": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CustomFieldType"
-              },
-              {
-                "description": "Value type enforced when setting this field on a contact."
-              }
-            ]
+            "$ref": "#/components/schemas/CustomFieldType",
+            "description": "Value type enforced when setting this field on a contact."
           },
           "description": {
             "anyOf": [
@@ -75141,14 +74985,8 @@
             "pattern": "^[a-z][a-z0-9_]*$"
           },
           "type": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CustomFieldType"
-              },
-              {
-                "description": "Value type enforced for this field."
-              }
-            ]
+            "$ref": "#/components/schemas/CustomFieldType",
+            "description": "Value type enforced for this field."
           },
           "description": {
             "anyOf": [
@@ -75186,11 +75024,7 @@
             "items": {
               "$ref": "#/components/schemas/CustomField"
             },
-            "allOf": [
-              {
-                "description": "Workspace custom field definitions ordered by slug."
-              }
-            ]
+            "description": "Workspace custom field definitions ordered by slug."
           }
         },
         "required": [
@@ -75359,14 +75193,8 @@
         "type": "object",
         "properties": {
           "platform": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/InboxPlatform_1"
-              },
-              {
-                "description": "Social or messaging platform for this linked identity."
-              }
-            ]
+            "$ref": "#/components/schemas/InboxPlatform_1",
+            "description": "Social or messaging platform for this linked identity."
           },
           "platformUserId": {
             "type": "string"
@@ -75413,14 +75241,8 @@
         "type": "object",
         "properties": {
           "value": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CustomFieldValue"
-              },
-              {
-                "description": "Value to store for this contact's custom field (validated against the field definition's type)."
-              }
-            ]
+            "$ref": "#/components/schemas/CustomFieldValue",
+            "description": "Value to store for this contact's custom field (validated against the field definition's type)."
           }
         },
         "required": [
@@ -75440,11 +75262,7 @@
             "items": {
               "$ref": "#/components/schemas/ContactChannel"
             },
-            "allOf": [
-              {
-                "description": "Cross-channel identities linked to this contact."
-              }
-            ]
+            "description": "Cross-channel identities linked to this contact."
           }
         },
         "required": [
@@ -75549,11 +75367,7 @@
               "setSubscribed",
               "delete"
             ],
-            "allOf": [
-              {
-                "description": "Bulk operation: `addTags`, `removeTags`, `setSubscribed`, or `delete`."
-              }
-            ]
+            "description": "Bulk operation: `addTags`, `removeTags`, `setSubscribed`, or `delete`."
           },
           "tags": {
             "type": "array",
@@ -75581,11 +75395,7 @@
             "items": {
               "$ref": "#/components/schemas/Contact"
             },
-            "allOf": [
-              {
-                "description": "Matching contacts for autocomplete."
-              }
-            ]
+            "description": "Matching contacts for autocomplete."
           }
         },
         "required": [
@@ -75671,14 +75481,8 @@
         "type": "object",
         "properties": {
           "platform": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/InboxPlatform_1"
-              },
-              {
-                "description": "Platform for the linked channel identity."
-              }
-            ]
+            "$ref": "#/components/schemas/InboxPlatform_1",
+            "description": "Platform for the linked channel identity."
           },
           "platformUserId": {
             "type": "string",
@@ -75726,11 +75530,7 @@
             "items": {
               "$ref": "#/components/schemas/Contact"
             },
-            "allOf": [
-              {
-                "description": "Contacts ordered by most recent interaction (`lastInteractionAt` / `createdAt` descending)."
-              }
-            ]
+            "description": "Contacts ordered by most recent interaction (`lastInteractionAt` / `createdAt` descending)."
           },
           "nextCursor": {
             "anyOf": [
@@ -75860,11 +75660,7 @@
             "items": {
               "$ref": "#/components/schemas/InboxLabel"
             },
-            "allOf": [
-              {
-                "description": "Messenger custom labels currently attached to this conversation's participant."
-              }
-            ]
+            "description": "Messenger custom labels currently attached to this conversation's participant."
           }
         },
         "required": [
@@ -75923,11 +75719,7 @@
             "items": {
               "$ref": "#/components/schemas/InboxLabel"
             },
-            "allOf": [
-              {
-                "description": "Custom labels configured on this Facebook Page."
-              }
-            ]
+            "description": "Custom labels configured on this Facebook Page."
           }
         },
         "required": [
@@ -76090,14 +75882,8 @@
             "type": "string"
           },
           "platform": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MentionPlatform"
-              },
-              {
-                "description": "Platform the reply was published on."
-              }
-            ]
+            "$ref": "#/components/schemas/MentionPlatform",
+            "description": "Platform the reply was published on."
           },
           "replyId": {
             "type": "string"
@@ -76149,11 +75935,7 @@
           },
           "text": {
             "type": "string",
-            "allOf": [
-              {
-                "description": "Public reply text to publish under the mention."
-              }
-            ]
+            "description": "Public reply text to publish under the mention."
           }
         },
         "required": [
@@ -76170,11 +75952,7 @@
             "items": {
               "$ref": "#/components/schemas/Mention"
             },
-            "allOf": [
-              {
-                "description": "Mentions in reverse chronological order (`mentionedAt` descending)."
-              }
-            ]
+            "description": "Mentions in reverse chronological order (`mentionedAt` descending)."
           },
           "nextCursor": {
             "anyOf": [
@@ -76208,24 +75986,12 @@
             "type": "string"
           },
           "platform": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MentionPlatform"
-              },
-              {
-                "description": "The platform the mention came from (`instagram`, `facebook`, or `linkedin`)."
-              }
-            ]
+            "$ref": "#/components/schemas/MentionPlatform",
+            "description": "The platform the mention came from (`instagram`, `facebook`, or `linkedin`)."
           },
           "kind": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MentionKind"
-              },
-              {
-                "description": "Where the mention occurred (`media`, `comment`, `post`, or `share`)."
-              }
-            ]
+            "$ref": "#/components/schemas/MentionKind",
+            "description": "Where the mention occurred (`media`, `comment`, `post`, or `share`)."
           },
           "mediaId": {
             "anyOf": [
@@ -76400,14 +76166,8 @@
             "type": "string"
           },
           "platform": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ReviewPlatform"
-              },
-              {
-                "description": "The platform the review came from (`googleBusiness` or `facebook`)."
-              }
-            ]
+            "$ref": "#/components/schemas/ReviewPlatform",
+            "description": "The platform the review came from (`googleBusiness` or `facebook`)."
           },
           "reviewer": {
             "anyOf": [
@@ -76466,14 +76226,8 @@
             "type": "boolean"
           },
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ReviewStatus"
-              },
-              {
-                "description": "Whether the review is `active` or `archived` in Peal."
-              }
-            ]
+            "$ref": "#/components/schemas/ReviewStatus",
+            "description": "Whether the review is `active` or `archived` in Peal."
           },
           "waiting": {
             "type": "boolean"
@@ -76567,14 +76321,8 @@
             "type": "string"
           },
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ReviewOutgoingReplyStatus"
-              },
-              {
-                "description": "Current delivery status of this reply."
-              }
-            ]
+            "$ref": "#/components/schemas/ReviewOutgoingReplyStatus",
+            "description": "Current delivery status of this reply."
           },
           "writtenAt": {
             "type": "string"
@@ -76837,14 +76585,8 @@
             "type": "string"
           },
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ReviewOutgoingReplyStatus"
-              },
-              {
-                "description": "Current delivery status of the reply."
-              }
-            ]
+            "$ref": "#/components/schemas/ReviewOutgoingReplyStatus",
+            "description": "Current delivery status of the reply."
           }
         },
         "required": [
@@ -77254,14 +76996,8 @@
             "maximum": 9007199254740991
           },
           "type": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MessageAttachmentType"
-              },
-              {
-                "description": "Attachment media type."
-              }
-            ]
+            "$ref": "#/components/schemas/MessageAttachmentType",
+            "description": "Attachment media type."
           },
           "url": {
             "anyOf": [
@@ -77440,14 +77176,8 @@
             "type": "string"
           },
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/OutgoingMessageStatus"
-              },
-              {
-                "description": "Current delivery status of the queued direct message."
-              }
-            ]
+            "$ref": "#/components/schemas/OutgoingMessageStatus",
+            "description": "Current delivery status of the queued direct message."
           },
           "platformMessageId": {
             "anyOf": [
@@ -77643,14 +77373,8 @@
         "type": "object",
         "properties": {
           "type": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MessageAttachmentType"
-              },
-              {
-                "description": "Attachment type (`image`, `video`, `audio`, or `file`)."
-              }
-            ]
+            "$ref": "#/components/schemas/MessageAttachmentType",
+            "description": "Attachment type (`image`, `video`, `audio`, or `file`)."
           },
           "mediaId": {
             "type": "string"
@@ -77672,14 +77396,8 @@
         "type": "object",
         "properties": {
           "conversation": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/Conversation"
-              },
-              {
-                "description": "The conversation metadata and current reply window."
-              }
-            ]
+            "$ref": "#/components/schemas/Conversation",
+            "description": "The conversation metadata and current reply window."
           },
           "items": {
             "type": "array",
@@ -77724,14 +77442,8 @@
             "type": "string"
           },
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/OutgoingMessageStatus"
-              },
-              {
-                "description": "Current delivery status of this outgoing message."
-              }
-            ]
+            "$ref": "#/components/schemas/OutgoingMessageStatus",
+            "description": "Current delivery status of this outgoing message."
           },
           "writtenAt": {
             "type": "string"
@@ -77848,14 +77560,8 @@
             "maximum": 9007199254740991
           },
           "type": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MessageAttachmentType"
-              },
-              {
-                "description": "Attachment media type."
-              }
-            ]
+            "$ref": "#/components/schemas/MessageAttachmentType",
+            "description": "Attachment media type."
           },
           "mimeType": {
             "anyOf": [
@@ -77913,34 +77619,16 @@
             "type": "string"
           },
           "platform": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/InboxPlatform_1"
-              },
-              {
-                "description": "The social or messaging platform the conversation lives on."
-              }
-            ]
+            "$ref": "#/components/schemas/InboxPlatform_1",
+            "description": "The social or messaging platform the conversation lives on."
           },
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ConversationStatus_1"
-              },
-              {
-                "description": "Whether the conversation is `active` or `archived`."
-              }
-            ]
+            "$ref": "#/components/schemas/ConversationStatus_1",
+            "description": "Whether the conversation is `active` or `archived`."
           },
           "folder": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ConversationFolder"
-              },
-              {
-                "description": "Whether the conversation is in `inbox` or `requests`."
-              }
-            ]
+            "$ref": "#/components/schemas/ConversationFolder",
+            "description": "Whether the conversation is in `inbox` or `requests`."
           },
           "request": {
             "type": "boolean"
@@ -77978,14 +77666,8 @@
             "type": "boolean"
           },
           "replyWindow": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ReplyWindow"
-              },
-              {
-                "description": "Current reply window for this conversation and caller."
-              }
-            ]
+            "$ref": "#/components/schemas/ReplyWindow",
+            "description": "Current reply window for this conversation and caller."
           },
           "canSend": {
             "type": "boolean"
@@ -78014,14 +77696,8 @@
         "type": "object",
         "properties": {
           "state": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ReplyWindowState"
-              },
-              {
-                "description": "Whether the social account may currently reply in this conversation."
-              }
-            ]
+            "$ref": "#/components/schemas/ReplyWindowState",
+            "description": "Whether the social account may currently reply in this conversation."
           },
           "closesAt": {
             "anyOf": [
@@ -78182,14 +77858,8 @@
         "type": "object",
         "properties": {
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ConversationStatus_1"
-              },
-              {
-                "description": "Target lifecycle status: `active` or `archived`."
-              }
-            ]
+            "$ref": "#/components/schemas/ConversationStatus_1",
+            "description": "Target lifecycle status: `active` or `archived`."
           }
         },
         "required": [
@@ -78211,34 +77881,16 @@
             "type": "string"
           },
           "platform": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/InboxPlatform_1"
-              },
-              {
-                "description": "The social or messaging platform the conversation lives on."
-              }
-            ]
+            "$ref": "#/components/schemas/InboxPlatform_1",
+            "description": "The social or messaging platform the conversation lives on."
           },
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ConversationStatus_1"
-              },
-              {
-                "description": "Whether the conversation is `active` or `archived`."
-              }
-            ]
+            "$ref": "#/components/schemas/ConversationStatus_1",
+            "description": "Whether the conversation is `active` or `archived`."
           },
           "folder": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ConversationFolder"
-              },
-              {
-                "description": "Whether the conversation is in `inbox` or `requests`."
-              }
-            ]
+            "$ref": "#/components/schemas/ConversationFolder",
+            "description": "Whether the conversation is in `inbox` or `requests`."
           },
           "request": {
             "type": "boolean"
@@ -78276,14 +77928,8 @@
             "type": "boolean"
           },
           "replyWindow": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ReplyWindow"
-              },
-              {
-                "description": "Current reply window for this conversation and caller."
-              }
-            ]
+            "$ref": "#/components/schemas/ReplyWindow",
+            "description": "Current reply window for this conversation and caller."
           },
           "canSend": {
             "type": "boolean"
@@ -78344,14 +77990,8 @@
             "type": "string"
           },
           "platform": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/InboxPlatform_1"
-              },
-              {
-                "description": "The social or messaging platform of this account."
-              }
-            ]
+            "$ref": "#/components/schemas/InboxPlatform_1",
+            "description": "The social or messaging platform of this account."
           },
           "count": {
             "type": "integer",
@@ -78409,14 +78049,8 @@
             "type": "string"
           },
           "platform": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/InboxPlatform_1"
-              },
-              {
-                "description": "The social or messaging platform of the affected account."
-              }
-            ]
+            "$ref": "#/components/schemas/InboxPlatform_1",
+            "description": "The social or messaging platform of the affected account."
           },
           "reason": {
             "type": "string",
@@ -78439,14 +78073,8 @@
         "type": "object",
         "properties": {
           "conversation": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/Conversation"
-              },
-              {
-                "description": "The newly created or resolved direct conversation."
-              }
-            ]
+            "$ref": "#/components/schemas/Conversation",
+            "description": "The newly created or resolved direct conversation."
           },
           "message": {
             "type": "object",
@@ -78458,14 +78086,8 @@
                 "type": "string"
               },
               "status": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/OutgoingMessageStatus"
-                  },
-                  {
-                    "description": "Current delivery status of the opening message."
-                  }
-                ]
+                "$ref": "#/components/schemas/OutgoingMessageStatus",
+                "description": "Current delivery status of the opening message."
               },
               "platformMessageId": {
                 "anyOf": [
@@ -78728,24 +78350,12 @@
             "type": "string"
           },
           "action": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CommentModerationAction"
-              },
-              {
-                "description": "The moderation action applied or requested."
-              }
-            ]
+            "$ref": "#/components/schemas/CommentModerationAction",
+            "description": "The moderation action applied or requested."
           },
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CommentModerationStatus"
-              },
-              {
-                "description": "Whether the moderation request is pending, done, or failed."
-              }
-            ]
+            "$ref": "#/components/schemas/CommentModerationStatus",
+            "description": "Whether the moderation request is pending, done, or failed."
           }
         },
         "required": [
@@ -78899,14 +78509,8 @@
             "type": "string"
           },
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/OutgoingReplyStatus"
-              },
-              {
-                "description": "Current delivery status of the queued reply."
-              }
-            ]
+            "$ref": "#/components/schemas/OutgoingReplyStatus",
+            "description": "Current delivery status of the queued reply."
           },
           "platformReplyId": {
             "anyOf": [
@@ -78981,14 +78585,8 @@
         "type": "object",
         "properties": {
           "thread": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CommentThread"
-              },
-              {
-                "description": "The resolved comment thread metadata."
-              }
-            ]
+            "$ref": "#/components/schemas/CommentThread",
+            "description": "The resolved comment thread metadata."
           },
           "items": {
             "type": "array",
@@ -79033,14 +78631,8 @@
             "type": "string"
           },
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/OutgoingReplyStatus"
-              },
-              {
-                "description": "Current delivery status of this reply."
-              }
-            ]
+            "$ref": "#/components/schemas/OutgoingReplyStatus",
+            "description": "Current delivery status of this reply."
           },
           "writtenAt": {
             "type": "string"
@@ -79188,11 +78780,7 @@
                 "type": "null"
               }
             ],
-            "allOf": [
-              {
-                "description": "Explicit YouTube moderation status when set (`published`, `heldForReview`, or `rejected`); null otherwise."
-              }
-            ]
+            "description": "Explicit YouTube moderation status when set (`published`, `heldForReview`, or `rejected`); null otherwise."
           },
           "canReply": {
             "type": "boolean"
@@ -79332,11 +78920,7 @@
                 "type": "null"
               }
             ],
-            "allOf": [
-              {
-                "description": "Explicit YouTube moderation status when set (`published`, `heldForReview`, or `rejected`); null otherwise."
-              }
-            ]
+            "description": "Explicit YouTube moderation status when set (`published`, `heldForReview`, or `rejected`); null otherwise."
           },
           "canReply": {
             "type": "boolean"
@@ -79451,37 +79035,19 @@
             "type": "string"
           },
           "platform": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/Platform"
-              },
-              {
-                "description": "The social platform the post lives on."
-              }
-            ]
+            "$ref": "#/components/schemas/Platform",
+            "description": "The social platform the post lives on."
           },
           "publishedAt": {
             "type": "string"
           },
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/InboxThreadStatus"
-              },
-              {
-                "description": "Whether the thread is `open` or `archived`."
-              }
-            ]
+            "$ref": "#/components/schemas/InboxThreadStatus",
+            "description": "Whether the thread is `open` or `archived`."
           },
           "tracking": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ThreadTrackingStatus"
-              },
-              {
-                "description": "Whether Peal is still polling this post (`reading`) or stopped (`ended`)."
-              }
-            ]
+            "$ref": "#/components/schemas/ThreadTrackingStatus",
+            "description": "Whether Peal is still polling this post (`reading`) or stopped (`ended`)."
           },
           "commentCount": {
             "type": "integer",
@@ -79650,24 +79216,12 @@
             "type": "string"
           },
           "action": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ReactionAction"
-              },
-              {
-                "description": "The reaction action applied or requested."
-              }
-            ]
+            "$ref": "#/components/schemas/ReactionAction",
+            "description": "The reaction action applied or requested."
           },
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CommentModerationStatus"
-              },
-              {
-                "description": "Whether the reaction request is pending, done, or failed."
-              }
-            ]
+            "$ref": "#/components/schemas/CommentModerationStatus",
+            "description": "Whether the reaction request is pending, done, or failed."
           }
         },
         "required": [
@@ -79778,14 +79332,8 @@
             "type": "string"
           },
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CommentAutomationExecutionStatus_1"
-              },
-              {
-                "description": "Overall execution status (`pending`, `sent`, `failed`, `skipped`, or `gated`)."
-              }
-            ]
+            "$ref": "#/components/schemas/CommentAutomationExecutionStatus_1",
+            "description": "Overall execution status (`pending`, `sent`, `failed`, `skipped`, or `gated`)."
           },
           "dmStatus": {
             "anyOf": [
@@ -79930,24 +79478,12 @@
             "type": "string"
           },
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CommentAutomationStatus"
-              },
-              {
-                "description": "Whether this automation is `active`, `paused`, or `ended`."
-              }
-            ]
+            "$ref": "#/components/schemas/CommentAutomationStatus",
+            "description": "Whether this automation is `active`, `paused`, or `ended`."
           },
           "scope": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CommentAutomationScope"
-              },
-              {
-                "description": "The post or social account covered by this automation."
-              }
-            ]
+            "$ref": "#/components/schemas/CommentAutomationScope",
+            "description": "The post or social account covered by this automation."
           },
           "keywords": {
             "type": "array",
@@ -79956,14 +79492,8 @@
             }
           },
           "matchMode": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CommentAutomationMatchMode"
-              },
-              {
-                "description": "Keyword matching mode (`contains`, `word`, or `exact`)."
-              }
-            ]
+            "$ref": "#/components/schemas/CommentAutomationMatchMode",
+            "description": "Keyword matching mode (`contains`, `word`, or `exact`)."
           },
           "dm": {
             "anyOf": [
@@ -79986,34 +79516,16 @@
             ]
           },
           "publicReplyPolicy": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CommentAutomationPublicReplyPolicy"
-              },
-              {
-                "description": "Ordering policy for public replies (`after_dm`, `always`, or `never`)."
-              }
-            ]
+            "$ref": "#/components/schemas/CommentAutomationPublicReplyPolicy",
+            "description": "Ordering policy for public replies (`after_dm`, `always`, or `never`)."
           },
           "repeatPolicy": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CommentAutomationRepeatPolicy"
-              },
-              {
-                "description": "Per-commenter repeat guardrail (`once`, `cooldown`, or `always`)."
-              }
-            ]
+            "$ref": "#/components/schemas/CommentAutomationRepeatPolicy",
+            "description": "Per-commenter repeat guardrail (`once`, `cooldown`, or `always`)."
           },
           "audience": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CommentAutomationAudience"
-              },
-              {
-                "description": "Audience filter (`all` or Instagram `followers_only`)."
-              }
-            ]
+            "$ref": "#/components/schemas/CommentAutomationAudience",
+            "description": "Audience filter (`all` or Instagram `followers_only`)."
           },
           "actions": {
             "type": "array",
@@ -81038,14 +80550,8 @@
             "type": "string"
           },
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/OutgoingReplyStatus"
-              },
-              {
-                "description": "Current delivery status of the private reply."
-              }
-            ]
+            "$ref": "#/components/schemas/OutgoingReplyStatus",
+            "description": "Current delivery status of the private reply."
           }
         },
         "required": [
@@ -81085,24 +80591,12 @@
             "type": "string"
           },
           "moderationStatus": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/YouTubeModerationStatus"
-              },
-              {
-                "description": "The YouTube moderation status requested."
-              }
-            ]
+            "$ref": "#/components/schemas/YouTubeModerationStatus",
+            "description": "The YouTube moderation status requested."
           },
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CommentModerationStatus"
-              },
-              {
-                "description": "Whether the moderation request is pending, done, or failed."
-              }
-            ]
+            "$ref": "#/components/schemas/CommentModerationStatus",
+            "description": "Whether the moderation request is pending, done, or failed."
           }
         },
         "required": [
@@ -81118,14 +80612,8 @@
         "type": "object",
         "properties": {
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/YouTubeModerationStatus"
-              },
-              {
-                "description": "Target YouTube moderation status: `published`, `heldForReview`, or `rejected`."
-              }
-            ]
+            "$ref": "#/components/schemas/YouTubeModerationStatus",
+            "description": "Target YouTube moderation status: `published`, `heldForReview`, or `rejected`."
           },
           "socialAccountId": {
             "type": "string"
@@ -81221,24 +80709,12 @@
             "type": "string"
           },
           "action": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PinAction"
-              },
-              {
-                "description": "The pin action applied or requested."
-              }
-            ]
+            "$ref": "#/components/schemas/PinAction",
+            "description": "The pin action applied or requested."
           },
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CommentModerationStatus"
-              },
-              {
-                "description": "Whether the pin request is pending, done, or failed."
-              }
-            ]
+            "$ref": "#/components/schemas/CommentModerationStatus",
+            "description": "Whether the pin request is pending, done, or failed."
           }
         },
         "required": [
@@ -81268,24 +80744,12 @@
             "type": "string"
           },
           "action": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ReactionAction"
-              },
-              {
-                "description": "The reaction action applied or requested."
-              }
-            ]
+            "$ref": "#/components/schemas/ReactionAction",
+            "description": "The reaction action applied or requested."
           },
           "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CommentModerationStatus"
-              },
-              {
-                "description": "Whether the reaction request is pending, done, or failed."
-              }
-            ]
+            "$ref": "#/components/schemas/CommentModerationStatus",
+            "description": "Whether the reaction request is pending, done, or failed."
           }
         },
         "required": [
@@ -81339,24 +80803,12 @@
             "type": "string"
           },
           "platform": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/Platform"
-              },
-              {
-                "description": "The social platform of the affected account."
-              }
-            ]
+            "$ref": "#/components/schemas/Platform",
+            "description": "The social platform of the affected account."
           },
           "reason": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/AccountPartialFailureReason"
-              },
-              {
-                "description": "Why the account could not be refreshed."
-              }
-            ]
+            "$ref": "#/components/schemas/AccountPartialFailureReason",
+            "description": "Why the account could not be refreshed."
           }
         },
         "required": [
@@ -94766,7 +94218,863 @@
         "additionalProperties": false
       },
       "TargetOptions": {
-        "type": "object"
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/YouTubeOptions"
+          },
+          {
+            "$ref": "#/components/schemas/TikTokOptions"
+          },
+          {
+            "$ref": "#/components/schemas/PinterestOptions"
+          },
+          {
+            "$ref": "#/components/schemas/GoogleBusinessOptions"
+          },
+          {
+            "$ref": "#/components/schemas/LinkedInOptions"
+          },
+          {
+            "$ref": "#/components/schemas/MastodonOptions"
+          },
+          {
+            "$ref": "#/components/schemas/BlueskyOptions"
+          },
+          {
+            "$ref": "#/components/schemas/ThreadsOptions"
+          },
+          {
+            "$ref": "#/components/schemas/XOptions"
+          },
+          {
+            "$ref": "#/components/schemas/InstagramOptions"
+          },
+          {
+            "$ref": "#/components/schemas/FacebookOptions"
+          },
+          {
+            "$ref": "#/components/schemas/DiscordOptions"
+          },
+          {
+            "$ref": "#/components/schemas/TelegramOptions"
+          },
+          {
+            "$ref": "#/components/schemas/SlackOptions"
+          },
+          {
+            "$ref": "#/components/schemas/SnapchatOptions"
+          }
+        ],
+        "description": "What a post says on a social account that only its platform knows, tagged by `platform`. Platforms without options take none."
+      },
+      "SnapchatOptions": {
+        "type": "object",
+        "properties": {
+          "locale": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "The Spotlight's language and country, as Snap's `locale` takes them: `en_US`. `en_US` when left out."
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "snapchat"
+            ],
+            "description": "The platform the options are for: `snapchat`."
+          }
+        },
+        "required": [
+          "platform"
+        ],
+        "additionalProperties": false,
+        "description": "How a post goes out on a Snapchat Public Profile, as a Spotlight whose description is the post's text. Scheduling needs none of them; `locale` is the Spotlight's language and country, as Snap's `locale` takes them (`en_US`), and `en_US` when left out."
+      },
+      "SlackOptions": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string",
+            "enum": [
+              "slack"
+            ],
+            "description": "The platform the options are for: `slack`."
+          },
+          "unfurlLinks": {
+            "type": "boolean",
+            "description": "True shows previews of the pages and the media the text links to. Left out, the message shows none."
+          }
+        },
+        "required": [
+          "platform"
+        ],
+        "additionalProperties": false,
+        "description": "How a post goes out on a Slack channel, on every part of a thread. Scheduling needs none of them."
+      },
+      "TelegramOptions": {
+        "type": "object",
+        "properties": {
+          "linkPreview": {
+            "type": "boolean",
+            "description": "False sends a text alone without its link's preview; a part with media shows none whatever it says. Left out, the preview is shown."
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "telegram"
+            ],
+            "description": "The platform the options are for: `telegram`."
+          },
+          "silent": {
+            "type": "boolean",
+            "description": "Sends the message with a notification that makes no sound."
+          }
+        },
+        "required": [
+          "platform"
+        ],
+        "additionalProperties": false,
+        "description": "How a post goes out on a Telegram channel or group, on every part of a thread. Scheduling needs none of them."
+      },
+      "DiscordOptions": {
+        "type": "object",
+        "properties": {
+          "mentions": {
+            "type": "boolean",
+            "description": "Notifies whoever the text mentions: people, roles and `@everyone`. Left out, the message notifies nobody it mentions."
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "discord"
+            ],
+            "description": "The platform the options are for: `discord`."
+          },
+          "silent": {
+            "type": "boolean",
+            "description": "Sends the message without a notification."
+          },
+          "suppressEmbeds": {
+            "type": "boolean",
+            "description": "Shows no embed for the text's links."
+          },
+          "threadName": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "The title of the forum post the first part opens: one line of 1 to 100 characters. A forum or media channel needs it; any other channel refuses it."
+          }
+        },
+        "required": [
+          "platform"
+        ],
+        "additionalProperties": false,
+        "description": "How a post goes out on a Discord channel, on every part of a thread. Scheduling needs none of them; a forum channel needs a thread name."
+      },
+      "FacebookOptions": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/FacebookFormat",
+            "description": "`story`: one image or video, shown for 24 hours, sent without the post's text. `reel`: one vertical video. A feed post when left out or `feed`."
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "facebook"
+            ],
+            "description": "The platform the options are for: `facebook`."
+          },
+          "videoTitle": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "A video's title, on one line, 255 characters at most: for a post of a video or a reel only."
+          }
+        },
+        "required": [
+          "platform"
+        ],
+        "additionalProperties": false,
+        "description": "How a post goes out on a Facebook Page: its text is the post's text, except on a story, which is sent without it. Scheduling needs none of them; `format` makes it a `story` or a `reel`; `videoTitle` is for a post of a video or a reel."
+      },
+      "FacebookFormat": {
+        "type": "string",
+        "enum": [
+          "feed",
+          "story",
+          "reel"
+        ],
+        "description": "What kind of post goes out on a Facebook Page: a `feed` post, a `story`, or a `reel`."
+      },
+      "InstagramOptions": {
+        "type": "object",
+        "properties": {
+          "audioName": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "For a reel: the name of its audio, on one line, 100 characters at most. Instagram lets it be renamed once."
+          },
+          "collaborators": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 65536
+            },
+            "maxItems": 3,
+            "description": "The usernames of other social accounts invited to co-author the post, 3 at most. Each receives an invitation, so set it only for social accounts the user named."
+          },
+          "coverMediaId": {
+            "type": "string",
+            "description": "For a reel: the id of a JPEG of the workspace's library, 8388608 bytes at most, as its cover. It wins over `thumbOffsetMs`."
+          },
+          "format": {
+            "$ref": "#/components/schemas/InstagramFormat",
+            "description": "`story`: one image or video, shown for 24 hours, sent without the post's text. A feed post when left out or `feed`."
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "instagram"
+            ],
+            "description": "The platform the options are for: `instagram`."
+          },
+          "shareToFeed": {
+            "type": "boolean",
+            "description": "For a reel: shows it in the feed too, besides the Reels tab. Instagram decides when left out."
+          },
+          "thumbOffsetMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "For a reel: the frame used as its cover, in milliseconds from its start. The first frame when left out."
+          },
+          "trialReel": {
+            "$ref": "#/components/schemas/InstagramTrialReel",
+            "description": "Makes the reel a trial reel, shared with non-followers first, and says how it graduates."
+          }
+        },
+        "required": [
+          "platform"
+        ],
+        "additionalProperties": false,
+        "description": "How a post goes out on an Instagram account: its caption is the post's text. Scheduling needs none of them; `format` `story` makes it a story, sent without the post's text and taking none of the other options; `shareToFeed`, `coverMediaId`, `thumbOffsetMs`, `audioName` and `trialReel` are for a post of one video (a reel), and each of `collaborators` receives an invitation."
+      },
+      "InstagramTrialReel": {
+        "type": "string",
+        "enum": [
+          "manual",
+          "performance"
+        ],
+        "description": "How an Instagram trial reel graduates to the social account's followers: by hand (`manual`), or by its performance."
+      },
+      "InstagramFormat": {
+        "type": "string",
+        "enum": [
+          "feed",
+          "story"
+        ],
+        "description": "What kind of post goes out on an Instagram account: a `feed` post, a post of one video being a reel, or a `story`."
+      },
+      "XOptions": {
+        "type": "object",
+        "properties": {
+          "communityId": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "The id of the community the post goes to, as X gives it: digits."
+          },
+          "madeWithAi": {
+            "type": "boolean",
+            "description": "Discloses AI-generated media, on each part with media. False when left out."
+          },
+          "paidPartnership": {
+            "type": "boolean",
+            "description": "Labels every part of the post as a paid promotion. False when left out."
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "x"
+            ],
+            "description": "The platform the options are for: `x`."
+          },
+          "replySettings": {
+            "$ref": "#/components/schemas/XReplySettings",
+            "description": "Who may reply to the post besides its author. Everyone when left out."
+          },
+          "shareWithFollowers": {
+            "type": "boolean",
+            "description": "Shows a community post on the followers' timelines too. Needs `communityId`. False when left out."
+          }
+        },
+        "required": [
+          "platform"
+        ],
+        "additionalProperties": false,
+        "description": "How a post goes out on an X social account. Who may reply, the community and the sharing go with a thread's first post. Scheduling needs none of them; `shareWithFollowers` needs `communityId`."
+      },
+      "XReplySettings": {
+        "type": "string",
+        "enum": [
+          "following",
+          "mentionedUsers",
+          "subscribers",
+          "verified"
+        ],
+        "description": "Who may reply to an X post besides its author: the social accounts it follows, the social accounts the post mentions, its subscribers, or verified social accounts."
+      },
+      "ThreadsOptions": {
+        "type": "object",
+        "properties": {
+          "linkAttachment": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "The https address Threads previews under a post of text alone, 2048 characters at most. Refused on a post with media."
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "threads"
+            ],
+            "description": "The platform the options are for: `threads`."
+          },
+          "replyControl": {
+            "$ref": "#/components/schemas/ThreadsReplyControl",
+            "description": "Who may reply to the post. `everyone` when left out."
+          },
+          "topicTag": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "The post's one topic: 50 characters at most, without \".\" or \"&\"."
+          }
+        },
+        "required": [
+          "platform"
+        ],
+        "additionalProperties": false,
+        "description": "How a post goes out on a Threads social account. Scheduling needs none of them; `linkAttachment` is for a post without media."
+      },
+      "ThreadsReplyControl": {
+        "type": "string",
+        "enum": [
+          "everyone",
+          "accounts_you_follow",
+          "mentioned_only",
+          "parent_post_author_only",
+          "followers_only"
+        ],
+        "description": "Who may reply to a Threads post: everyone, the social accounts the author follows, the social accounts the post mentions, the author of the post replied to, or the author's followers."
+      },
+      "BlueskyOptions": {
+        "type": "object",
+        "properties": {
+          "contentLabel": {
+            "$ref": "#/components/schemas/BlueskyContentLabel",
+            "description": "Labels the media of each part that has any."
+          },
+          "disableQuotes": {
+            "type": "boolean",
+            "description": "Keeps each part from being quoted. False when left out. Needs the social account to have granted its scope."
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 65536
+            },
+            "maxItems": 3,
+            "description": "The languages of the text: 3 BCP 47 tags at most, as \"en\" or \"pt-BR\"."
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "bluesky"
+            ],
+            "description": "The platform the options are for: `bluesky`."
+          },
+          "replies": {
+            "$ref": "#/components/schemas/BlueskyReplies",
+            "description": "Who may reply to the thread. `everyone` when left out; any other value needs the social account to have granted its scope."
+          },
+          "replyFollowers": {
+            "type": "boolean",
+            "description": "With `replies` `limited`: the author's followers may reply."
+          },
+          "replyFollowing": {
+            "type": "boolean",
+            "description": "With `replies` `limited`: the social accounts the author follows may reply."
+          },
+          "replyMentioned": {
+            "type": "boolean",
+            "description": "With `replies` `limited`: the social accounts the post mentions may reply."
+          }
+        },
+        "required": [
+          "platform"
+        ],
+        "additionalProperties": false,
+        "description": "How a post goes out on a Bluesky account: its record's text is the post's text. Who may reply is the thread's; the others apply to every part. Scheduling needs none of them; `replies` `limited` needs one of `replyFollowers`, `replyFollowing` and `replyMentioned`, and the two gates (`replies`, `disableQuotes`) a social account connected since Peal asks for their scopes."
+      },
+      "BlueskyReplies": {
+        "type": "string",
+        "enum": [
+          "everyone",
+          "nobody",
+          "limited"
+        ],
+        "description": "Who may reply to a Bluesky thread: `everyone`, `nobody`, or those its `reply…` options name (`limited`)."
+      },
+      "BlueskyContentLabel": {
+        "type": "string",
+        "enum": [
+          "sexual",
+          "nudity",
+          "porn",
+          "graphic-media"
+        ],
+        "description": "A label the author puts on what a Bluesky post shows. A part without media is sent without it."
+      },
+      "MastodonOptions": {
+        "type": "object",
+        "properties": {
+          "contentWarning": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "A warning shown before the text, which is folded behind it: one line of 500 characters at most, counted in the text's limit."
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "The language of the text: an ISO 639-1 code, two or three lower-case letters, as \"fr\". The social account's default posting language when left out."
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "mastodon"
+            ],
+            "description": "The platform the options are for: `mastodon`."
+          },
+          "quotePolicy": {
+            "$ref": "#/components/schemas/MastodonQuotePolicy",
+            "description": "Who may quote the post, taken only with `visibility` `public` or `unlisted`. The social account's own default when left out. Servers before Mastodon 4.5 ignore it."
+          },
+          "sensitive": {
+            "type": "boolean",
+            "description": "Marks the post and its media as sensitive. The social account's default when left out; a content warning marks it sensitive whatever this says."
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/MastodonVisibility",
+            "description": "Who sees the post. The social account's own default when left out."
+          }
+        },
+        "required": [
+          "platform"
+        ],
+        "additionalProperties": false,
+        "description": "How a post goes out on a Mastodon social account, on every part of a thread: its status is the post's text. Scheduling needs none of them; a content warning counts in the text's limit."
+      },
+      "MastodonVisibility": {
+        "type": "string",
+        "enum": [
+          "public",
+          "unlisted",
+          "private"
+        ],
+        "description": "Who sees a Mastodon post. `public`: everyone, on the public timelines. `unlisted`: everyone, off the public timelines. `private`: the social account's followers. A private mention (`direct`) is not offered."
+      },
+      "MastodonQuotePolicy": {
+        "type": "string",
+        "enum": [
+          "public",
+          "followers",
+          "nobody"
+        ],
+        "description": "Who may quote a Mastodon post: anyone, the social account's followers, or nobody."
+      },
+      "LinkedInOptions": {
+        "type": "object",
+        "properties": {
+          "disableReshare": {
+            "type": "boolean",
+            "description": "Keeps others from resharing the post."
+          },
+          "documentTitle": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "The title of the document the post shows, 400 characters at most."
+          },
+          "linkDescription": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "The description of the link the post shows, 4000 characters at most."
+          },
+          "linkTitle": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "The title of the link the post shows, 400 characters at most. Needed with `linkUrl`."
+          },
+          "linkUrl": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "The address of a link the post shows, 2000 characters at most."
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedInMention"
+            },
+            "maxItems": 30,
+            "description": "The company pages the post names, 30 at most."
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "linkedin"
+            ],
+            "description": "The platform the options are for: `linkedin`."
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/LinkedInVisibility",
+            "description": "Who sees the post."
+          }
+        },
+        "required": [
+          "platform"
+        ],
+        "additionalProperties": false,
+        "description": "How a post goes out on a LinkedIn profile or company page: its commentary is the post's text. Scheduling needs none of them; a link (`linkUrl`) needs its `linkTitle`."
+      },
+      "LinkedInVisibility": {
+        "type": "string",
+        "enum": [
+          "public",
+          "connections",
+          "loggedIn"
+        ],
+        "description": "Who sees a LinkedIn post. `public`: anyone. `connections`: the member's connections, for a member's profile. `loggedIn`: anyone signed in to LinkedIn."
+      },
+      "LinkedInMention": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "The page's full name, exactly as the `linkedinOrganizations` lookup answers it, 200 UTF-16 code units at most."
+          },
+          "urn": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The page's URN, `urn:li:organization:<id>`, 64 characters at most."
+          }
+        },
+        "required": [
+          "name",
+          "urn"
+        ],
+        "additionalProperties": false,
+        "description": "A company page a LinkedIn post names. LinkedIn links it where the post's text holds `@` followed by its name."
+      },
+      "GoogleBusinessOptions": {
+        "type": "object",
+        "properties": {
+          "callToAction": {
+            "$ref": "#/components/schemas/GoogleBusinessCallToAction",
+            "description": "The button under a standard post or an event. An offer shows Google's own."
+          },
+          "callToActionUrl": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "The http or https address the button opens. Needed with every button except `call`, which takes none."
+          },
+          "couponCode": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "An offer's code, usable in store or online."
+          },
+          "endsAt": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "When an event or an offer ends, after `startsAt`, on the location's own clock, to the minute, as `2026-11-27T18:00`."
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "googleBusiness"
+            ],
+            "description": "The platform the options are for: `googleBusiness`."
+          },
+          "postType": {
+            "$ref": "#/components/schemas/GoogleBusinessPostType",
+            "description": "What kind of post goes out. `standard` when left out."
+          },
+          "redeemUrl": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "The http or https address an offer is redeemed at."
+          },
+          "startsAt": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "When an event or an offer starts, on the location's own clock, to the minute, as `2026-11-27T09:00`."
+          },
+          "terms": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "An offer's terms and conditions."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "An event's or an offer's name, 58 characters at most."
+          }
+        },
+        "required": [
+          "platform"
+        ],
+        "additionalProperties": false,
+        "description": "How a post goes out on a Google Business Profile location: its description is the post's text. An `event` or an `offer` needs `title`, `startsAt` and `endsAt`, on the location's own clock; only an `offer` takes `couponCode`, `redeemUrl` and `terms`."
+      },
+      "GoogleBusinessPostType": {
+        "type": "string",
+        "enum": [
+          "standard",
+          "event",
+          "offer"
+        ],
+        "description": "What kind of post goes out on a Google Business Profile location: a `standard` update, an `event` or an `offer`."
+      },
+      "GoogleBusinessCallToAction": {
+        "type": "string",
+        "enum": [
+          "book",
+          "order",
+          "shop",
+          "learnMore",
+          "signUp",
+          "call"
+        ],
+        "description": "The button under a Google Business Profile post. Every one opens `callToActionUrl`, except `call`, which rings the location's own number."
+      },
+      "PinterestOptions": {
+        "type": "object",
+        "properties": {
+          "boardId": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "The id of the board the Pin is saved to, as the `pinterestBoards` lookup answers it: digits. Needed to schedule."
+          },
+          "boardSectionId": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "The id of a section of that board, as the `pinterestBoardSections` lookup answers it."
+          },
+          "coverSecond": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The second of a video its cover is taken at. 0, the first frame, when left out; the last frame when the video is shorter."
+          },
+          "dominantColor": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "The colour Pinterest shows while the image loads, as \"#6E7874\"."
+          },
+          "link": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "Where people land when they click the Pin: an http or https address of 2048 characters at most."
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "pinterest"
+            ],
+            "description": "The platform the options are for: `pinterest`."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "The Pin's title, 100 characters at most."
+          }
+        },
+        "required": [
+          "platform"
+        ],
+        "additionalProperties": false,
+        "description": "How a post goes out on a Pinterest social account, as a Pin: its description is the post's text, and its alt text the first file's. Scheduling needs `boardId`."
+      },
+      "TikTokOptions": {
+        "type": "object",
+        "properties": {
+          "aiGenerated": {
+            "type": "boolean",
+            "description": "Labels the post as AI-generated content. False when left out."
+          },
+          "autoAddMusic": {
+            "type": "boolean",
+            "description": "For a photo post: adds the music TikTok recommends. False when left out."
+          },
+          "brandContent": {
+            "type": "boolean",
+            "description": "A paid partnership with a third party, labelled \"Paid partnership\". Never with `privacyLevel` `SELF_ONLY`."
+          },
+          "brandOrganic": {
+            "type": "boolean",
+            "description": "Promotes the creator's own business, labelled \"Promotional content\"."
+          },
+          "commercialContent": {
+            "type": "boolean",
+            "description": "The creator says the post promotes a brand, a product or a service: `brandOrganic`, `brandContent` or both then say whose."
+          },
+          "disableComment": {
+            "type": "boolean",
+            "description": "Turns comments off. Comments are off when left out, until the creator turns them on."
+          },
+          "disableDuet": {
+            "type": "boolean",
+            "description": "Turns Duets off. Duets are off when left out, until the creator turns them on."
+          },
+          "disableStitch": {
+            "type": "boolean",
+            "description": "Turns Stitches off. Stitches are off when left out, until the creator turns them on."
+          },
+          "photoCoverIndex": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "For a photo post: the place of its cover among its photos, from 0. The first when left out."
+          },
+          "photoTitle": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "For a photo post: its title, 90 UTF-16 units at most. None when left out; the post's text is its description."
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "tiktok"
+            ],
+            "description": "The platform the options are for: `tiktok`."
+          },
+          "privacyLevel": {
+            "$ref": "#/components/schemas/TikTokPrivacyLevel",
+            "description": "Who can see the post. Needed to schedule, with no default: the creator chooses."
+          },
+          "videoCoverTimestampMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "For a video: the frame used as its cover, in milliseconds from its start, within the video. The first frame when left out."
+          }
+        },
+        "required": [
+          "platform"
+        ],
+        "additionalProperties": false,
+        "description": "How a post goes out on a TikTok social account. Scheduling needs `privacyLevel`; `videoCoverTimestampMs` is for a video, `photoTitle`, `autoAddMusic` and `photoCoverIndex` for photos."
+      },
+      "TikTokPrivacyLevel": {
+        "type": "string",
+        "enum": [
+          "PUBLIC_TO_EVERYONE",
+          "MUTUAL_FOLLOW_FRIENDS",
+          "FOLLOWER_OF_CREATOR",
+          "SELF_ONLY"
+        ],
+        "description": "Who can see a TikTok post: everyone, the creator's mutual followers, their followers, or the creator alone. The social account may offer fewer, as the `tiktokCreator` lookup says."
+      },
+      "YouTubeOptions": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "The id of the video's category, as the `youtubeVideoCategories` lookup answers it: digits, such as \"22\"."
+          },
+          "containsSyntheticMedia": {
+            "type": "boolean",
+            "description": "Whether the video holds altered or synthetic content that looks real, which YouTube labels. False when left out."
+          },
+          "defaultLanguage": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "The language of the title and the description, as a BCP 47 tag such as \"en\" or \"pt-BR\"."
+          },
+          "embeddable": {
+            "type": "boolean",
+            "description": "Whether other sites may embed the video. YouTube decides when left out."
+          },
+          "license": {
+            "$ref": "#/components/schemas/YouTubeLicense",
+            "description": "The video's licence. YouTube decides when left out, from the channel's upload defaults."
+          },
+          "madeForKids": {
+            "type": "boolean",
+            "description": "Whether the video is made for kids, which YouTube asks of every upload. Needed to schedule."
+          },
+          "notifySubscribers": {
+            "type": "boolean",
+            "description": "Whether the channel's subscribers are told about the video. True when left out."
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "youtube"
+            ],
+            "description": "The platform the options are for: `youtube`."
+          },
+          "privacy": {
+            "$ref": "#/components/schemas/YouTubePrivacy",
+            "description": "Who can watch the video. `public` when left out."
+          },
+          "publicStatsViewable": {
+            "type": "boolean",
+            "description": "Whether the video's extended statistics are public. YouTube decides when left out."
+          },
+          "recordingDate": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "The day the video was recorded, as `2026-11-27`."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 65536
+            },
+            "maxItems": 500,
+            "description": "The video's tags, without commas: 500 characters at most together, the commas between them counted, and the quotes YouTube puts around a tag with a space."
+          },
+          "thumbnailMediaId": {
+            "type": "string",
+            "description": "The id of an image of the workspace's library, JPEG or PNG, 8388608 bytes at most, set as the thumbnail once the video is uploaded. A channel YouTube does not allow it keeps its own, and the target is published with `thumbnailNotSet`."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "The video's title: 100 characters at most, without \"<\" or \">\". Needed to schedule."
+          }
+        },
+        "required": [
+          "platform"
+        ],
+        "additionalProperties": false,
+        "description": "How a post goes out on a YouTube channel. Scheduling needs `title` and `madeForKids`; `thumbnailMediaId` names an image of the library, set once the video is uploaded."
+      },
+      "YouTubePrivacy": {
+        "type": "string",
+        "enum": [
+          "public",
+          "unlisted",
+          "private"
+        ],
+        "description": "Who can watch a YouTube video. `public`: anyone. `unlisted`: anyone with its link. `private`: only the channel and the people it shares the video with."
+      },
+      "YouTubeLicense": {
+        "type": "string",
+        "enum": [
+          "youtube",
+          "creativeCommon"
+        ],
+        "description": "Under which licence a YouTube video is published. `youtube`: the standard YouTube licence. `creativeCommon`: Creative Commons."
       },
       "WriteSocialAccountSet": {
         "type": "object",

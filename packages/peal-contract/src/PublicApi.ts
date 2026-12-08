@@ -31,6 +31,7 @@ import { MediaGroup } from "./MediaGroup.ts";
 import { MentionsGroup } from "./MentionsGroup.ts";
 import { MessagesGroup } from "./MessagesGroup.ts";
 import { OAuthAppsGroup } from "./OAuthAppsGroup.ts";
+import { foldAnnotationMembers } from "./OpenApiShape.ts";
 import { applyNumericLimitSchemas } from "./Page.ts";
 import { ApprovalsGroup, PendingApprovalsGroup, PostsGroup } from "./PostsGroup.ts";
 import { RecyclingGroup } from "./RecyclingGroup.ts";
@@ -117,5 +118,5 @@ const PublicApiBase = HttpApi.make("PealPublic")
 // An API holds one OpenAPI transform: each step of the document is composed
 // into this one function, innermost first, the error envelope last.
 export class PublicApi extends PublicApiBase.annotate(OpenApi.Transform, (spec) =>
-  applyErrorEnvelope(applyNumericLimitSchemas(PublicApiBase, spec)),
+  applyErrorEnvelope(foldAnnotationMembers(applyNumericLimitSchemas(PublicApiBase, spec))),
 ) {}

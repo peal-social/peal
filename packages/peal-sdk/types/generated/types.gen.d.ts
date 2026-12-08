@@ -1126,16 +1126,25 @@ export type BroadcastNotFound = {
 export type Broadcast = {
     id: string;
     socialAccountId: string;
-    platform: InboxPlatform1 & unknown;
+    /**
+     * Messaging platform this broadcast sends over.
+     */
+    platform: InboxPlatform1;
     name: string;
     text: string;
     template?: MessageTemplate | null;
     tags: Array<string>;
-    status: BroadcastStatus & unknown;
+    /**
+     * Current lifecycle state of the broadcast.
+     */
+    status: BroadcastStatus;
     scheduledAt: string | null;
     startedAt: string | null;
     completedAt: string | null;
-    counts: BroadcastCounts & unknown;
+    /**
+     * Summary delivery counts across recipients.
+     */
+    counts: BroadcastCounts;
     createdAt: string;
     updatedAt: string;
 };
@@ -1206,7 +1215,7 @@ export type ScheduleBroadcastBody = {
     /**
      * ISO-8601 UTC instant when the scheduled broadcast should run.
      */
-    scheduledAt: unknown;
+    scheduledAt: string;
 };
 /**
  * One page of broadcast recipients and delivery statuses.
@@ -1215,7 +1224,7 @@ export type BroadcastRecipientListResponse = {
     /**
      * Recipients of this broadcast.
      */
-    items: unknown;
+    items: Array<BroadcastRecipient>;
     nextCursor: string | null;
 };
 /**
@@ -1224,7 +1233,10 @@ export type BroadcastRecipientListResponse = {
 export type BroadcastRecipient = {
     contactId: string;
     platformUserId: string;
-    status: BroadcastRecipientStatus & unknown;
+    /**
+     * Per-recipient delivery state.
+     */
+    status: BroadcastRecipientStatus;
     platformMessageId: string | null;
     failureReason: string | null;
     sentAt: string | null;
@@ -1298,7 +1310,7 @@ export type BroadcastListResponse = {
     /**
      * Broadcasts ordered newest first (`createdAt` descending).
      */
-    items: unknown;
+    items: Array<Broadcast>;
     nextCursor: string | null;
 };
 export type CustomFieldNotFound = {
@@ -1316,7 +1328,10 @@ export type CustomField = {
     id: string;
     name: string;
     slug: string;
-    type: CustomFieldType & unknown;
+    /**
+     * Value type enforced when setting this field on a contact.
+     */
+    type: CustomFieldType;
     description: string | null;
     options: Array<string>;
     createdAt: string;
@@ -1347,7 +1362,10 @@ export type CustomFieldSlugExists = {
 export type CreateCustomFieldBody = {
     name: string;
     slug: string;
-    type: CustomFieldType & unknown;
+    /**
+     * Value type enforced for this field.
+     */
+    type: CustomFieldType;
     description?: string | null;
     options?: Array<string>;
 };
@@ -1358,7 +1376,7 @@ export type CustomFieldListResponse = {
     /**
      * Workspace custom field definitions ordered by slug.
      */
-    items: unknown;
+    items: Array<CustomField>;
 };
 export type ContactNotFound = {
     _tag: 'ContactNotFound';
@@ -1394,7 +1412,10 @@ export type CustomFieldValue = string | number | 'Infinity' | '-Infinity' | 'NaN
  * One cross-channel platform identity linked to a contact.
  */
 export type ContactChannel = {
-    platform: InboxPlatform1 & unknown;
+    /**
+     * Social or messaging platform for this linked identity.
+     */
+    platform: InboxPlatform1;
     platformUserId: string;
     socialAccountId: string | null;
     handle: string;
@@ -1405,7 +1426,10 @@ export type ContactChannel = {
  * Value payload for setting one custom field on a contact.
  */
 export type SetContactFieldBody = {
-    value: CustomFieldValue & unknown;
+    /**
+     * Value to store for this contact's custom field (validated against the field definition's type).
+     */
+    value: CustomFieldValue;
 };
 /**
  * All cross-channel platform identities linked to one contact.
@@ -1415,7 +1439,7 @@ export type ContactChannelsResponse = {
     /**
      * Cross-channel identities linked to this contact.
      */
-    items: unknown;
+    items: Array<ContactChannel>;
 };
 /**
  * Partial fields to update on a contact.
@@ -1439,6 +1463,9 @@ export type BulkContactsResponse = {
  */
 export type BulkContactsBody = {
     contactIds: Array<string>;
+    /**
+     * Bulk operation: `addTags`, `removeTags`, `setSubscribed`, or `delete`.
+     */
     action: 'addTags' | 'removeTags' | 'setSubscribed' | 'delete';
     tags?: Array<string>;
     isSubscribed?: boolean;
@@ -1450,7 +1477,7 @@ export type ContactAutocompleteResponse = {
     /**
      * Matching contacts for autocomplete.
      */
-    items: unknown;
+    items: Array<Contact>;
 };
 /**
  * Fields for creating a workspace contact.
@@ -1471,7 +1498,10 @@ export type CreateContactBody = {
  * A channel identity to attach when creating a contact.
  */
 export type ContactChannelInput = {
-    platform: InboxPlatform1 & unknown;
+    /**
+     * Platform for the linked channel identity.
+     */
+    platform: InboxPlatform1;
     platformUserId: string;
     socialAccountId?: string | null;
     handle?: string;
@@ -1484,7 +1514,7 @@ export type ContactListResponse = {
     /**
      * Contacts ordered by most recent interaction (`lastInteractionAt` / `createdAt` descending).
      */
-    items: unknown;
+    items: Array<Contact>;
     nextCursor: string | null;
 };
 export type LabelUnavailable = {
@@ -1522,7 +1552,7 @@ export type ConversationLabelsResponse = {
     /**
      * Messenger custom labels currently attached to this conversation's participant.
      */
-    items: unknown;
+    items: Array<InboxLabel>;
 };
 /**
  * A Facebook Messenger Page custom label.
@@ -1546,7 +1576,7 @@ export type InboxLabelListResponse = {
     /**
      * Custom labels configured on this Facebook Page.
      */
-    items: unknown;
+    items: Array<InboxLabel>;
 };
 export type MentionReplyUnavailable = {
     _tag: 'MentionReplyUnavailable';
@@ -1582,7 +1612,10 @@ export type MentionNotFound = {
 export type MentionReplyResponse = {
     mentionId: string | null;
     socialAccountId: string;
-    platform: MentionPlatform & unknown;
+    /**
+     * Platform the reply was published on.
+     */
+    platform: MentionPlatform;
     replyId: string;
     permalink: string | null;
 };
@@ -1601,7 +1634,7 @@ export type ReplyToMentionBody = {
     /**
      * Public reply text to publish under the mention.
      */
-    text: unknown;
+    text: string;
 };
 /**
  * One page of public mentions across connected Instagram, Facebook, and LinkedIn accounts.
@@ -1610,7 +1643,7 @@ export type MentionListResponse = {
     /**
      * Mentions in reverse chronological order (`mentionedAt` descending).
      */
-    items: unknown;
+    items: Array<Mention>;
     nextCursor: string | null;
 };
 /**
@@ -1620,8 +1653,14 @@ export type Mention = {
     id: string;
     platformMentionId: string;
     socialAccountId: string;
-    platform: MentionPlatform & unknown;
-    kind: MentionKind & unknown;
+    /**
+     * The platform the mention came from (`instagram`, `facebook`, or `linkedin`).
+     */
+    platform: MentionPlatform;
+    /**
+     * Where the mention occurred (`media`, `comment`, `post`, or `share`).
+     */
+    kind: MentionKind;
     mediaId: string | null;
     commentId: string | null;
     author: MentionAuthor | null;
@@ -1658,7 +1697,10 @@ export type Review = {
     id: string;
     platformReviewId: string;
     socialAccountId: string;
-    platform: ReviewPlatform & unknown;
+    /**
+     * The platform the review came from (`googleBusiness` or `facebook`).
+     */
+    platform: ReviewPlatform;
     reviewer: string | null;
     rating: number | null;
     recommendationType: ReviewRecommendationType | null;
@@ -1667,7 +1709,10 @@ export type Review = {
     updatedAt: string;
     locationReply: string | null;
     hasReply: boolean;
-    status: ReviewStatus & unknown;
+    /**
+     * Whether the review is `active` or `archived` in Peal.
+     */
+    status: ReviewStatus;
     waiting: boolean;
     replies: Array<ReviewOutgoingReply>;
     withdrawal: ReviewWithdrawal | null;
@@ -1689,7 +1734,10 @@ export type ReviewWithdrawal = {
 export type ReviewOutgoingReply = {
     id: string;
     text: string;
-    status: ReviewOutgoingReplyStatus & unknown;
+    /**
+     * Current delivery status of this reply.
+     */
+    status: ReviewOutgoingReplyStatus;
     writtenAt: string;
     settledAt: string | null;
     failureReason: string | null;
@@ -1756,7 +1804,10 @@ export type ReviewGone = {
 export type ReviewReplyAccepted = {
     reviewId: string;
     replyId: string;
-    status: ReviewOutgoingReplyStatus & unknown;
+    /**
+     * Current delivery status of the reply.
+     */
+    status: ReviewOutgoingReplyStatus;
 };
 /**
  * Request body for replying to a customer review.
@@ -1874,7 +1925,10 @@ export type AttachmentNotFound = {
  */
 export type ResolvedAttachment = {
     index: number;
-    type: MessageAttachmentType & unknown;
+    /**
+     * Attachment media type.
+     */
+    type: MessageAttachmentType;
     url: string | null;
     mimeType: string | null;
     filename: string | null;
@@ -1910,7 +1964,10 @@ export type MessagesOff = {
 export type MessageAccepted = {
     messageId: string;
     conversationId: string;
-    status: OutgoingMessageStatus & unknown;
+    /**
+     * Current delivery status of the queued direct message.
+     */
+    status: OutgoingMessageStatus;
     platformMessageId: string | null;
 };
 /**
@@ -1966,7 +2023,10 @@ export type QuickReply = {
  * An attachment to send in a direct message, referencing either a Peal `mediaId` or a public HTTPS `attachmentUrl`.
  */
 export type MessageAttachmentInput = {
-    type: MessageAttachmentType & unknown;
+    /**
+     * Attachment type (`image`, `video`, `audio`, or `file`).
+     */
+    type: MessageAttachmentType;
     mediaId?: string;
     attachmentUrl?: string;
     filename?: string;
@@ -1975,7 +2035,10 @@ export type MessageAttachmentInput = {
  * One page of messages in a direct conversation.
  */
 export type ConversationMessagesPage = {
-    conversation: Conversation & unknown;
+    /**
+     * The conversation metadata and current reply window.
+     */
+    conversation: Conversation;
     items: Array<ConversationMessage>;
     outgoingMessages: Array<OutgoingMessage>;
     nextCursor: string | null;
@@ -1986,7 +2049,10 @@ export type ConversationMessagesPage = {
 export type OutgoingMessage = {
     id: string;
     text: string;
-    status: OutgoingMessageStatus & unknown;
+    /**
+     * Current delivery status of this outgoing message.
+     */
+    status: OutgoingMessageStatus;
     writtenAt: string;
     settledAt: string | null;
     platformMessageId: string | null;
@@ -2010,7 +2076,10 @@ export type ConversationMessage = {
  */
 export type MessageAttachmentSummary = {
     index: number;
-    type: MessageAttachmentType & unknown;
+    /**
+     * Attachment media type.
+     */
+    type: MessageAttachmentType;
     mimeType: string | null;
     filename: string | null;
     size: number | null;
@@ -2022,23 +2091,38 @@ export type Conversation = {
     id: string;
     platformConversationId: string;
     socialAccountId: string;
-    platform: InboxPlatform1 & unknown;
-    status: ConversationStatus1 & unknown;
-    folder: ConversationFolder & unknown;
+    /**
+     * The social or messaging platform the conversation lives on.
+     */
+    platform: InboxPlatform1;
+    /**
+     * Whether the conversation is `active` or `archived`.
+     */
+    status: ConversationStatus1;
+    /**
+     * Whether the conversation is in `inbox` or `requests`.
+     */
+    folder: ConversationFolder;
     request: boolean;
     participants: Array<ConversationParticipant>;
     lastMessageAt: string;
     lastFromOthersAt: string | null;
     readAt: string | null;
     unread: boolean;
-    replyWindow: ReplyWindow & unknown;
+    /**
+     * Current reply window for this conversation and caller.
+     */
+    replyWindow: ReplyWindow;
     canSend: boolean;
 };
 /**
  * Platform reply window for this conversation (for example, Meta's 24-hour customer service window).
  */
 export type ReplyWindow = {
-    state: ReplyWindowState & unknown;
+    /**
+     * Whether the social account may currently reply in this conversation.
+     */
+    state: ReplyWindowState;
     closesAt: string | null;
 };
 /**
@@ -2097,7 +2181,10 @@ export type TypingIndicatorRequest = {
  * Request body for archiving or reopening a direct conversation.
  */
 export type UpdateConversationRequest = {
-    status: ConversationStatus1 & unknown;
+    /**
+     * Target lifecycle status: `active` or `archived`.
+     */
+    status: ConversationStatus1;
 };
 /**
  * A direct conversation with its reply window and Peal outgoing delivery statuses.
@@ -2106,16 +2193,28 @@ export type ConversationDetails = {
     id: string;
     platformConversationId: string;
     socialAccountId: string;
-    platform: InboxPlatform1 & unknown;
-    status: ConversationStatus1 & unknown;
-    folder: ConversationFolder & unknown;
+    /**
+     * The social or messaging platform the conversation lives on.
+     */
+    platform: InboxPlatform1;
+    /**
+     * Whether the conversation is `active` or `archived`.
+     */
+    status: ConversationStatus1;
+    /**
+     * Whether the conversation is in `inbox` or `requests`.
+     */
+    folder: ConversationFolder;
     request: boolean;
     participants: Array<ConversationParticipant>;
     lastMessageAt: string;
     lastFromOthersAt: string | null;
     readAt: string | null;
     unread: boolean;
-    replyWindow: ReplyWindow & unknown;
+    /**
+     * Current reply window for this conversation and caller.
+     */
+    replyWindow: ReplyWindow;
     canSend: boolean;
     outgoingMessages: Array<OutgoingMessage>;
 };
@@ -2131,7 +2230,10 @@ export type UnreadCount = {
  */
 export type UnreadCountByAccount = {
     socialAccountId: string;
-    platform: InboxPlatform1 & unknown;
+    /**
+     * The social or messaging platform of this account.
+     */
+    platform: InboxPlatform1;
     count: number;
 };
 /**
@@ -2147,7 +2249,10 @@ export type ConversationPage = {
  */
 export type MessageAccountPartialFailure = {
     socialAccountId: string;
-    platform: InboxPlatform1 & unknown;
+    /**
+     * The social or messaging platform of the affected account.
+     */
+    platform: InboxPlatform1;
     /**
      * Why the account could not be refreshed: `reconnectNeeded` or `disabled`.
      */
@@ -2157,14 +2262,20 @@ export type MessageAccountPartialFailure = {
  * Result of starting a new outbound direct conversation and queueing its opening message.
  */
 export type ConversationCreated = {
-    conversation: Conversation & unknown;
+    /**
+     * The newly created or resolved direct conversation.
+     */
+    conversation: Conversation;
     /**
      * Delivery receipt for the opening message.
      */
     message: {
         messageId: string;
         conversationId: string;
-        status: OutgoingMessageStatus & unknown;
+        /**
+         * Current delivery status of the opening message.
+         */
+        status: OutgoingMessageStatus;
         platformMessageId: string | null;
     };
 };
@@ -2224,8 +2335,14 @@ export type ThreadNotFound = {
 export type CommentModerationResult = {
     commentId: string;
     threadId: string;
-    action: CommentModerationAction & unknown;
-    status: CommentModerationStatus & unknown;
+    /**
+     * The moderation action applied or requested.
+     */
+    action: CommentModerationAction;
+    /**
+     * Whether the moderation request is pending, done, or failed.
+     */
+    status: CommentModerationStatus;
 };
 /**
  * Status of the moderation request on the platform.
@@ -2263,7 +2380,10 @@ export type CommentReplyAccepted = {
     replyId: string;
     commentId: string | null;
     threadId: string;
-    status: OutgoingReplyStatus & unknown;
+    /**
+     * Current delivery status of the queued reply.
+     */
+    status: OutgoingReplyStatus;
     platformReplyId: string | null;
     permalink: string | null;
 };
@@ -2285,7 +2405,10 @@ export type CreateCommentReply = {
  * One page of comments and nested replies for a post.
  */
 export type PostCommentsPage = {
-    thread: CommentThread & unknown;
+    /**
+     * The resolved comment thread metadata.
+     */
+    thread: CommentThread;
     items: Array<Comment>;
     postComments: Array<OutgoingReply>;
     nextCursor: string | null;
@@ -2296,7 +2419,10 @@ export type PostCommentsPage = {
 export type OutgoingReply = {
     id: string;
     text: string;
-    status: OutgoingReplyStatus & unknown;
+    /**
+     * Current delivery status of this reply.
+     */
+    status: OutgoingReplyStatus;
     writtenAt: string;
     settledAt: string | null;
     platformReplyId: string | null;
@@ -2326,7 +2452,7 @@ export type Comment = {
     /**
      * Explicit YouTube moderation status when set (`published`, `heldForReview`, or `rejected`); null otherwise.
      */
-    moderationStatus: unknown;
+    moderationStatus: YouTubeModerationStatus | null;
     canReply: boolean;
     canHide: boolean;
     canDelete: boolean;
@@ -2358,7 +2484,7 @@ export type CommentReply = {
     /**
      * Explicit YouTube moderation status when set (`published`, `heldForReview`, or `rejected`); null otherwise.
      */
-    moderationStatus: unknown;
+    moderationStatus: YouTubeModerationStatus | null;
     canReply: boolean;
     canHide: boolean;
     canDelete: boolean;
@@ -2387,10 +2513,19 @@ export type CommentThread = {
     postId: string | null;
     platformPostId: string;
     socialAccountId: string;
-    platform: Platform & unknown;
+    /**
+     * The social platform the post lives on.
+     */
+    platform: Platform;
     publishedAt: string;
-    status: InboxThreadStatus & unknown;
-    tracking: ThreadTrackingStatus & unknown;
+    /**
+     * Whether the thread is `open` or `archived`.
+     */
+    status: InboxThreadStatus;
+    /**
+     * Whether Peal is still polling this post (`reading`) or stopped (`ended`).
+     */
+    tracking: ThreadTrackingStatus;
     commentCount: number;
     unansweredCount: number;
     lastCommentAt: string | null;
@@ -2428,8 +2563,14 @@ export type ReactionUnavailable = {
  */
 export type PostReactionResult = {
     threadId: string;
-    action: ReactionAction & unknown;
-    status: CommentModerationStatus & unknown;
+    /**
+     * The reaction action applied or requested.
+     */
+    action: ReactionAction;
+    /**
+     * Whether the reaction request is pending, done, or failed.
+     */
+    status: CommentModerationStatus;
 };
 /**
  * Reaction action requested: `like` or `unlike`.
@@ -2465,7 +2606,10 @@ export type CommentAutomationMiss = {
  */
 export type CommentAutomationLogEntry = {
     commentId: string;
-    status: CommentAutomationExecutionStatus1 & unknown;
+    /**
+     * Overall execution status (`pending`, `sent`, `failed`, `skipped`, or `gated`).
+     */
+    status: CommentAutomationExecutionStatus1;
     dmStatus: CommentAutomationDeliveryStatus | null;
     publicReplyStatus: CommentAutomationDeliveryStatus | null;
     dmReplyId: string | null;
@@ -2498,15 +2642,33 @@ export type AutomationOver = {
  */
 export type CommentAutomation = {
     id: string;
-    status: CommentAutomationStatus & unknown;
-    scope: CommentAutomationScope & unknown;
+    /**
+     * Whether this automation is `active`, `paused`, or `ended`.
+     */
+    status: CommentAutomationStatus;
+    /**
+     * The post or social account covered by this automation.
+     */
+    scope: CommentAutomationScope;
     keywords: Array<string>;
-    matchMode: CommentAutomationMatchMode & unknown;
+    /**
+     * Keyword matching mode (`contains`, `word`, or `exact`).
+     */
+    matchMode: CommentAutomationMatchMode;
     dm: CommentAutomationDmAction | null;
     commentReply: CommentAutomationReplyAction | null;
-    publicReplyPolicy: CommentAutomationPublicReplyPolicy & unknown;
-    repeatPolicy: CommentAutomationRepeatPolicy & unknown;
-    audience: CommentAutomationAudience & unknown;
+    /**
+     * Ordering policy for public replies (`after_dm`, `always`, or `never`).
+     */
+    publicReplyPolicy: CommentAutomationPublicReplyPolicy;
+    /**
+     * Per-commenter repeat guardrail (`once`, `cooldown`, or `always`).
+     */
+    repeatPolicy: CommentAutomationRepeatPolicy;
+    /**
+     * Audience filter (`all` or Instagram `followers_only`).
+     */
+    audience: CommentAutomationAudience;
     actions: Array<CommentAutomationSideEffect>;
     alsoMatchInDms: boolean;
     triggers: Array<CommentAutomationTrigger>;
@@ -2754,7 +2916,10 @@ export type PrivateReplyAccepted = {
     replyId: string;
     commentId: string;
     threadId: string;
-    status: OutgoingReplyStatus & unknown;
+    /**
+     * Current delivery status of the private reply.
+     */
+    status: OutgoingReplyStatus;
 };
 /**
  * Request body for sending a one-time private reply to a comment's author.
@@ -2769,14 +2934,23 @@ export type CreatePrivateReply = {
 export type CommentModerationStatusResult = {
     commentId: string;
     threadId: string;
-    moderationStatus: YouTubeModerationStatus & unknown;
-    status: CommentModerationStatus & unknown;
+    /**
+     * The YouTube moderation status requested.
+     */
+    moderationStatus: YouTubeModerationStatus;
+    /**
+     * Whether the moderation request is pending, done, or failed.
+     */
+    status: CommentModerationStatus;
 };
 /**
  * Request body for setting a YouTube comment's explicit moderation status.
  */
 export type SetCommentModerationStatus = {
-    status: YouTubeModerationStatus & unknown;
+    /**
+     * Target YouTube moderation status: `published`, `heldForReview`, or `rejected`.
+     */
+    status: YouTubeModerationStatus;
     socialAccountId?: string;
     platformPostId?: string;
 };
@@ -2800,8 +2974,14 @@ export type PinUnavailable = {
 export type CommentPinResult = {
     commentId: string;
     threadId: string;
-    action: PinAction & unknown;
-    status: CommentModerationStatus & unknown;
+    /**
+     * The pin action applied or requested.
+     */
+    action: PinAction;
+    /**
+     * Whether the pin request is pending, done, or failed.
+     */
+    status: CommentModerationStatus;
 };
 /**
  * Pin action requested on a comment: `pin` or `unpin`.
@@ -2813,8 +2993,14 @@ export type PinAction = 'pin' | 'unpin';
 export type CommentReactionResult = {
     commentId: string;
     threadId: string;
-    action: ReactionAction & unknown;
-    status: CommentModerationStatus & unknown;
+    /**
+     * The reaction action applied or requested.
+     */
+    action: ReactionAction;
+    /**
+     * Whether the reaction request is pending, done, or failed.
+     */
+    status: CommentModerationStatus;
 };
 /**
  * One page of commented posts, plus partial-failure metadata for accounts needing reconnect.
@@ -2829,8 +3015,14 @@ export type CommentThreadPage = {
  */
 export type AccountPartialFailure = {
     socialAccountId: string;
-    platform: Platform & unknown;
-    reason: AccountPartialFailureReason & unknown;
+    /**
+     * The social platform of the affected account.
+     */
+    platform: Platform;
+    /**
+     * Why the account could not be refreshed.
+     */
+    reason: AccountPartialFailureReason;
 };
 /**
  * Why comments for a social account could not be refreshed: `reconnectNeeded` (expired or revoked token) or `disabled` (account turned off).
@@ -6761,9 +6953,554 @@ export type SocialAccountSet = {
         options: TargetOptions;
     }>;
 };
-export type TargetOptions = {
-    [key: string]: unknown;
+/**
+ * What a post says on a social account that only its platform knows, tagged by `platform`. Platforms without options take none.
+ */
+export type TargetOptions = YouTubeOptions | TikTokOptions | PinterestOptions | GoogleBusinessOptions | LinkedInOptions | MastodonOptions | BlueskyOptions | ThreadsOptions | XOptions | InstagramOptions | FacebookOptions | DiscordOptions | TelegramOptions | SlackOptions | SnapchatOptions;
+/**
+ * How a post goes out on a Snapchat Public Profile, as a Spotlight whose description is the post's text. Scheduling needs none of them; `locale` is the Spotlight's language and country, as Snap's `locale` takes them (`en_US`), and `en_US` when left out.
+ */
+export type SnapchatOptions = {
+    /**
+     * The Spotlight's language and country, as Snap's `locale` takes them: `en_US`. `en_US` when left out.
+     */
+    locale?: string;
+    /**
+     * The platform the options are for: `snapchat`.
+     */
+    platform: 'snapchat';
 };
+/**
+ * How a post goes out on a Slack channel, on every part of a thread. Scheduling needs none of them.
+ */
+export type SlackOptions = {
+    /**
+     * The platform the options are for: `slack`.
+     */
+    platform: 'slack';
+    /**
+     * True shows previews of the pages and the media the text links to. Left out, the message shows none.
+     */
+    unfurlLinks?: boolean;
+};
+/**
+ * How a post goes out on a Telegram channel or group, on every part of a thread. Scheduling needs none of them.
+ */
+export type TelegramOptions = {
+    /**
+     * False sends a text alone without its link's preview; a part with media shows none whatever it says. Left out, the preview is shown.
+     */
+    linkPreview?: boolean;
+    /**
+     * The platform the options are for: `telegram`.
+     */
+    platform: 'telegram';
+    /**
+     * Sends the message with a notification that makes no sound.
+     */
+    silent?: boolean;
+};
+/**
+ * How a post goes out on a Discord channel, on every part of a thread. Scheduling needs none of them; a forum channel needs a thread name.
+ */
+export type DiscordOptions = {
+    /**
+     * Notifies whoever the text mentions: people, roles and `@everyone`. Left out, the message notifies nobody it mentions.
+     */
+    mentions?: boolean;
+    /**
+     * The platform the options are for: `discord`.
+     */
+    platform: 'discord';
+    /**
+     * Sends the message without a notification.
+     */
+    silent?: boolean;
+    /**
+     * Shows no embed for the text's links.
+     */
+    suppressEmbeds?: boolean;
+    /**
+     * The title of the forum post the first part opens: one line of 1 to 100 characters. A forum or media channel needs it; any other channel refuses it.
+     */
+    threadName?: string;
+};
+/**
+ * How a post goes out on a Facebook Page: its text is the post's text, except on a story, which is sent without it. Scheduling needs none of them; `format` makes it a `story` or a `reel`; `videoTitle` is for a post of a video or a reel.
+ */
+export type FacebookOptions = {
+    /**
+     * `story`: one image or video, shown for 24 hours, sent without the post's text. `reel`: one vertical video. A feed post when left out or `feed`.
+     */
+    format?: FacebookFormat;
+    /**
+     * The platform the options are for: `facebook`.
+     */
+    platform: 'facebook';
+    /**
+     * A video's title, on one line, 255 characters at most: for a post of a video or a reel only.
+     */
+    videoTitle?: string;
+};
+/**
+ * What kind of post goes out on a Facebook Page: a `feed` post, a `story`, or a `reel`.
+ */
+export type FacebookFormat = 'feed' | 'story' | 'reel';
+/**
+ * How a post goes out on an Instagram account: its caption is the post's text. Scheduling needs none of them; `format` `story` makes it a story, sent without the post's text and taking none of the other options; `shareToFeed`, `coverMediaId`, `thumbOffsetMs`, `audioName` and `trialReel` are for a post of one video (a reel), and each of `collaborators` receives an invitation.
+ */
+export type InstagramOptions = {
+    /**
+     * For a reel: the name of its audio, on one line, 100 characters at most. Instagram lets it be renamed once.
+     */
+    audioName?: string;
+    /**
+     * The usernames of other social accounts invited to co-author the post, 3 at most. Each receives an invitation, so set it only for social accounts the user named.
+     */
+    collaborators?: Array<string>;
+    /**
+     * For a reel: the id of a JPEG of the workspace's library, 8388608 bytes at most, as its cover. It wins over `thumbOffsetMs`.
+     */
+    coverMediaId?: string;
+    /**
+     * `story`: one image or video, shown for 24 hours, sent without the post's text. A feed post when left out or `feed`.
+     */
+    format?: InstagramFormat;
+    /**
+     * The platform the options are for: `instagram`.
+     */
+    platform: 'instagram';
+    /**
+     * For a reel: shows it in the feed too, besides the Reels tab. Instagram decides when left out.
+     */
+    shareToFeed?: boolean;
+    /**
+     * For a reel: the frame used as its cover, in milliseconds from its start. The first frame when left out.
+     */
+    thumbOffsetMs?: number;
+    /**
+     * Makes the reel a trial reel, shared with non-followers first, and says how it graduates.
+     */
+    trialReel?: InstagramTrialReel;
+};
+/**
+ * How an Instagram trial reel graduates to the social account's followers: by hand (`manual`), or by its performance.
+ */
+export type InstagramTrialReel = 'manual' | 'performance';
+/**
+ * What kind of post goes out on an Instagram account: a `feed` post, a post of one video being a reel, or a `story`.
+ */
+export type InstagramFormat = 'feed' | 'story';
+/**
+ * How a post goes out on an X social account. Who may reply, the community and the sharing go with a thread's first post. Scheduling needs none of them; `shareWithFollowers` needs `communityId`.
+ */
+export type XOptions = {
+    /**
+     * The id of the community the post goes to, as X gives it: digits.
+     */
+    communityId?: string;
+    /**
+     * Discloses AI-generated media, on each part with media. False when left out.
+     */
+    madeWithAi?: boolean;
+    /**
+     * Labels every part of the post as a paid promotion. False when left out.
+     */
+    paidPartnership?: boolean;
+    /**
+     * The platform the options are for: `x`.
+     */
+    platform: 'x';
+    /**
+     * Who may reply to the post besides its author. Everyone when left out.
+     */
+    replySettings?: XReplySettings;
+    /**
+     * Shows a community post on the followers' timelines too. Needs `communityId`. False when left out.
+     */
+    shareWithFollowers?: boolean;
+};
+/**
+ * Who may reply to an X post besides its author: the social accounts it follows, the social accounts the post mentions, its subscribers, or verified social accounts.
+ */
+export type XReplySettings = 'following' | 'mentionedUsers' | 'subscribers' | 'verified';
+/**
+ * How a post goes out on a Threads social account. Scheduling needs none of them; `linkAttachment` is for a post without media.
+ */
+export type ThreadsOptions = {
+    /**
+     * The https address Threads previews under a post of text alone, 2048 characters at most. Refused on a post with media.
+     */
+    linkAttachment?: string;
+    /**
+     * The platform the options are for: `threads`.
+     */
+    platform: 'threads';
+    /**
+     * Who may reply to the post. `everyone` when left out.
+     */
+    replyControl?: ThreadsReplyControl;
+    /**
+     * The post's one topic: 50 characters at most, without "." or "&".
+     */
+    topicTag?: string;
+};
+/**
+ * Who may reply to a Threads post: everyone, the social accounts the author follows, the social accounts the post mentions, the author of the post replied to, or the author's followers.
+ */
+export type ThreadsReplyControl = 'everyone' | 'accounts_you_follow' | 'mentioned_only' | 'parent_post_author_only' | 'followers_only';
+/**
+ * How a post goes out on a Bluesky account: its record's text is the post's text. Who may reply is the thread's; the others apply to every part. Scheduling needs none of them; `replies` `limited` needs one of `replyFollowers`, `replyFollowing` and `replyMentioned`, and the two gates (`replies`, `disableQuotes`) a social account connected since Peal asks for their scopes.
+ */
+export type BlueskyOptions = {
+    /**
+     * Labels the media of each part that has any.
+     */
+    contentLabel?: BlueskyContentLabel;
+    /**
+     * Keeps each part from being quoted. False when left out. Needs the social account to have granted its scope.
+     */
+    disableQuotes?: boolean;
+    /**
+     * The languages of the text: 3 BCP 47 tags at most, as "en" or "pt-BR".
+     */
+    languages?: Array<string>;
+    /**
+     * The platform the options are for: `bluesky`.
+     */
+    platform: 'bluesky';
+    /**
+     * Who may reply to the thread. `everyone` when left out; any other value needs the social account to have granted its scope.
+     */
+    replies?: BlueskyReplies;
+    /**
+     * With `replies` `limited`: the author's followers may reply.
+     */
+    replyFollowers?: boolean;
+    /**
+     * With `replies` `limited`: the social accounts the author follows may reply.
+     */
+    replyFollowing?: boolean;
+    /**
+     * With `replies` `limited`: the social accounts the post mentions may reply.
+     */
+    replyMentioned?: boolean;
+};
+/**
+ * Who may reply to a Bluesky thread: `everyone`, `nobody`, or those its `reply…` options name (`limited`).
+ */
+export type BlueskyReplies = 'everyone' | 'nobody' | 'limited';
+/**
+ * A label the author puts on what a Bluesky post shows. A part without media is sent without it.
+ */
+export type BlueskyContentLabel = 'sexual' | 'nudity' | 'porn' | 'graphic-media';
+/**
+ * How a post goes out on a Mastodon social account, on every part of a thread: its status is the post's text. Scheduling needs none of them; a content warning counts in the text's limit.
+ */
+export type MastodonOptions = {
+    /**
+     * A warning shown before the text, which is folded behind it: one line of 500 characters at most, counted in the text's limit.
+     */
+    contentWarning?: string;
+    /**
+     * The language of the text: an ISO 639-1 code, two or three lower-case letters, as "fr". The social account's default posting language when left out.
+     */
+    language?: string;
+    /**
+     * The platform the options are for: `mastodon`.
+     */
+    platform: 'mastodon';
+    /**
+     * Who may quote the post, taken only with `visibility` `public` or `unlisted`. The social account's own default when left out. Servers before Mastodon 4.5 ignore it.
+     */
+    quotePolicy?: MastodonQuotePolicy;
+    /**
+     * Marks the post and its media as sensitive. The social account's default when left out; a content warning marks it sensitive whatever this says.
+     */
+    sensitive?: boolean;
+    /**
+     * Who sees the post. The social account's own default when left out.
+     */
+    visibility?: MastodonVisibility;
+};
+/**
+ * Who sees a Mastodon post. `public`: everyone, on the public timelines. `unlisted`: everyone, off the public timelines. `private`: the social account's followers. A private mention (`direct`) is not offered.
+ */
+export type MastodonVisibility = 'public' | 'unlisted' | 'private';
+/**
+ * Who may quote a Mastodon post: anyone, the social account's followers, or nobody.
+ */
+export type MastodonQuotePolicy = 'public' | 'followers' | 'nobody';
+/**
+ * How a post goes out on a LinkedIn profile or company page: its commentary is the post's text. Scheduling needs none of them; a link (`linkUrl`) needs its `linkTitle`.
+ */
+export type LinkedInOptions = {
+    /**
+     * Keeps others from resharing the post.
+     */
+    disableReshare?: boolean;
+    /**
+     * The title of the document the post shows, 400 characters at most.
+     */
+    documentTitle?: string;
+    /**
+     * The description of the link the post shows, 4000 characters at most.
+     */
+    linkDescription?: string;
+    /**
+     * The title of the link the post shows, 400 characters at most. Needed with `linkUrl`.
+     */
+    linkTitle?: string;
+    /**
+     * The address of a link the post shows, 2000 characters at most.
+     */
+    linkUrl?: string;
+    /**
+     * The company pages the post names, 30 at most.
+     */
+    mentions?: Array<LinkedInMention>;
+    /**
+     * The platform the options are for: `linkedin`.
+     */
+    platform: 'linkedin';
+    /**
+     * Who sees the post.
+     */
+    visibility?: LinkedInVisibility;
+};
+/**
+ * Who sees a LinkedIn post. `public`: anyone. `connections`: the member's connections, for a member's profile. `loggedIn`: anyone signed in to LinkedIn.
+ */
+export type LinkedInVisibility = 'public' | 'connections' | 'loggedIn';
+/**
+ * A company page a LinkedIn post names. LinkedIn links it where the post's text holds `@` followed by its name.
+ */
+export type LinkedInMention = {
+    /**
+     * The page's full name, exactly as the `linkedinOrganizations` lookup answers it, 200 UTF-16 code units at most.
+     */
+    name: string;
+    /**
+     * The page's URN, `urn:li:organization:<id>`, 64 characters at most.
+     */
+    urn: string;
+};
+/**
+ * How a post goes out on a Google Business Profile location: its description is the post's text. An `event` or an `offer` needs `title`, `startsAt` and `endsAt`, on the location's own clock; only an `offer` takes `couponCode`, `redeemUrl` and `terms`.
+ */
+export type GoogleBusinessOptions = {
+    /**
+     * The button under a standard post or an event. An offer shows Google's own.
+     */
+    callToAction?: GoogleBusinessCallToAction;
+    /**
+     * The http or https address the button opens. Needed with every button except `call`, which takes none.
+     */
+    callToActionUrl?: string;
+    /**
+     * An offer's code, usable in store or online.
+     */
+    couponCode?: string;
+    /**
+     * When an event or an offer ends, after `startsAt`, on the location's own clock, to the minute, as `2026-11-27T18:00`.
+     */
+    endsAt?: string;
+    /**
+     * The platform the options are for: `googleBusiness`.
+     */
+    platform: 'googleBusiness';
+    /**
+     * What kind of post goes out. `standard` when left out.
+     */
+    postType?: GoogleBusinessPostType;
+    /**
+     * The http or https address an offer is redeemed at.
+     */
+    redeemUrl?: string;
+    /**
+     * When an event or an offer starts, on the location's own clock, to the minute, as `2026-11-27T09:00`.
+     */
+    startsAt?: string;
+    /**
+     * An offer's terms and conditions.
+     */
+    terms?: string;
+    /**
+     * An event's or an offer's name, 58 characters at most.
+     */
+    title?: string;
+};
+/**
+ * What kind of post goes out on a Google Business Profile location: a `standard` update, an `event` or an `offer`.
+ */
+export type GoogleBusinessPostType = 'standard' | 'event' | 'offer';
+/**
+ * The button under a Google Business Profile post. Every one opens `callToActionUrl`, except `call`, which rings the location's own number.
+ */
+export type GoogleBusinessCallToAction = 'book' | 'order' | 'shop' | 'learnMore' | 'signUp' | 'call';
+/**
+ * How a post goes out on a Pinterest social account, as a Pin: its description is the post's text, and its alt text the first file's. Scheduling needs `boardId`.
+ */
+export type PinterestOptions = {
+    /**
+     * The id of the board the Pin is saved to, as the `pinterestBoards` lookup answers it: digits. Needed to schedule.
+     */
+    boardId?: string;
+    /**
+     * The id of a section of that board, as the `pinterestBoardSections` lookup answers it.
+     */
+    boardSectionId?: string;
+    /**
+     * The second of a video its cover is taken at. 0, the first frame, when left out; the last frame when the video is shorter.
+     */
+    coverSecond?: number;
+    /**
+     * The colour Pinterest shows while the image loads, as "#6E7874".
+     */
+    dominantColor?: string;
+    /**
+     * Where people land when they click the Pin: an http or https address of 2048 characters at most.
+     */
+    link?: string;
+    /**
+     * The platform the options are for: `pinterest`.
+     */
+    platform: 'pinterest';
+    /**
+     * The Pin's title, 100 characters at most.
+     */
+    title?: string;
+};
+/**
+ * How a post goes out on a TikTok social account. Scheduling needs `privacyLevel`; `videoCoverTimestampMs` is for a video, `photoTitle`, `autoAddMusic` and `photoCoverIndex` for photos.
+ */
+export type TikTokOptions = {
+    /**
+     * Labels the post as AI-generated content. False when left out.
+     */
+    aiGenerated?: boolean;
+    /**
+     * For a photo post: adds the music TikTok recommends. False when left out.
+     */
+    autoAddMusic?: boolean;
+    /**
+     * A paid partnership with a third party, labelled "Paid partnership". Never with `privacyLevel` `SELF_ONLY`.
+     */
+    brandContent?: boolean;
+    /**
+     * Promotes the creator's own business, labelled "Promotional content".
+     */
+    brandOrganic?: boolean;
+    /**
+     * The creator says the post promotes a brand, a product or a service: `brandOrganic`, `brandContent` or both then say whose.
+     */
+    commercialContent?: boolean;
+    /**
+     * Turns comments off. Comments are off when left out, until the creator turns them on.
+     */
+    disableComment?: boolean;
+    /**
+     * Turns Duets off. Duets are off when left out, until the creator turns them on.
+     */
+    disableDuet?: boolean;
+    /**
+     * Turns Stitches off. Stitches are off when left out, until the creator turns them on.
+     */
+    disableStitch?: boolean;
+    /**
+     * For a photo post: the place of its cover among its photos, from 0. The first when left out.
+     */
+    photoCoverIndex?: number;
+    /**
+     * For a photo post: its title, 90 UTF-16 units at most. None when left out; the post's text is its description.
+     */
+    photoTitle?: string;
+    /**
+     * The platform the options are for: `tiktok`.
+     */
+    platform: 'tiktok';
+    /**
+     * Who can see the post. Needed to schedule, with no default: the creator chooses.
+     */
+    privacyLevel?: TikTokPrivacyLevel;
+    /**
+     * For a video: the frame used as its cover, in milliseconds from its start, within the video. The first frame when left out.
+     */
+    videoCoverTimestampMs?: number;
+};
+/**
+ * Who can see a TikTok post: everyone, the creator's mutual followers, their followers, or the creator alone. The social account may offer fewer, as the `tiktokCreator` lookup says.
+ */
+export type TikTokPrivacyLevel = 'PUBLIC_TO_EVERYONE' | 'MUTUAL_FOLLOW_FRIENDS' | 'FOLLOWER_OF_CREATOR' | 'SELF_ONLY';
+/**
+ * How a post goes out on a YouTube channel. Scheduling needs `title` and `madeForKids`; `thumbnailMediaId` names an image of the library, set once the video is uploaded.
+ */
+export type YouTubeOptions = {
+    /**
+     * The id of the video's category, as the `youtubeVideoCategories` lookup answers it: digits, such as "22".
+     */
+    categoryId?: string;
+    /**
+     * Whether the video holds altered or synthetic content that looks real, which YouTube labels. False when left out.
+     */
+    containsSyntheticMedia?: boolean;
+    /**
+     * The language of the title and the description, as a BCP 47 tag such as "en" or "pt-BR".
+     */
+    defaultLanguage?: string;
+    /**
+     * Whether other sites may embed the video. YouTube decides when left out.
+     */
+    embeddable?: boolean;
+    /**
+     * The video's licence. YouTube decides when left out, from the channel's upload defaults.
+     */
+    license?: YouTubeLicense;
+    /**
+     * Whether the video is made for kids, which YouTube asks of every upload. Needed to schedule.
+     */
+    madeForKids?: boolean;
+    /**
+     * Whether the channel's subscribers are told about the video. True when left out.
+     */
+    notifySubscribers?: boolean;
+    /**
+     * The platform the options are for: `youtube`.
+     */
+    platform: 'youtube';
+    /**
+     * Who can watch the video. `public` when left out.
+     */
+    privacy?: YouTubePrivacy;
+    /**
+     * Whether the video's extended statistics are public. YouTube decides when left out.
+     */
+    publicStatsViewable?: boolean;
+    /**
+     * The day the video was recorded, as `2026-11-27`.
+     */
+    recordingDate?: string;
+    /**
+     * The video's tags, without commas: 500 characters at most together, the commas between them counted, and the quotes YouTube puts around a tag with a space.
+     */
+    tags?: Array<string>;
+    /**
+     * The id of an image of the workspace's library, JPEG or PNG, 8388608 bytes at most, set as the thumbnail once the video is uploaded. A channel YouTube does not allow it keeps its own, and the target is published with `thumbnailNotSet`.
+     */
+    thumbnailMediaId?: string;
+    /**
+     * The video's title: 100 characters at most, without "<" or ">". Needed to schedule.
+     */
+    title?: string;
+};
+/**
+ * Who can watch a YouTube video. `public`: anyone. `unlisted`: anyone with its link. `private`: only the channel and the people it shares the video with.
+ */
+export type YouTubePrivacy = 'public' | 'unlisted' | 'private';
+/**
+ * Under which licence a YouTube video is published. `youtube`: the standard YouTube licence. `creativeCommon`: Creative Commons.
+ */
+export type YouTubeLicense = 'youtube' | 'creativeCommon';
 export type WriteSocialAccountSet = {
     /**
      * 1 to 60 characters, without spaces around them; the workspace's only one of this name, whatever its case.
@@ -24531,10 +25268,16 @@ export type CommentsListData = {
          * Filter threads to one connected social account.
          */
         socialAccountId?: string;
-        platform?: Platform & unknown;
+        /**
+         * Filter threads to one social platform.
+         */
+        platform?: Platform;
         minComments?: string;
         since?: string;
-        status?: InboxThreadStatus & unknown;
+        /**
+         * Filter by inbox status: `open` or `archived`.
+         */
+        status?: InboxThreadStatus;
         /**
          * Filter to paid ad threads (`true`) or organic post threads (`false`).
          */
@@ -26483,14 +27226,23 @@ export type MessagesListData = {
          * Filter conversations to one connected social account.
          */
         socialAccountId?: string;
-        platform?: InboxPlatform1 & unknown;
-        status?: ConversationStatus1 & unknown;
+        /**
+         * Filter conversations to one social or messaging platform.
+         */
+        platform?: InboxPlatform1;
+        /**
+         * Filter by conversation status: `active` or `archived`.
+         */
+        status?: ConversationStatus1;
         /**
          * Filter to unread (`true`) or read (`false`) conversations.
          */
         unread?: 'true' | 'false';
         updatedSince?: string;
-        folder?: ConversationFolder & unknown;
+        /**
+         * Filter by folder: `inbox` (accepted) or `requests` (message requests).
+         */
+        folder?: ConversationFolder;
         /**
          * Comma-separated contact tags to filter conversations by (matches conversations whose linked contacts carry at least one listed tag).
          */
@@ -26620,14 +27372,23 @@ export type MessagesSearchData = {
          * Filter conversations to one connected social account.
          */
         socialAccountId?: string;
-        platform?: InboxPlatform1 & unknown;
-        status?: ConversationStatus1 & unknown;
+        /**
+         * Filter conversations to one social or messaging platform.
+         */
+        platform?: InboxPlatform1;
+        /**
+         * Filter by conversation status: `active` or `archived`.
+         */
+        status?: ConversationStatus1;
         /**
          * Filter to unread (`true`) or read (`false`) conversations.
          */
         unread?: 'true' | 'false';
         updatedSince?: string;
-        folder?: ConversationFolder & unknown;
+        /**
+         * Filter by folder: `inbox` (accepted) or `requests` (message requests).
+         */
+        folder?: ConversationFolder;
         /**
          * Comma-separated contact tags to filter conversations by (matches conversations whose linked contacts carry at least one listed tag).
          */
@@ -26691,7 +27452,10 @@ export type MessagesUnreadCountData = {
          * Filter unread counts to one connected social account.
          */
         socialAccountId?: string;
-        platform?: InboxPlatform1 & unknown;
+        /**
+         * Filter unread counts to one social or messaging platform.
+         */
+        platform?: InboxPlatform1;
     };
     url: '/api/v1/inbox/unread-count';
 };
@@ -27719,14 +28483,20 @@ export type ReviewsListData = {
          * Filter reviews to one connected social account.
          */
         socialAccountId?: string;
-        platform?: ReviewPlatform & unknown;
+        /**
+         * Filter reviews to one platform (`googleBusiness` or `facebook`).
+         */
+        platform?: ReviewPlatform;
         minRating?: string;
         maxRating?: string;
         /**
          * Filter by whether the review already has a reply (`true` or `false`).
          */
         hasReply?: 'true' | 'false';
-        status?: ReviewStatus & unknown;
+        /**
+         * Filter by review status in Peal: `active` or `archived`.
+         */
+        status?: ReviewStatus;
     };
     url: '/api/v1/inbox/reviews';
 };
@@ -28098,9 +28868,21 @@ export type MentionsListData = {
          */
         limit?: number;
         socialAccountId?: string;
-        platform?: MentionPlatform & unknown;
-        kind?: MentionKind & unknown;
+        /**
+         * Filter by platform (`instagram`, `facebook`, or `linkedin`).
+         */
+        platform?: MentionPlatform;
+        /**
+         * Filter by mention surface (`media`, `comment`, `post`, or `share`).
+         */
+        kind?: MentionKind;
+        /**
+         * Filter to mentions that have (`true`) or have not (`false`) been replied to via Peal.
+         */
         replied?: 'true' | 'false';
+        /**
+         * When `true`, refreshes mentions live from connected Instagram, Facebook, and LinkedIn accounts before returning the page.
+         */
         refresh?: 'true' | 'false';
     };
     url: '/api/v1/inbox/mentions';
@@ -28600,7 +29382,13 @@ export type ContactsListData = {
         search?: string;
         tag?: string;
         tags?: string;
-        platform?: InboxPlatform1 & unknown;
+        /**
+         * Filter to contacts having a linked identity on this platform.
+         */
+        platform?: InboxPlatform1;
+        /**
+         * Filter by subscription/opt-in state (`true` or `false`).
+         */
         isSubscribed?: 'true' | 'false';
     };
     url: '/api/v1/contacts';
@@ -29402,9 +30190,15 @@ export type BroadcastsListData = {
          * How many items a page holds, 1 to 100.
          */
         limit?: number;
-        status?: BroadcastStatus & unknown;
+        /**
+         * Filter broadcasts by status.
+         */
+        status?: BroadcastStatus;
         socialAccountId?: string;
-        platform?: InboxPlatform1 & unknown;
+        /**
+         * Filter broadcasts by platform.
+         */
+        platform?: InboxPlatform1;
     };
     url: '/api/v1/broadcasts';
 };
@@ -29704,7 +30498,10 @@ export type BroadcastsListRecipientsData = {
          * How many items a page holds, 1 to 100.
          */
         limit?: number;
-        status?: BroadcastRecipientStatus & unknown;
+        /**
+         * Filter recipients by delivery status.
+         */
+        status?: BroadcastRecipientStatus;
     };
     url: '/api/v1/broadcasts/{broadcastId}/recipients';
 };

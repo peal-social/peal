@@ -4,6 +4,7 @@ import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
 import { errorCatalogue, generalErrorOf } from "../src/ErrorCatalogue.ts";
 import { errorCodeOf, generalErrors } from "../src/ErrorCodes.ts";
+import { foldAnnotationMembers } from "../src/OpenApiShape.ts";
 import { isRefusedPath } from "../src/PathSpelling.ts";
 import { PublicApi } from "../src/PublicApi.ts";
 
@@ -186,6 +187,111 @@ describe("the document's errors", () => {
         generalErrorOf(status).code,
       ]);
     }
+  });
+});
+
+/** Every object of the document, at any depth, with where it is. */
+const objectsOf = (value: unknown, at: string): ReadonlyArray<{ at: string; node: Json }> =>
+  Array.isArray(value)
+    ? value.flatMap((item, index) => objectsOf(item, `${at}/${String(index)}`))
+    : isJson(value)
+      ? [
+          { at, node: value },
+          ...Object.entries(value).flatMap(([key, child]) => objectsOf(child, `${at}/${key}`)),
+        ]
+      : [];
+const annotationKeywords = new Set([
+  "title",
+  "description",
+  "default",
+  "examples",
+  "readOnly",
+  "writeOnly",
+  "deprecated",
+]);
+
+describe("the document's schemas", () => {
+  it("keeps no allOf member that only annotates, which the SDK would type unknown", () => {
+    const annotating = objectsOf(document, "#").flatMap(({ at, node }) => {
+      const members = node["allOf"];
+      return Array.isArray(members) &&
+        members.some(
+          (member) =>
+            isJson(member) &&
+            Object.keys(member).length > 0 &&
+            Object.keys(member).every((key) => annotationKeywords.has(key)),
+        )
+        ? [at]
+        : [];
+    });
+    expect(annotating).toStrictEqual([]);
+  });
+
+  it("names its platform in every target option", () => {
+    const members = schemas["TargetOptions"]?.["anyOf"];
+    expect(Array.isArray(members)).toBe(true);
+    const platforms = (Array.isArray(members) ? members : []).map((member) => {
+      const reference = isJson(member) ? member["$ref"] : undefined;
+      const name = typeof reference === "string" ? reference.split("/").at(-1) : undefined;
+      const option = name === undefined ? undefined : schemas[name];
+      expect(option?.["required"], name).toContain("platform");
+      const values = propertyOf(option, "platform")?.["enum"];
+      expect(Array.isArray(values) && values.length === 1, name).toBe(true);
+      return Array.isArray(values) ? values[0] : undefined;
+    });
+    expect(platforms.length).toBeGreaterThan(10);
+    expect(new Set(platforms).size).toBe(platforms.length);
+  });
+});
+
+describe("folding annotation members", () => {
+  const fold = (schema: Json) => foldAnnotationMembers({ schema })["schema"];
+
+  it("folds a property's own description into its type", () => {
+    expect(fold({ type: "string", allOf: [{ description: "d" }] })).toStrictEqual({
+      type: "string",
+      description: "d",
+    });
+  });
+
+  it("writes a described reference as the reference with its description", () => {
+    expect(
+      fold({ allOf: [{ $ref: "#/components/schemas/A" }, { description: "d" }] }),
+    ).toStrictEqual({ $ref: "#/components/schemas/A", description: "d" });
+  });
+
+  it("keeps a member that constrains the value", () => {
+    const constrained = { type: "string", allOf: [{ pattern: "^a" }] };
+    expect(fold(constrained)).toStrictEqual(constrained);
+    expect(fold({ type: "string", allOf: [{ pattern: "^a" }, { title: "t" }] })).toStrictEqual({
+      type: "string",
+      title: "t",
+      allOf: [{ pattern: "^a" }],
+    });
+  });
+
+  it("prefers the member's description, the property's own", () => {
+    expect(
+      fold({ type: "string", description: "schema", allOf: [{ description: "property" }] }),
+    ).toStrictEqual({ type: "string", description: "property" });
+  });
+
+  it("folds inside arrays and nested properties", () => {
+    expect(
+      fold({
+        type: "object",
+        properties: {
+          tags: { type: "array", items: { type: "string", allOf: [{ description: "tag" }] } },
+          options: { anyOf: [{ type: "string", allOf: [{ description: "o" }] }] },
+        },
+      }),
+    ).toStrictEqual({
+      type: "object",
+      properties: {
+        tags: { type: "array", items: { type: "string", description: "tag" } },
+        options: { anyOf: [{ type: "string", description: "o" }] },
+      },
+    });
   });
 });
 
