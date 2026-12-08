@@ -1,9 +1,15 @@
-import { DateTime, Effect, Option, Redacted, Schema } from "effect";
+import { DateTime, Effect, Exit, Option, Redacted, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Copy, Pencil, Plus, RefreshCw, Send, Trash2 } from "lucide";
+import {
+  complaintRight,
+  dataRights,
+  recipientCategories,
+  retentionPeriods,
+} from "peal-contract/data-processing";
 import {
   Email,
   InvitationId,
@@ -13,13 +19,16 @@ import { Invitee, inviteeSubject } from "peal-domain-access/Invitation/Invitee";
 import { defaultEmail } from "peal-domain-notifications/Preferences/Email";
 import { Colour, maxTagNameLength } from "peal-domain-publishing/Tag/CreateTag.command";
 import { TagId } from "peal-domain-publishing/Tag/Tag.id";
-import { Role, roles } from "peal-domain-shared/Role";
+import { Role } from "peal-domain-shared/Role";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { DeliveryId } from "peal-domain-webhooks/Delivery/Delivery.id";
 import { EndpointId } from "peal-domain-webhooks/Endpoint/Endpoint.id";
+import { Listing as WebhookEndpointListing } from "peal-domain-webhooks/Endpoint/Listing";
 import { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
 import { EventId } from "peal-domain-webhooks/Event/Event.id";
+import { maxHeaders } from "peal-domain-webhooks/Limits";
 import { icon } from "peal-ui/effect/icon";
 import {
   labelClasses,
@@ -28,6 +37,7 @@ import {
   uiButton,
   uiEmptyState,
   uiInput,
+  uiLinkButton,
   uiListFrame,
   uiNativeSelect,
   uiSettingsCard,
@@ -40,9 +50,11 @@ import {
   uiTag,
 } from "peal-ui/effect/primitives";
 import type { TagColour } from "peal-ui/effect/primitives";
+import { closingOf } from "#account/closure.ts";
 import {
   AccessUI,
   AuditLogsUI,
+  LegalUI,
   NotificationsUI,
   PublishingUI,
   ShortLinksUI,
@@ -50,7 +62,13 @@ import {
 } from "#api/domain-ui.ts";
 import { AllocateIdCommand } from "#api/entity-ids.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
-import { CurrentSessionQuery, loadAnew, ShowToastCommand } from "#app-context.ts";
+import type { AnyCommandFailure } from "#api/ui-errors.ts";
+import {
+  CurrentSessionQuery,
+  loadAnew,
+  SessionUserSchema,
+  ShowToastCommand,
+} from "#app-context.ts";
 import type { SessionUser } from "#app-context.ts";
 import {
   AuthDisableTwoFactorCommand,
@@ -63,9 +81,37 @@ import {
 } from "#auth/commands.ts";
 import { AuthSessionItemSchema } from "#auth/service.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import type { Translator } from "#i18n/translator.ts";
 import { savedItemFailureAlert } from "#pages/settings/publishing.ts";
 import { localizePath } from "#routes.ts";
+import type { Locale } from "#routes.ts";
+import { apiErrorKey, settingsErrorKey } from "#settings/errors.ts";
+import type { SettingsErrorKey } from "#settings/errors.ts";
+import { invitationLink } from "#settings/invitation-link.ts";
+import { assignableRoles, mayRemove, ownersAmong, rolesFor } from "#settings/member-rules.ts";
+import type { Manager } from "#settings/member-rules.ts";
+import { signOutOtherSessions } from "#settings/revoke-others.ts";
 import { emptyTagDraft, tagDetailsOf } from "#tags/post-tags.ts";
+import { qrCodeSvg } from "#ui/widgets.ts";
+import {
+  changeOf,
+  draftOf,
+  emptyDraft,
+  everyTypeChosen,
+  headersNeedValues,
+  maxHeaderValueLength,
+  newEndpointOf,
+  withEveryType,
+  withHeader,
+  withNewHeader,
+  withoutHeader,
+  withType,
+} from "#webhooks/endpoint-draft.ts";
+import type { EndpointDraft } from "#webhooks/endpoint-draft.ts";
+import { webhookErrorOf, webhookErrorOfRefusal } from "#webhooks/errors.ts";
+import type { WebhookError } from "#webhooks/errors.ts";
+import { failedToSendAgain } from "#webhooks/failed-again.ts";
+import { decodeAnswer, issuedOf } from "#webhooks/issue.ts";
 
 const LocaleSchema = Schema.Literals(["en", "fr"]);
 
@@ -80,6 +126,39 @@ const formatMediumDate = (locale: "en" | "fr", value: DateTime.Utc): string =>
     minute: "2-digit",
     month: "short",
   }).format(DateTime.toDateUtc(value));
+
+const settingsCommandFailureAlert = <Msg>(
+  h: Html.H<Msg>,
+  failure: AnyCommandFailure,
+  options: {
+    readonly locale: Locale;
+    readonly tr: Translator;
+    readonly onRetry?: ((commandId: string) => Msg) | undefined;
+    readonly workspaceId?: string | undefined;
+  },
+) => {
+  if (failure._tag === "Rejected") {
+    const key = apiErrorKey(Exit.fail(failure.rejection));
+
+    if (Option.isSome(key) && key.value !== "unknown") {
+      return uiAlert(h, {
+        description: options.tr.t(`Settings.errors.${key.value}`),
+        variant: "destructive",
+      });
+    }
+  }
+
+  return commandFailureAlert(h, failure, options);
+};
+
+const wordSettingsAuthError = (
+  error: { readonly code: string; readonly message: string; readonly status?: number | undefined },
+  tr: Translator,
+): string => {
+  const key = settingsErrorKey({ code: error.code, status: error.status ?? 0 });
+
+  return key !== "unknown" ? tr.t(`Settings.errors.${key}`) : error.message;
+};
 
 const copySecretCmd = Command.make(
   "Settings/CopySecret",
@@ -181,7 +260,7 @@ export const GeneralSettingsPage = Html.component({
           description: tr.t("WorkspaceSettings.general.renamed", { name: model.name.trim() }),
         }),
       model.failure !== null &&
-        commandFailureAlert(h, model.failure, {
+        settingsCommandFailureAlert(h, model.failure, {
           locale: h.props.locale,
           onRetry: (commandId) => GeneralSettingsMsg.ClickedRetry({ commandId }),
           tr,
@@ -260,11 +339,13 @@ const MembersSettingsMsg = UiSchema.TaggedEnum({
   ChangedInviteRole: { role: Role },
   ChangedMemberRole: { role: Role, userId: UserId },
   ClickedCancelInvite: { invitationId: InvitationId },
+  ClickedCopyInviteLink: { email: Schema.String, invitationId: Schema.String },
   ClickedRemoveMember: { userId: UserId },
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryRead: {},
   CommandDone: { toastKey: Schema.String, toastParam: Schema.NullOr(Schema.String) },
   CommandFailed: { failure: MemberCommandError },
+  CopiedInviteLink: { copied: Schema.Boolean, email: Schema.String },
   DirectoryLoaded: { items: Schema.Array(DirectoryMemberSchema) },
   SubmittedInvite: {},
 });
@@ -328,7 +409,10 @@ export const MembersSettingsPage = Html.component({
   }),
   name: "MembersSettingsPage",
   props: Schema.Struct({
+    currentUserId: Schema.optionalKey(Schema.String),
     locale: LocaleSchema,
+    origin: Schema.optionalKey(Schema.String),
+    permissions: Schema.String.pipe(Schema.Array, Schema.optionalKey),
     workspaceId: Schema.String,
   }),
   queries: {
@@ -446,6 +530,20 @@ export const MembersSettingsPage = Html.component({
               }),
             ),
           ),
+    ClickedCopyInviteLink: ($, { email, invitationId }) => {
+      const origin =
+        $.props.origin ??
+        (globalThis.location === undefined
+          ? "https://app.peal.social"
+          : globalThis.location.origin);
+      const link = invitationLink(origin, $.props.locale, invitationId);
+
+      return $.run(
+        copySecretCmd
+          .make({ secret: Redacted.make(link) })
+          .pipe(Command.map((copied) => MembersSettingsMsg.CopiedInviteLink({ copied, email }))),
+      );
+    },
     ClickedRemoveMember: ($, { userId }) =>
       $.model.submitting
         ? $.model
@@ -582,6 +680,19 @@ export const MembersSettingsPage = Html.component({
       );
     },
     CommandFailed: ($, { failure }) => $.evolve({ failure, submitting: false }),
+    CopiedInviteLink: ($, { copied, email }) => {
+      const tr = createTranslator($.props.locale);
+
+      return copied
+        ? $.evolve({
+            notice: tr.t("WorkspaceSettings.invitations.linkCopied", { email }),
+            validationError: null,
+          })
+        : $.evolve({
+            notice: null,
+            validationError: tr.t("WorkspaceSettings.invitations.copyFailed"),
+          });
+    },
     DirectoryLoaded: ($, { items }) => $.evolve({ directory: items }),
     SubmittedInvite: ($) => {
       if ($.model.submitting) {
@@ -607,10 +718,58 @@ export const MembersSettingsPage = Html.component({
     const tr = createTranslator(h.props.locale);
     const failure = readFailureOf(h.queries.members);
     const directoryById = new Map(model.directory.map((entry) => [entry.userId, entry]));
-    const roleOptions = roles.map((role) => ({
+    const permissionSet = h.props.permissions === undefined ? null : new Set(h.props.permissions);
+    const canInvite = permissionSet === null ? true : permissionSet.has("invitation:create");
+    const canCancelInvite = permissionSet === null ? true : permissionSet.has("invitation:cancel");
+
+    const membersSnapshot = AsyncResult.value(h.queries.members);
+    const memberList = Option.match(membersSnapshot, {
+      onNone: () => [],
+      onSome: (snapshot) =>
+        Option.match(snapshot.state, {
+          onNone: () => [],
+          onSome: (s) =>
+            Object.entries(s.members).map(([userId, role]) => {
+              const info = directoryById.get(userId);
+              const displayName =
+                info?.name !== null && info?.name !== undefined && info.name.trim() !== ""
+                  ? info.name
+                  : info?.email !== null && info?.email !== undefined
+                    ? info.email
+                    : userId;
+
+              return {
+                displayName,
+                email: info?.email ?? null,
+                role,
+                twoFactor: info?.twoFactor ?? false,
+                userId,
+              };
+            }),
+        }),
+    });
+
+    const currentMemberRole =
+      h.props.currentUserId === undefined
+        ? "owner"
+        : (memberList.find((m) => m.userId === h.props.currentUserId)?.role ?? "viewer");
+
+    const manager: Manager = {
+      mayRemove: permissionSet === null ? true : permissionSet.has("member:delete"),
+      mayUpdate: permissionSet === null ? true : permissionSet.has("member:update"),
+      role: currentMemberRole,
+      userId: h.props.currentUserId ?? "",
+    };
+
+    const ownerCount = ownersAmong(memberList);
+    const allowedInviteRoles = assignableRoles(manager);
+    const inviteRoleOptions = allowedInviteRoles.map((role) => ({
       label: tr.t("WorkspaceSettings.role", { role }),
       value: role,
     }));
+    const selectedInviteRole = allowedInviteRoles.includes(model.inviteRole)
+      ? model.inviteRole
+      : (allowedInviteRoles[0] ?? ("editor" as const));
 
     return uiSettingsPage(
       h,
@@ -618,76 +777,77 @@ export const MembersSettingsPage = Html.component({
       model.validationError !== null &&
         uiAlert(h, { description: model.validationError, variant: "destructive" }),
       model.failure !== null &&
-        commandFailureAlert(h, model.failure, {
+        settingsCommandFailureAlert(h, model.failure, {
           locale: h.props.locale,
           onRetry: (commandId) => MembersSettingsMsg.ClickedRetryCommand({ commandId }),
           tr,
           workspaceId: h.props.workspaceId,
         }),
-      uiSettingsGroup(
-        h,
-        {
-          description: tr.t("WorkspaceSettings.invitations.description"),
-          title: tr.t("WorkspaceSettings.invitations.title"),
-        },
-        uiSettingsCard(
+      canInvite &&
+        uiSettingsGroup(
           h,
-          uiSettingsCardBody(
+          {
+            description: tr.t("WorkspaceSettings.invitations.description"),
+            title: tr.t("WorkspaceSettings.invitations.title"),
+          },
+          uiSettingsCard(
             h,
-            h.form
-              .on("submit", () => MembersSettingsMsg.SubmittedInvite(), { preventDefault: true })
-              .class("flex flex-wrap items-end gap-2.5")
-              .children(
-                h.div.class("flex min-w-52 flex-1 flex-col gap-1").children(
-                  h.label
-                    .attr("for", "invite-email")
-                    .class(labelClasses)
-                    .children(tr.t("WorkspaceSettings.invitations.email")),
-                  uiInput(h, {
-                    id: "invite-email",
-                    onUpdate: (value) => MembersSettingsMsg.ChangedInviteEmail({ value }),
-                    placeholder: "name@example.com",
-                    required: true,
-                    type: "email",
-                    value: model.inviteEmail,
-                  }),
+            uiSettingsCardBody(
+              h,
+              h.form
+                .on("submit", () => MembersSettingsMsg.SubmittedInvite(), { preventDefault: true })
+                .class("flex flex-wrap items-end gap-2.5")
+                .children(
+                  h.div.class("flex min-w-52 flex-1 flex-col gap-1").children(
+                    h.label
+                      .attr("for", "invite-email")
+                      .class(labelClasses)
+                      .children(tr.t("WorkspaceSettings.invitations.email")),
+                    uiInput(h, {
+                      id: "invite-email",
+                      onUpdate: (value) => MembersSettingsMsg.ChangedInviteEmail({ value }),
+                      placeholder: "name@example.com",
+                      required: true,
+                      type: "email",
+                      value: model.inviteEmail,
+                    }),
+                  ),
+                  h.div.class("flex w-36 flex-col gap-1").children(
+                    h.label
+                      .attr("for", "invite-role")
+                      .class(labelClasses)
+                      .children(tr.t("WorkspaceSettings.invitations.role")),
+                    uiNativeSelect(h, {
+                      id: "invite-role",
+                      onChange: (value) =>
+                        MembersSettingsMsg.ChangedInviteRole({
+                          role: Option.getOrElse(decodeRole(value), () => "editor" as const),
+                        }),
+                      options: inviteRoleOptions,
+                      value: selectedInviteRole,
+                    }),
+                  ),
+                  uiButton(h, {
+                    disabled: model.submitting || model.inviteEmail.trim() === "",
+                    size: "sm",
+                    type: "submit",
+                    variant: "brand",
+                  }).children(
+                    model.submitting && model.pendingAction?._tag === "Invite"
+                      ? tr.t("WorkspaceSettings.invitations.sending")
+                      : tr.t("WorkspaceSettings.invitations.send"),
+                  ),
                 ),
-                h.div.class("flex w-36 flex-col gap-1").children(
-                  h.label
-                    .attr("for", "invite-role")
-                    .class(labelClasses)
-                    .children(tr.t("WorkspaceSettings.invitations.role")),
-                  uiNativeSelect(h, {
-                    id: "invite-role",
-                    onChange: (value) =>
-                      MembersSettingsMsg.ChangedInviteRole({
-                        role: Option.getOrElse(decodeRole(value), () => "editor" as const),
-                      }),
-                    options: roleOptions,
-                    value: model.inviteRole,
-                  }),
-                ),
-                uiButton(h, {
-                  disabled: model.submitting || model.inviteEmail.trim() === "",
-                  size: "sm",
-                  type: "submit",
-                  variant: "brand",
-                }).children(
-                  model.submitting && model.pendingAction?._tag === "Invite"
-                    ? tr.t("WorkspaceSettings.invitations.sending")
-                    : tr.t("WorkspaceSettings.invitations.send"),
-                ),
-              ),
+            ),
           ),
         ),
-      ),
       uiSettingsGroup(
         h,
         {
           description: tr.t("WorkspaceSettings.members.description"),
           title: tr.t("WorkspaceShell.pages.members"),
         },
-        Option.match(AsyncResult.value(h.queries.members), {
+        Option.match(membersSnapshot, {
           onNone: () =>
             AsyncResult.isFailure(h.queries.members)
               ? readFailureAlert(h, failure, {
@@ -698,31 +858,8 @@ export const MembersSettingsPage = Html.component({
                   workspaceId: h.props.workspaceId,
                 })
               : uiSkeleton(h, "h-24 w-full"),
-          onSome: (snapshot) => {
-            const list = Option.match(snapshot.state, {
-              onNone: () => [],
-              onSome: (s) =>
-                Object.entries(s.members).map(([userId, role]) => {
-                  const info = directoryById.get(userId);
-                  const displayName =
-                    info?.name !== null && info?.name !== undefined && info.name.trim() !== ""
-                      ? info.name
-                      : info?.email !== null && info?.email !== undefined
-                        ? info.email
-                        : userId;
-
-                  return {
-                    displayName,
-                    email: info?.email ?? null,
-                    role,
-                    twoFactor: info?.twoFactor ?? false,
-                    userId,
-                  };
-                }),
-            });
-            const ownerCount = list.filter((m) => m.role === "owner").length;
-
-            return h.div.class("flex flex-col gap-3").children(
+          onSome: () =>
+            h.div.class("flex flex-col gap-3").children(
               AsyncResult.isFailure(h.queries.members) &&
                 readFailureAlert(h, failure, {
                   fallbackKey: "Auth.errors.UNKNOWN",
@@ -731,12 +868,15 @@ export const MembersSettingsPage = Html.component({
                   tr,
                   workspaceId: h.props.workspaceId,
                 }),
-              list.length === 0
+              memberList.length === 0
                 ? uiEmptyState(h, { title: tr.t("WorkspaceSettings.members.description") })
                 : uiListFrame(
                     h,
-                    ...list.map((m) => {
-                      const isSoleOwner = m.role === "owner" && ownerCount <= 1;
+                    ...memberList.map((m) => {
+                      const allowedRoles = rolesFor(manager, m, ownerCount);
+                      const canRemoveMember = mayRemove(manager, m, ownerCount);
+                      const isSelf =
+                        h.props.currentUserId !== undefined && h.props.currentUserId === m.userId;
 
                       return h.div
                         .key(m.userId)
@@ -753,6 +893,8 @@ export const MembersSettingsPage = Html.component({
                                   h.span
                                     .class("truncate font-medium text-foreground")
                                     .children(m.displayName),
+                                  isSelf &&
+                                    uiBadge(h, tr.t("WorkspaceSettings.members.you"), "outline"),
                                   m.twoFactor &&
                                     uiBadge(
                                       h,
@@ -767,21 +909,30 @@ export const MembersSettingsPage = Html.component({
                                   .children(m.email),
                             ),
                           h.div.class("flex shrink-0 items-center gap-2").children(
-                            uiNativeSelect(h, {
-                              ariaLabel: tr.t("WorkspaceSettings.members.roleOf", {
-                                name: m.displayName,
-                              }),
-                              className: "w-32",
-                              disabled: model.submitting || isSoleOwner,
-                              onChange: (value) =>
-                                MembersSettingsMsg.ChangedMemberRole({
-                                  role: Option.getOrElse(decodeRole(value), () => m.role),
-                                  userId: UserId.make(m.userId),
-                                }),
-                              options: roleOptions,
-                              value: m.role,
-                            }),
-                            !isSoleOwner &&
+                            allowedRoles.length > 0
+                              ? uiNativeSelect(h, {
+                                  ariaLabel: tr.t("WorkspaceSettings.members.roleOf", {
+                                    name: m.displayName,
+                                  }),
+                                  className: "w-32",
+                                  disabled: model.submitting,
+                                  onChange: (value) =>
+                                    MembersSettingsMsg.ChangedMemberRole({
+                                      role: Option.getOrElse(decodeRole(value), () => m.role),
+                                      userId: UserId.make(m.userId),
+                                    }),
+                                  options: allowedRoles.map((role) => ({
+                                    label: tr.t("WorkspaceSettings.role", { role }),
+                                    value: role,
+                                  })),
+                                  value: m.role,
+                                })
+                              : uiBadge(
+                                  h,
+                                  tr.t("WorkspaceSettings.role", { role: m.role }),
+                                  "secondary",
+                                ),
+                            canRemoveMember &&
                               uiButton(h, {
                                 ariaLabel: tr.t("WorkspaceSettings.members.removeMember", {
                                   name: m.displayName,
@@ -797,8 +948,7 @@ export const MembersSettingsPage = Html.component({
                         );
                     }),
                   ),
-            );
-          },
+            ),
         }),
       ),
       Option.match(AsyncResult.value(h.queries.invitations), {
@@ -806,7 +956,10 @@ export const MembersSettingsPage = Html.component({
         onSome: ({ invitations }) =>
           uiSettingsGroup(
             h,
-            { title: tr.t("WorkspaceSettings.invitations.pendingTitle") },
+            {
+              description: tr.t("WorkspaceSettings.invitations.linkNote"),
+              title: tr.t("WorkspaceSettings.invitations.pendingTitle"),
+            },
             invitations.length === 0
               ? uiSettingsCard(
                   h,
@@ -819,40 +972,59 @@ export const MembersSettingsPage = Html.component({
                 )
               : uiListFrame(
                   h,
-                  ...invitations.map((inv) =>
-                    h.div
+                  ...invitations.map((inv) => {
+                    const label = inv.email ?? inv.invitationId;
+
+                    return h.div
                       .key(inv.invitationId)
                       .class(
                         "flex min-h-15 flex-wrap items-center justify-between gap-3 px-4 py-3 text-ui",
                       )
                       .children(
                         h.div.class("flex min-w-0 flex-1 flex-col gap-0.5").children(
-                          h.span
-                            .class("truncate font-medium text-foreground")
-                            .children(inv.email ?? inv.invitationId),
+                          h.span.class("truncate font-medium text-foreground").children(label),
                           h.span.class("text-ui-xs text-ink-tertiary").children(
                             tr.t("WorkspaceSettings.invitations.expires", {
                               date: formatMediumDate(h.props.locale, inv.expiresAt),
                             }),
                           ),
                         ),
-                        h.div.class("flex shrink-0 items-center gap-2").children(
+                        h.div.class("flex shrink-0 flex-wrap items-center gap-2").children(
                           uiBadge(
                             h,
                             tr.t("WorkspaceSettings.role", { role: inv.role }),
                             "secondary",
                           ),
                           uiButton(h, {
+                            ariaLabel: tr.t("WorkspaceSettings.invitations.copyLinkFor", {
+                              email: label,
+                            }),
                             disabled: model.submitting,
-                            onPress: MembersSettingsMsg.ClickedCancelInvite({
+                            onPress: MembersSettingsMsg.ClickedCopyInviteLink({
+                              email: label,
                               invitationId: inv.invitationId,
                             }),
                             size: "xs",
                             variant: "outline",
-                          }).children(tr.t("WorkspaceSettings.invitations.revoke")),
+                          }).children(
+                            icon(h, Copy, "size-3.5"),
+                            tr.t("WorkspaceSettings.invitations.copyLink"),
+                          ),
+                          canCancelInvite &&
+                            uiButton(h, {
+                              ariaLabel: tr.t("WorkspaceSettings.invitations.revokeFor", {
+                                email: label,
+                              }),
+                              disabled: model.submitting,
+                              onPress: MembersSettingsMsg.ClickedCancelInvite({
+                                invitationId: inv.invitationId,
+                              }),
+                              size: "xs",
+                              variant: "outline",
+                            }).children(tr.t("WorkspaceSettings.invitations.revoke")),
                         ),
-                      ),
-                  ),
+                      );
+                  }),
                 ),
           ),
       }),
@@ -1138,22 +1310,27 @@ export const ShortLinksSettingsPage = Html.component({
 });
 
 // ---------------------------------------------------------------------------
-// Webhooks Settings (/settings/webhooks) — CRUD + Test + Rotate + Delivery Log
+// Webhooks Settings (/settings/webhooks) — CRUD + Edit + Test + Rotate + Delivery Log
 // ---------------------------------------------------------------------------
 
-const WebhookSecretResponseSchema = Schema.Struct({
-  secret: Schema.String,
+const WebhookHeaderRowSchema = Schema.Struct({
+  name: Schema.String,
+  saved: Schema.Boolean,
+  value: Schema.Redacted(Schema.String),
 });
 
-const WebhookErrorBodySchema = Schema.Struct({
-  message: Schema.optionalKey(Schema.String),
-});
+const WebhookErrorModelSchema = Schema.Union([
+  Schema.Struct({ key: Schema.String }),
+  Schema.Struct({ allowed: Schema.Number, key: Schema.Literal("tooMany") }),
+  Schema.Struct({ key: Schema.Literal("urlRefused"), reason: Schema.String }),
+]);
 
 const WebhookCommandError = Schema.Union([
   WebhooksUI.UpdateEndpoint.error,
   WebhooksUI.DeleteEndpoint.error,
   WebhooksUI.SendTest.error,
   WebhooksUI.ResendDelivery.error,
+  WebhooksUI.ResendDeliveries.error,
 ]);
 
 const PendingWebhookActionSchema = Schema.Union([
@@ -1161,6 +1338,10 @@ const PendingWebhookActionSchema = Schema.Union([
   Schema.TaggedStruct("Delete", { endpointId: EndpointId }),
   Schema.TaggedStruct("SendTest", { endpointId: EndpointId, eventId: EventId }),
   Schema.TaggedStruct("Resend", { deliveryId: DeliveryId, endpointId: EndpointId }),
+  Schema.TaggedStruct("ResendAllFailed", {
+    deliveryIds: Schema.Array(DeliveryId),
+    endpointId: EndpointId,
+  }),
 ]);
 
 const defaultWebhookEvents: readonly SubscribableType[] = [
@@ -1168,6 +1349,99 @@ const defaultWebhookEvents: readonly SubscribableType[] = [
   "post.failed",
   "social_account.reconnect_needed",
 ];
+
+const featuredWebhookEvents: readonly SubscribableType[] = [
+  "post.scheduled",
+  "post.published",
+  "post.failed",
+  "post.finished",
+  "social_account.connected",
+  "social_account.reconnect_needed",
+  "comment.received",
+  "message.received",
+  "review.received",
+  "article.published",
+];
+
+const wordWebhookError = (
+  error: WebhookError | typeof WebhookErrorModelSchema.Type,
+  tr: Translator,
+): string => {
+  if ("allowed" in error && error.key === "tooMany") {
+    return tr.t("Webhooks.errors.tooMany", { allowed: error.allowed });
+  }
+
+  if ("reason" in error && error.key === "urlRefused") {
+    return tr.t("Webhooks.errors.urlRefused", { reason: error.reason });
+  }
+
+  return tr.t(`Webhooks.errors.${error.key}`);
+};
+
+const webhookCommandFailureAlert = <Msg>(
+  h: Html.H<Msg>,
+  failure: AnyCommandFailure,
+  options: {
+    readonly locale: Locale;
+    readonly tr: Translator;
+    readonly onRetry?: ((commandId: string) => Msg) | undefined;
+    readonly workspaceId?: string | undefined;
+  },
+) => {
+  if (failure._tag === "Rejected") {
+    const classified = webhookErrorOf(Exit.fail(failure.rejection));
+
+    if (Option.isSome(classified) && classified.value.key !== "unknown") {
+      return uiAlert(h, {
+        description: wordWebhookError(classified.value, options.tr),
+        variant: "destructive",
+      });
+    }
+  }
+
+  return commandFailureAlert(h, failure, options);
+};
+
+interface WebhookDraftModel {
+  readonly description: string;
+  readonly enabled: boolean;
+  readonly headers: readonly (typeof WebhookHeaderRowSchema.Type)[];
+  readonly savedHeaderNames: readonly string[];
+  readonly savedUrl: string;
+  readonly selectedEvents: readonly SubscribableType[];
+  readonly socialAccountIds: readonly string[];
+  readonly url: string;
+}
+
+const draftFromModel = (model: WebhookDraftModel): EndpointDraft => ({
+  description: model.description,
+  enabled: model.enabled,
+  eventTypes: new Set(model.selectedEvents),
+  headers: model.headers.map((row) => ({
+    name: row.name,
+    saved: row.saved,
+    value: Redacted.value(row.value),
+  })),
+  savedHeaderNames: model.savedHeaderNames,
+  savedUrl: model.savedUrl,
+  socialAccountIds: new Set(model.socialAccountIds),
+  url: model.url,
+});
+
+const modelFieldsFromDraft = (draft: EndpointDraft): WebhookDraftModel => ({
+  description: draft.description,
+  enabled: draft.enabled,
+  headers: draft.headers.map((row) => ({
+    name: row.name,
+    saved: row.saved,
+    value: Redacted.make(row.value),
+  })),
+  savedHeaderNames: [...draft.savedHeaderNames],
+  savedUrl: draft.savedUrl,
+  selectedEvents: [...draft.eventTypes],
+  socialAccountIds: [...draft.socialAccountIds],
+  url: draft.url,
+});
 
 const retryWebhooksCmd = Command.make(
   "Settings/RetryWebhooks",
@@ -1181,11 +1455,15 @@ const retryWebhooksCmd = Command.make(
 
 const WebhookCreateMsg = UiSchema.TaggedEnum({
   ChangedDescription: { value: Schema.String },
+  ChangedHeaderName: { index: Schema.Number, value: Schema.String },
+  ChangedHeaderValue: { index: Schema.Number, value: Schema.Redacted(Schema.String) },
   ChangedUrl: { value: Schema.String },
+  ClickedAddHeader: {},
   ClickedCopySecret: {},
   ClickedDismissSecret: {},
+  ClickedRemoveHeader: { index: Schema.Number },
   ClickedToggleAllEvents: {},
-  HttpFailed: { message: Schema.String },
+  HttpFailed: { error: WebhookErrorModelSchema },
   SecretIssued: { secret: Schema.Redacted(Schema.String) },
   SubmittedCreate: {},
   ToggledEventType: { eventType: SubscribableType },
@@ -1195,11 +1473,32 @@ const WebhookCreateEvents = UiSchema.TaggedEnum({
   Created: {},
 });
 
+const WebhookEditMsg = UiSchema.TaggedEnum({
+  ChangedDescription: { value: Schema.String },
+  ChangedHeaderName: { index: Schema.Number, value: Schema.String },
+  ChangedHeaderValue: { index: Schema.Number, value: Schema.Redacted(Schema.String) },
+  ChangedUrl: { value: Schema.String },
+  ClickedAddHeader: {},
+  ClickedCancel: {},
+  ClickedOpen: {},
+  ClickedRemoveHeader: { index: Schema.Number },
+  ClickedToggleAllEvents: {},
+  CommandFailed: { failure: WebhooksUI.UpdateEndpoint.error },
+  HttpFailed: { error: WebhookErrorModelSchema },
+  Saved: {},
+  SubmittedEdit: {},
+  ToggledEventType: { eventType: SubscribableType },
+});
+
+const WebhookEditEvents = UiSchema.TaggedEnum({
+  Saved: {},
+});
+
 const WebhookRotateMsg = UiSchema.TaggedEnum({
   ClickedCopySecret: {},
   ClickedDismissSecret: {},
   ClickedRotate: {},
-  HttpFailed: { message: Schema.String },
+  HttpFailed: { error: WebhookErrorModelSchema },
   SecretRotated: { secret: Schema.Redacted(Schema.String) },
 });
 
@@ -1211,6 +1510,10 @@ const WebhooksSettingsMsg = UiSchema.TaggedEnum({
   AllocatedTestEventId: { endpointId: EndpointId, eventId: Schema.String },
   ClickedDelete: { endpointId: EndpointId },
   ClickedLoadMoreDeliveries: {},
+  ClickedResendAllFailed: {
+    deliveryIds: Schema.Array(DeliveryId),
+    endpointId: EndpointId,
+  },
   ClickedResendDelivery: { deliveryId: DeliveryId, endpointId: EndpointId },
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryRead: {},
@@ -1218,7 +1521,8 @@ const WebhooksSettingsMsg = UiSchema.TaggedEnum({
   ClickedToggleEnabled: { enabled: Schema.Boolean, endpointId: EndpointId },
   CommandDone: { toastKey: Schema.String },
   CommandFailed: { failure: WebhookCommandError },
-  EndpointMutatedExternally: {},
+  EndpointMutatedExternally: { toastKey: Schema.NullOr(Schema.String) },
+  ResentAllFailed: { requested: Schema.Number, sent: Schema.Number },
 });
 
 const createWebhookEndpointCmd = Command.make(
@@ -1226,53 +1530,110 @@ const createWebhookEndpointCmd = Command.make(
   {
     args: Schema.Struct({
       description: Schema.String,
-      eventTypes: Schema.Array(SubscribableType),
+      enabled: Schema.Boolean,
+      eventTypes: Schema.Array(Schema.String),
+      headers: Schema.Array(
+        Schema.Struct({
+          name: Schema.String,
+          value: Schema.Redacted(Schema.String),
+        }),
+      ),
       url: Schema.String,
       workspaceId: Schema.String,
     }),
   },
-  ({ description, eventTypes, url, workspaceId }) =>
+  ({ description, enabled, eventTypes, headers, url, workspaceId }) =>
     Effect.gen(function* createEndpointHttp() {
       const client = yield* HttpClient.HttpClient;
+      const body = {
+        description,
+        enabled,
+        eventTypes,
+        ...(headers.length > 0
+          ? {
+              headers: headers.map(({ name, value }) => ({
+                name,
+                value: Redacted.value(value),
+              })),
+            }
+          : {}),
+        url,
+      };
       const req = HttpClientRequest.post("/api/webhooks/endpoints").pipe(
         HttpClientRequest.setHeader("peal-workspace", workspaceId),
+        HttpClientRequest.bodyJsonUnsafe(body),
+      );
+      const res = yield* client.execute(req);
+      const raw: unknown = yield* res.json.pipe(Effect.orElseSucceed(() => null));
+      const issued = issuedOf(res.status >= 200 && res.status < 300, decodeAnswer(raw), true);
+
+      if (issued._tag === "Secret") {
+        return WebhookCreateMsg.SecretIssued({
+          secret: Redacted.make(issued.secret),
+        });
+      }
+
+      const error =
+        issued._tag === "Refused" ? webhookErrorOfRefusal(issued) : ({ key: "unknown" } as const);
+
+      return WebhookCreateMsg.HttpFailed({ error });
+    }).pipe(
+      Effect.provide(FetchHttpClient.layer),
+      Effect.orElseSucceed(() => WebhookCreateMsg.HttpFailed({ error: { key: "unknown" } })),
+    ),
+);
+
+const updateWebhookHeadersCmd = Command.make(
+  "Webhooks/UpdateEndpointHeadersHttp",
+  {
+    args: Schema.Struct({
+      description: Schema.String,
+      endpointId: EndpointId,
+      eventTypes: Schema.Array(Schema.String),
+      headers: Schema.Array(
+        Schema.Struct({
+          name: Schema.String,
+          value: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
+        }),
+      ),
+      socialAccountIds: Schema.Array(Schema.String),
+      url: Schema.String,
+      workspaceId: Schema.String,
+    }),
+  },
+  ({ description, endpointId, eventTypes, headers, socialAccountIds, url, workspaceId }) =>
+    Effect.gen(function* updateHeadersHttp() {
+      const client = yield* HttpClient.HttpClient;
+      const req = HttpClientRequest.patch(
+        `/api/webhooks/endpoints/${encodeURIComponent(endpointId)}`,
+      ).pipe(
+        HttpClientRequest.setHeader("peal-workspace", workspaceId),
         HttpClientRequest.bodyJsonUnsafe({
-          description: description.trim(),
-          enabled: true,
+          description,
           eventTypes,
-          url: url.trim(),
+          headers: headers.map(({ name, value }) => ({
+            name,
+            value: value === null ? null : Redacted.value(value),
+          })),
+          socialAccountIds,
+          url,
         }),
       );
       const res = yield* client.execute(req);
       const raw: unknown = yield* res.json.pipe(Effect.orElseSucceed(() => null));
+      const issued = issuedOf(res.status >= 200 && res.status < 300, decodeAnswer(raw), false);
 
-      if (res.status < 200 || res.status >= 300) {
-        const err = yield* Schema.decodeUnknownEffect(WebhookErrorBodySchema)(raw).pipe(
-          Effect.option,
-        );
-
-        return WebhookCreateMsg.HttpFailed({
-          message: Option.match(err, {
-            onNone: () => `HTTP ${String(res.status)}`,
-            onSome: (e) => e.message ?? `HTTP ${String(res.status)}`,
-          }),
-        });
+      if (issued._tag === "Done") {
+        return WebhookEditMsg.Saved();
       }
 
-      const decoded = yield* Schema.decodeUnknownEffect(WebhookSecretResponseSchema)(raw).pipe(
-        Effect.option,
-      );
+      const error =
+        issued._tag === "Refused" ? webhookErrorOfRefusal(issued) : ({ key: "unknown" } as const);
 
-      return Option.match(decoded, {
-        onNone: () => WebhookCreateMsg.HttpFailed({ message: "Unexpected response." }),
-        onSome: ({ secret }) =>
-          WebhookCreateMsg.SecretIssued({
-            secret: Redacted.make(secret),
-          }),
-      });
+      return WebhookEditMsg.HttpFailed({ error });
     }).pipe(
       Effect.provide(FetchHttpClient.layer),
-      Effect.orElseSucceed(() => WebhookCreateMsg.HttpFailed({ message: "Request failed." })),
+      Effect.orElseSucceed(() => WebhookEditMsg.HttpFailed({ error: { key: "unknown" } })),
     ),
 );
 
@@ -1295,46 +1656,44 @@ const rotateWebhookSecretCmd = Command.make(
       );
       const res = yield* client.execute(req);
       const raw: unknown = yield* res.json.pipe(Effect.orElseSucceed(() => null));
+      const issued = issuedOf(res.status >= 200 && res.status < 300, decodeAnswer(raw), true);
 
-      if (res.status < 200 || res.status >= 300) {
-        const err = yield* Schema.decodeUnknownEffect(WebhookErrorBodySchema)(raw).pipe(
-          Effect.option,
-        );
-
-        return WebhookRotateMsg.HttpFailed({
-          message: Option.match(err, {
-            onNone: () => `HTTP ${String(res.status)}`,
-            onSome: (e) => e.message ?? `HTTP ${String(res.status)}`,
-          }),
+      if (issued._tag === "Secret") {
+        return WebhookRotateMsg.SecretRotated({
+          secret: Redacted.make(issued.secret),
         });
       }
 
-      const decoded = yield* Schema.decodeUnknownEffect(WebhookSecretResponseSchema)(raw).pipe(
-        Effect.option,
-      );
+      const error =
+        issued._tag === "Refused" ? webhookErrorOfRefusal(issued) : ({ key: "unknown" } as const);
 
-      return Option.match(decoded, {
-        onNone: () => WebhookRotateMsg.HttpFailed({ message: "Unexpected response." }),
-        onSome: ({ secret }) =>
-          WebhookRotateMsg.SecretRotated({
-            secret: Redacted.make(secret),
-          }),
-      });
+      return WebhookRotateMsg.HttpFailed({ error });
     }).pipe(
       Effect.provide(FetchHttpClient.layer),
-      Effect.orElseSucceed(() => WebhookRotateMsg.HttpFailed({ message: "Request failed." })),
+      Effect.orElseSucceed(() => WebhookRotateMsg.HttpFailed({ error: { key: "unknown" } })),
     ),
 );
 
-// Secret-holding leaf for webhook creation + one-time secret reveal so WebhooksSettingsPage hydrates on SSR.
+const initialCreateDraftModel = (): WebhookDraftModel =>
+  modelFieldsFromDraft({
+    ...emptyDraft,
+    eventTypes: new Set(defaultWebhookEvents),
+  });
+
+// Secret-holding leaf for webhook creation + custom headers + one-time secret reveal so WebhooksSettingsPage hydrates on SSR.
 const WebhookCreateSection = Html.component({
   events: WebhookCreateEvents,
   message: WebhookCreateMsg,
   model: Schema.Struct({
     description: Schema.String,
-    httpError: Schema.NullOr(Schema.String),
+    enabled: Schema.Boolean,
+    headers: Schema.Array(WebhookHeaderRowSchema),
+    httpError: Schema.NullOr(WebhookErrorModelSchema),
     issuedSecret: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
+    savedHeaderNames: Schema.Array(Schema.String),
+    savedUrl: Schema.String,
     selectedEvents: Schema.Array(SubscribableType),
+    socialAccountIds: Schema.Array(Schema.String),
     submitting: Schema.Boolean,
     url: Schema.String,
   }),
@@ -1345,16 +1704,35 @@ const WebhookCreateSection = Html.component({
   }),
 }).make({
   init: () => ({
-    description: "",
+    ...initialCreateDraftModel(),
     httpError: null,
     issuedSecret: null,
-    selectedEvents: [...defaultWebhookEvents],
     submitting: false,
-    url: "",
   }),
   update: {
     ChangedDescription: ($, { value }) => $.evolve({ description: value, httpError: null }),
+    ChangedHeaderName: ($, { index, value }) => {
+      const next = withHeader(draftFromModel($.model), index, { name: value });
+
+      return $.evolve({ ...modelFieldsFromDraft(next), httpError: null });
+    },
+    ChangedHeaderValue: ($, { index, value }) => {
+      const next = withHeader(draftFromModel($.model), index, {
+        value: Redacted.value(value).slice(0, maxHeaderValueLength),
+      });
+
+      return $.evolve({ ...modelFieldsFromDraft(next), httpError: null });
+    },
     ChangedUrl: ($, { value }) => $.evolve({ httpError: null, url: value }),
+    ClickedAddHeader: ($) => {
+      if ($.model.headers.length >= maxHeaders) {
+        return $.model;
+      }
+
+      const next = withNewHeader(draftFromModel($.model));
+
+      return $.evolve({ ...modelFieldsFromDraft(next), httpError: null });
+    },
     ClickedCopySecret: ($) => {
       if ($.model.issuedSecret === null) {
         return $.model;
@@ -1372,61 +1750,67 @@ const WebhookCreateSection = Html.component({
       );
     },
     ClickedDismissSecret: ($) => $.evolve({ issuedSecret: null }),
-    ClickedToggleAllEvents: ($) => {
-      const allSelected = $.model.selectedEvents.length === SubscribableType.literals.length;
+    ClickedRemoveHeader: ($, { index }) => {
+      const next = withoutHeader(draftFromModel($.model), index);
 
-      return $.evolve({
-        selectedEvents: allSelected ? [...defaultWebhookEvents] : [...SubscribableType.literals],
-      });
+      return $.evolve({ ...modelFieldsFromDraft(next), httpError: null });
     },
-    HttpFailed: ($, { message }) => $.evolve({ httpError: message, submitting: false }),
+    ClickedToggleAllEvents: ($) => {
+      const current = draftFromModel($.model);
+      const next = withEveryType(current, !everyTypeChosen(current));
+
+      return $.evolve({ ...modelFieldsFromDraft(next), httpError: null });
+    },
+    HttpFailed: ($, { error }) => $.evolve({ httpError: error, submitting: false }),
     SecretIssued: ($, { secret }) =>
       $.evolve({
-        description: "",
+        ...initialCreateDraftModel(),
         httpError: null,
         issuedSecret: secret,
         submitting: false,
-        url: "",
       }).emit(WebhookCreateEvents.Created()),
     SubmittedCreate: ($) => {
-      if ($.model.submitting || $.model.url.trim() === "" || $.model.selectedEvents.length === 0) {
+      if ($.model.submitting) {
         return $.model;
       }
 
+      const ready = newEndpointOf(draftFromModel($.model));
+
+      if (Option.isNone(ready)) {
+        return $.model;
+      }
+
+      const payload = ready.value;
+
       return $.evolve({ httpError: null, submitting: true }).run(
         createWebhookEndpointCmd.make({
-          description: $.model.description,
-          eventTypes: $.model.selectedEvents,
-          url: $.model.url,
+          description: payload.description,
+          enabled: payload.enabled,
+          eventTypes: [...payload.eventTypes],
+          headers: (payload.headers ?? []).map(({ name, value }) => ({
+            name,
+            value: Redacted.make(value),
+          })),
+          url: payload.url,
           workspaceId: $.props.workspaceId,
         }),
       );
     },
-    ToggledEventType: ($, { eventType }) =>
-      $.evolve({
-        selectedEvents: $.model.selectedEvents.includes(eventType)
-          ? $.model.selectedEvents.filter((t) => t !== eventType)
-          : [...$.model.selectedEvents, eventType],
-      }),
+    ToggledEventType: ($, { eventType }) => {
+      const current = draftFromModel($.model);
+      const next = withType(current, eventType, !current.eventTypes.has(eventType));
+
+      return $.evolve({ ...modelFieldsFromDraft(next), httpError: null });
+    },
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
-    const featuredEvents: readonly SubscribableType[] = [
-      "post.scheduled",
-      "post.published",
-      "post.failed",
-      "post.finished",
-      "social_account.connected",
-      "social_account.reconnect_needed",
-      "comment.received",
-      "message.received",
-      "review.received",
-      "article.published",
-    ];
+    const draft = draftFromModel(model);
+    const canSubmit = Option.isSome(newEndpointOf(draft));
 
     return h.div.class("flex flex-col gap-3").children(
       model.httpError !== null &&
-        uiAlert(h, { description: model.httpError, variant: "destructive" }),
+        uiAlert(h, { description: wordWebhookError(model.httpError, tr), variant: "destructive" }),
       model.issuedSecret !== null &&
         uiSettingsCard(
           h,
@@ -1501,25 +1885,69 @@ const WebhookCreateSection = Html.component({
                   uiButton(h, {
                     onPress: WebhookCreateMsg.ClickedToggleAllEvents(),
                     size: "xs",
-                    variant: "ghost",
+                    variant: everyTypeChosen(draft) ? "secondary" : "ghost",
                   }).children(tr.t("Webhooks.allEvents")),
                 ),
                 h.div.class("flex flex-wrap gap-1.5").children(
-                  ...featuredEvents.map((eventType) =>
+                  ...featuredWebhookEvents.map((eventType) =>
                     uiButton(h, {
                       onPress: WebhookCreateMsg.ToggledEventType({ eventType }),
                       size: "xs",
-                      variant: model.selectedEvents.includes(eventType) ? "secondary" : "outline",
+                      variant: draft.eventTypes.has(eventType) ? "secondary" : "outline",
                     }).children(eventType),
                   ),
                 ),
               ),
+              h.div.class("flex flex-col gap-2").children(
+                h.div.class("flex items-center justify-between gap-2").children(
+                  h.span.class(labelClasses).children(tr.t("Webhooks.headersLegend")),
+                  model.headers.length < maxHeaders &&
+                    uiButton(h, {
+                      onPress: WebhookCreateMsg.ClickedAddHeader(),
+                      size: "xs",
+                      variant: "ghost",
+                    }).children(icon(h, Plus, "size-3"), tr.t("Webhooks.addHeader")),
+                ),
+                h.p
+                  .class("text-ui-xs text-ink-tertiary")
+                  .children(tr.t("Webhooks.headersHint", { max: maxHeaders })),
+                ...model.headers.map((row, index) =>
+                  h.div
+                    .key(`create-hdr-${String(index)}`)
+                    .class("flex flex-wrap items-center gap-2")
+                    .children(
+                      uiInput(h, {
+                        ariaLabel: tr.t("Webhooks.headerName"),
+                        className: "min-w-36 flex-1",
+                        onUpdate: (value) => WebhookCreateMsg.ChangedHeaderName({ index, value }),
+                        placeholder: tr.t("Webhooks.headerName"),
+                        type: "text",
+                        value: row.name,
+                      }),
+                      uiInput(h, {
+                        ariaLabel: tr.t("Webhooks.headerValue"),
+                        className: "min-w-44 flex-1",
+                        onUpdate: (value) =>
+                          WebhookCreateMsg.ChangedHeaderValue({
+                            index,
+                            value: Redacted.make(value),
+                          }),
+                        placeholder: tr.t("Webhooks.headerValue"),
+                        type: "password",
+                        value: Redacted.value(row.value),
+                      }),
+                      uiButton(h, {
+                        ariaLabel: tr.t("Webhooks.removeNewHeader"),
+                        onPress: WebhookCreateMsg.ClickedRemoveHeader({ index }),
+                        size: "xs",
+                        variant: "ghost",
+                      }).children(tr.t("Webhooks.removeHeaderButton")),
+                    ),
+                ),
+              ),
               h.div.class("flex justify-end").children(
                 uiButton(h, {
-                  disabled:
-                    model.submitting ||
-                    model.url.trim() === "" ||
-                    model.selectedEvents.length === 0,
+                  disabled: model.submitting || !canSubmit,
                   size: "sm",
                   type: "submit",
                   variant: "brand",
@@ -1532,12 +1960,317 @@ const WebhookCreateSection = Html.component({
   },
 });
 
+// Secret-holding leaf for editing an endpoint's URL, description, events, and custom headers.
+const WebhookEditControl = Html.component({
+  events: WebhookEditEvents,
+  message: WebhookEditMsg,
+  model: Schema.Struct({
+    commandFailure: Schema.NullOr(WebhooksUI.UpdateEndpoint.error),
+    description: Schema.String,
+    enabled: Schema.Boolean,
+    headers: Schema.Array(WebhookHeaderRowSchema),
+    httpError: Schema.NullOr(WebhookErrorModelSchema),
+    open: Schema.Boolean,
+    savedHeaderNames: Schema.Array(Schema.String),
+    savedUrl: Schema.String,
+    selectedEvents: Schema.Array(SubscribableType),
+    socialAccountIds: Schema.Array(Schema.String),
+    submitting: Schema.Boolean,
+    url: Schema.String,
+  }),
+  name: "WebhookEditControl",
+  props: Schema.Struct({
+    busy: Schema.Boolean,
+    endpoint: WebhookEndpointListing,
+    locale: LocaleSchema,
+    workspaceId: Schema.String,
+  }),
+}).make({
+  init: ($) => ({
+    ...modelFieldsFromDraft(draftOf($.props.endpoint)),
+    commandFailure: null,
+    httpError: null,
+    open: false,
+    submitting: false,
+  }),
+  update: {
+    ChangedDescription: ($, { value }) =>
+      $.evolve({ commandFailure: null, description: value, httpError: null }),
+    ChangedHeaderName: ($, { index, value }) => {
+      const next = withHeader(draftFromModel($.model), index, { name: value });
+
+      return $.evolve({ ...modelFieldsFromDraft(next), commandFailure: null, httpError: null });
+    },
+    ChangedHeaderValue: ($, { index, value }) => {
+      const next = withHeader(draftFromModel($.model), index, {
+        value: Redacted.value(value).slice(0, maxHeaderValueLength),
+      });
+
+      return $.evolve({ ...modelFieldsFromDraft(next), commandFailure: null, httpError: null });
+    },
+    ChangedUrl: ($, { value }) => $.evolve({ commandFailure: null, httpError: null, url: value }),
+    ClickedAddHeader: ($) => {
+      if ($.model.headers.length >= maxHeaders) {
+        return $.model;
+      }
+
+      const next = withNewHeader(draftFromModel($.model));
+
+      return $.evolve({ ...modelFieldsFromDraft(next), commandFailure: null, httpError: null });
+    },
+    ClickedCancel: ($) =>
+      $.evolve({
+        ...modelFieldsFromDraft(draftOf($.props.endpoint)),
+        commandFailure: null,
+        httpError: null,
+        open: false,
+        submitting: false,
+      }),
+    ClickedOpen: ($) =>
+      $.evolve({
+        ...modelFieldsFromDraft(draftOf($.props.endpoint)),
+        commandFailure: null,
+        httpError: null,
+        open: true,
+        submitting: false,
+      }),
+    ClickedRemoveHeader: ($, { index }) => {
+      const next = withoutHeader(draftFromModel($.model), index);
+
+      return $.evolve({ ...modelFieldsFromDraft(next), commandFailure: null, httpError: null });
+    },
+    ClickedToggleAllEvents: ($) => {
+      const current = draftFromModel($.model);
+      const next = withEveryType(current, !everyTypeChosen(current));
+
+      return $.evolve({ ...modelFieldsFromDraft(next), commandFailure: null, httpError: null });
+    },
+    CommandFailed: ($, { failure }) => $.evolve({ commandFailure: failure, submitting: false }),
+    HttpFailed: ($, { error }) => $.evolve({ httpError: error, submitting: false }),
+    Saved: ($) =>
+      $.evolve({
+        commandFailure: null,
+        httpError: null,
+        open: false,
+        submitting: false,
+      }).emit(WebhookEditEvents.Saved()),
+    SubmittedEdit: ($) => {
+      if ($.model.submitting || $.props.busy) {
+        return $.model;
+      }
+
+      const change = changeOf(draftFromModel($.model));
+
+      if (Option.isNone(change)) {
+        return $.model;
+      }
+
+      const resolved = change.value;
+
+      if (resolved._tag === "WithHeaders") {
+        const payload = resolved.change;
+
+        return $.evolve({ commandFailure: null, httpError: null, submitting: true }).run(
+          updateWebhookHeadersCmd.make({
+            description: payload.description ?? "",
+            endpointId: $.props.endpoint.endpointId,
+            eventTypes: [...(payload.eventTypes ?? $.model.selectedEvents)],
+            headers: payload.headers.map(({ name, value }) => ({
+              name,
+              value: value === null ? null : Redacted.make(value),
+            })),
+            socialAccountIds: [...(payload.socialAccountIds ?? [])],
+            url: payload.url ?? $.model.url.trim(),
+            workspaceId: $.props.workspaceId,
+          }),
+        );
+      }
+
+      return $.evolve({ commandFailure: null, httpError: null, submitting: true }).run(
+        WebhooksUI.UpdateEndpoint.make({
+          input: {
+            description: resolved.change.description,
+            endpointId: $.props.endpoint.endpointId,
+            eventTypes: resolved.change.eventTypes,
+            socialAccountIds: resolved.change.socialAccountIds.map((id) =>
+              SocialAccountId.make(id),
+            ),
+            url: resolved.change.url,
+            workspaceId: WorkspaceId.make($.props.workspaceId),
+          },
+        }).pipe(
+          Command.match({
+            onFailure: (failure) => WebhookEditMsg.CommandFailed({ failure }),
+            onSuccess: () => WebhookEditMsg.Saved(),
+          }),
+        ),
+      );
+    },
+    ToggledEventType: ($, { eventType }) => {
+      const current = draftFromModel($.model);
+      const next = withType(current, eventType, !current.eventTypes.has(eventType));
+
+      return $.evolve({ ...modelFieldsFromDraft(next), commandFailure: null, httpError: null });
+    },
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+
+    if (!model.open) {
+      return uiButton(h, {
+        disabled: h.props.busy,
+        onPress: WebhookEditMsg.ClickedOpen(),
+        size: "xs",
+        variant: "outline",
+      }).children(icon(h, Pencil, "size-3"), tr.t("Webhooks.edit"));
+    }
+
+    const draft = draftFromModel(model);
+    const movedHost = headersNeedValues(draft);
+    const canSave = Option.isSome(changeOf(draft));
+
+    return h.form
+      .on("submit", () => WebhookEditMsg.SubmittedEdit(), { preventDefault: true })
+      .class("hairline rounded-control mt-2 flex w-full flex-col gap-3 bg-surface-3/40 p-3")
+      .children(
+        model.httpError !== null &&
+          uiAlert(h, {
+            description: wordWebhookError(model.httpError, tr),
+            variant: "destructive",
+          }),
+        model.commandFailure !== null &&
+          webhookCommandFailureAlert(h, model.commandFailure, {
+            locale: h.props.locale,
+            tr,
+            workspaceId: h.props.workspaceId,
+          }),
+        movedHost &&
+          uiAlert(h, {
+            description: tr.t("Webhooks.headersMoved"),
+            variant: "destructive",
+          }),
+        h.div.class("grid grid-cols-1 gap-2.5 sm:grid-cols-2").children(
+          h.div.class("flex flex-col gap-1").children(
+            h.label
+              .attr("for", `webhook-edit-url-${h.props.endpoint.endpointId}`)
+              .class(labelClasses)
+              .children(tr.t("Webhooks.url")),
+            uiInput(h, {
+              id: `webhook-edit-url-${h.props.endpoint.endpointId}`,
+              onUpdate: (value) => WebhookEditMsg.ChangedUrl({ value }),
+              required: true,
+              type: "url",
+              value: model.url,
+            }),
+          ),
+          h.div.class("flex flex-col gap-1").children(
+            h.label
+              .attr("for", `webhook-edit-desc-${h.props.endpoint.endpointId}`)
+              .class(labelClasses)
+              .children(tr.t("Webhooks.descriptionLabel")),
+            uiInput(h, {
+              id: `webhook-edit-desc-${h.props.endpoint.endpointId}`,
+              onUpdate: (value) => WebhookEditMsg.ChangedDescription({ value }),
+              type: "text",
+              value: model.description,
+            }),
+          ),
+        ),
+        h.div.class("flex flex-col gap-1.5").children(
+          h.div.class("flex items-center justify-between gap-2").children(
+            h.span.class(labelClasses).children(tr.t("Webhooks.eventsLegend")),
+            uiButton(h, {
+              onPress: WebhookEditMsg.ClickedToggleAllEvents(),
+              size: "xs",
+              variant: everyTypeChosen(draft) ? "secondary" : "ghost",
+            }).children(tr.t("Webhooks.allEvents")),
+          ),
+          h.div.class("flex flex-wrap gap-1.5").children(
+            ...featuredWebhookEvents.map((eventType) =>
+              uiButton(h, {
+                onPress: WebhookEditMsg.ToggledEventType({ eventType }),
+                size: "xs",
+                variant: draft.eventTypes.has(eventType) ? "secondary" : "outline",
+              }).children(eventType),
+            ),
+          ),
+        ),
+        h.div.class("flex flex-col gap-2").children(
+          h.div.class("flex items-center justify-between gap-2").children(
+            h.span.class(labelClasses).children(tr.t("Webhooks.headersLegend")),
+            model.headers.length < maxHeaders &&
+              uiButton(h, {
+                onPress: WebhookEditMsg.ClickedAddHeader(),
+                size: "xs",
+                variant: "ghost",
+              }).children(icon(h, Plus, "size-3"), tr.t("Webhooks.addHeader")),
+          ),
+          ...model.headers.map((row, index) =>
+            h.div
+              .key(`edit-hdr-${String(index)}`)
+              .class("flex flex-wrap items-center gap-2")
+              .children(
+                row.saved
+                  ? uiBadge(h, `${row.name} (${tr.t("Webhooks.headerSet")})`, "outline")
+                  : uiInput(h, {
+                      ariaLabel: tr.t("Webhooks.headerName"),
+                      className: "min-w-32 flex-1",
+                      onUpdate: (value) => WebhookEditMsg.ChangedHeaderName({ index, value }),
+                      placeholder: tr.t("Webhooks.headerName"),
+                      type: "text",
+                      value: row.name,
+                    }),
+                uiInput(h, {
+                  ariaLabel: tr.t("Webhooks.headerValue"),
+                  className: "min-w-44 flex-1",
+                  onUpdate: (value) =>
+                    WebhookEditMsg.ChangedHeaderValue({
+                      index,
+                      value: Redacted.make(value),
+                    }),
+                  placeholder: row.saved
+                    ? movedHost
+                      ? tr.t("Webhooks.headerMovedHint")
+                      : tr.t("Webhooks.headerSetHint")
+                    : tr.t("Webhooks.headerValue"),
+                  type: "password",
+                  value: Redacted.value(row.value),
+                }),
+                uiButton(h, {
+                  ariaLabel: row.saved
+                    ? tr.t("Webhooks.removeHeader", { name: row.name })
+                    : tr.t("Webhooks.removeNewHeader"),
+                  onPress: WebhookEditMsg.ClickedRemoveHeader({ index }),
+                  size: "xs",
+                  variant: "ghost",
+                }).children(tr.t("Webhooks.removeHeaderButton")),
+              ),
+          ),
+        ),
+        h.div.class("flex items-center justify-end gap-2").children(
+          uiButton(h, {
+            disabled: model.submitting,
+            onPress: WebhookEditMsg.ClickedCancel(),
+            size: "xs",
+            variant: "ghost",
+          }).children(tr.t("Settings.cancel")),
+          uiButton(h, {
+            disabled: model.submitting || !canSave,
+            size: "xs",
+            type: "submit",
+            variant: "brand",
+          }).children(model.submitting ? tr.t("Settings.saving") : tr.t("Webhooks.save")),
+        ),
+      );
+  },
+});
+
 // Secret-holding leaf for per-endpoint secret rotation.
 const WebhookRotateControl = Html.component({
   events: WebhookRotateEvents,
   message: WebhookRotateMsg,
   model: Schema.Struct({
-    httpError: Schema.NullOr(Schema.String),
+    httpError: Schema.NullOr(WebhookErrorModelSchema),
     rotatedSecret: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
     rotating: Schema.Boolean,
   }),
@@ -1581,7 +2314,7 @@ const WebhookRotateControl = Html.component({
               workspaceId: $.props.workspaceId,
             }),
           ),
-    HttpFailed: ($, { message }) => $.evolve({ httpError: message, rotating: false }),
+    HttpFailed: ($, { error }) => $.evolve({ httpError: error, rotating: false }),
     SecretRotated: ($, { secret }) =>
       $.evolve({ httpError: null, rotatedSecret: secret, rotating: false }).emit(
         WebhookRotateEvents.Rotated(),
@@ -1598,7 +2331,10 @@ const WebhookRotateControl = Html.component({
         variant: "outline",
       }).children(icon(h, RefreshCw, "size-3"), tr.t("Webhooks.rotate")),
       model.httpError !== null &&
-        uiAlert(h, { description: model.httpError, variant: "destructive" }),
+        uiAlert(h, {
+          description: wordWebhookError(model.httpError, tr),
+          variant: "destructive",
+        }),
       model.rotatedSecret !== null &&
         h.div
           .class(
@@ -1700,6 +2436,35 @@ export const WebhooksSettingsPage = Html.component({
             ),
           ),
     ClickedLoadMoreDeliveries: ($) => $.loadMore("deliveries"),
+    ClickedResendAllFailed: ($, { deliveryIds, endpointId }) =>
+      $.model.submitting || deliveryIds.length === 0
+        ? $.model
+        : $.evolve({
+            failure: null,
+            pendingAction: {
+              _tag: "ResendAllFailed" as const,
+              deliveryIds,
+              endpointId,
+            },
+            submitting: true,
+          }).run(
+            WebhooksUI.ResendDeliveries.make({
+              input: {
+                deliveryIds,
+                endpointId,
+                workspaceId: WorkspaceId.make($.props.workspaceId),
+              },
+            }).pipe(
+              Command.match({
+                onFailure: (failure) => WebhooksSettingsMsg.CommandFailed({ failure }),
+                onSuccess: ({ reply }) =>
+                  WebhooksSettingsMsg.ResentAllFailed({
+                    requested: deliveryIds.length,
+                    sent: reply.resent.length,
+                  }),
+              }),
+            ),
+          ),
     ClickedResendDelivery: ($, { deliveryId, endpointId }) =>
       $.model.submitting
         ? $.model
@@ -1795,6 +2560,27 @@ export const WebhooksSettingsPage = Html.component({
               }),
             ),
           );
+
+        case "ResendAllFailed":
+          return $.evolve({ failure: null, submitting: true }).run(
+            WebhooksUI.ResendDeliveries.make({
+              commandId,
+              input: {
+                deliveryIds: action.deliveryIds,
+                endpointId: action.endpointId,
+                workspaceId,
+              },
+            }).pipe(
+              Command.match({
+                onFailure: (failure) => WebhooksSettingsMsg.CommandFailed({ failure }),
+                onSuccess: ({ reply }) =>
+                  WebhooksSettingsMsg.ResentAllFailed({
+                    requested: action.deliveryIds.length,
+                    sent: reply.resent.length,
+                  }),
+              }),
+            ),
+          );
       }
     },
     ClickedRetryRead: ($) =>
@@ -1846,18 +2632,66 @@ export const WebhooksSettingsPage = Html.component({
       );
     },
     CommandFailed: ($, { failure }) => $.evolve({ failure, submitting: false }),
-    EndpointMutatedExternally: ($) =>
-      $.run(retryWebhooksCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
+    EndpointMutatedExternally: ($, { toastKey }) => {
+      const invalidate = retryWebhooksCmd
+        .make({ workspaceId: $.props.workspaceId })
+        .pipe(Command.asNoop);
+
+      if (toastKey === null) {
+        return $.run(invalidate);
+      }
+
+      const tr = createTranslator($.props.locale);
+
+      return $.run(
+        invalidate,
+        ShowToastCommand.make({
+          id: "webhooks-external-done",
+          title: tr.t(toastKey),
+          type: "success",
+        }).pipe(Command.asNoop),
+      );
+    },
+    ResentAllFailed: ($, { requested, sent }) => {
+      const tr = createTranslator($.props.locale);
+      const skipped = Math.max(0, requested - sent);
+
+      return $.evolve({ failure: null, pendingAction: null, submitting: false }).run(
+        retryWebhooksCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop),
+        ShowToastCommand.make({
+          id: "webhooks-bulk-resend-done",
+          title: tr.t("Webhooks.sentAllAgain", { remaining: 0, sent, skipped }),
+          type: "success",
+        }).pipe(Command.asNoop),
+      );
+    },
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
     const failure = readFailureOf(h.queries.endpoints);
     const deliveriesFailure = readFailureOf(h.queries.deliveries);
+    const endpointsSnapshot = AsyncResult.value(h.queries.endpoints);
+    const endpointItems = Option.match(endpointsSnapshot, {
+      onNone: () => [],
+      onSome: (snapshot) =>
+        Option.match(snapshot.state, {
+          onNone: () => [],
+          onSome: (s) =>
+            Object.entries(s.endpoints).map(([endpointId, info]) => ({
+              ...info,
+              endpointId: EndpointId.make(endpointId),
+            })),
+        }),
+    });
+    const enabledEndpointIds = new Set(
+      endpointItems.filter((ep) => ep.status._tag === "Enabled").map((ep) => ep.endpointId),
+    );
+    const endpointUrlById = new Map(endpointItems.map((ep) => [ep.endpointId, ep.url]));
 
     return uiSettingsPage(
       h,
       model.failure !== null &&
-        commandFailureAlert(h, model.failure, {
+        webhookCommandFailureAlert(h, model.failure, {
           locale: h.props.locale,
           onRetry: (commandId) => WebhooksSettingsMsg.ClickedRetryCommand({ commandId }),
           tr,
@@ -1872,14 +2706,16 @@ export const WebhooksSettingsPage = Html.component({
         WebhookCreateSection(h, {
           key: `webhook-create-${h.props.workspaceId}`,
           onEmit: (event) =>
-            event._tag === "Created" ? WebhooksSettingsMsg.EndpointMutatedExternally() : undefined,
+            event._tag === "Created"
+              ? WebhooksSettingsMsg.EndpointMutatedExternally({ toastKey: null })
+              : undefined,
           props: { locale: h.props.locale, workspaceId: h.props.workspaceId },
         }),
       ),
       uiSettingsGroup(
         h,
         { title: tr.t("Webhooks.listTitle") },
-        Option.match(AsyncResult.value(h.queries.endpoints), {
+        Option.match(endpointsSnapshot, {
           onNone: () =>
             AsyncResult.isFailure(h.queries.endpoints)
               ? readFailureAlert(h, failure, {
@@ -1890,17 +2726,8 @@ export const WebhooksSettingsPage = Html.component({
                   workspaceId: h.props.workspaceId,
                 })
               : uiSkeleton(h, "h-20 w-full"),
-          onSome: (snapshot) => {
-            const items = Option.match(snapshot.state, {
-              onNone: () => [],
-              onSome: (s) =>
-                Object.entries(s.endpoints).map(([endpointId, info]) => ({
-                  ...info,
-                  endpointId: EndpointId.make(endpointId),
-                })),
-            });
-
-            return h.div.class("flex flex-col gap-3").children(
+          onSome: () =>
+            h.div.class("flex flex-col gap-3").children(
               AsyncResult.isFailure(h.queries.endpoints) &&
                 readFailureAlert(h, failure, {
                   fallbackKey: "Auth.errors.UNKNOWN",
@@ -1909,90 +2736,116 @@ export const WebhooksSettingsPage = Html.component({
                   tr,
                   workspaceId: h.props.workspaceId,
                 }),
-              items.length === 0
+              endpointItems.length === 0
                 ? uiEmptyState(h, { title: tr.t("Webhooks.empty") })
                 : uiListFrame(
                     h,
-                    ...items.map((ep) => {
+                    ...endpointItems.map((ep) => {
                       const isEnabled = ep.status._tag === "Enabled";
 
                       return h.div
                         .key(ep.endpointId)
-                        .class(
-                          "flex min-h-15 flex-col gap-2.5 px-4 py-3 text-ui sm:flex-row sm:items-center sm:justify-between",
-                        )
+                        .class("flex min-h-15 flex-col gap-2.5 px-4 py-3 text-ui")
                         .children(
-                          h.div.class("flex min-w-0 flex-1 flex-col gap-0.5").children(
-                            h.div.class("flex flex-wrap items-center gap-2").children(
-                              h.span
-                                .class("truncate font-mono text-ui-xs text-foreground")
-                                .children(ep.url),
-                              uiBadge(
-                                h,
-                                tr.t("Webhooks.status", {
-                                  enabled: isEnabled ? "true" : "false",
+                          h.div
+                            .class(
+                              "flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between",
+                            )
+                            .children(
+                              h.div.class("flex min-w-0 flex-1 flex-col gap-0.5").children(
+                                h.div.class("flex flex-wrap items-center gap-2").children(
+                                  h.span
+                                    .class("truncate font-mono text-ui-xs text-foreground")
+                                    .children(ep.url),
+                                  uiBadge(
+                                    h,
+                                    tr.t("Webhooks.status", {
+                                      enabled: isEnabled ? "true" : "false",
+                                    }),
+                                    isEnabled ? "secondary" : "outline",
+                                  ),
+                                ),
+                                ep.description !== "" &&
+                                  h.span
+                                    .class("truncate text-ui-xs text-ink-tertiary")
+                                    .children(ep.description),
+                                ep.headerNames.length > 0 &&
+                                  h.span.class("text-ui-xs text-ink-tertiary").children(
+                                    tr.t("Webhooks.headersShown", {
+                                      names: ep.headerNames.join(", "),
+                                    }),
+                                  ),
+                              ),
+                              h.div.class("flex shrink-0 flex-wrap items-center gap-1.5").children(
+                                uiButton(h, {
+                                  disabled: model.submitting || !isEnabled,
+                                  onPress: WebhooksSettingsMsg.ClickedSendTest({
+                                    endpointId: ep.endpointId,
+                                  }),
+                                  size: "xs",
+                                  variant: "outline",
+                                }).children(icon(h, Send, "size-3"), tr.t("Webhooks.sendTest")),
+                                WebhookRotateControl(h, {
+                                  key: `webhook-rotate-${ep.endpointId}`,
+                                  onEmit: (event) =>
+                                    event._tag === "Rotated"
+                                      ? WebhooksSettingsMsg.EndpointMutatedExternally({
+                                          toastKey: null,
+                                        })
+                                      : undefined,
+                                  props: {
+                                    busy: model.submitting,
+                                    endpointId: ep.endpointId,
+                                    locale: h.props.locale,
+                                    workspaceId: h.props.workspaceId,
+                                  },
                                 }),
-                                isEnabled ? "secondary" : "outline",
+                                uiButton(h, {
+                                  disabled: model.submitting,
+                                  onPress: WebhooksSettingsMsg.ClickedToggleEnabled({
+                                    enabled: !isEnabled,
+                                    endpointId: ep.endpointId,
+                                  }),
+                                  size: "xs",
+                                  variant: "outline",
+                                }).children(
+                                  isEnabled ? tr.t("Webhooks.turnOff") : tr.t("Webhooks.turnOn"),
+                                ),
+                                uiButton(h, {
+                                  ariaLabel: tr.t("Webhooks.delete"),
+                                  disabled: model.submitting,
+                                  onPress: WebhooksSettingsMsg.ClickedDelete({
+                                    endpointId: ep.endpointId,
+                                  }),
+                                  size: "xs",
+                                  variant: "ghost",
+                                }).children(icon(h, Trash2, "size-3.5")),
                               ),
                             ),
-                            ep.description !== "" &&
-                              h.span
-                                .class("truncate text-ui-xs text-ink-tertiary")
-                                .children(ep.description),
-                          ),
-                          h.div.class("flex shrink-0 flex-wrap items-center gap-1.5").children(
-                            uiButton(h, {
-                              disabled: model.submitting || !isEnabled,
-                              onPress: WebhooksSettingsMsg.ClickedSendTest({
-                                endpointId: ep.endpointId,
-                              }),
-                              size: "xs",
-                              variant: "outline",
-                            }).children(icon(h, Send, "size-3"), tr.t("Webhooks.sendTest")),
-                            WebhookRotateControl(h, {
-                              key: `webhook-rotate-${ep.endpointId}`,
-                              onEmit: (event) =>
-                                event._tag === "Rotated"
-                                  ? WebhooksSettingsMsg.EndpointMutatedExternally()
-                                  : undefined,
-                              props: {
-                                busy: model.submitting,
-                                endpointId: ep.endpointId,
-                                locale: h.props.locale,
-                                workspaceId: h.props.workspaceId,
-                              },
-                            }),
-                            uiButton(h, {
-                              disabled: model.submitting,
-                              onPress: WebhooksSettingsMsg.ClickedToggleEnabled({
-                                enabled: !isEnabled,
-                                endpointId: ep.endpointId,
-                              }),
-                              size: "xs",
-                              variant: "outline",
-                            }).children(
-                              isEnabled ? tr.t("Webhooks.turnOff") : tr.t("Webhooks.turnOn"),
-                            ),
-                            uiButton(h, {
-                              ariaLabel: tr.t("Webhooks.delete"),
-                              disabled: model.submitting,
-                              onPress: WebhooksSettingsMsg.ClickedDelete({
-                                endpointId: ep.endpointId,
-                              }),
-                              size: "xs",
-                              variant: "ghost",
-                            }).children(icon(h, Trash2, "size-3.5")),
-                          ),
+                          WebhookEditControl(h, {
+                            key: `webhook-edit-${ep.endpointId}`,
+                            onEmit: (event) =>
+                              event._tag === "Saved"
+                                ? WebhooksSettingsMsg.EndpointMutatedExternally({
+                                    toastKey: "Webhooks.saved",
+                                  })
+                                : undefined,
+                            props: {
+                              busy: model.submitting,
+                              endpoint: ep,
+                              locale: h.props.locale,
+                              workspaceId: h.props.workspaceId,
+                            },
+                          }),
                         );
                     }),
                   ),
-            );
-          },
+            ),
         }),
       ),
       uiSettingsGroup(
         h,
-        { title: tr.t("Webhooks.columnEvent") },
+        { title: tr.t("Webhooks.deliveriesTitle") },
         Option.match(AsyncResult.value(h.queries.deliveries), {
           onNone: () =>
             AsyncResult.isFailure(h.queries.deliveries)
@@ -2004,10 +2857,50 @@ export const WebhooksSettingsPage = Html.component({
                   workspaceId: h.props.workspaceId,
                 })
               : uiSkeleton(h, "h-20 w-full"),
-          onSome: (page) =>
-            h.div.class("flex flex-col gap-3").children(
+          onSome: (page) => {
+            const failedByEndpoint = new Map<EndpointId, (typeof page.items)[number][]>();
+
+            for (const row of page.items) {
+              if (row.status === "failed" && enabledEndpointIds.has(row.endpointId)) {
+                const existing = failedByEndpoint.get(row.endpointId) ?? [];
+
+                existing.push(row);
+                failedByEndpoint.set(row.endpointId, existing);
+              }
+            }
+
+            const bulkResendGroups = [...failedByEndpoint.entries()]
+              .map(([endpointId, rows]) => ({
+                deliveryIds: failedToSendAgain(rows).map((id) => DeliveryId.make(id)),
+                endpointId,
+                url: endpointUrlById.get(endpointId) ?? endpointId,
+              }))
+              .filter(({ deliveryIds }) => deliveryIds.length > 0);
+
+            return h.div.class("flex flex-col gap-3").children(
+              bulkResendGroups.length > 0 &&
+                h.div.class("flex flex-wrap items-center justify-end gap-2").children(
+                  ...bulkResendGroups.map((group) =>
+                    uiButton(h, {
+                      disabled: model.submitting,
+                      onPress: WebhooksSettingsMsg.ClickedResendAllFailed({
+                        deliveryIds: group.deliveryIds,
+                        endpointId: group.endpointId,
+                      }),
+                      size: "xs",
+                      variant: "outline",
+                    })
+                      .key(`resend-failed-${group.endpointId}`)
+                      .children(
+                        icon(h, RefreshCw, "size-3"),
+                        bulkResendGroups.length === 1
+                          ? tr.t("Webhooks.sendAllFailed")
+                          : `${tr.t("Webhooks.sendAllFailed")} (${group.url})`,
+                      ),
+                  ),
+                ),
               page.items.length === 0
-                ? uiEmptyState(h, { title: tr.t("Webhooks.notAttempted") })
+                ? uiEmptyState(h, { title: tr.t("Webhooks.deliveriesEmpty") })
                 : uiListFrame(
                     h,
                     ...page.items.map((row) => {
@@ -2073,7 +2966,8 @@ export const WebhooksSettingsPage = Html.component({
                     variant: "outline",
                   }).children(tr.t("Webhooks.loadMore")),
                 ),
-            ),
+            );
+          },
         }),
       ),
     );
@@ -2810,33 +3704,468 @@ export const AccountPreferencesPage = Html.component({
   },
 });
 
-export const renderAccountProfilePage = <Msg>(
-  h: Html.H<Msg>,
-  options: { readonly locale: "en" | "fr"; readonly user: SessionUser },
-) => {
-  const tr = createTranslator(options.locale);
+// ---------------------------------------------------------------------------
+// Account Profile, Legal / GDPR Disclosures & Account Closure (/settings/account)
+// ---------------------------------------------------------------------------
 
-  return uiSettingsPage(
-    h,
-    uiSettingsGroup(
-      h,
-      { title: tr.t("WorkspaceShell.pages.account") },
-      uiSettingsCard(
-        h,
-        uiSettingsRow(
-          h,
-          { label: tr.t("AccountSettings.profile.name") },
-          h.span.class("text-ui text-foreground").children(options.user.name),
+const retryAccountPageCmd = Command.make(
+  "AccountProfile/RetryReads",
+  { args: Schema.Struct({ userId: Schema.String }) },
+  ({ userId }) =>
+    Effect.all([
+      AccessUI.Closure.invalidate({ key: UserId.make(userId) }),
+      LegalUI.Connections.invalidate({ input: {} }),
+    ]).pipe(Effect.asVoid),
+);
+
+const AccountProfileMsg = UiSchema.TaggedEnum({
+  ChangedConfirmEmail: { value: Schema.String },
+  ClickedCancelClose: {},
+  ClickedLoadMoreConnections: {},
+  ClickedOpenClose: {},
+  ClickedRetryCommand: { commandId: Schema.String },
+  ClickedRetryRead: {},
+  CloseFailed: { failure: AccessUI.CloseAccount.error },
+  CloseRequested: {},
+  SubmittedClose: {},
+});
+
+export const AccountProfilePage = Html.component({
+  message: AccountProfileMsg,
+  model: Schema.Struct({
+    closing: Schema.Boolean,
+    confirmEmail: Schema.String,
+    confirmOpen: Schema.Boolean,
+    failure: Schema.NullOr(AccessUI.CloseAccount.error),
+    requested: Schema.Boolean,
+  }),
+  name: "AccountProfilePage",
+  props: Schema.Struct({
+    locale: LocaleSchema,
+    user: SessionUserSchema,
+    workspaceId: Schema.String,
+  }),
+  queries: {
+    closure: {
+      args: ({ props }) => ({ key: UserId.make(props.user.id) }),
+      query: AccessUI.Closure,
+    },
+    connections: {
+      args: () => ({ input: {} }),
+      query: LegalUI.Connections,
+    },
+    workspaces: {
+      args: () => ({ input: {} }),
+      query: AccessUI.Workspaces,
+    },
+  },
+}).make({
+  init: () => ({
+    closing: false,
+    confirmEmail: "",
+    confirmOpen: false,
+    failure: null,
+    requested: false,
+  }),
+  update: {
+    ChangedConfirmEmail: ($, { value }) => $.evolve({ confirmEmail: value, failure: null }),
+    ClickedCancelClose: ($) => $.evolve({ confirmEmail: "", confirmOpen: false, failure: null }),
+    ClickedLoadMoreConnections: ($) => $.loadMore("connections"),
+    ClickedOpenClose: ($) => $.evolve({ confirmEmail: "", confirmOpen: true, failure: null }),
+    ClickedRetryCommand: ($, { commandId }) =>
+      $.model.closing
+        ? $.model
+        : $.evolve({ closing: true, failure: null }).run(
+            AccessUI.CloseAccount.make({
+              commandId,
+              input: { userId: UserId.make($.props.user.id) },
+            }).pipe(
+              Command.match({
+                onFailure: (failure) => AccountProfileMsg.CloseFailed({ failure }),
+                onSuccess: () => AccountProfileMsg.CloseRequested(),
+              }),
+            ),
+          ),
+    ClickedRetryRead: ($) =>
+      $.run(retryAccountPageCmd.make({ userId: $.props.user.id }).pipe(Command.asNoop)),
+    CloseFailed: ($, { failure }) => $.evolve({ closing: false, failure }),
+    CloseRequested: ($) => {
+      const tr = createTranslator($.props.locale);
+
+      return $.evolve({
+        closing: false,
+        confirmEmail: "",
+        confirmOpen: false,
+        failure: null,
+        requested: true,
+      }).run(
+        retryAccountPageCmd.make({ userId: $.props.user.id }).pipe(Command.asNoop),
+        ShowToastCommand.make({
+          id: "account-close-requested",
+          title: tr.t("AccountSettings.delete.deleted"),
+          type: "success",
+        }).pipe(Command.asNoop),
+      );
+    },
+    SubmittedClose: ($) => {
+      const matches =
+        $.model.confirmEmail.trim().toLowerCase() === $.props.user.email.trim().toLowerCase();
+
+      if ($.model.closing || !matches) {
+        return $.model;
+      }
+
+      return $.evolve({ closing: true, failure: null }).run(
+        AccessUI.CloseAccount.make({
+          input: { userId: UserId.make($.props.user.id) },
+        }).pipe(
+          Command.match({
+            onFailure: (failure) => AccountProfileMsg.CloseFailed({ failure }),
+            onSuccess: () => AccountProfileMsg.CloseRequested(),
+          }),
         ),
-        uiSettingsRow(
+      );
+    },
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+    const locale = h.props.locale;
+
+    const workspaceNames: Record<string, string> = Option.match(
+      AsyncResult.value(h.queries.workspaces),
+      {
+        onNone: () => ({}),
+        onSome: (list) =>
+          Object.fromEntries(list.workspaces.map((w) => [w.workspaceId, w.name] as const)),
+      },
+    );
+
+    const closureState = Option.match(AsyncResult.value(h.queries.closure), {
+      onNone: () => null,
+      onSome: (snapshot) => Option.getOrNull(snapshot.state),
+    });
+
+    const closingState = closingOf(closureState, workspaceNames);
+    const isClosing =
+      model.requested ||
+      Option.match(closingState, {
+        onNone: () => false,
+        onSome: (c) => c._tag === "Closing",
+      });
+    const heldWorkspaces = Option.match(closingState, {
+      onNone: () => [],
+      onSome: (c) => (c._tag === "Held" ? c.workspaces : []),
+    });
+
+    const emailMatches =
+      model.confirmEmail.trim().toLowerCase() === h.props.user.email.trim().toLowerCase();
+    const connectionsFailure = readFailureOf(h.queries.connections);
+
+    return uiSettingsPage(
+      h,
+      uiSettingsGroup(
+        h,
+        {
+          description: tr.t("AccountSettings.description", { email: h.props.user.email }),
+          title: tr.t("WorkspaceShell.pages.account"),
+        },
+        uiSettingsCard(
           h,
-          { label: tr.t("AccountSettings.profile.email") },
-          h.span.class("text-ui text-foreground").children(options.user.email),
+          uiSettingsRow(
+            h,
+            { label: tr.t("AccountSettings.profile.name") },
+            h.span.class("text-ui text-foreground").children(h.props.user.name),
+          ),
+          uiSettingsRow(
+            h,
+            {
+              description: tr.t("AccountSettings.profile.emailHint"),
+              label: tr.t("AccountSettings.profile.email"),
+            },
+            h.span.class("text-ui text-foreground").children(h.props.user.email),
+          ),
         ),
       ),
-    ),
-  );
-};
+      uiSettingsGroup(
+        h,
+        {
+          description: tr.t("AccountSettings.export.description"),
+          title: tr.t("AccountSettings.export.title"),
+        },
+        uiSettingsCard(
+          h,
+          uiSettingsCardBody(
+            h,
+            h.div.class("flex flex-col gap-3").children(
+              h.p.class("text-ui-xs text-ink-tertiary").children(
+                tr.t("AccountSettings.legalHold.identification", {
+                  accountYears: retentionPeriods.legalAccount.years,
+                  identityYears: retentionPeriods.legalIdentity.years,
+                }),
+              ),
+              h.div.class("flex flex-col gap-2").children(
+                h.h3
+                  .class("text-ui font-medium text-foreground")
+                  .children(tr.t("AccountSettings.privacy.rightsTitle")),
+                uiListFrame(
+                  h,
+                  ...dataRights.map((item) =>
+                    h.div
+                      .key(item.id)
+                      .class("flex flex-col gap-1 px-4 py-3 text-ui-xs")
+                      .children(
+                        h.div
+                          .class("flex flex-wrap items-center gap-2")
+                          .children(
+                            uiBadge(
+                              h,
+                              tr.t("AccountSettings.privacy.article", { article: item.article }),
+                              "outline",
+                            ),
+                            h.span
+                              .class("font-medium text-foreground")
+                              .children(item.right[locale]),
+                          ),
+                        h.p.class("text-ink-tertiary").children(item.how[locale]),
+                      ),
+                  ),
+                ),
+              ),
+              h.div.class("flex flex-col gap-2").children(
+                h.h3
+                  .class("text-ui font-medium text-foreground")
+                  .children(tr.t("AccountSettings.privacy.recipientsTitle")),
+                uiListFrame(
+                  h,
+                  ...recipientCategories.map((item, idx) =>
+                    h.div
+                      .key(`recipient-${String(idx)}`)
+                      .class("px-4 py-2.5 text-ui-xs text-ink-secondary")
+                      .children(item.recipient[locale]),
+                  ),
+                ),
+              ),
+              uiAlert(h, {
+                description: complaintRight[locale],
+                title: tr.t("AccountSettings.privacy.complaintTitle"),
+              }),
+            ),
+          ),
+        ),
+      ),
+      uiSettingsGroup(
+        h,
+        {
+          description: tr.t("AccountSettings.legalHold.exported"),
+          title: tr.t("Staff.legal.answer.connections"),
+        },
+        Option.match(AsyncResult.value(h.queries.connections), {
+          onNone: () =>
+            AsyncResult.isFailure(h.queries.connections)
+              ? readFailureAlert(h, connectionsFailure, {
+                  fallbackKey: "Refusals.generic",
+                  locale,
+                  onRetry: AccountProfileMsg.ClickedRetryRead(),
+                  tr,
+                  workspaceId: h.props.workspaceId,
+                })
+              : uiSkeleton(h, "h-16 w-full"),
+          onSome: (page) =>
+            h.div.class("flex flex-col gap-3").children(
+              AsyncResult.isFailure(h.queries.connections) &&
+                readFailureAlert(h, connectionsFailure, {
+                  fallbackKey: "Refusals.generic",
+                  locale,
+                  onRetry: AccountProfileMsg.ClickedRetryRead(),
+                  tr,
+                  workspaceId: h.props.workspaceId,
+                }),
+              page.items.length === 0
+                ? uiEmptyState(h, { title: tr.t("Staff.legal.answer.noConnections") })
+                : uiListFrame(
+                    h,
+                    ...page.items.map((conn) =>
+                      h.div
+                        .key(conn.id)
+                        .class(
+                          "flex min-h-14 flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-ui-xs",
+                        )
+                        .children(
+                          h.div.class("flex min-w-0 flex-1 flex-col gap-0.5").children(
+                            h.div.class("flex flex-wrap items-center gap-2").children(
+                              uiBadge(
+                                h,
+                                tr.t("Staff.legal.answer.signedInWith", {
+                                  way: conn.signedInWith,
+                                }),
+                                "secondary",
+                              ),
+                              h.span
+                                .class("font-mono text-foreground")
+                                .children(conn.protocol.toUpperCase()),
+                              conn.address !== null &&
+                                h.span.class("font-mono text-ink-tertiary").children(conn.address),
+                            ),
+                          ),
+                          h.span
+                            .class("tabular-nums text-ink-tertiary")
+                            .children(formatMediumDate(locale, conn.at)),
+                        ),
+                    ),
+                  ),
+              page.more._tag === "Available" &&
+                h.div.class("flex justify-center").children(
+                  uiButton(h, {
+                    disabled: h.queries.connections.waiting,
+                    onPress: AccountProfileMsg.ClickedLoadMoreConnections(),
+                    size: "sm",
+                    variant: "outline",
+                  }).children(tr.t("InboxList.showMore")),
+                ),
+            ),
+        }),
+      ),
+      uiSettingsGroup(
+        h,
+        {
+          description: tr.t("AccountSettings.delete.description"),
+          title: tr.t("AccountSettings.delete.title"),
+        },
+        model.failure !== null &&
+          settingsCommandFailureAlert(h, model.failure, {
+            locale,
+            onRetry: (commandId) => AccountProfileMsg.ClickedRetryCommand({ commandId }),
+            tr,
+            workspaceId: h.props.workspaceId,
+          }),
+        heldWorkspaces.length > 0 &&
+          uiSettingsCard(
+            h,
+            uiSettingsCardBody(
+              h,
+              h.div.class("flex flex-col gap-2.5").children(
+                uiAlert(h, {
+                  description: tr.t("AccountSettings.delete.lastOwnerDescription"),
+                  title: tr.t("AccountSettings.delete.lastOwnerTitle"),
+                  variant: "destructive",
+                }),
+                uiListFrame(
+                  h,
+                  ...heldWorkspaces.map((ws) =>
+                    h.div
+                      .key(ws.workspaceId)
+                      .class("flex items-center justify-between gap-2 px-4 py-2.5 text-ui")
+                      .children(
+                        h.span.class("font-medium text-foreground").children(ws.name),
+                        uiLinkButton(h, {
+                          href: localizePath(`/${ws.workspaceId}/settings/members`, locale),
+                          size: "xs",
+                          variant: "outline",
+                        }).children(tr.t("WorkspaceShell.pages.members")),
+                      ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        uiSettingsCard(
+          h,
+          isClosing
+            ? uiSettingsCardBody(
+                h,
+                uiAlert(h, {
+                  description: tr.t("AccountSettings.delete.deleted"),
+                  title: tr.t("AccountSettings.delete.deleting"),
+                }),
+              )
+            : !model.confirmOpen
+              ? uiSettingsRow(
+                  h,
+                  {
+                    description: tr.t("Settings.dangerZone"),
+                    label: tr.t("AccountSettings.delete.title"),
+                  },
+                  uiButton(h, {
+                    disabled: model.closing,
+                    onPress: AccountProfileMsg.ClickedOpenClose(),
+                    size: "sm",
+                    variant: "destructive",
+                  }).children(tr.t("AccountSettings.delete.open")),
+                )
+              : uiSettingsCardBody(
+                  h,
+                  h.form
+                    .on("submit", () => AccountProfileMsg.SubmittedClose(), {
+                      preventDefault: true,
+                    })
+                    .class("flex flex-col gap-3")
+                    .children(
+                      h.p
+                        .class("text-ui font-medium text-foreground")
+                        .children(tr.t("AccountSettings.delete.confirmTitle")),
+                      h.p
+                        .class("text-ui-xs text-ink-tertiary")
+                        .children(tr.t("AccountSettings.delete.closeDescription")),
+                      h.div.class("flex flex-col gap-1").children(
+                        h.label
+                          .attr("for", "close-account-confirm-email")
+                          .class(labelClasses)
+                          .children(
+                            tr.t("AccountSettings.delete.typeEmail", {
+                              email: h.props.user.email,
+                            }),
+                          ),
+                        uiInput(h, {
+                          id: "close-account-confirm-email",
+                          onUpdate: (value) => AccountProfileMsg.ChangedConfirmEmail({ value }),
+                          placeholder: h.props.user.email,
+                          required: true,
+                          type: "email",
+                          value: model.confirmEmail,
+                        }),
+                      ),
+                      h.div.class("flex items-center justify-end gap-2").children(
+                        uiButton(h, {
+                          disabled: model.closing,
+                          onPress: AccountProfileMsg.ClickedCancelClose(),
+                          size: "sm",
+                          variant: "ghost",
+                        }).children(tr.t("Settings.cancel")),
+                        uiButton(h, {
+                          disabled: model.closing || !emailMatches,
+                          size: "sm",
+                          type: "submit",
+                          variant: "destructive",
+                        }).children(
+                          model.closing
+                            ? tr.t("AccountSettings.delete.deleting")
+                            : tr.t("AccountSettings.delete.confirm"),
+                        ),
+                      ),
+                    ),
+                ),
+        ),
+      ),
+    );
+  },
+});
+
+export const renderAccountProfilePage = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly locale: "en" | "fr";
+    readonly user: SessionUser;
+    readonly workspaceId: string;
+  },
+) =>
+  AccountProfilePage(h, {
+    key: `account-profile-${options.user.id}`,
+    props: {
+      locale: options.locale,
+      user: options.user,
+      workspaceId: options.workspaceId,
+    },
+  });
 
 const AccountSecuritySession = AuthSessionItemSchema;
 
@@ -2879,6 +4208,11 @@ const AccountTwoFactorMsg = UiSchema.TaggedEnum({
   TwoFactorVerified: {},
 });
 
+const AccountSessionsErrorSchema = Schema.Struct({
+  code: Schema.optionalKey(Schema.String),
+  status: Schema.Number,
+});
+
 const AccountSessionsMsg = UiSchema.TaggedEnum({
   ClickedRevokeOne: { id: Schema.String, token: Schema.Redacted(Schema.String) },
   ClickedRevokeOthers: {},
@@ -2889,8 +4223,33 @@ const AccountSessionsMsg = UiSchema.TaggedEnum({
   },
   RevokedOne: { id: Schema.String },
   RevokedOthers: {},
-  RevokeFailed: { message: Schema.String },
+  RevokeFailed: { errorKey: Schema.String },
+  RevokeOthersAnswered: { error: Schema.NullOr(AccountSessionsErrorSchema) },
 });
+
+const settleRevokeOthersCmd = Command.make(
+  "AccountSecurity/SettleRevokeOthers",
+  { args: Schema.Struct({ error: Schema.NullOr(AccountSessionsErrorSchema) }) },
+  ({ error }) =>
+    Effect.promise(async () => {
+      let refusedReason: SettingsErrorKey = "unknown";
+      let signedOut = false;
+
+      await signOutOtherSessions({
+        refused: (reason) => {
+          refusedReason = reason;
+        },
+        revoke: async () => ({ error }),
+        signedOut: () => {
+          signedOut = true;
+        },
+      });
+
+      return signedOut
+        ? AccountSessionsMsg.RevokedOthers()
+        : AccountSessionsMsg.RevokeFailed({ errorKey: refusedReason });
+    }),
+);
 
 const refreshSessionCmd = Command.make("AccountSecurity/RefreshSession", {}, () =>
   CurrentSessionQuery.invalidate({}),
@@ -3002,7 +4361,9 @@ const AccountTwoFactorCard = Html.component({
             AuthDisableTwoFactorCommand.make({ password: $.model.password }).pipe(
               Command.match({
                 onFailure: (error) =>
-                  AccountTwoFactorMsg.TwoFactorFailed({ message: error.message }),
+                  AccountTwoFactorMsg.TwoFactorFailed({
+                    message: wordSettingsAuthError(error, createTranslator($.props.locale)),
+                  }),
                 onSuccess: () => AccountTwoFactorMsg.TwoFactorDisabled(),
               }),
             ),
@@ -3014,7 +4375,9 @@ const AccountTwoFactorCard = Html.component({
             AuthEnableTwoFactorCommand.make({ password: $.model.password }).pipe(
               Command.match({
                 onFailure: (error) =>
-                  AccountTwoFactorMsg.TwoFactorFailed({ message: error.message }),
+                  AccountTwoFactorMsg.TwoFactorFailed({
+                    message: wordSettingsAuthError(error, createTranslator($.props.locale)),
+                  }),
                 onSuccess: ({ backupCodes, totpUri }) =>
                   AccountTwoFactorMsg.TwoFactorEnrolled({ backupCodes, totpUri }),
               }),
@@ -3027,7 +4390,9 @@ const AccountTwoFactorCard = Html.component({
             AuthVerifyTotpCommand.make({ code: $.model.totpCode }).pipe(
               Command.match({
                 onFailure: (error) =>
-                  AccountTwoFactorMsg.TwoFactorFailed({ message: error.message }),
+                  AccountTwoFactorMsg.TwoFactorFailed({
+                    message: wordSettingsAuthError(error, createTranslator($.props.locale)),
+                  }),
                 onSuccess: () => AccountTwoFactorMsg.TwoFactorVerified(),
               }),
             ),
@@ -3170,6 +4535,10 @@ const AccountTwoFactorCard = Html.component({
               .class("flex flex-col gap-3")
               .children(
                 h.p.class("text-ui text-ink-secondary").children(tr.t("TwoStep.scan")),
+                model.totpUri !== null &&
+                  h.div
+                    .class("flex justify-center py-2")
+                    .children(qrCodeSvg(h, Redacted.value(model.totpUri), 180)),
                 model.totpUri !== null &&
                   h.div.class("flex flex-col gap-1.5").children(
                     h.span.class(labelClasses).children(tr.t("TwoStep.key")),
@@ -3337,7 +4706,10 @@ const AccountSessionsCard = Html.component({
         : $.evolve({ error: null, revoking: true }).run(
             AuthRevokeSessionCommand.make({ token }).pipe(
               Command.match({
-                onFailure: (error) => AccountSessionsMsg.RevokeFailed({ message: error.message }),
+                onFailure: (error) =>
+                  AccountSessionsMsg.RevokeFailed({
+                    errorKey: settingsErrorKey({ code: error.code, status: error.status ?? 0 }),
+                  }),
                 onSuccess: () => AccountSessionsMsg.RevokedOne({ id }),
               }),
             ),
@@ -3348,8 +4720,11 @@ const AccountSessionsCard = Html.component({
         : $.evolve({ error: null, revoking: true }).run(
             AuthRevokeOtherSessionsCommand.make({}).pipe(
               Command.match({
-                onFailure: (error) => AccountSessionsMsg.RevokeFailed({ message: error.message }),
-                onSuccess: () => AccountSessionsMsg.RevokedOthers(),
+                onFailure: (error) =>
+                  AccountSessionsMsg.RevokeOthersAnswered({
+                    error: { code: error.code, status: error.status ?? 0 },
+                  }),
+                onSuccess: () => AccountSessionsMsg.RevokeOthersAnswered({ error: null }),
               }),
             ),
           ),
@@ -3384,13 +4759,15 @@ const AccountSessionsCard = Html.component({
         }).pipe(Command.asNoop),
       );
     },
-    RevokeFailed: ($, { message }) => $.evolve({ error: message, revoking: false }),
+    RevokeFailed: ($, { errorKey }) => $.evolve({ error: errorKey, revoking: false }),
+    RevokeOthersAnswered: ($, { error }) => $.run(settleRevokeOthersCmd.make({ error })),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
     return h.div.class("flex flex-col gap-3").children(
-      model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
+      model.error !== null &&
+        uiAlert(h, { description: tr.t(`Settings.errors.${model.error}`), variant: "destructive" }),
       uiSettingsCard(
         h,
         !model.loaded

@@ -4231,6 +4231,12 @@
       "identification": "As French law requires of a host, Peal keeps apart, for judicial authorities only, your name and email address for {identityYears, plural, one {# year} other {# years}}, and how you signed in and the connections that created content for {accountYears, plural, one {# year} other {# years}}, then deletes them.",
       "connections": "This server kept what French law requires of a host, and no longer does: the connections that created content, kept so far, stay {connectionYears, plural, one {# year} other {# years}} from each, apart, for judicial authorities only, then are deleted."
     },
+    "privacy": {
+      "rightsTitle": "Your rights over your personal data",
+      "article": "GDPR Art. {article}",
+      "recipientsTitle": "Who receives your data",
+      "complaintTitle": "Supervisory authority"
+    },
     "timeFormat": {
       "title": "Time format",
       "description": "How this browser writes times of day, on the calendar and wherever a post has a time. The choice stays in this browser: your other devices keep their own.",
