@@ -155,7 +155,7 @@ describe("waitForMedia", () => {
     });
   });
 
-  it("throws MediaWaitError with API details when mediaGet returns an error", async () => {
+  it("throws MediaWaitError with API details when peal.media.get returns an error", async () => {
     const peal = createPeal({
       apiKey: "peal_synthetic_test",
       baseUrl: "http://localhost:8787",
