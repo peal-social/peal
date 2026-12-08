@@ -249,10 +249,10 @@ requests.
 <Tabs syncKey="api-client">
   <Tab title="TypeScript SDK">
 ```ts
-import { createPeal, workspaceGet } from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
-const { data, error } = await workspaceGet({ client });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const { data, error } = await peal.workspace.get();
 
 if (error !== undefined) {
 throw new Error(`${error.code}: ${error.message}`);

@@ -31,13 +31,12 @@ In-flight claims hold a 60-second pending lease; completed keys stay recorded fo
 - **Dry-run calls** (`validateOnly: true` on ads endpoints) and **webhook secret rotation** (`POST /api/v1/webhooks/{webhookId}/rotate-secret`) always execute fresh.
 
 ```ts
-import { createPeal, postsCreate } from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 const key = crypto.randomUUID();
 
-const { data: post, error } = await postsCreate({
-  client,
+const { data: post, error } = await peal.posts.create({
   headers: { "idempotency-key": key },
   body: {
     content: { parts: [{ text: "Doors open at 9 tomorrow." }] },

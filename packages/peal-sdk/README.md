@@ -4,15 +4,14 @@
 npm install @peal-social/sdk
 ```
 
-Peal's TypeScript SDK: a typed client of the public HTTP API, with one function per operation (`postsCreate`, `mediaCreate`, `socialAccountsList`…) and the types of what each sends and answers.
+Peal's TypeScript SDK: a typed client of the public HTTP API, with the types of what each operation sends and answers. The client has one method per operation, grouped as in the API: the operation `posts.create` is `peal.posts.create`, and `socialAccounts.list` is `peal.socialAccounts.list`.
 
 ```ts
-import { createPeal, postsCreate } from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
-const { data, error } = await postsCreate({
-  client,
+const { data, error } = await peal.posts.create({
   headers: { "idempotency-key": crypto.randomUUID() },
   body: {
     content: { parts: [{ text: "Hello from the SDK" }] },
@@ -22,11 +21,37 @@ const { data, error } = await postsCreate({
 });
 ```
 
-An error comes back as `error`, in the API's envelope (`_tag`, `code`, `message`, `requestId`); pass `throwOnError: true` to a call to have it thrown instead. A self-hosted server passes its own `baseUrl` to `createPeal`.
+An error comes back as `error`, in the API's envelope (`_tag`, `code`, `message`, `requestId`); pass `throwOnError: true` to a call to have it thrown instead. A self-hosted server passes its own `baseUrl` to `createPeal`, and a credential that is not bound to one workspace passes `workspace`.
+
+## Read every page of a list
+
+`paginate` reads a list page after page and gives you its items. It hands your function the cursor to read next: spread it into the query, and pass `throwOnError: true`.
+
+```ts
+import { createPeal, paginate } from "@peal-social/sdk";
+
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+
+for await (const post of paginate((page) =>
+  peal.posts.list({ query: { ...page, limit: 100 }, throwOnError: true })
+)) {
+  console.log(post.id, post.status);
+}
+```
+
+A page is read only once the items before it are used, so a `break` stops the reads.
+
+## Wait for an upload
+
+`waitForMedia({ peal, mediaId })` polls a media file until it is ready to post. It throws a `MediaWaitError` if the file is rejected, fails its checks or is not ready within `timeoutMs`.
+
+## Bundle size
+
+The client is one class that holds every operation, so a bundler keeps all of them, including the ones you never call. This does not matter on a server. Code shipped to a browser carries the whole client.
 
 ## How it is made
 
-`src/generated/` is written by [hey api](https://heyapi.dev) from the public API's OpenAPI document, `packages/peal-contract/out/openapi.json`, and is never edited by hand. The Fetch client is bundled into it, so the SDK has no runtime dependency.
+`src/generated/` is written by [hey api](https://heyapi.dev) from the public API's OpenAPI document, `packages/peal-contract/out/openapi.json`, and is never edited by hand. The Fetch client is bundled into it, so the SDK has no runtime dependency. Each operation's id, `<group>.<endpoint>`, names its method on the client.
 
 ```sh
 bun nx run peal-sdk:generate

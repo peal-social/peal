@@ -28,12 +28,11 @@ Manage endpoints under `/api/v1/webhooks` (`webhooks:read` to list/read, `webhoo
 <CodeGroup>
 
 ```ts TypeScript SDK
-import { createPeal, webhooksCreate, webhooksTest } from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
-const { data: created, error } = await webhooksCreate({
-  client,
+const { data: created, error } = await peal.webhooks.create({
   headers: { "idempotency-key": crypto.randomUUID() },
   body: {
     url: "https://hooks.example.com/peal",
@@ -53,8 +52,7 @@ if (error !== undefined) {
 // Shown once — store in your secret manager immediately.
 const secret = created.secret;
 
-await webhooksTest({
-  client,
+await peal.webhooks.test({
   path: { webhookId: created.webhook.id },
   query: { type: "post.published" },
 });

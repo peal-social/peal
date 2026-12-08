@@ -25,30 +25,22 @@ When you edit a queue's weekly timetable, existing queued posts keep their origi
 <CodeGroup>
 
 ```ts TypeScript SDK
-import {
-  createPeal,
-  queuesNextSlot,
-  queuesPreview,
-  queuesReshuffle,
-} from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 const queueId = "0190f3a0-0000-7000-8000-00000000e001";
 
-const { data: next } = await queuesNextSlot({
-  client,
+const { data: next } = await peal.queues.nextSlot({
   throwOnError: true,
   path: { queueId },
 });
 
-const { data: preview } = await queuesPreview({
-  client,
+const { data: preview } = await peal.queues.preview({
   throwOnError: true,
   path: { queueId },
 });
 
-const { data: reshuffled } = await queuesReshuffle({
-  client,
+const { data: reshuffled } = await peal.queues.reshuffle({
   throwOnError: true,
   path: { queueId },
   headers: { "idempotency-key": crypto.randomUUID() },
@@ -72,9 +64,9 @@ curl -X POST https://app.peal.social/api/v1/queues/0190f3a0-0000-7000-8000-00000
 
 The 7 operations under `/api/v1/recycling` re-publish evergreen posts on a cadence with optional text variants and a target queue:
 
-- `GET /api/v1/recycling` and `POST /api/v1/recycling` (`recyclingList`, `recyclingCreate`)
-- `GET` / `PUT /api/v1/recycling/{ruleId}` (`recyclingGet`, `recyclingUpdate`)
-- `POST /api/v1/recycling/{ruleId}/{pause,resume,stop}` (`recyclingPause`, `recyclingResume`, `recyclingStop`)
+- `GET /api/v1/recycling` and `POST /api/v1/recycling` (`peal.recycling.list`, `peal.recycling.create`)
+- `GET` / `PUT /api/v1/recycling/{ruleId}` (`peal.recycling.get`, `peal.recycling.update`)
+- `POST /api/v1/recycling/{ruleId}/{pause,resume,stop}` (`peal.recycling.pause`, `peal.recycling.resume`, `peal.recycling.stop`)
 
 ```bash
 curl -X POST https://app.peal.social/api/v1/recycling \
@@ -92,7 +84,7 @@ curl -X POST https://app.peal.social/api/v1/recycling \
 
 The 10 operations under `/api/v1/feeds` watch public RSS, Atom, or JSON feeds and turn new entries into drafts or queued/scheduled posts:
 
-- `POST /api/v1/feeds/preview` (`feedsPreview`) fetches and parses a feed URL before saving.
+- `POST /api/v1/feeds/preview` (`peal.feeds.preview`) fetches and parses a feed URL before saving.
 - `GET` / `POST /api/v1/feeds` and `GET` / `PUT` / `DELETE /api/v1/feeds/{feedId}` manage feed subscriptions.
 - `POST /api/v1/feeds/{feedId}/{pause,resume,move}` control polling and move a feed to another queue or mode.
 - `GET /api/v1/feeds/{feedId}/items` lists seen entries and the posts generated from them.

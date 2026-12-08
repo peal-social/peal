@@ -152,19 +152,17 @@ npm install @peal-social/sdk
 ```
 
 ```ts
-import { createPeal, postsCreate, socialAccountsList } from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
-const { data: accounts } = await socialAccountsList({
-  client,
+const { data: accounts } = await peal.socialAccounts.list({
   throwOnError: true,
 });
 const active = accounts.items.find(({ status }) => status === "active");
 
 if (active) {
-  const { data: post } = await postsCreate({
-    client,
+  const { data: post } = await peal.posts.create({
     throwOnError: true,
     headers: { "idempotency-key": crypto.randomUUID() },
     body: {

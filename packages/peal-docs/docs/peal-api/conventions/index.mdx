@@ -50,27 +50,21 @@ Treat every ID as an opaque string (`0190f3a0-0000-7000-8000-00000000b001`). Exc
 
 ## Cursor paging [#paging]
 
-List endpoints return `{ "items": [...], "nextCursor": "<token>" | null }`. Pass numeric `limit` and the previous `nextCursor` as `cursor` until `nextCursor` is `null`.
+List endpoints return `{ "items": [...], "nextCursor": "<token>" | null }`. Pass numeric `limit` and the previous `nextCursor` as `cursor` until `nextCursor` is `null`. In the TypeScript SDK, `paginate` does this for you.
 
 ```ts
-import { createPeal, postsList } from "@peal-social/sdk";
+import { createPeal, paginate } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
-let cursor: string | undefined;
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
-do {
-  const { data: page } = await postsList({
-    client,
+for await (const post of paginate((page) =>
+  peal.posts.list({
     throwOnError: true,
-    query: { status: "scheduled", limit: 50, cursor },
-  });
-
-  for (const post of page.items) {
-    console.log(post.id, post.scheduledAt);
-  }
-
-  cursor = page.nextCursor ?? undefined;
-} while (cursor !== undefined);
+    query: { ...page, status: "scheduled", limit: 50 },
+  })
+)) {
+  console.log(post.id, post.scheduledAt);
+}
 ```
 
 An invalid or foreign cursor returns `400 invalid_cursor`; restart from page 1.

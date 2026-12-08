@@ -26,12 +26,11 @@ Platform messaging windows are enforced server-side (24h window + approved templ
 <CodeGroup>
 
 ```ts TypeScript SDK
-import { createPeal, messagesList, messagesSend } from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
-const { data: conversations, error } = await messagesList({
-  client,
+const { data: conversations, error } = await peal.messages.list({
   query: { limit: 20 },
 });
 
@@ -42,8 +41,7 @@ if (error !== undefined) {
 const first = conversations.items[0];
 
 if (first !== undefined) {
-  await messagesSend({
-    client,
+  await peal.messages.send({
     throwOnError: true,
     path: { conversationId: first.id },
     headers: { "idempotency-key": crypto.randomUUID() },

@@ -18,17 +18,16 @@ Manage posts across up to 50 connected social accounts per post under `/api/v1/p
 
 ## Pre-flight validation [#validate]
 
-Check text lengths, media attachments, and per-platform rules without creating a post using `POST /api/v1/validate/post` (`validatePost`), `POST /api/v1/validate/post-length` (`validatePostLength`), or `POST /api/v1/validate/media` (`validateMedia`).
+Check text lengths, media attachments, and per-platform rules without creating a post using `POST /api/v1/validate/post` (`peal.validate.post`), `POST /api/v1/validate/post-length` (`peal.validate.postLength`), or `POST /api/v1/validate/media` (`peal.validate.media`).
 
 <CodeGroup>
 
 ```ts TypeScript SDK
-import { createPeal, validatePost } from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
-const { data, error } = await validatePost({
-  client,
+const { data, error } = await peal.validate.post({
   body: {
     content: { parts: [{ text: "Spring catalogue is live." }] },
     targets: [{ socialAccountId: "0190f3a0-0000-7000-8000-00000000c001" }],
@@ -56,7 +55,7 @@ curl -X POST https://app.peal.social/api/v1/validate/post \
 
 ## Create, attach media, and schedule [#create]
 
-Upload media via `POST /api/v1/media`, upload bytes to the signed URLs, call `POST /api/v1/media/{mediaId}/complete`, and await `waitForMedia({ client, mediaId })` (or import a public HTTPS URL with `POST /api/v1/media/import`). Attach ready media IDs (up to 20 per part) in `content.parts[].media`.
+Upload media via `POST /api/v1/media`, upload bytes to the signed URLs, call `POST /api/v1/media/{mediaId}/complete`, and await `waitForMedia({ peal, mediaId })` (or import a public HTTPS URL with `POST /api/v1/media/import`). Attach ready media IDs (up to 20 per part) in `content.parts[].media`.
 
 Pass `schedule` on `POST /api/v1/posts` (or later on `POST /api/v1/posts/{postId}/schedule`):
 
@@ -80,33 +79,26 @@ Import up to 100 single-part posts in one HTTP call with `POST /api/v1/posts/bul
 <CodeGroup>
 
 ```ts TypeScript SDK
-import {
-  createPeal,
-  postsBulkImport,
-  postsGetBulkImport,
-} from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 const csv = [
   "text,social_accounts,at,time_zone",
   '"Monday launch.",0190f3a0-0000-7000-8000-00000000c001,2026-12-07 09:30,Europe/Paris',
 ].join("\n");
 
-const { data: preview } = await postsBulkImport({
-  client,
+const { data: preview } = await peal.posts.bulkImport({
   throwOnError: true,
   body: { csv, dryRun: true, importKey: "spring-2026-batch-1" },
 });
 
-const { data: live } = await postsBulkImport({
-  client,
+const { data: live } = await peal.posts.bulkImport({
   throwOnError: true,
   body: { csv, dryRun: false, importKey: "spring-2026-batch-1" },
 });
 
 if (live.importId !== undefined) {
-  const { data: progress } = await postsGetBulkImport({
-    client,
+  const { data: progress } = await peal.posts.getBulkImport({
     path: { importId: live.importId },
   });
   console.log(preview, progress);

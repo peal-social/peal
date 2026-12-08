@@ -33,10 +33,10 @@ API keys are workspace-scoped, so omit `Peal-Workspace`. Verify with `GET /api/v
 <Tab title="TypeScript SDK">
 
 ```ts
-import { createPeal, workspaceGet } from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
-const { data: workspace, error } = await workspaceGet({ client });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const { data: workspace, error } = await peal.workspace.get();
 
 if (error !== undefined) {
   throw new Error(`${error.code}: ${error.message}`);
@@ -74,11 +74,10 @@ Pass numeric `limit` for page size and keep accounts with `status === "active"`.
 <Tab title="TypeScript SDK">
 
 ```ts
-import { createPeal, socialAccountsList } from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
-const { data: accounts, error } = await socialAccountsList({
-  client,
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const { data: accounts, error } = await peal.socialAccounts.list({
   query: { limit: 20 },
 });
 
@@ -119,18 +118,12 @@ Declare the upload, `PUT` bytes to the signed URL (never log it before `expiresA
 
 ```ts
 import { readFile } from "node:fs/promises";
-import {
-  createPeal,
-  mediaComplete,
-  mediaCreate,
-  waitForMedia,
-} from "@peal-social/sdk";
+import { createPeal, waitForMedia } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 const bytes = await readFile("spring.png");
 
-const { data: created, error } = await mediaCreate({
-  client,
+const { data: created, error } = await peal.media.create({
   headers: { "idempotency-key": crypto.randomUUID() },
   body: {
     contentType: "image/png",
@@ -155,8 +148,8 @@ for (const { byteSize, request } of created.upload.requests) {
   offset += byteSize;
 }
 
-await mediaComplete({ client, path: { mediaId: created.media.id } });
-const readyMedia = await waitForMedia({ client, mediaId: created.media.id });
+await peal.media.complete({ path: { mediaId: created.media.id } });
+const readyMedia = await waitForMedia({ peal, mediaId: created.media.id });
 console.log(readyMedia.id, readyMedia.status);
 ```
 
@@ -212,12 +205,11 @@ Send a fresh `Idempotency-Key` on every write and use `wallClock` for local DST-
 <Tab title="TypeScript SDK">
 
 ```ts
-import { createPeal, postsCreate, postsGet } from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
-const { data: post, error } = await postsCreate({
-  client,
+const { data: post, error } = await peal.posts.create({
   headers: { "idempotency-key": "5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90" },
   body: {
     content: {
@@ -242,8 +234,7 @@ if (error !== undefined) {
   throw new Error(`${error.code}: ${error.message}`);
 }
 
-const { data: latest } = await postsGet({
-  client,
+const { data: latest } = await peal.posts.get({
   path: { postId: post.id },
 });
 

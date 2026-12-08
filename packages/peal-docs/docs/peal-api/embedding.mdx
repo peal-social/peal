@@ -53,15 +53,14 @@ Register white-label platform OAuth credentials per workspace under `/api/v1/oau
 <CodeGroup>
 
 ```ts TypeScript SDK
-import { createPeal, oauthAppsCreate } from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({
+const peal = createPeal({
   apiKey: process.env.PEAL_PARTNER_KEY ?? "",
   workspace: "0190f3a0-0000-7000-8000-00000000a002",
 });
 
-const { data: app, error } = await oauthAppsCreate({
-  client,
+const { data: app, error } = await peal.oauthApps.create({
   headers: { "idempotency-key": crypto.randomUUID() },
   body: {
     platform: "linkedin",

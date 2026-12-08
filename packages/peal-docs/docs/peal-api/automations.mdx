@@ -9,7 +9,7 @@ Peal runs four built-in automation engines directly on the server — event/sche
 
 ## Catalog, permissions, and concurrency [#catalog]
 
-Inspect supported triggers, condition operators, facts, and step schemas with `GET /api/v1/automations/catalog` (`automationsCatalog`).
+Inspect supported triggers, condition operators, facts, and step schemas with `GET /api/v1/automations/catalog` (`peal.automations.catalog`).
 
 | Permission           | Roles                   | Scope                                                                   |
 | -------------------- | ----------------------- | ----------------------------------------------------------------------- |
@@ -26,12 +26,11 @@ Event automations subscribe to domain events (`post.failed`, `post.published`, `
 <CodeGroup>
 
 ```ts TypeScript SDK
-import { automationsCreate, createPeal } from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
-const { data, error } = await automationsCreate({
-  client,
+const { data, error } = await peal.automations.create({
   headers: { "idempotency-key": crypto.randomUUID() },
   body: {
     name: "Failed post alert",
