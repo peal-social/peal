@@ -54,7 +54,7 @@ Fetch any page as plain Markdown by opening its `.md` URL below or sending `Acce
 
 ## SDKs
 
-- [TypeScript SDK](https://docs.peal.social/peal-api/sdks.md): Install @peal-social/sdk on Node.js, Bun, Deno, or bundlers, upload media with waitForMedia, paginate with numeric limit, and handle typed errors.
+- [TypeScript SDK](https://docs.peal.social/peal-api/sdks.md): Install @peal-social/sdk on Node.js, Bun, Deno, or bundlers, upload media with waitForMedia, paginate with numeric limit, retry safely, and handle typed errors.
 
 ## Self-hosting
 

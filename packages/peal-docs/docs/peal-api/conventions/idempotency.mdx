@@ -24,7 +24,7 @@ Send `Idempotency-Key` (1–255 characters, such as a UUID) on every mutating `/
 
 In-flight claims hold a 60-second pending lease; completed keys stay recorded for 30 days per workspace and operation.
 
-The [TypeScript SDK](/peal-api/sdks#idempotency) adds a random key to every `POST` you send without one, except `POST /api/v1/posts/bulk-import`, whose `importKey` is its key. Pass your own key to retry safely, or read the one the SDK sent from the result's `request`, or from the error's `request` when the call used `throwOnError: true`.
+The [TypeScript SDK](/peal-api/sdks#idempotency) adds a random key to every `POST` you send without one, except `POST /api/v1/posts/bulk-import`, whose `importKey` is its key. It sends a `POST` again by itself only after a `429` whose `Retry-After` is 60 seconds or less, or when the call sets `meta: { idempotent: true }`, and every attempt carries the same key. To retry after the SDK gave up, pass your own key, or read the one the SDK sent from the result's `request`, or from the error's `request` when the call used `throwOnError: true`.
 
 ### Route-specific exceptions [#exceptions]
 
@@ -59,6 +59,8 @@ console.log(post.id);
 - **Network timeout, `500`, `502`, `503`:** Retry with backoff under the **same** `Idempotency-Key`.
 - **`429 rate_limited`:** Wait `Retry-After` (`retryAfterSeconds`), then retry under the **same** `Idempotency-Key`.
 - **`400`, `401`, `403`, `404`, `422`:** Fix the request or credentials first; retrying unchanged returns the same error.
+
+The [TypeScript SDK](/peal-api/sdks#idempotency) does part of this for you. It waits out a `429`'s `Retry-After` of 60 seconds or less and sends the call again, whatever its method. It sends a `GET`, `PUT` or `DELETE` again after a timeout, a dropped connection or a `5xx` answer. It never sends a `POST` or a `PATCH` again after those unless the call sets `meta: { idempotent: true }`. Set that only for an operation you know gives the same result when repeated under the same idempotency key.
 
 ## 23-hour duplicate guard [#duplicates]
 

@@ -31,17 +31,28 @@ updated before it compiles.
   every field of its envelope and the answer's `httpStatus`,
   `PealConnectionError` when no answer came, and `PealTimeoutError` when it
   came too late. All three extend `PealError` and carry the `request` they
-  were sent as.
+  were sent as, which `console.log` leaves out. An envelope field called
+  `name` is read from `error.body.name`.
 - The client sends a call again, up to twice, after a `429` whose
-  `Retry-After` is a minute or less. It also sends a `GET`, `HEAD`,
-  `OPTIONS`, `PUT` or `DELETE` again after a dropped connection, a timeout,
-  or a `408` or `5xx` answer. A `POST` or a `PATCH` is sent again only
-  after such a `429`, or when the call sets `meta: { idempotent: true }`.
-  Each attempt has 60 seconds. Change this with `maxRetries` and
-  `timeoutMs`, or per call with `meta`.
+  `Retry-After` is 60 seconds or less, whatever its method. It also sends a
+  `GET`, `HEAD`, `OPTIONS`, `PUT` or `DELETE` again after a dropped
+  connection, its own time limit, or a `408`, `500`, `502`, `503` or `504`
+  answer. A `POST` or a `PATCH` is sent again after those only when the
+  call sets `meta: { idempotent: true }`; an idempotency key alone does not
+  make it so. Each attempt has 60 seconds, so a call takes about five
+  minutes at worst. Change this with `maxRetries` and `timeoutMs`, or per
+  call with `meta`. A call given its own `client` or `fetch` is sent once.
 - A POST sent without an `idempotency-key` gets a random one. A bulk
   import does not: its `importKey` stays its only key.
+- `createPeal()` reads the key from `PEAL_API_KEY` when you pass no
+  `apiKey`. With no key, or an empty one, each call fails before anything
+  is sent. `apiKey` can also be a function, called before each call.
 - `createPeal` takes default `headers`.
+- Every call sends `Peal-Version` and `Peal-Sdk: typescript/<version>`.
+- New `onRequest`, `onResponse` and `onError` hooks, which run once per
+  call, and `debug`, which logs each attempt.
+- A path value that is empty, `.` or `..` is refused before anything is
+  sent, since it would reach another endpoint.
 - A list that needs one item at least, such as a webhook's `eventTypes`, is
   typed as an array. It was typed as exactly two items.
 - Covers every operation added to the API since 1.0.1: webhooks, ads,

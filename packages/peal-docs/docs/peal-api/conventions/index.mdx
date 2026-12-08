@@ -85,7 +85,7 @@ Upstream social platform throttling on lookups returns `429 platform_rate_limite
 
 Inside `/api/v1`, changes are additive only: new endpoints, fields, enum values, and error codes may appear without breaking existing clients. Ignore unknown fields.
 
-Every response returns `Peal-Version: 2026-12-01`; send the version your client targets in the same header. Deprecated endpoints keep answering until sunset and emit RFC 9745 `Deprecation`, RFC 8594 `Sunset`, and `Link` (`rel="deprecation"`). API changes are listed in the [Changelog](/changelog).
+Every response returns `Peal-Version: 2026-12-01`; send the version your client targets in the same header. The [TypeScript SDK](/peal-api/sdks#install) sends it for you. Deprecated endpoints keep answering until sunset and emit RFC 9745 `Deprecation`, RFC 8594 `Sunset`, and `Link` (`rel="deprecation"`). API changes are listed in the [Changelog](/changelog).
 
 ## Discovery [#discovery]
 
