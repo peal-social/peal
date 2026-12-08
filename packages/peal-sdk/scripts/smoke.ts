@@ -31,7 +31,7 @@ try {
     path.join(project, "smoke.js"),
     [
       'import { createHmac, randomBytes } from "node:crypto";',
-      'import { MediaWaitError, PealApiError, WebhookVerificationError, createPeal, defaultBaseUrl, paginate, verifyWebhook, waitForMedia } from "@peal-social/sdk";',
+      'import { MediaWaitError, PealApiError, WebhookVerificationError, apiVersion, createPeal, defaultBaseUrl, paginate, sdkVersion, verifyWebhook, waitForMedia } from "@peal-social/sdk";',
       "const sent = [];",
       "const fetch = async (request) => { sent.push(request); return Response.json({}); };",
       'const peal = createPeal({ apiKey: "peal_synthetic_smoke", fetch, workspace: "synthetic-workspace" });',
@@ -42,6 +42,7 @@ try {
       'if (request.headers.get("authorization") !== "Bearer peal_synthetic_smoke") throw new Error("authorization");',
       'if (request.headers.get("peal-workspace") !== "synthetic-workspace") throw new Error("peal-workspace");',
       'if (!/^[0-9a-f-]{36}$/.test(request.headers.get("idempotency-key") ?? "")) throw new Error("idempotency-key");',
+      'if (request.headers.get("peal-version") !== apiVersion || request.headers.get("peal-sdk") !== "typescript/" + sdkVersion) throw new Error("peal-version or peal-sdk");',
       // A PUT gets no key; HTTP lets it be sent again as it is.
       'await peal.tags.replace({ body: { colour: "teal", name: "synthetic" }, path: { tagId: "tag_smoke" } });',
       'if (sent[1]?.method !== "PUT" || sent[1].headers.has("idempotency-key")) throw new Error("a PUT got an idempotency-key");',

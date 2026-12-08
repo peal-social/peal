@@ -19,6 +19,10 @@ export {
   type PealOptions,
 } from "./client.ts";
 
+export { apiVersion } from "./generated/version.ts";
+
+export { sdkVersion } from "./version.ts";
+
 export { PealError } from "./peal-error.ts";
 
 export { PealApiError, type PealApiErrorDetails } from "./peal-api-error.ts";

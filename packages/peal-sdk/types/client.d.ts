@@ -39,7 +39,11 @@ export interface PealOptions {
     readonly workspace?: string;
     /** The fetch each attempt is sent with: the global one by default. */
     readonly fetch?: typeof globalThis.fetch;
-    /** Headers sent with every call, such as a `user-agent`. */
+    /**
+     * Headers sent with every call, such as a `user-agent`. They replace the
+     * client's own `peal-version` and `peal-sdk`; a call's own headers
+     * replace them in turn.
+     */
     readonly headers?: Readonly<Record<string, string>>;
     /** Attempts after the first, for failures worth retrying: `2` by default, `0` to never retry. */
     readonly maxRetries?: number;

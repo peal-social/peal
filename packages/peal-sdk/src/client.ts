@@ -8,8 +8,10 @@ import { createClient, createConfig } from "./generated/client/index.ts";
 import type { ResolvedRequestOptions } from "./generated/client/index.ts";
 import type { ClientMeta } from "./generated/core/types.gen.ts";
 import { Peal } from "./generated/sdk.gen.ts";
+import { apiVersion } from "./generated/version.ts";
 import { addIdempotencyKey } from "./idempotency.ts";
 import { isReplaySafeMethod, recordSettings, retryingFetch } from "./retry.ts";
+import { sdkVersion } from "./version.ts";
 
 /** Where Peal Cloud answers. A self-hosted server passes its own `baseUrl`. */
 export const defaultBaseUrl = "https://app.peal.social";
@@ -57,13 +59,31 @@ export interface PealOptions {
   readonly workspace?: string;
   /** The fetch each attempt is sent with: the global one by default. */
   readonly fetch?: typeof globalThis.fetch;
-  /** Headers sent with every call, such as a `user-agent`. */
+  /**
+   * Headers sent with every call, such as a `user-agent`. They replace the
+   * client's own `peal-version` and `peal-sdk`; a call's own headers
+   * replace them in turn.
+   */
   readonly headers?: Readonly<Record<string, string>>;
   /** Attempts after the first, for failures worth retrying: `2` by default, `0` to never retry. */
   readonly maxRetries?: number;
   /** How long one attempt may take, in milliseconds: `60_000` by default, `Infinity` for no limit. */
   readonly timeoutMs?: number;
 }
+
+/**
+ * What every call says about the client: the API version it was generated
+ * for, and the SDK's own version. `/api/v1` sends no CORS headers today;
+ * if it ever lets other origins call it, its `Access-Control-Allow-Headers`
+ * must list `authorization, content-type, idempotency-key, peal-workspace,
+ * peal-version, peal-sdk`, and its `Access-Control-Expose-Headers` must
+ * list `x-request-id, retry-after, ratelimit-limit, ratelimit-remaining,
+ * ratelimit-reset, peal-version`, or a page cannot call it or read them.
+ */
+const identity = {
+  "peal-sdk": `typescript/${sdkVersion}`,
+  "peal-version": apiVersion,
+} as const;
 
 /** A `maxRetries` value, refused unless it is a whole number of 0 or more. */
 const checkedRetries = (value: number, where: string): number => {
@@ -132,6 +152,7 @@ export const createPeal = (options: PealOptions = {}): Peal => {
     createConfig({
       auth: keyCallback(options.apiKey),
       baseUrl: options.baseUrl ?? defaultBaseUrl,
+      headers: identity,
     })
   );
 

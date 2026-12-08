@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { createPeal } from "../src/index.ts";
+import { apiVersion, createPeal } from "../src/index.ts";
 import type { PostsCreateError, ServiceUnavailable } from "../src/index.ts";
 
 // The SDK is generated from the contract's document and committed: this
@@ -56,6 +56,14 @@ describe("the generated SDK", () => {
     expect(read("../src/generated/openapi.sha256").toString().trim()).toBe(
       document
     );
+  });
+
+  it("names the document's API version, which every call sends as peal-version", () => {
+    const document: unknown = JSON.parse(
+      read("../../peal-contract/out/openapi.json").toString()
+    );
+
+    expect(document).toMatchObject({ info: { version: apiVersion } });
   });
 
   it("has a method on the client for every operation of the document", () => {

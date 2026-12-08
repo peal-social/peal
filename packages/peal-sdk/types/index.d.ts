@@ -3,6 +3,8 @@ export type { Options } from "./generated/sdk.gen.ts";
 export { Peal } from "./generated/sdk.gen.ts";
 export { type ApiKey } from "./api-key.ts";
 export { createPeal, defaultBaseUrl, defaultMaxRetries, defaultTimeoutMs, type PealOptions, } from "./client.ts";
+export { apiVersion } from "./generated/version.ts";
+export { sdkVersion } from "./version.ts";
 export { PealError } from "./peal-error.ts";
 export { PealApiError, type PealApiErrorDetails } from "./peal-api-error.ts";
 export { PealConnectionError } from "./peal-connection-error.ts";
