@@ -7,6 +7,10 @@ describe(authErrorKey, () => {
     expect(authErrorKey({ status: 429 })).toBe("TOO_MANY_REQUESTS");
   });
 
+  it("explains provider start failures directly", () => {
+    expect(authErrorKey({ code: "PROVIDER_FAILED", status: 500 })).toBe("PROVIDER_FAILED");
+  });
+
   it("reads any other failure as unknown", () => {
     expect(authErrorKey({ code: "SOMETHING_NEW", status: 400 })).toBe("UNKNOWN");
     expect(authErrorKey({ status: 500 })).toBe("UNKNOWN");

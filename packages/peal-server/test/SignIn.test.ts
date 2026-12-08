@@ -1,3 +1,4 @@
+import http from "node:http";
 import * as Domain from "@alchemy.run/domain";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
@@ -20,7 +21,7 @@ import { InviteeAddresses, InviteeAddressesLive } from "../src/Access/InviteeAdd
 import { Auth, AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { MemoryAuthDatabase } from "../src/Auth/AuthDatabase.ts";
 import { type AuthMessage, MemoryAuthMail, Outbox } from "../src/Auth/AuthMail.ts";
-import { disabledPaths } from "../src/Auth/AuthOptions.ts";
+import { disabledPaths, signInMethodOf } from "../src/Auth/AuthOptions.ts";
 import { Memberships, MembershipsLive } from "../src/Auth/Memberships.ts";
 import { grantedPermissions, publishingPermissions, scopesFor } from "../src/Auth/OAuth.ts";
 import { personOnlyPermissions, roleTable } from "../src/Auth/Roles.ts";
@@ -875,5 +876,105 @@ describe("staff", () => {
       assert.strictEqual(refused.status, 403);
       assert.strictEqual(refused.body._tag, "SecondStepRequired");
     }).pipe(Effect.provide(served({ PEAL_STAFF_TWO_STEP: "true" }))),
+  );
+});
+
+describe("social provider sign-in", () => {
+  it("resolves sign-in methods for Better Auth 1.7 /callback/:id routes", () => {
+    assert.strictEqual(signInMethodOf("/callback/:id", "google"), "google");
+    assert.strictEqual(signInMethodOf("/callback/google"), "google");
+    assert.strictEqual(signInMethodOf("/callback/:id"), null);
+    assert.strictEqual(signInMethodOf("/oauth2/callback/oidc"), "oidc");
+    assert.strictEqual(signInMethodOf("/sign-in/email"), "email");
+  });
+
+  it.live("starts Google sign-in via /api/auth/sign-in/social with /api/auth/callback/google", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const issuer = yield* Effect.acquireRelease(
+          Effect.promise(
+            () =>
+              new Promise<{ readonly server: http.Server; readonly url: string }>((resolve) => {
+                const server = http.createServer((req, res) => {
+                  const address = server.address();
+                  const port = typeof address === "object" && address !== null ? address.port : 0;
+                  const base = `http://127.0.0.1:${port}`;
+                  if (req.url === "/.well-known/openid-configuration") {
+                    res.writeHead(200, { "content-type": "application/json" });
+                    res.end(
+                      JSON.stringify({
+                        issuer: base,
+                        authorization_endpoint: `${base}/authorize`,
+                        token_endpoint: `${base}/token`,
+                        jwks_uri: `${base}/jwks`,
+                        id_token_signing_alg_values_supported: ["RS256"],
+                      }),
+                    );
+                    return;
+                  }
+                  if (req.url === "/jwks") {
+                    res.writeHead(200, { "content-type": "application/json" });
+                    res.end(JSON.stringify({ keys: [] }));
+                    return;
+                  }
+                  res.writeHead(404);
+                  res.end();
+                });
+                server.listen(0, "127.0.0.1", () => {
+                  const address = server.address();
+                  const port = typeof address === "object" && address !== null ? address.port : 0;
+                  resolve({ server, url: `http://127.0.0.1:${port}` });
+                });
+              }),
+          ),
+          ({ server }) =>
+            Effect.promise(
+              () =>
+                new Promise<void>((resolve) => {
+                  server.close(() => resolve());
+                }),
+            ),
+        );
+
+        yield* Effect.gen(function* () {
+          const settings = yield* call(HttpClientRequest.get("/api/sign-in-settings"));
+          assert.strictEqual(settings.status, 200);
+          assert.deepStrictEqual(settings.body.signInProviders, [{ id: "google", name: "Google" }]);
+
+          const started = yield* call(
+            HttpClientRequest.post("/api/auth/sign-in/social").pipe(
+              HttpClientRequest.bodyJsonUnsafe({
+                provider: "google",
+                callbackURL: "/login?next=%2F&from=provider",
+                errorCallbackURL: "/login?next=%2F&from=provider",
+                disableRedirect: true,
+              }),
+            ),
+            { origin },
+          );
+          assert.strictEqual(started.status, 200, JSON.stringify(started.body));
+          assert.strictEqual(started.body.redirect, false);
+          assert.strictEqual(typeof started.body.url, "string");
+          const authorizeUrl = new URL(String(started.body.url));
+          assert.strictEqual(
+            `${authorizeUrl.origin}${authorizeUrl.pathname}`,
+            `${issuer.url}/authorize`,
+          );
+          assert.strictEqual(authorizeUrl.searchParams.get("client_id"), "synthetic-google-client");
+          assert.strictEqual(
+            authorizeUrl.searchParams.get("redirect_uri"),
+            `${origin}/api/auth/callback/google`,
+          );
+        }).pipe(
+          Effect.provide(
+            served({
+              GOOGLE_SIGN_IN_CLIENT_ID: "synthetic-google-client",
+              GOOGLE_SIGN_IN_CLIENT_SECRET: "synthetic-google-secret",
+              GOOGLE_SIGN_IN_ISSUER: issuer.url,
+            }),
+          ),
+        );
+      }),
+    ),
   );
 });
