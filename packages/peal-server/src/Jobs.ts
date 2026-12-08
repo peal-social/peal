@@ -53,8 +53,9 @@ const purgeSignIns = (now: DateTime.Utc) =>
   });
 
 /**
- * The public API's idempotency records past their time, deleted hourly: a
- * finished request's answer 24 hours on, a lease its process left behind.
+ * The public API's idempotency records past their time, purged hourly: a
+ * finished request's answer 24 hours on, its record 30 days on, a lease its
+ * process left behind, and records from before they named a workspace.
  */
 const purgeIdempotencyKeys = (now: DateTime.Utc) =>
   Effect.flatMap(IdempotencyKeys, (store) =>

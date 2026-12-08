@@ -2,6 +2,7 @@ import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
@@ -16,7 +17,7 @@ import { Authenticator } from "../Auth/Authenticator.ts";
 import { makeEvent, safeToken, workspaceEnvelope } from "../ProductAnalytics/Catalogue.ts";
 import { emitProductEvents } from "../ProductAnalytics/DomainEvents.ts";
 import { ProductAnalytics } from "../ProductAnalytics/ProductAnalytics.ts";
-import { IdempotencyKeys, withIdempotencyGuard } from "./Idempotency.ts";
+import { IdempotencyKeys, replayRuleOf, withIdempotencyGuard } from "./Idempotency.ts";
 import { WorkspaceLimits } from "./WorkspaceLimits.ts";
 
 /**
@@ -214,11 +215,16 @@ export const RateLimitLive = Layer.effect(
     const authenticator = yield* Authenticator;
     const counter = yield* RateCounter;
     const idempotencyKeys = yield* IdempotencyKeys;
-    return (httpEffect) =>
+    return (httpEffect, { endpoint, group }) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest;
+        // A write is judged as one here, as the endpoint would (a browser
+        // session must name a trusted origin), so a kept answer goes back
+        // only to a request the endpoint itself would take.
         const actor = yield* authenticator
-          .authenticate(request.headers, { write: false })
+          .authenticate(request.headers, {
+            write: request.method !== "GET" && request.method !== "HEAD",
+          })
           .pipe(Effect.option);
         if (actor._tag === "None") return yield* httpEffect;
         const standing = yield* counter.count(actor.value);
@@ -238,10 +244,17 @@ export const RateLimitLive = Layer.effect(
             },
           );
         }
+        const route = yield* HttpRouter.RouteContext;
         const response = yield* withIdempotencyGuard(
           idempotencyKeys,
           actor.value,
           request,
+          {
+            method: endpoint.method,
+            path: endpoint.path,
+            params: route.params,
+            rule: replayRuleOf(endpoint, group),
+          },
           httpEffect,
         );
         return Option.isSome(standing)

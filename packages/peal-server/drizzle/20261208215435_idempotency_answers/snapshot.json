@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "9",
   "dialect": "postgres",
-  "id": "3b6b01a2-fa36-4fa1-a2cf-476b1a975afa",
+  "id": "8e323d82-3b9f-4a65-b551-a7776da58253",
   "prevIds": [
     "80b8ac4d-d943-42ad-8ddb-8b43966611a8"
   ],
@@ -44,6 +44,24 @@
       ]
     },
     {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "api",
+        "idempotency_keys",
+        "answer_expires_at"
+      ],
+      "writes": [
+        "s|col|api.idempotency_keys.answer_expires_at",
+        "n|col|api.idempotency_keys.answer_expires_at",
+        "e|col|api.idempotency_keys.answer_expires_at"
+      ],
+      "reads": [
+        "n|tbl|api.idempotency_keys",
+        "n|sch|api"
+      ]
+    },
+    {
       "statementType": "create_index",
       "statementTarget": [
         "index",
@@ -61,6 +79,26 @@
         "n|tbl|api.idempotency_keys",
         "n|sch|api",
         "n|col|api.idempotency_keys.workspace_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "api",
+        "idempotency_keys",
+        "idempotency_keys_answer_expires_at"
+      ],
+      "writes": [
+        "s|idx|api.idempotency_keys_answer_expires_at",
+        "n|idx|api.idempotency_keys_answer_expires_at",
+        "e|idx|api.idempotency_keys_answer_expires_at",
+        "n|rel|api.idempotency_keys_answer_expires_at"
+      ],
+      "reads": [
+        "n|tbl|api.idempotency_keys",
+        "n|sch|api",
+        "n|col|api.idempotency_keys.answer_expires_at"
       ]
     }
   ],
@@ -102,11 +140,51 @@
       "row": {
         "schema": "api",
         "table": "idempotency_keys",
+        "name": "answer_expires_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "api",
+        "table": "idempotency_keys",
         "name": "idempotency_keys_workspace_id",
         "nameExplicit": true,
         "columns": [
           {
             "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "api",
+        "table": "idempotency_keys",
+        "name": "idempotency_keys_answer_expires_at",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "answer_expires_at",
             "isExpression": false,
             "asc": true,
             "nullsFirst": false,

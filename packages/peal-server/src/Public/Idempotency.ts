@@ -4,14 +4,15 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import type * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
+import type * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Cookies from "effect/http/Cookies";
 import type { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import { retentionPeriods } from "peal-contract/data-processing";
-import { PublicApi } from "peal-contract/PublicApi";
-import { type ReplayRule, replayExceptions } from "peal-contract/Replay";
+import { Replay, type ReplayRule } from "peal-contract/Replay";
 import type { Actor } from "peal-domain-shared/Actor";
 import { dateAt } from "../Dates.ts";
 import { canonical } from "./Domain.ts";
@@ -27,11 +28,22 @@ export const pendingLeaseMs = 60_000;
 export const leaseRenewMs = 20_000;
 
 /**
- * How long a finished request's record is kept, its answer with it: the
- * registry's `apiIdempotency` (24 hours), then the hourly purge deletes it
- * (`Jobs.ts`, `idempotencyPurge`).
+ * How long a finished request's record is kept: the registry's
+ * `apiIdempotencyRecord` (30 days, as long as the domain's own receipts),
+ * so another payload under the key is refused for that long, then the
+ * hourly purge deletes it (`Jobs.ts`, `idempotencyPurge`). Decision
+ * commands and store-backed writes compare no payload of their own: this
+ * record is what refuses one.
  */
-export const completedRetentionMs = retentionPeriods.apiIdempotency.hours * 60 * 60 * 1000;
+export const completedRetentionMs =
+  retentionPeriods.apiIdempotencyRecord.days * 24 * 60 * 60 * 1000;
+
+/**
+ * How long a finished request's answer is given back: the registry's
+ * `apiIdempotency` (24 hours). The hourly purge then removes the answer and
+ * keeps the record; the same request after that runs again.
+ */
+export const answerRetentionMs = retentionPeriods.apiIdempotency.hours * 60 * 60 * 1000;
 
 /** The largest answer body kept to give back: 256 KiB. A larger answer is not kept, and a repeat runs again. */
 export const maxStoredBodyBytes = 256 * 1024;
@@ -74,7 +86,8 @@ export type IdempotencyClaim =
  * - `renew` keeps a running request's slot while it runs.
  * - `complete` marks it finished, with the answer to keep, if any.
  * - `release` frees a running request's slot, so a failed request never poisons the key.
- * - `purge` deletes what expired; `removeWorkspace` deletes a workspace's records.
+ * - `purge` deletes what expired, and removes answers past their 24 hours;
+ *   `removeWorkspace` deletes a workspace's records.
  *
  * Every write that names a `token` acts only on the claim that drew it.
  */
@@ -94,9 +107,14 @@ export class IdempotencyKeys extends Context.Service<
       token: string,
       completedUntil: Date,
       answer: StoredAnswer | undefined,
+      answerUntil: Date,
     ) => Effect.Effect<void>;
     readonly release: (scopeKey: string, token: string) => Effect.Effect<void>;
-    /** Deletes every record expired at `now`, and says how many went. */
+    /**
+     * Deletes every record expired at `now`, and those from before records
+     * named their workspace (which `removeWorkspace` cannot find), removes
+     * every answer past its time, and says how many records went.
+     */
     readonly purge: (now: Date) => Effect.Effect<number>;
     readonly removeWorkspace: (workspaceId: string) => Effect.Effect<void>;
   }
@@ -104,11 +122,12 @@ export class IdempotencyKeys extends Context.Service<
 
 interface MemoryRecord {
   readonly requestHash: string;
-  readonly workspaceId: string | undefined;
+  readonly workspaceId: string;
   readonly status: "pending" | "completed";
   readonly token: string;
   readonly expiresAt: number;
   readonly answer: StoredAnswer | undefined;
+  readonly answerExpiresAt: number;
 }
 
 /** In-memory {@link IdempotencyKeys} for tests and local runs. */
@@ -121,7 +140,10 @@ export const MemoryIdempotencyKeys = Layer.sync(IdempotencyKeys, () => {
         if (existing !== undefined && existing.expiresAt > now.getTime()) {
           if (existing.requestHash !== requestHash) return { _tag: "Conflict" } as const;
           return existing.status === "completed"
-            ? ({ _tag: "Completed", answer: existing.answer } as const)
+            ? ({
+                _tag: "Completed",
+                answer: existing.answerExpiresAt > now.getTime() ? existing.answer : undefined,
+              } as const)
             : ({ _tag: "InFlight" } as const);
         }
         const token = randomUUID();
@@ -132,6 +154,7 @@ export const MemoryIdempotencyKeys = Layer.sync(IdempotencyKeys, () => {
           token,
           expiresAt: pendingUntil.getTime(),
           answer: undefined,
+          answerExpiresAt: 0,
         });
         return { _tag: "Claimed", token } as const;
       }),
@@ -142,7 +165,7 @@ export const MemoryIdempotencyKeys = Layer.sync(IdempotencyKeys, () => {
           records.set(scopeKey, { ...existing, expiresAt: pendingUntil.getTime() });
         }
       }),
-    complete: (scopeKey, token, completedUntil, answer) =>
+    complete: (scopeKey, token, completedUntil, answer, answerUntil) =>
       Effect.sync(() => {
         const existing = records.get(scopeKey);
         if (existing?.token === token && existing.status === "pending") {
@@ -151,6 +174,7 @@ export const MemoryIdempotencyKeys = Layer.sync(IdempotencyKeys, () => {
             status: "completed",
             expiresAt: completedUntil.getTime(),
             answer,
+            answerExpiresAt: answer === undefined ? 0 : answerUntil.getTime(),
           });
         }
       }),
@@ -168,6 +192,8 @@ export const MemoryIdempotencyKeys = Layer.sync(IdempotencyKeys, () => {
           if (record.expiresAt <= now.getTime()) {
             records.delete(scopeKey);
             removed += 1;
+          } else if (record.answer !== undefined && record.answerExpiresAt <= now.getTime()) {
+            records.set(scopeKey, { ...record, answer: undefined, answerExpiresAt: 0 });
           }
         }
         return removed;
@@ -184,11 +210,6 @@ export const MemoryIdempotencyKeys = Layer.sync(IdempotencyKeys, () => {
 const sha256 = (...parts: ReadonlyArray<string>): string =>
   createHash("sha256").update(parts.join("\u0000")).digest("hex");
 
-const normalizePath = (pathname: string): string => {
-  const trimmed = pathname.replace(/\/+$/u, "");
-  return trimmed === "" ? "/" : trimmed;
-};
-
 const canonicalQuery = (params: URLSearchParams): string =>
   canonical(
     [...params.entries()].toSorted(([k1, v1], [k2, v2]) =>
@@ -199,19 +220,31 @@ const canonicalQuery = (params: URLSearchParams): string =>
 const isMutatingMethod = (method: string): boolean =>
   method === "POST" || method === "PUT" || method === "PATCH" || method === "DELETE";
 
-/** The endpoints that do not give their first answer back, read from the contract's `Replay` annotations. */
-let exceptions:
-  | ReadonlyArray<{ readonly method: string; readonly path: RegExp; readonly rule: ReplayRule }>
-  | undefined;
+/**
+ * The endpoint the router matched for a request, as the guard needs it:
+ * its method and path template (`/api/v1/webhooks/:webhookId`), the path
+ * parameters the router decoded, and its {@link ReplayRule}. The guard
+ * keys its record on these, never on the URL as sent, so every spelling
+ * the router accepts for one route (another case, a doubled slash, an
+ * escaped letter) shares one record and one rule.
+ */
+export interface GuardedRoute {
+  readonly method: string;
+  readonly path: string;
+  readonly params: Readonly<Record<string, string | undefined>>;
+  readonly rule: ReplayRule | undefined;
+}
 
-/** The rule of the endpoint at `method` and `path`, or `undefined` for one that gives its first answer back. */
-export const replayRuleOf = (method: string, path: string): ReplayRule | undefined => {
-  exceptions ??= replayExceptions(PublicApi).map((entry) => ({
-    method: entry.method,
-    path: new RegExp(`^${entry.path.replaceAll(/\{[^}]+\}/gu, "[^/]+")}$`, "u"),
-    rule: entry.rule,
-  }));
-  return exceptions.find((entry) => entry.method === method && entry.path.test(path))?.rule;
+/** The rule an endpoint of `group` carries, or `undefined` for one that gives its first answer back. */
+export const replayRuleOf = (
+  endpoint: HttpApiEndpoint.Top,
+  group: HttpApiGroup.Top,
+): ReplayRule | undefined => {
+  const exception = Context.getOption(
+    Context.merge(group.annotations, endpoint.annotations),
+    Replay,
+  );
+  return exception._tag === "Some" ? exception.value.rule : undefined;
 };
 
 // POST routes that support a read-only `validateOnly: true` preview flag in their JSON request body.
@@ -284,12 +317,10 @@ const storable = (
   if (!(type.startsWith("application/json") || type.startsWith("text/"))) return undefined;
   if (body.contentLength > maxStoredBodyBytes) return undefined;
   try {
-    return {
-      status: response.status,
-      contentType: body.contentType,
-      body: body.text ?? decoder.decode(body.body),
-      principal,
-    };
+    const text = body.text ?? decoder.decode(body.body);
+    // Postgres keeps no U+0000 in a jsonb string: such an answer is not kept.
+    if (text.includes("\u0000")) return undefined;
+    return { status: response.status, contentType: body.contentType, body: text, principal };
   } catch {
     return undefined;
   }
@@ -308,20 +339,25 @@ const replayed = (answer: StoredAnswer): HttpServerResponse.HttpServerResponse =
 /**
  * Runs a request that changes something under its `Idempotency-Key`, once:
  *
- * - The guard keeps a record per workspace, method, path and key, with the
- *   request's fingerprint (its query and canonical JSON body).
+ * - The guard keeps a record per workspace, matched route (method, path
+ *   template and path parameters) and key, with the request's fingerprint
+ *   (its query and canonical JSON body), for {@link completedRetentionMs}.
  * - The same request again, once the first succeeded (2xx) less than
- *   {@link completedRetentionMs} ago, gets the first answer back, with
+ *   {@link answerRetentionMs} ago, gets the first answer back, with
  *   {@link replayHeader}, and the endpoint does not run, if the answer was
  *   kept and the caller is the same principal (`principalOf`). Otherwise
- *   (an answer too large, none kept for the endpoint, another caller, a
- *   record from before answers were kept) the endpoint runs again.
+ *   (an answer too large, none kept for the endpoint, another caller, an
+ *   answer past its time) the endpoint runs again.
  * - The same request while the first still runs: `409
  *   IdempotencyKeyInUse`, with `Retry-After`. The first renews its lease
- *   every {@link leaseRenewMs} while it runs.
+ *   every {@link leaseRenewMs} while it runs; a renewal that fails is tried
+ *   again at the next tick.
  * - Another payload under the key: `409 IdempotencyKeyReused`.
  * - A request that fails, answers other than 2xx, or is interrupted frees
  *   the key: the same request then runs as new.
+ * - The record's own writes never change the endpoint's answer: a store
+ *   that fails to record it is logged, and the caller gets what the
+ *   endpoint answered.
  *
  * Skips read-only methods, missing or over-long keys, callers who are not
  * members of a workspace, multipart bodies, `validateOnly: true` previews
@@ -333,6 +369,7 @@ export const withIdempotencyGuard = <E, R>(
   store: IdempotencyKeys["Service"],
   actor: Actor,
   request: HttpServerRequest,
+  route: GuardedRoute,
   httpEffect: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
 ): Effect.Effect<HttpServerResponse.HttpServerResponse, E, R> =>
   Effect.gen(function* () {
@@ -347,10 +384,7 @@ export const withIdempotencyGuard = <E, R>(
     if (contentType.includes("multipart/form-data")) {
       return yield* httpEffect;
     }
-    const url = new URL(request.url, "http://localhost");
-    const path = normalizePath(url.pathname);
-    const rule = replayRuleOf(request.method, path);
-    if (rule === "unguarded") {
+    if (route.rule === "unguarded") {
       return yield* httpEffect;
     }
     const bodyResult = yield* Effect.result(request.text);
@@ -358,14 +392,28 @@ export const withIdempotencyGuard = <E, R>(
       return yield* httpEffect;
     }
     const { canonicalBody, isValidateOnly } = parseRequestBody(bodyResult.success);
-    if (request.method === "POST" && validateOnlyPaths.has(path) && isValidateOnly) {
+    if (route.method === "POST" && validateOnlyPaths.has(route.path) && isValidateOnly) {
       return yield* httpEffect;
     }
 
-    const scopeKey = sha256(actor.workspaceId, request.method, path, key);
+    const url = new URL(request.url, "http://localhost");
+    const params = canonical(
+      Object.entries(route.params)
+        .map(([name, value]) => [name, value ?? null])
+        .toSorted(([a], [b]) => String(a).localeCompare(String(b))),
+    );
+    const scopeKey = sha256(actor.workspaceId, route.method, route.path, params, key);
     const requestHash = sha256(canonicalQuery(url.searchParams), canonicalBody);
     const principal = principalOf(actor);
-    const keepsAnswer = rule === undefined;
+    const keepsAnswer = route.rule === undefined;
+
+    /** The record's own write, which never takes the endpoint's answer away. */
+    const bookkeeping = (write: Effect.Effect<void>) =>
+      write.pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("The idempotency record could not be written", cause),
+        ),
+      );
 
     return yield* Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
@@ -400,6 +448,9 @@ export const withIdempotencyGuard = <E, R>(
                 Effect.flatMap((now) =>
                   store.renew(scopeKey, claim.token, dateAt(now + pendingLeaseMs)),
                 ),
+                Effect.catchCause((cause) =>
+                  Effect.logWarning("An idempotency lease could not be renewed", cause),
+                ),
                 Effect.delay(leaseRenewMs),
                 Effect.repeat(Schedule.forever),
               ),
@@ -408,16 +459,19 @@ export const withIdempotencyGuard = <E, R>(
               Effect.onExit((exit) =>
                 Fiber.interrupt(renewing).pipe(
                   Effect.andThen(
-                    Exit.isSuccess(exit) && isSuccess(exit.value)
-                      ? Effect.flatMap(Clock.currentTimeMillis, (doneMs) =>
-                          store.complete(
-                            scopeKey,
-                            claim.token,
-                            dateAt(doneMs + completedRetentionMs),
-                            keepsAnswer ? storable(exit.value, principal) : undefined,
-                          ),
-                        )
-                      : store.release(scopeKey, claim.token),
+                    bookkeeping(
+                      Exit.isSuccess(exit) && isSuccess(exit.value)
+                        ? Effect.flatMap(Clock.currentTimeMillis, (doneMs) =>
+                            store.complete(
+                              scopeKey,
+                              claim.token,
+                              dateAt(doneMs + completedRetentionMs),
+                              keepsAnswer ? storable(exit.value, principal) : undefined,
+                              dateAt(doneMs + answerRetentionMs),
+                            ),
+                          )
+                        : store.release(scopeKey, claim.token),
+                    ),
                   ),
                 ),
               ),

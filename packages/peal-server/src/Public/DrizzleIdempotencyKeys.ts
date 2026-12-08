@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, lte, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
@@ -17,7 +17,8 @@ const running = ["pending", "pending_shared"];
  * when it is free or expired, so concurrent requests across processes get
  * one winner; every write that names a claim's token acts on that claim
  * only, so a request whose lease lapsed never overwrites the one that took
- * the slot after it. What expired is deleted by `purge`.
+ * the slot after it. What expired is deleted by `purge`, which also removes
+ * each answer past its own time.
  */
 export const DrizzleIdempotencyKeys = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.effect(
@@ -47,6 +48,7 @@ export const DrizzleIdempotencyKeys = <E, R>(url: Effect.Effect<Redacted.Redacte
                 expiresAt: input.pendingUntil,
                 workspaceId: input.workspaceId,
                 answer: null,
+                answerExpiresAt: null,
               })
               .onConflictDoUpdate({
                 target: idempotencyKeys.scopeKey,
@@ -57,6 +59,7 @@ export const DrizzleIdempotencyKeys = <E, R>(url: Effect.Effect<Redacted.Redacte
                   expiresAt: sql`excluded.expires_at`,
                   workspaceId: sql`excluded.workspace_id`,
                   answer: null,
+                  answerExpiresAt: null,
                 },
                 setWhere: lte(idempotencyKeys.expiresAt, input.now),
               })
@@ -72,6 +75,7 @@ export const DrizzleIdempotencyKeys = <E, R>(url: Effect.Effect<Redacted.Redacte
                 status: idempotencyKeys.status,
                 expiresAt: idempotencyKeys.expiresAt,
                 answer: idempotencyKeys.answer,
+                answerExpiresAt: idempotencyKeys.answerExpiresAt,
               })
               .from(idempotencyKeys)
               .where(eq(idempotencyKeys.scopeKey, input.scopeKey))
@@ -83,9 +87,13 @@ export const DrizzleIdempotencyKeys = <E, R>(url: Effect.Effect<Redacted.Redacte
             return undefined;
           }
           if (row.requestHash !== input.requestHash) return { _tag: "Conflict" } as const;
-          return row.status === "completed"
-            ? ({ _tag: "Completed", answer: row.answer ?? undefined } as const)
-            : ({ _tag: "InFlight" } as const);
+          if (row.status !== "completed") return { _tag: "InFlight" } as const;
+          const answerLive =
+            row.answerExpiresAt !== null && row.answerExpiresAt.getTime() > input.now.getTime();
+          return {
+            _tag: "Completed",
+            answer: answerLive ? (row.answer ?? undefined) : undefined,
+          } as const;
         });
 
       return IdempotencyKeys.of({
@@ -111,11 +119,16 @@ export const DrizzleIdempotencyKeys = <E, R>(url: Effect.Effect<Redacted.Redacte
                 ),
               ),
           ).pipe(Effect.asVoid),
-        complete: (scopeKey, token, completedUntil, answer) =>
+        complete: (scopeKey, token, completedUntil, answer, answerUntil) =>
           run(
             db
               .update(idempotencyKeys)
-              .set({ status: "completed", expiresAt: completedUntil, answer: answer ?? null })
+              .set({
+                status: "completed",
+                expiresAt: completedUntil,
+                answer: answer ?? null,
+                answerExpiresAt: answer === undefined ? null : answerUntil,
+              })
               .where(
                 and(
                   eq(idempotencyKeys.scopeKey, scopeKey),
@@ -137,12 +150,22 @@ export const DrizzleIdempotencyKeys = <E, R>(url: Effect.Effect<Redacted.Redacte
               ),
           ).pipe(Effect.asVoid),
         purge: (now) =>
-          run(
-            db
-              .delete(idempotencyKeys)
-              .where(lte(idempotencyKeys.expiresAt, now))
-              .returning({ scopeKey: idempotencyKeys.scopeKey }),
-          ).pipe(Effect.map((removed) => removed.length)),
+          Effect.gen(function* () {
+            yield* run(
+              db
+                .update(idempotencyKeys)
+                .set({ answer: null, answerExpiresAt: null })
+                .where(lte(idempotencyKeys.answerExpiresAt, now)),
+            );
+            // Records from before they named their workspace cannot go with it: they go now.
+            const removed = yield* run(
+              db
+                .delete(idempotencyKeys)
+                .where(or(lte(idempotencyKeys.expiresAt, now), isNull(idempotencyKeys.workspaceId)))
+                .returning({ scopeKey: idempotencyKeys.scopeKey }),
+            );
+            return removed.length;
+          }),
         removeWorkspace: (workspaceId) =>
           run(db.delete(idempotencyKeys).where(eq(idempotencyKeys.workspaceId, workspaceId))).pipe(
             Effect.asVoid,

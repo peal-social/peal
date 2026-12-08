@@ -3,13 +3,16 @@ import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
+import { PublicApi } from "peal-contract/PublicApi";
 import { type Actor, member, staff } from "peal-domain-shared/Actor";
 import { dateAt } from "../src/Dates.ts";
 import {
+  type GuardedRoute,
   IdempotencyKeys,
   inUseRetryAfterSeconds,
   MemoryIdempotencyKeys,
@@ -73,12 +76,34 @@ const wrapped = (
 const spied = () => {
   const kept: Array<StoredAnswer | undefined> = [];
   const layer = wrapped((store) => ({
-    complete: (scopeKey, token, until, answer) =>
+    complete: (scopeKey, token, until, answer, answerUntil) =>
       Effect.sync(() => kept.push(answer)).pipe(
-        Effect.andThen(store.complete(scopeKey, token, until, answer)),
+        Effect.andThen(store.complete(scopeKey, token, until, answer, answerUntil)),
       ),
   }));
   return { kept, layer };
+};
+
+/** The public API's routes, as the router would match a test's request to one: by its exact path. */
+const routes: Array<{ readonly pattern: RegExp; readonly route: Omit<GuardedRoute, "params"> }> =
+  [];
+HttpApi.reflect(PublicApi, {
+  onGroup: () => {},
+  onEndpoint: ({ endpoint, group }) => {
+    routes.push({
+      pattern: new RegExp(`^${endpoint.path.replaceAll(/:([^/]+)/gu, "(?<$1>[^/]+)")}/?$`, "u"),
+      route: { method: endpoint.method, path: endpoint.path, rule: replayRuleOf(endpoint, group) },
+    });
+  },
+});
+
+const routeOf = (request: HttpServerRequest.HttpServerRequest): GuardedRoute => {
+  const path = new URL(request.url, "http://localhost").pathname;
+  for (const { pattern, route } of routes) {
+    const match = route.method === request.method ? pattern.exec(path) : null;
+    if (match !== null) return { ...route, params: { ...match.groups } };
+  }
+  throw new Error(`No route for ${request.method} ${path}`);
 };
 
 const guarded = (
@@ -86,7 +111,9 @@ const guarded = (
   request: HttpServerRequest.HttpServerRequest,
   handler: Effect.Effect<HttpServerResponse.HttpServerResponse, unknown>,
 ) =>
-  Effect.flatMap(IdempotencyKeys, (store) => withIdempotencyGuard(store, actor, request, handler));
+  Effect.flatMap(IdempotencyKeys, (store) =>
+    withIdempotencyGuard(store, actor, request, routeOf(request), handler),
+  );
 
 describe("public API Idempotency-Key replay", () => {
   it.effect(
@@ -371,7 +398,8 @@ describe("public API Idempotency-Key replay", () => {
       }).pipe(
         Effect.provide(
           wrapped((store) => ({
-            complete: (scopeKey, token, until) => store.complete(scopeKey, token, until, undefined),
+            complete: (scopeKey, token, until, _answer, answerUntil) =>
+              store.complete(scopeKey, token, until, undefined, answerUntil),
           })),
         ),
       ),
@@ -431,19 +459,21 @@ describe("public API Idempotency-Key replay", () => {
 
   describe("the endpoints that do not give their first answer back", () => {
     it("are the ones whose answers hold a secret, a one-time value or an expiring address, and those with keys of their own", () => {
-      assert.strictEqual(replayRuleOf("POST", "/api/v1/webhooks"), "runsAgain");
-      assert.strictEqual(replayRuleOf("POST", "/api/v1/webhooks/wh1/rotate-secret"), "unguarded");
-      assert.strictEqual(replayRuleOf("POST", "/api/v1/posts/bulk-import"), "unguarded");
-      assert.strictEqual(replayRuleOf("POST", "/api/v1/connect-links"), "runsAgain");
-      assert.strictEqual(replayRuleOf("POST", "/api/v1/media"), "runsAgain");
-      assert.strictEqual(replayRuleOf("POST", "/api/v1/connect/mastodon"), "runsAgain");
-      assert.strictEqual(replayRuleOf("POST", "/api/v1/connect/mastodon/callback"), "runsAgain");
-      assert.strictEqual(replayRuleOf("POST", "/api/v1/connect/mastodon/accounts"), "runsAgain");
-      assert.strictEqual(replayRuleOf("POST", "/api/v1/connect/mastodon/secret"), "runsAgain");
-      assert.strictEqual(replayRuleOf("POST", "/api/v1/ads/preview"), "runsAgain");
-      assert.isUndefined(replayRuleOf("POST", "/api/v1/posts"));
-      assert.isUndefined(replayRuleOf("PATCH", "/api/v1/webhooks/wh1"));
-      assert.isUndefined(replayRuleOf("GET", "/api/v1/webhooks"));
+      const ruleAt = (method: "POST" | "PATCH" | "GET", path: string) =>
+        routeOf(requestOf(method, path, undefined)).rule;
+      assert.strictEqual(ruleAt("POST", "/api/v1/webhooks"), "runsAgain");
+      assert.strictEqual(ruleAt("POST", "/api/v1/webhooks/wh1/rotate-secret"), "unguarded");
+      assert.strictEqual(ruleAt("POST", "/api/v1/posts/bulk-import"), "unguarded");
+      assert.strictEqual(ruleAt("POST", "/api/v1/connect-links"), "runsAgain");
+      assert.strictEqual(ruleAt("POST", "/api/v1/media"), "runsAgain");
+      assert.strictEqual(ruleAt("POST", "/api/v1/connect/mastodon"), "runsAgain");
+      assert.strictEqual(ruleAt("POST", "/api/v1/connect/mastodon/callback"), "runsAgain");
+      assert.strictEqual(ruleAt("POST", "/api/v1/connect/mastodon/accounts"), "runsAgain");
+      assert.strictEqual(ruleAt("POST", "/api/v1/connect/mastodon/secret"), "runsAgain");
+      assert.strictEqual(ruleAt("POST", "/api/v1/ads/preview"), "runsAgain");
+      assert.isUndefined(ruleAt("POST", "/api/v1/posts"));
+      assert.isUndefined(ruleAt("PATCH", "/api/v1/webhooks/wh1"));
+      assert.isUndefined(ruleAt("GET", "/api/v1/webhooks"));
     });
 
     const secretRoutes = [
@@ -576,22 +606,97 @@ describe("public API Idempotency-Key replay", () => {
     );
   });
 
-  it.effect("the purge deletes what expired, and a deleted workspace loses its records", () =>
-    Effect.gen(function* () {
-      const store = yield* IdempotencyKeys;
-      const endpoint = counting(200);
-      const request = () => requestOf("POST", "/api/v1/posts", { text: "purge" });
-      yield* guarded(author, request(), endpoint.handler);
-      assert.strictEqual(yield* store.purge(dateAt(yield* Clock.currentTimeMillis)), 0);
-      yield* TestClock.adjust("25 hours");
-      assert.strictEqual(yield* store.purge(dateAt(yield* Clock.currentTimeMillis)), 1);
-      const after = yield* guarded(author, request(), endpoint.handler);
-      assert.isUndefined(after.headers[replayHeader]);
+  it.effect(
+    "the answer goes after a day, the record after 30, and a deleted workspace loses its records",
+    () =>
+      Effect.gen(function* () {
+        const store = yield* IdempotencyKeys;
+        const endpoint = counting(200);
+        const request = () => requestOf("POST", "/api/v1/posts", { text: "purge" });
+        yield* guarded(author, request(), endpoint.handler);
+        assert.strictEqual(yield* store.purge(dateAt(yield* Clock.currentTimeMillis)), 0);
+        yield* TestClock.adjust("25 hours");
+        assert.strictEqual(yield* store.purge(dateAt(yield* Clock.currentTimeMillis)), 0);
+        const after = yield* guarded(author, request(), endpoint.handler);
+        assert.isUndefined(after.headers[replayHeader]);
+        assert.strictEqual(endpoint.runs(), 2);
+        // Another payload under the key is still refused, a day on.
+        const other = yield* guarded(
+          author,
+          requestOf("POST", "/api/v1/posts", { text: "another" }),
+          endpoint.handler,
+        );
+        assert.strictEqual(JSON.parse(textOf(other))._tag, "IdempotencyKeyReused");
 
-      yield* store.removeWorkspace("ws-synthetic-replay");
-      const erased = yield* guarded(author, request(), endpoint.handler);
-      assert.isUndefined(erased.headers[replayHeader]);
-      assert.strictEqual(endpoint.runs(), 3);
-    }).pipe(Effect.provide(MemoryIdempotencyKeys)),
+        yield* TestClock.adjust("30 days");
+        assert.strictEqual(yield* store.purge(dateAt(yield* Clock.currentTimeMillis)), 1);
+        yield* guarded(author, request(), endpoint.handler);
+        assert.strictEqual(endpoint.runs(), 3);
+
+        yield* store.removeWorkspace("ws-synthetic-replay");
+        const erased = yield* guarded(author, request(), endpoint.handler);
+        assert.isUndefined(erased.headers[replayHeader]);
+        assert.strictEqual(endpoint.runs(), 4);
+      }).pipe(Effect.provide(MemoryIdempotencyKeys)),
+  );
+
+  it.effect("a renewal that fails once is tried again, and the key stays held", () => {
+    let renewals = 0;
+    const layer = wrapped((store) => ({
+      renew: (...args) => {
+        renewals += 1;
+        return renewals === 2 ? Effect.die("synthetic database blip") : store.renew(...args);
+      },
+    }));
+    return Effect.gen(function* () {
+      const started = yield* Deferred.make<void>();
+      const finish = yield* Deferred.make<void>();
+      const request = () => requestOf("POST", "/api/v1/posts", { text: "blip" });
+      const first = yield* Effect.forkChild(
+        guarded(
+          author,
+          request(),
+          Deferred.succeed(started, undefined).pipe(
+            Effect.andThen(Deferred.await(finish)),
+            Effect.as(HttpServerResponse.jsonUnsafe({ first: true })),
+          ),
+        ),
+      );
+      yield* Deferred.await(started);
+      for (let step = 0; step < 9; step += 1) yield* TestClock.adjust("10 seconds");
+
+      const meanwhile = yield* guarded(author, request(), counting(200).handler);
+      assert.strictEqual(JSON.parse(textOf(meanwhile))._tag, "IdempotencyKeyInUse");
+      assert.isAtLeast(renewals, 4);
+
+      yield* Deferred.succeed(finish, undefined);
+      assert.strictEqual((yield* Fiber.join(first)).status, 200);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("a record the store fails to write leaves the endpoint's own answer", () =>
+    Effect.gen(function* () {
+      const endpoint = counting(201);
+      const answer = yield* guarded(
+        author,
+        requestOf("POST", "/api/v1/posts", { text: "kept?" }),
+        endpoint.handler,
+      );
+      assert.strictEqual(answer.status, 201);
+      assert.strictEqual(JSON.parse(textOf(answer)).run, 1);
+      const failed = yield* guarded(
+        author,
+        requestOf("POST", "/api/v1/posts", { text: "failed" }, { "idempotency-key": "key-2" }),
+        counting(500).handler,
+      );
+      assert.strictEqual(failed.status, 500);
+    }).pipe(
+      Effect.provide(
+        wrapped(() => ({
+          complete: () => Effect.die("synthetic database failure"),
+          release: () => Effect.die("synthetic database failure"),
+        })),
+      ),
+    ),
   );
 });

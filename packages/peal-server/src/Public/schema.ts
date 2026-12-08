@@ -41,11 +41,14 @@ export const workspaceLimits = apiSchema.table("workspace_limits", {
  * is `pending` (running, its lease renewed while it runs) or `completed`,
  * and, for a request that succeeded, its `answer`: status, content type,
  * body and a digest of who sent it, given back to the same request sent
- * again. A request that failed leaves no record. Kept 24 hours from the
- * answer, then deleted by the hourly purge, or with the workspace
- * (`workspace_id`) when it is erased. No answer is kept for an endpoint
- * whose answer holds a secret (`peal-contract/Replay`). Records written
- * before answers were kept have no `workspace_id` and no `answer`; a
+ * again until `answer_expires_at`. A request that failed leaves no record.
+ * The record is kept 30 days from the answer, so another payload under the
+ * key stays refused that long, and its answer 24 hours: the hourly purge
+ * removes the answer past `answer_expires_at` and deletes the record past
+ * `expires_at`, and both go with the workspace (`workspace_id`) when it is
+ * erased. No answer is kept for an endpoint whose answer holds a secret
+ * Peal issues (`peal-contract/Replay`). Records written before answers were
+ * kept have no `workspace_id` and no `answer`: the purge deletes them; a
  * `pending_shared` status from then reads as `pending`.
  */
 export const idempotencyKeys = apiSchema.table(
@@ -58,9 +61,11 @@ export const idempotencyKeys = apiSchema.table(
     expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
     workspaceId: text("workspace_id"),
     answer: jsonb("answer").$type<StoredAnswer>(),
+    answerExpiresAt: timestamp("answer_expires_at", { withTimezone: true, mode: "date" }),
   },
   (table) => [
     index("idempotency_keys_expires_at").on(table.expiresAt),
     index("idempotency_keys_workspace_id").on(table.workspaceId),
+    index("idempotency_keys_answer_expires_at").on(table.answerExpiresAt),
   ],
 );

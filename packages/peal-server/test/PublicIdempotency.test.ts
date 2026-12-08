@@ -190,6 +190,12 @@ describe("public API Idempotency-Key conflict detection", () => {
           permissions: ["post:create"],
           via: { _tag: "ApiKey", keyId: "key-idem-race" },
         };
+        const postsRoute = {
+          method: "POST",
+          path: "/api/v1/posts",
+          params: {},
+          rule: undefined,
+        } as const;
         const makeReq = (body: unknown) =>
           HttpServerRequest.fromWeb(
             new Request("http://localhost/api/v1/posts", {
@@ -217,6 +223,7 @@ describe("public API Idempotency-Key conflict detection", () => {
             store,
             actor,
             makeReq({ text: "payload-1" }),
+            postsRoute,
             Effect.gen(function* () {
               runs += 1;
               yield* Deferred.succeed(reqAClaimed, undefined);
@@ -232,6 +239,7 @@ describe("public API Idempotency-Key conflict detection", () => {
           store,
           actor,
           makeReq({ text: "payload-1" }),
+          postsRoute,
           counted(200),
         );
         assert.strictEqual(resB.status, 409);
@@ -243,6 +251,7 @@ describe("public API Idempotency-Key conflict detection", () => {
           store,
           actor,
           makeReq({ text: "payload-2" }),
+          postsRoute,
           counted(200),
         );
         assert.strictEqual(midFlightConflict.status, 409);
@@ -262,6 +271,7 @@ describe("public API Idempotency-Key conflict detection", () => {
           store,
           actor,
           makeReq({ text: "payload-1" }),
+          postsRoute,
           counted(200),
         );
         assert.strictEqual(resBAgain.status, 200);
@@ -272,6 +282,7 @@ describe("public API Idempotency-Key conflict detection", () => {
           store,
           actor,
           makeReq({ text: "payload-2" }),
+          postsRoute,
           counted(200),
         );
         assert.strictEqual(postCommitConflict.status, 409);
@@ -499,6 +510,82 @@ describe("public API Idempotency-Key conflict detection", () => {
           _tag: "IdempotencyKeyReused",
           code: "idempotency_key_reused",
         });
+      }).pipe(Effect.provide(served())),
+    60_000,
+  );
+
+  it.live(
+    "keeps one record and one rule per route, whatever spelling of its path the router takes",
+    () =>
+      Effect.gen(function* () {
+        const owner = yield* signUp("spelling");
+        const workspaceId = WorkspaceId.make("ws-idem-spelling");
+        const access = yield* AccessApi.Client;
+        yield* access
+          .CreateWorkspace(
+            { workspaceId, name: "Synthetic idempotency workspace", slug: slugOf("idem-spelling") },
+            { headers: browser(owner), consistency: "strong" },
+          )
+          .pipe(Effect.orDie);
+        const key = { authorization: `Bearer ${yield* secretOf(owner, workspaceId, permissions)}` };
+        const endpoint = {
+          url: "https://receiver.fake.invalid/spelling",
+          eventTypes: ["post.published"],
+        };
+
+        // A webhook's creation keeps no answer, its signing secret in it, under any spelling.
+        let webhookId = "";
+        for (const [index, path] of [
+          "/api/v1//webhooks",
+          "/api/v1/Webhooks",
+          "/api/v1/%77ebhooks",
+          "/API/V1/WEBHOOKS",
+        ].entries()) {
+          const keyed = { ...key, "idempotency-key": `spelling-create-${String(index)}` };
+          const created = yield* call("POST", path, keyed, endpoint);
+          assert.strictEqual(created.status, 200, `${path} ${JSON.stringify(created.body)}`);
+          webhookId = created.body.webhook.id;
+          const again = yield* call("POST", path, keyed, endpoint);
+          assert.strictEqual(again.status, 409, path);
+          assert.strictEqual(again.body._tag, "WebhookAlreadyCreated", path);
+          assert.isUndefined(again.headers["peal-idempotent-replay"], path);
+        }
+
+        // A rotation under one key rotates each time.
+        const rotateOnce = { ...key, "idempotency-key": "spelling-rotate" };
+        const rotatePath = `/api/v1/Webhooks/${webhookId}/Rotate-Secret`;
+        const rotated = yield* call("POST", rotatePath, rotateOnce);
+        const rotatedAgain = yield* call("POST", rotatePath, rotateOnce);
+        assert.strictEqual(rotated.status, 200, JSON.stringify(rotated.body));
+        assert.strictEqual(rotatedAgain.status, 200, JSON.stringify(rotatedAgain.body));
+        assert.notStrictEqual(rotatedAgain.body.secret, rotated.body.secret);
+
+        // One key sent through two spellings of one route: one record, the first answer back.
+        const describeOnce = { ...key, "idempotency-key": "spelling-describe" };
+        const described = yield* call("PATCH", `/api/v1/webhooks/${webhookId}`, describeOnce, {
+          description: "Spelled once",
+        });
+        assert.strictEqual(described.status, 200, JSON.stringify(described.body));
+        const respelled = yield* call("PATCH", `/api/v1//Webhooks/${webhookId}`, describeOnce, {
+          description: "Spelled once",
+        });
+        assert.strictEqual(respelled.status, 200, JSON.stringify(respelled.body));
+        assert.strictEqual(respelled.headers["peal-idempotent-replay"], "true");
+
+        // A browser session's write needs a trusted origin, replayed or not.
+        const session = { ...browser(owner, workspaceId), "idempotency-key": "spelling-session" };
+        const byBrowser = yield* call("PATCH", `/api/v1/webhooks/${webhookId}`, session, {
+          description: "From the browser",
+        });
+        assert.strictEqual(byBrowser.status, 200, JSON.stringify(byBrowser.body));
+        const noOrigin = Object.fromEntries(
+          Object.entries(session).filter(([name]) => name !== "origin"),
+        );
+        const withoutOrigin = yield* call("PATCH", `/api/v1/webhooks/${webhookId}`, noOrigin, {
+          description: "From the browser",
+        });
+        assert.strictEqual(withoutOrigin.status, 401, JSON.stringify(withoutOrigin.body));
+        assert.isUndefined(withoutOrigin.headers["peal-idempotent-replay"]);
       }).pipe(Effect.provide(served())),
     60_000,
   );
