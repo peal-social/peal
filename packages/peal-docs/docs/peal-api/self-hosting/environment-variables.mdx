@@ -323,7 +323,8 @@ The marketing site and these docs read their settings when they're built, and ea
 | `DOCS_POSTHOG_KEY`, `DOCS_POSTHOG_HOST`, `DOCS_POSTHOG_COOKIE_DOMAIN`, `DOCS_POSTHOG_ENVIRONMENT` | The docs' measurement and its consent notice, on with a key and a host                                   |
 | `DOCS_PRIVACY_URL`                                                                                | The privacy policy the docs' consent notice links to                                                     |
 | `DOCS_CRISP_WEBSITE_ID`                                                                           | The docs' support chat                                                                                   |
-| `DOCS_ASSISTANT_MODEL`                                                                            | The docs' assistant, which makes the docs a Node server instead of static files                          |
+| `DOCS_DEPLOY_TARGET`                                                                              | Set to `cloudflare` to build `peal-docs` for Cloudflare Workers (with Workers Rate Limiting)             |
+| `DOCS_ASSISTANT_MODEL`                                                                            | The docs' assistant, which makes the docs a server (Node or Cloudflare Worker) instead of static files   |
 | `DOCS_ANTHROPIC_API_KEY`, `DOCS_TURNSTILE_SITE_KEY`, `DOCS_TURNSTILE_SECRET_KEY`                  | The assistant's key, and the Turnstile widget that checks each reader before a question                  |
 
 ## Stacks [#stacks]

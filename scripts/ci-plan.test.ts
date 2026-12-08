@@ -61,6 +61,7 @@ const roots = [
   "packages/peal-stacks/stages/app",
   "packages/peal-stacks/stages/environment",
   "packages/peal-stacks/stages/servers",
+  "packages/peal-stacks/stages/sites",
   "packages/peal-stacks/stages/telemetry",
   "packages/peal-stacks/tooling/app-images",
   "packages/peal-stacks/tooling/cli-image",

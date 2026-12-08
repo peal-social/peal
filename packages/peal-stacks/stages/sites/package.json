@@ -1,0 +1,33 @@
+{
+  "name": "peal-stacks-sites",
+  "private": true,
+  "description": "The Sites stack: Peal's public web properties on Cloudflare Workers (marketing site, docs with assistant, and edge PostHog site relay), one stage for sandbox and one for production.",
+  "homepage": "https://peal.social",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/peal-stacks/stages/sites"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.0",
+    "peal-stacks-account": "workspace:*",
+    "peal-stacks-environment": "workspace:*",
+    "peal-stacks-topology": "workspace:*"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.0",
+    "@types/node": "26.6.6",
+    "@varlock/proton-pass-plugin": "2.0.3",
+    "typescript": "7.0.2",
+    "varlock": "1.25.0"
+  }
+}

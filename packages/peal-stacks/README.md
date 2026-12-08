@@ -13,6 +13,7 @@ How Peal's infrastructure and servers run: production and the sandbox behind Clo
 | `stages/` | `stages/servers` | `peal-stacks-servers` | `Servers` | `sandbox`, `production` | `Cloudflare.state()` | Scaleway Dedibox, Hetzner sandbox VM, SSH baseline & firewall |
 | `stages/` | `stages/environment` | `peal-stacks-environment` | `Environment` | `sandbox`, `production` | `Cloudflare.state()` | Cloudflare Tunnels, Access apps, EU R2 buckets, Turnstile, `CliHost` |
 | `stages/` | `stages/telemetry` | `peal-stacks-telemetry` | `Telemetry` | `sandbox`, `production` | `Cloudflare.state()` | Axiom datasets, monitors, and dashboards |
+| `stages/` | `stages/sites` | `peal-stacks-sites` | `Sites` | `sandbox`, `production` | `Cloudflare.state()` | Cloudflare Workers (`peal-site`, `peal-docs`, `/pulse/site/e/` relay) & Zone Workers Routes |
 | `stages/` | `stages/app` | `peal-stacks-app` | `App` | `sandbox`, `production`, local | `Cloudflare.state()` / `.alchemy/` | Docker Swarm app stack (Postgres, API, runners, web, collector) |
 | `tooling/` | `tooling/dev` | `peal-stacks-dev` | `Dev` | local | `.alchemy/` | Local contributor services (Postgres, SeaweedFS, Mailpit, stripe-mock) |
 | `tooling/` | `tooling/app-images` | `peal-stacks-app-images` | `AppImages` | CI / local | `.alchemy/` | Prebuilt GHCR `peal-{api,runner,web}` images |
