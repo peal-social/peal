@@ -1,12 +1,26 @@
 import { DateTime, Effect, Option, Schema, Stream } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, Subscription, UiSchema } from "effect/ui";
+import type { View } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Bot, Check, Maximize2, Pencil, Plus, RefreshCw, Send, Star, Trash2, X } from "lucide";
+import {
+  Bot,
+  Check,
+  Maximize2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Send,
+  Sparkles,
+  Star,
+  Trash2,
+  X,
+} from "lucide";
 import { ApprovalId } from "peal-domain-agent/Approval/Approval.id";
 import { ConversationId } from "peal-domain-agent/Conversation/Conversation.id";
 import { MessageId } from "peal-domain-agent/Conversation/Message.id";
 import { deskId } from "peal-domain-agent/Desk.id";
+import { SkillId } from "peal-domain-agent/Skill/Skill";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { icon } from "peal-ui/effect/icon";
@@ -16,6 +30,7 @@ import {
   uiBadge,
   uiButton,
   uiCard,
+  uiCopyButton,
   uiInput,
   uiLinkButton,
   uiNativeSelect,
@@ -24,7 +39,18 @@ import {
 } from "peal-ui/effect/primitives";
 import { uiSidebarItem } from "peal-ui/effect/workspace/sidebar";
 import { uiSplitPane } from "peal-ui/effect/workspace/split-pane";
-import { timelineOf } from "#agent/timeline.ts";
+import { emptyDraft, messageIdFor, refusedFrom, sendingFrom, sentFrom } from "#agent/drafts.ts";
+import { ageOf, dayGroupsOf } from "#agent/history.ts";
+import { parseMarkdown } from "#agent/markdown.ts";
+import type { Block, Inline } from "#agent/markdown.ts";
+import {
+  offeredSkills,
+  pickSkill,
+  sentTextOf,
+  slashSkillsOf,
+  writtenTextOf,
+} from "#agent/skill-picker.ts";
+import { markdownOf, timelineOf } from "#agent/timeline.ts";
 import { noTranscript, readTranscript, TranscriptSchema } from "#agent/transcript.ts";
 import { AgentUI } from "#api/domain-ui.ts";
 import { AllocateIdCommand } from "#api/entity-ids.ts";
@@ -52,6 +78,15 @@ const AgentCommandError = Schema.Union([
   AgentUI.DeleteConversation.error,
 ]);
 
+const PickedSkillSchema = Schema.Struct({
+  name: Schema.String,
+  skillId: Schema.String,
+});
+
+const AgentEvent = UiSchema.TaggedEnum({
+  StartedChat: { chatId: Schema.String },
+});
+
 const AgentMsg = UiSchema.TaggedEnum({
   AllocatedConversation: { conversationId: Schema.String },
   AllocatedMessage: { conversationId: Schema.String, messageId: Schema.String },
@@ -60,10 +95,13 @@ const AgentMsg = UiSchema.TaggedEnum({
   ChangedPrompt: { value: Schema.String },
   ChangedRenameTitle: { value: Schema.String },
   ClickedApprove: { approvalId: Schema.String, digest: Schema.String },
+  ClickedCopyMarkdown: { text: Schema.String },
   ClickedDecline: { approvalId: Schema.String },
   ClickedDeleteConfirm: { conversationId: Schema.String },
   ClickedNewLocalChat: {},
+  ClickedPickSkill: { name: Schema.String, skillId: Schema.String },
   ClickedRefreshTranscript: {},
+  ClickedRemoveSkill: { skillId: Schema.String },
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryHistory: {},
   ClickedSelectLocalChat: { chatId: Schema.NullOr(Schema.String) },
@@ -71,6 +109,7 @@ const AgentMsg = UiSchema.TaggedEnum({
   ClosedDeleteConfirm: {},
   ConversationDeleted: { conversationId: Schema.String },
   ConversationUpdated: {},
+  CopiedMarkdown: {},
   Failed: { failure: AgentCommandError, step: AgentStep },
   OpenedDeleteConfirm: { conversationId: Schema.String },
   OpenedRename: { conversationId: Schema.String, currentTitle: Schema.String },
@@ -81,6 +120,116 @@ const AgentMsg = UiSchema.TaggedEnum({
   TranscriptFailed: {},
   TranscriptLoaded: { nowEpochMs: Schema.Number, transcript: TranscriptSchema },
 });
+
+const copyMarkdownCmd = Command.make(
+  "Agent/CopyMarkdown",
+  { args: Schema.Struct({ text: Schema.String }) },
+  ({ text }) =>
+    Effect.tryPromise(() => navigator.clipboard.writeText(text)).pipe(
+      Effect.as(AgentMsg.CopiedMarkdown()),
+      Effect.orElseSucceed(() => AgentMsg.CopiedMarkdown()),
+    ),
+);
+
+const renderInlines = <Msg>(
+  h: Html.H<Msg>,
+  inlines: readonly Inline[],
+  locale: "en" | "fr",
+  keyPrefix: string,
+): readonly View.Input<Msg, never>[] =>
+  inlines.map((node, index) => {
+    const key = `${keyPrefix}-${String(index)}`;
+
+    switch (node._tag) {
+      case "text":
+        return h.span.key(key).children(node.text);
+      case "break":
+        return h.br.key(key);
+      case "code":
+        return h.code
+          .key(key)
+          .class("rounded bg-surface-2 px-1 py-0.5 font-mono text-[12px] text-code-foreground")
+          .children(node.text);
+      case "strong":
+        return h.strong
+          .key(key)
+          .class("font-semibold")
+          .children(...renderInlines(h, node.children, locale, key));
+      case "em":
+        return h.em
+          .key(key)
+          .class("italic")
+          .children(...renderInlines(h, node.children, locale, key));
+      case "link":
+        return h.a
+          .key(key)
+          .attr("href", localizePath(node.href, locale))
+          .class("font-medium text-brand underline underline-offset-2")
+          .children(...renderInlines(h, node.children, locale, key));
+    }
+  });
+
+const renderMarkdownBlocks = <Msg>(
+  h: Html.H<Msg>,
+  source: string,
+  locale: "en" | "fr",
+): readonly View.Input<Msg, never>[] => {
+  const blocks: readonly Block[] = parseMarkdown(source);
+
+  return blocks.map((block, index) => {
+    const key = `md-${String(index)}`;
+
+    if (block._tag === "paragraph") {
+      return h.p
+        .key(key)
+        .class("text-ui leading-relaxed text-foreground")
+        .children(...renderInlines(h, block.children, locale, key));
+    }
+
+    const listTag = block.ordered ? h.ol : h.ul;
+
+    return listTag
+      .key(key)
+      .class(
+        block.ordered
+          ? "flex list-decimal flex-col gap-1 pl-5 text-ui leading-relaxed text-foreground"
+          : "flex list-disc flex-col gap-1 pl-5 text-ui leading-relaxed text-foreground",
+      )
+      .children(
+        ...block.items.map((item, itemIdx) =>
+          h.li
+            .key(`${key}-li-${String(itemIdx)}`)
+            .children(...renderInlines(h, item, locale, `${key}-li-${String(itemIdx)}`)),
+        ),
+      );
+  });
+};
+
+const localTimeZone = (): string => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch {
+    return "UTC";
+  }
+};
+
+const formatRelativeAge = (
+  then: DateTime.Utc,
+  now: DateTime.Utc,
+  locale: "en" | "fr",
+  justNowLabel: string,
+): string => {
+  const age = ageOf(then, now);
+
+  if (age.unit === "now") {
+    return justNowLabel;
+  }
+
+  return new Intl.RelativeTimeFormat(locale === "fr" ? "fr-FR" : "en-US", {
+    numeric: "auto",
+    style: "narrow",
+  }).format(age.value, age.unit);
+};
 
 const retryAgentHistoryCmd = Command.make(
   "Agent/RetryHistory",
@@ -124,10 +273,12 @@ const activeChatIdOf = (
 ): string | null => (props.compact === true ? model.localChatId : props.chatId);
 
 export const AgentPage = Html.component({
+  events: AgentEvent,
   message: AgentMsg,
   model: Schema.Struct({
     approvingId: Schema.NullOr(Schema.String),
     confirmDeleteId: Schema.NullOr(Schema.String),
+    copiedMarkdown: Schema.Boolean,
     failure: Schema.NullOr(
       Schema.Struct({
         error: AgentCommandError,
@@ -140,10 +291,14 @@ export const AgentPage = Html.component({
     pendingApprovalId: Schema.NullOr(Schema.String),
     pendingConversationId: Schema.NullOr(Schema.String),
     pendingMessageId: Schema.NullOr(Schema.String),
+    pendingSkills: Schema.Array(PickedSkillSchema),
     pendingText: Schema.NullOr(Schema.String),
+    pickedSkills: Schema.Array(PickedSkillSchema),
     prompt: Schema.String,
     renamingId: Schema.NullOr(Schema.String),
     renamingTitle: Schema.String,
+    retryMessageId: Schema.NullOr(Schema.String),
+    retryText: Schema.NullOr(Schema.String),
     sending: Schema.Boolean,
     transcript: TranscriptSchema,
     transcriptError: Schema.Boolean,
@@ -171,22 +326,39 @@ export const AgentPage = Html.component({
       }),
       query: AgentUI.History,
     },
+    personalSkills: {
+      args: ({ props }) => ({
+        key: deskId(WorkspaceId.make(props.workspaceId), UserId.make(props.userId)),
+      }),
+      query: AgentUI.PersonalSkills,
+    },
+    workspaceSkills: {
+      args: ({ props }) => ({
+        key: WorkspaceId.make(props.workspaceId),
+      }),
+      query: AgentUI.WorkspaceSkills,
+    },
   },
 }).make({
   init: ($) => ({
     approvingId: null,
     confirmDeleteId: null,
+    copiedMarkdown: false,
     failure: null,
     localChatId: $.props.chatId,
-    nowEpochMs: 0,
+    nowEpochMs: Date.now(),
     pendingApprovalDigest: null,
     pendingApprovalId: null,
     pendingConversationId: null,
     pendingMessageId: null,
+    pendingSkills: [],
     pendingText: null,
+    pickedSkills: [],
     prompt: "",
     renamingId: null,
     renamingTitle: "",
+    retryMessageId: null,
+    retryText: null,
     sending: false,
     transcript: noTranscript,
     transcriptError: false,
@@ -217,19 +389,37 @@ export const AgentPage = Html.component({
         ),
       ),
     AllocatedMessage: ($, { conversationId, messageId }) => {
-      const text = $.model.pendingText ?? $.model.prompt.trim();
+      const skills = $.model.pendingSkills;
+      const text = $.model.pendingText ?? sentTextOf($.model.prompt, skills);
 
       if (text === "") {
         return $.evolve({ sending: false });
       }
 
-      return $.evolve({ pendingConversationId: conversationId, pendingMessageId: messageId }).run(
+      const resolvedMessageId = messageIdFor(
+        {
+          ...emptyDraft,
+          retry:
+            $.model.retryMessageId !== null && $.model.retryText !== null
+              ? { messageId: $.model.retryMessageId, text: $.model.retryText }
+              : null,
+          skills,
+          text,
+        },
+        text,
+        () => messageId,
+      );
+
+      return $.evolve({
+        pendingConversationId: conversationId,
+        pendingMessageId: resolvedMessageId,
+      }).run(
         AgentUI.SendMessage.make({
           input: {
             conversationId: ConversationId.make(conversationId),
             files: [],
-            messageId: MessageId.make(messageId),
-            skillIds: [],
+            messageId: MessageId.make(resolvedMessageId),
+            skillIds: skills.map((s) => SkillId.make(s.skillId)),
             text,
             userId: UserId.make($.props.userId),
             workspaceId: WorkspaceId.make($.props.workspaceId),
@@ -279,6 +469,7 @@ export const AgentPage = Html.component({
         ),
       );
     },
+    ClickedCopyMarkdown: ($, { text }) => $.run(copyMarkdownCmd.make({ text })),
     ClickedDecline: ($, { approvalId }) => {
       const chatId = activeChatIdOf($.props, $.model);
 
@@ -318,10 +509,22 @@ export const AgentPage = Html.component({
       ),
     ClickedNewLocalChat: ($) =>
       $.evolve({
+        copiedMarkdown: false,
         failure: null,
         localChatId: null,
+        pickedSkills: [],
         transcript: noTranscript,
         transcriptError: false,
+      }),
+    ClickedPickSkill: ($, { name, skillId }) => {
+      const nextSkills = pickSkill($.model.pickedSkills, { name, skillId });
+      const nextPrompt = $.model.prompt.startsWith("/") ? "" : $.model.prompt;
+
+      return $.evolve({ pickedSkills: [...nextSkills], prompt: nextPrompt });
+    },
+    ClickedRemoveSkill: ($, { skillId }) =>
+      $.evolve({
+        pickedSkills: $.model.pickedSkills.filter((s) => s.skillId !== skillId),
       }),
     ClickedRefreshTranscript: ($) => {
       const chatId = activeChatIdOf($.props, $.model);
@@ -512,20 +715,61 @@ export const AgentPage = Html.component({
         : next;
     },
     ConversationUpdated: ($) => $.evolve({ failure: null, renamingId: null, renamingTitle: "" }),
-    Failed: ($, { failure, step }) =>
-      $.evolve({ approvingId: null, failure: { error: failure, step }, sending: false }),
+    CopiedMarkdown: ($) => $.evolve({ copiedMarkdown: true }),
+    Failed: ($, { failure, step }) => {
+      if (step === "send" && $.model.pendingMessageId !== null && $.model.pendingText !== null) {
+        const refusal =
+          failure._tag === "Unknown" || failure._tag === "TimedOut"
+            ? ({ _tag: "Unknown", commandId: $.model.pendingMessageId } as const)
+            : ({ _tag: "Refused", key: "generic" } as const);
+        const nextDraft = refusedFrom(
+          {
+            ...emptyDraft,
+            sending: $.model.sending,
+            skills: $.model.pickedSkills,
+            text: $.model.prompt,
+          },
+          { skills: $.model.pendingSkills, text: $.model.pendingText },
+          refusal,
+          $.model.pendingMessageId,
+        );
+
+        return $.evolve({
+          approvingId: null,
+          failure: { error: failure, step },
+          pickedSkills: [...nextDraft.skills],
+          prompt: nextDraft.text,
+          retryMessageId: nextDraft.retry?.messageId ?? null,
+          retryText: nextDraft.retry?.text ?? null,
+          sending: nextDraft.sending,
+        });
+      }
+
+      return $.evolve({ approvingId: null, failure: { error: failure, step }, sending: false });
+    },
     OpenedDeleteConfirm: ($, { conversationId }) => $.evolve({ confirmDeleteId: conversationId }),
     OpenedRename: ($, { conversationId, currentTitle }) =>
       $.evolve({ renamingId: conversationId, renamingTitle: currentTitle }),
     Sent: ($, { chatId }) => {
+      const nextDraft = sentFrom({
+        ...emptyDraft,
+        sending: $.model.sending,
+        skills: $.model.pickedSkills,
+        text: $.model.prompt,
+      });
       const base = $.evolve({
+        copiedMarkdown: false,
         failure: null,
         localChatId: $.props.compact === true ? chatId : $.model.localChatId,
         pendingConversationId: null,
         pendingMessageId: null,
+        pendingSkills: [],
         pendingText: null,
-        prompt: "",
-        sending: false,
+        pickedSkills: [...nextDraft.skills],
+        prompt: nextDraft.text,
+        retryMessageId: null,
+        retryText: null,
+        sending: nextDraft.sending,
       });
 
       const refreshCmd = loadTranscriptCmd.make({
@@ -534,7 +778,7 @@ export const AgentPage = Html.component({
       });
 
       return $.props.compact === true
-        ? base.run(refreshCmd)
+        ? base.emit(AgentEvent.StartedChat({ chatId })).run(refreshCmd)
         : base.run(
             Router.push(
               AppRoute,
@@ -555,15 +799,30 @@ export const AgentPage = Html.component({
         ),
       ),
     Submitted: ($) => {
-      const text = $.model.prompt.trim();
+      const skills = $.model.pickedSkills;
+      const text = sentTextOf($.model.prompt, skills);
       const chatId = activeChatIdOf($.props, $.model);
 
       if (text === "" || $.model.sending) {
         return $.model;
       }
 
+      const nextDraft = sendingFrom({
+        ...emptyDraft,
+        sending: $.model.sending,
+        skills,
+        text: $.model.prompt,
+      });
+
       if (chatId === null) {
-        return $.evolve({ failure: null, pendingText: text, sending: true }).run(
+        return $.evolve({
+          failure: null,
+          pendingSkills: [...skills],
+          pendingText: text,
+          pickedSkills: [...nextDraft.skills],
+          prompt: nextDraft.text,
+          sending: nextDraft.sending,
+        }).run(
           AllocateIdCommand.make({ prefix: "conv" }).pipe(
             Command.map((conversationId) => AgentMsg.AllocatedConversation({ conversationId })),
           ),
@@ -573,8 +832,11 @@ export const AgentPage = Html.component({
       return $.evolve({
         failure: null,
         pendingConversationId: chatId,
+        pendingSkills: [...skills],
         pendingText: text,
-        sending: true,
+        pickedSkills: [...nextDraft.skills],
+        prompt: nextDraft.text,
+        sending: nextDraft.sending,
       }).run(
         AllocateIdCommand.make({ prefix: "msg" }).pipe(
           Command.map((messageId) =>
@@ -637,33 +899,123 @@ export const AgentPage = Html.component({
         ? timelineOf(details, model.transcript, DateTime.makeUnsafe(model.nowEpochMs))
         : null;
 
-    const composerForm = h.form
-      .on("submit", () => AgentMsg.Submitted(), { preventDefault: true })
+    const allSkills = [
+      ...Option.match(AsyncResult.value(h.queries.personalSkills), {
+        onNone: () => [],
+        onSome: (snapshot) =>
+          Option.match(snapshot.state, {
+            onNone: () => [],
+            onSome: (s) => s.skills,
+          }),
+      }),
+      ...Option.match(AsyncResult.value(h.queries.workspaceSkills), {
+        onNone: () => [],
+        onSome: (snapshot) =>
+          Option.match(snapshot.state, {
+            onNone: () => [],
+            onSome: (s) => s.skills,
+          }),
+      }),
+    ];
+    const availableSkills = offeredSkills(allSkills, model.pickedSkills);
+    const slashQuery = model.prompt.startsWith("/") ? model.prompt.slice(1) : null;
+    const slashMenuSkills = slashQuery === null ? null : slashSkillsOf(slashQuery, availableSkills);
+    const canSubmit = sentTextOf(model.prompt, model.pickedSkills) !== "";
+
+    const composerForm = h.div
       .class(
         isCompact
-          ? "hairline rounded-card flex w-full items-center gap-2 bg-surface-2/60 p-1.5 pl-3 shadow-card transition-colors duration-150 focus-within:border-brand-focus"
-          : "hairline rounded-card mx-auto flex w-full max-w-178 items-center gap-2 bg-surface-2/60 p-2 pl-3.5 shadow-card transition-colors duration-150 focus-within:border-brand-focus",
+          ? "flex w-full flex-col gap-1.5"
+          : "mx-auto flex w-full max-w-178 flex-col gap-1.5",
       )
       .children(
-        uiInput(h, {
-          ariaLabel: tr.t("Agent.composerLabel"),
-          className:
-            "h-8 flex-1 border-0 bg-transparent px-0 text-[13px] shadow-none focus-visible:ring-0",
-          onUpdate: (value) => AgentMsg.ChangedPrompt({ value }),
-          placeholder: isCompact ? tr.t("Agent.panelPlaceholder") : tr.t("Agent.placeholder"),
-          type: "text",
-          value: model.prompt,
-        }),
-        uiButton(h, {
-          ariaLabel: tr.t("Agent.send"),
-          className: "size-6 shrink-0 p-0",
-          corners: "round",
-          disabled: model.sending || model.prompt.trim() === "",
-          size: "icon-xs",
-          type: "submit",
-          variant: "brand",
-        }).children(icon(h, Send, "size-3")),
+        model.pickedSkills.length > 0 &&
+          h.div
+            .attrs({ "aria-label": tr.t("Agent.add.skills"), role: "group" })
+            .class("flex flex-wrap items-center gap-1")
+            .children(
+              ...model.pickedSkills.map((skill) =>
+                h.span
+                  .key(skill.skillId)
+                  .class(
+                    "hairline inline-flex items-center gap-1 rounded-md bg-surface-2 px-2 py-0.5 text-xs text-foreground",
+                  )
+                  .children(
+                    icon(h, Sparkles, "size-3 text-brand"),
+                    skill.name,
+                    uiButton(h, {
+                      ariaLabel: tr.t("Agent.add.remove", { name: skill.name }),
+                      className: "size-4 p-0",
+                      onPress: AgentMsg.ClickedRemoveSkill({ skillId: skill.skillId }),
+                      size: "icon-xs",
+                      variant: "ghost",
+                    }).children(icon(h, X, "size-2.5")),
+                  ),
+              ),
+            ),
+        slashMenuSkills !== null &&
+          h.div
+            .class(
+              "hairline rounded-card flex max-h-44 flex-col gap-0.5 overflow-y-auto bg-popover p-1 shadow-card",
+            )
+            .children(
+              ...slashMenuSkills.map((skill) =>
+                uiButton(h, {
+                  className: "justify-start gap-2 text-xs",
+                  onPress: AgentMsg.ClickedPickSkill({
+                    name: skill.name,
+                    skillId: skill.skillId,
+                  }),
+                  size: "xs",
+                  variant: "ghost",
+                })
+                  .key(skill.skillId)
+                  .children(icon(h, Sparkles, "size-3 text-brand"), skill.name),
+              ),
+              uiLinkButton(h, {
+                className: "justify-start text-xs text-ink-tertiary",
+                href: localizePath(`/${ws}/settings/agent`, h.props.locale),
+                size: "xs",
+                variant: "ghost",
+              }).children(tr.t("Agent.add.createSkill")),
+            ),
+        h.form
+          .on("submit", () => AgentMsg.Submitted(), { preventDefault: true })
+          .class(
+            isCompact
+              ? "hairline rounded-card flex w-full items-center gap-2 bg-surface-2/60 p-1.5 pl-3 shadow-card transition-colors duration-150 focus-within:border-brand-focus"
+              : "hairline rounded-card flex w-full items-center gap-2 bg-surface-2/60 p-2 pl-3.5 shadow-card transition-colors duration-150 focus-within:border-brand-focus",
+          )
+          .children(
+            uiInput(h, {
+              ariaLabel: tr.t("Agent.composerLabel"),
+              className:
+                "h-8 flex-1 border-0 bg-transparent px-0 text-[13px] shadow-none focus-visible:ring-0",
+              onUpdate: (value) => AgentMsg.ChangedPrompt({ value }),
+              placeholder: isCompact ? tr.t("Agent.panelPlaceholder") : tr.t("Agent.placeholder"),
+              type: "text",
+              value: model.prompt,
+            }),
+            uiButton(h, {
+              ariaLabel: tr.t("Agent.send"),
+              className: "size-6 shrink-0 p-0",
+              corners: "round",
+              disabled: model.sending || !canSubmit,
+              size: "icon-xs",
+              type: "submit",
+              variant: "brand",
+            }).children(icon(h, Send, "size-3")),
+          ),
       );
+
+    const chatMarkdown =
+      timeline !== null
+        ? markdownOf(timeline.entries, {
+            agent: tr.t("WorkspaceShell.pages.agent"),
+            person: tr.t("Agent.you"),
+            title: activeTitle ?? tr.t("Agent.newChat"),
+          })
+        : null;
 
     const renderTranscriptAndApprovals = () =>
       h.div
@@ -680,12 +1032,23 @@ export const AgentPage = Html.component({
                 .class("truncate text-[13px] font-medium text-foreground")
                 .children(activeTitle ?? tr.t("Agent.newChat")),
             ),
-            uiButton(h, {
-              ariaLabel: tr.t("ChannelsPage.retry"),
-              onPress: AgentMsg.ClickedRefreshTranscript(),
-              size: "icon-xs",
-              variant: "ghost",
-            }).children(icon(h, RefreshCw, "size-3.5")),
+            h.div.class("flex shrink-0 items-center gap-1").children(
+              chatMarkdown !== null &&
+                timeline !== null &&
+                timeline.entries.length > 0 &&
+                uiCopyButton(h, {
+                  copied: model.copiedMarkdown,
+                  copiedLabel: tr.t("Agent.menu.copiedMarkdown"),
+                  label: tr.t("Agent.menu.copyMarkdown"),
+                  onCopy: AgentMsg.ClickedCopyMarkdown({ text: chatMarkdown }),
+                }),
+              uiButton(h, {
+                ariaLabel: tr.t("ChannelsPage.retry"),
+                onPress: AgentMsg.ClickedRefreshTranscript(),
+                size: "icon-xs",
+                variant: "ghost",
+              }).children(icon(h, RefreshCw, "size-3.5")),
+            ),
           ),
           model.transcriptError &&
             uiAlert(h, { description: tr.t("Agent.transcriptUnread"), variant: "destructive" }),
@@ -695,8 +1058,13 @@ export const AgentPage = Html.component({
               .attr("data-slot", "agent-transcript")
               .class("flex flex-col gap-3")
               .children(
-                ...timeline.entries.map((entry) =>
-                  h.div
+                ...timeline.entries.map((entry) => {
+                  const shownPersonText =
+                    entry._tag === "person"
+                      ? writtenTextOf({ skills: entry.skills, text: entry.text })
+                      : null;
+
+                  return h.div
                     .key(entry.key)
                     .class(
                       entry._tag === "person"
@@ -719,7 +1087,14 @@ export const AgentPage = Html.component({
                             .class("font-mono tabular-nums")
                             .children(formatEntryTime(entry.at, h.props.locale)),
                         ),
-                      h.p.class("whitespace-pre-wrap text-ui text-foreground").children(entry.text),
+                      entry._tag === "agent"
+                        ? h.div
+                            .class("flex flex-col gap-1.5")
+                            .children(...renderMarkdownBlocks(h, entry.text, h.props.locale))
+                        : shownPersonText !== null &&
+                            h.p
+                              .class("whitespace-pre-wrap text-ui text-foreground")
+                              .children(shownPersonText),
                       entry._tag === "person" &&
                         entry.skills.length > 0 &&
                         h.div
@@ -729,8 +1104,8 @@ export const AgentPage = Html.component({
                               uiBadge(h, skill.name, "outline").key(skill.skillId),
                             ),
                           ),
-                    ),
-                ),
+                    );
+                }),
               ),
           // Explicit user-approval cards (STRICT COMPLIANCE: AI suggestions are NEVER auto-applied)
           timeline !== null &&
@@ -967,8 +1342,11 @@ export const AgentPage = Html.component({
                     workspaceId: ws,
                   })
                 : uiSkeleton(h, "h-20 w-full"),
-            onSome: () =>
-              h.div.class("flex flex-col gap-0.5").children(
+            onSome: () => {
+              const nowUtc = DateTime.makeUnsafe(model.nowEpochMs);
+              const groups = dayGroupsOf(historyItems, nowUtc, localTimeZone());
+
+              return h.div.class("flex flex-col gap-2").children(
                 AsyncResult.isFailure(h.queries.history) &&
                   readFailureAlert(h, historyFailure, {
                     locale: h.props.locale,
@@ -976,92 +1354,123 @@ export const AgentPage = Html.component({
                     tr,
                     workspaceId: ws,
                   }),
-                ...historyItems.map((c) => {
-                  const title = c.title || tr.t("Agent.newChat");
-
-                  if (model.renamingId === c.conversationId) {
-                    return h.form
-                      .key(`rename-${c.conversationId}`)
-                      .on("submit", () => AgentMsg.SubmittedRename(), { preventDefault: true })
-                      .class("flex items-center gap-1 px-1 py-0.5")
-                      .children(
-                        uiInput(h, {
-                          ariaLabel: tr.t("Agent.menu.titleLabel"),
-                          className: "h-7 flex-1 text-xs",
-                          onUpdate: (value) => AgentMsg.ChangedRenameTitle({ value }),
-                          value: model.renamingTitle,
-                        }),
-                        uiButton(h, {
-                          ariaLabel: tr.t("Agent.menu.save"),
-                          size: "icon-xs",
-                          type: "submit",
-                          variant: "brand",
-                        }).children(icon(h, Check, "size-3")),
-                        uiButton(h, {
-                          ariaLabel: tr.t("Agent.menu.cancel"),
-                          onPress: AgentMsg.CanceledRename(),
-                          size: "icon-xs",
-                          variant: "ghost",
-                        }).children(icon(h, X, "size-3")),
-                      );
-                  }
+                ...groups.map((group) => {
+                  const groupHeading =
+                    group.day === "today"
+                      ? tr.t("Agent.dateLine", { day: "today", date: "", time: "" }).trim()
+                      : group.day === "yesterday"
+                        ? tr.t("Agent.dateLine", { day: "yesterday", date: "", time: "" }).trim()
+                        : new Intl.DateTimeFormat(h.props.locale === "fr" ? "fr-FR" : "en-US", {
+                            dateStyle: "medium",
+                          }).format(DateTime.toDateUtc(group.day));
 
                   return h.div
-                    .key(c.conversationId)
-                    .class("group/chat relative flex items-center")
+                    .key(group.key)
+                    .class("flex flex-col gap-0.5")
                     .children(
-                      h.div.class("min-w-0 flex-1").children(
-                        uiSidebarItem(h, {
-                          active: activeChatId === c.conversationId,
-                          href: localizePath(`/${ws}/agent/${c.conversationId}`, h.props.locale),
-                          ...(c.starred ? { icon: Star } : {}),
-                          label: title,
-                        }),
-                      ),
                       h.div
-                        .class(
-                          "flex shrink-0 items-center gap-0.5 pl-1 opacity-0 transition-opacity duration-150 group-hover/chat:opacity-100 group-focus-within/chat:opacity-100",
-                        )
-                        .children(
-                          uiButton(h, {
-                            ariaLabel: tr.t("Agent.menu.star"),
-                            className: "size-6",
-                            onPress: AgentMsg.ClickedStar({
-                              conversationId: c.conversationId,
-                              starred: !c.starred,
-                            }),
-                            size: "icon-xs",
-                            variant: "ghost",
-                          }).children(
-                            icon(
-                              h,
-                              Star,
-                              c.starred ? "size-3 text-warning" : "size-3 text-ink-tertiary",
+                        .class("px-2 pt-1 text-[11px] font-medium text-ink-tertiary")
+                        .children(groupHeading),
+                      ...group.chats.map((c) => {
+                        const title = c.title || tr.t("Agent.newChat");
+
+                        if (model.renamingId === c.conversationId) {
+                          return h.form
+                            .key(`rename-${c.conversationId}`)
+                            .on("submit", () => AgentMsg.SubmittedRename(), {
+                              preventDefault: true,
+                            })
+                            .class("flex items-center gap-1 px-1 py-0.5")
+                            .children(
+                              uiInput(h, {
+                                ariaLabel: tr.t("Agent.menu.titleLabel"),
+                                className: "h-7 flex-1 text-xs",
+                                onUpdate: (value) => AgentMsg.ChangedRenameTitle({ value }),
+                                value: model.renamingTitle,
+                              }),
+                              uiButton(h, {
+                                ariaLabel: tr.t("Agent.menu.save"),
+                                size: "icon-xs",
+                                type: "submit",
+                                variant: "brand",
+                              }).children(icon(h, Check, "size-3")),
+                              uiButton(h, {
+                                ariaLabel: tr.t("Agent.menu.cancel"),
+                                onPress: AgentMsg.CanceledRename(),
+                                size: "icon-xs",
+                                variant: "ghost",
+                              }).children(icon(h, X, "size-3")),
+                            );
+                        }
+
+                        return h.div
+                          .key(c.conversationId)
+                          .class("group/chat relative flex items-center")
+                          .children(
+                            h.div.class("min-w-0 flex-1").children(
+                              uiSidebarItem(h, {
+                                active: activeChatId === c.conversationId,
+                                badge: formatRelativeAge(
+                                  c.lastMessageAt,
+                                  nowUtc,
+                                  h.props.locale,
+                                  tr.t("Agent.justNow"),
+                                ),
+                                href: localizePath(
+                                  `/${ws}/agent/${c.conversationId}`,
+                                  h.props.locale,
+                                ),
+                                ...(c.starred ? { icon: Star } : {}),
+                                label: title,
+                              }),
                             ),
-                          ),
-                          uiButton(h, {
-                            ariaLabel: tr.t("Agent.menu.rename"),
-                            className: "size-6",
-                            onPress: AgentMsg.OpenedRename({
-                              conversationId: c.conversationId,
-                              currentTitle: title,
-                            }),
-                            size: "icon-xs",
-                            variant: "ghost",
-                          }).children(icon(h, Pencil, "size-3 text-ink-tertiary")),
-                          uiButton(h, {
-                            ariaLabel: tr.t("Agent.menu.delete"),
-                            className: "size-6",
-                            onPress: AgentMsg.OpenedDeleteConfirm({
-                              conversationId: c.conversationId,
-                            }),
-                            size: "icon-xs",
-                            variant: "ghost",
-                          }).children(icon(h, Trash2, "size-3 text-ink-tertiary")),
-                        ),
+                            h.div
+                              .class(
+                                "flex shrink-0 items-center gap-0.5 pl-1 opacity-0 transition-opacity duration-150 group-hover/chat:opacity-100 group-focus-within/chat:opacity-100",
+                              )
+                              .children(
+                                uiButton(h, {
+                                  ariaLabel: tr.t("Agent.menu.star"),
+                                  className: "size-6",
+                                  onPress: AgentMsg.ClickedStar({
+                                    conversationId: c.conversationId,
+                                    starred: !c.starred,
+                                  }),
+                                  size: "icon-xs",
+                                  variant: "ghost",
+                                }).children(
+                                  icon(
+                                    h,
+                                    Star,
+                                    c.starred ? "size-3 text-warning" : "size-3 text-ink-tertiary",
+                                  ),
+                                ),
+                                uiButton(h, {
+                                  ariaLabel: tr.t("Agent.menu.rename"),
+                                  className: "size-6",
+                                  onPress: AgentMsg.OpenedRename({
+                                    conversationId: c.conversationId,
+                                    currentTitle: title,
+                                  }),
+                                  size: "icon-xs",
+                                  variant: "ghost",
+                                }).children(icon(h, Pencil, "size-3 text-ink-tertiary")),
+                                uiButton(h, {
+                                  ariaLabel: tr.t("Agent.menu.delete"),
+                                  className: "size-6",
+                                  onPress: AgentMsg.OpenedDeleteConfirm({
+                                    conversationId: c.conversationId,
+                                  }),
+                                  size: "icon-xs",
+                                  variant: "ghost",
+                                }).children(icon(h, Trash2, "size-3 text-ink-tertiary")),
+                              ),
+                          );
+                      }),
                     );
                 }),
-              ),
+              );
+            },
           }),
         ),
       }),
