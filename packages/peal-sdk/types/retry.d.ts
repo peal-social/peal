@@ -7,17 +7,13 @@ export interface AttemptSettings {
     readonly timeoutMs: number;
     /**
      * Whether the call may be sent again after a failure the server may have
-     * acted on: a dropped connection, a timeout, or a 408 or 5xx answer.
+     * acted on: a dropped connection, a timeout, or a 408, 500, 502, 503 or
+     * 504 answer.
      */
     readonly replaySafe: boolean;
 }
 /** Records how a call is attempted, for the request the client built. */
 export declare const recordSettings: (request: Request, settings: AttemptSettings) => void;
-/**
- * The limit of the call's latest attempt when the client's own timer cut
- * it short, and the caller's signal did not fire.
- */
-export declare const clientTimeoutOf: (request: Request | undefined) => number | undefined;
 /** Whether a request of this method may be sent again by default. */
 export declare const isReplaySafeMethod: (method: string) => boolean;
 /**
@@ -50,6 +46,8 @@ export interface RetryingFetchOptions {
 /**
  * A fetch that sends each attempt with its own time limit and sends a
  * call again as `AttemptSettings` allow. The request it is given is never
- * read: each attempt sends a copy, so the caller can still read it.
+ * read: each attempt sends a copy, so the caller can still read it. The
+ * answer it returns has its body read already, so the limit and the
+ * retries cover the body too.
  */
 export declare const retryingFetch: (options: RetryingFetchOptions) => typeof globalThis.fetch;

@@ -18,10 +18,11 @@ declare module "./generated/core/types.gen.ts" {
         /** How long one attempt of this call may take, in milliseconds. */
         readonly timeoutMs?: number;
         /**
-         * Lets the client send this call again after a dropped connection, a
-         * timeout, or a 408 or 5xx answer, whatever its method. Set it only for
-         * an operation you know gives the same result when repeated under the
-         * same idempotency key.
+         * `true` lets the client send this call again after a dropped
+         * connection, a timeout, or a 408, 500, 502, 503 or 504 answer,
+         * whatever its method; `false` stops that for a GET, HEAD, OPTIONS or
+         * DELETE too. Set `true` only for an operation you know is harmless to
+         * run twice. A 429 that says when to come back is waited out either way.
          */
         readonly idempotent?: boolean;
     }
@@ -85,13 +86,16 @@ export interface PealOptions {
  * `requestId`) and `httpStatus`, a `PealConnectionError` when no answer
  * came, or a `PealTimeoutError` when it did not come in time.
  *
- * Each attempt may take `timeoutMs`. A call is sent again, up to
- * `maxRetries` times, after a 429 that says when to come back (60 seconds
- * at most). A GET, HEAD, OPTIONS, PUT or DELETE is also sent again after
- * a dropped connection, a timeout, or a 408, 500, 502, 503 or 504 answer;
- * a POST or a PATCH only when its `meta` sets `idempotent`. A call's
- * `meta` overrides `maxRetries` and `timeoutMs`. A call made with its own
- * `client` or `fetch` gets none of this.
+ * Each attempt may take `timeoutMs`, the answer's body included. A call
+ * is sent again, up to `maxRetries` times, after a 429 that says when to
+ * come back (60 seconds at most). A GET, HEAD, OPTIONS or DELETE is also
+ * sent again after a dropped connection, a timeout, or a 408, 500, 502,
+ * 503 or 504 answer; a PUT, POST or PATCH only when its `meta` sets
+ * `idempotent`. A call's `meta` overrides `maxRetries` and `timeoutMs`. A
+ * call made with its own `fetch` is sent once, with no time limit, and a
+ * failure to reach the server comes back as the error that fetch threw. A
+ * call made with its own `client` is that client's call in every respect:
+ * no key, no idempotency key, no hooks, no path check, no error classes.
  *
  * A POST sent without an `idempotency-key` gets a random one (a bulk
  * import excepted, whose `importKey` is its key), and every attempt sends

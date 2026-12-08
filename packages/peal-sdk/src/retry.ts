@@ -1,8 +1,8 @@
 // The fetch `createPeal`'s client sends each call through: it gives every
 // attempt a time limit, and sends a call again after a rate limit, or after
-// a dropped connection, a timeout or a 5xx answer when sending it again is
-// safe.
-import { sleepWithSignal } from "./abortable.ts";
+// a dropped connection, a timeout or a 408, 500, 502, 503 or 504 answer
+// when sending it again is safe.
+import { abortErrorOf, sleepWithSignal } from "./abortable.ts";
 import type { PealDebugEntry } from "./debug.ts";
 import { PealConnectionError } from "./peal-connection-error.ts";
 import { PealTimeoutError } from "./peal-timeout-error.ts";
@@ -15,21 +15,14 @@ export interface AttemptSettings {
   readonly timeoutMs: number;
   /**
    * Whether the call may be sent again after a failure the server may have
-   * acted on: a dropped connection, a timeout, or a 408 or 5xx answer.
+   * acted on: a dropped connection, a timeout, or a 408, 500, 502, 503 or
+   * 504 answer.
    */
   readonly replaySafe: boolean;
 }
 
 /** The settings of each call, recorded by the client's last request interceptor. */
 const settingsByRequest = new WeakMap<Request, AttemptSettings>();
-
-/** The timer of each call's latest attempt, and its limit. */
-interface AttemptTimer {
-  readonly signal: AbortSignal;
-  readonly timeoutMs: number;
-}
-
-const timerByRequest = new WeakMap<Request, AttemptTimer>();
 
 /** Records how a call is attempted, for the request the client built. */
 export const recordSettings = (
@@ -40,23 +33,12 @@ export const recordSettings = (
 };
 
 /**
- * The limit of the call's latest attempt when the client's own timer cut
- * it short, and the caller's signal did not fire.
+ * Methods the client sends again by default. HTTP defines PUT as safe to
+ * send twice, but some of Peal's PUTs act again when repeated (an ads
+ * budget is reserved again, a post edit is announced again), so a PUT is
+ * sent again only when its `meta` sets `idempotent`.
  */
-export const clientTimeoutOf = (
-  request: Request | undefined
-): number | undefined => {
-  const timer = request === undefined ? undefined : timerByRequest.get(request);
-
-  return timer !== undefined &&
-    timer.signal.aborted &&
-    request?.signal.aborted === false
-    ? timer.timeoutMs
-    : undefined;
-};
-
-/** Methods HTTP defines as safe to send twice. */
-const replaySafeMethods = new Set(["GET", "HEAD", "OPTIONS", "PUT", "DELETE"]);
+const replaySafeMethods = new Set(["GET", "HEAD", "OPTIONS", "DELETE"]);
 
 /** Whether a request of this method may be sent again by default. */
 export const isReplaySafeMethod = (method: string): boolean =>
@@ -148,10 +130,45 @@ const discard = async (response: Response): Promise<void> => {
   }
 };
 
+/** Statuses whose answer cannot carry a body. */
+const nullBodyStatuses = new Set([101, 204, 205, 304]);
+
+/** An attempt's outcome: an answer, or what failed. */
+type Outcome = { readonly response: Response } | { readonly error: Error };
+
+/**
+ * The answer with its body read, so a connection that drops or a limit
+ * that fires while the body comes in fails the attempt itself.
+ */
+const readWhole = async (response: Response): Promise<Outcome> => {
+  try {
+    const body = nullBodyStatuses.has(response.status)
+      ? null
+      : await response.arrayBuffer();
+
+    return {
+      response: new Response(body, {
+        headers: response.headers,
+        status: response.status,
+        statusText: response.statusText,
+      }),
+    };
+  } catch (error) {
+    return {
+      error:
+        error instanceof Error
+          ? error
+          : new Error("The body could not be read.", { cause: error }),
+    };
+  }
+};
+
 /**
  * A fetch that sends each attempt with its own time limit and sends a
  * call again as `AttemptSettings` allow. The request it is given is never
- * read: each attempt sends a copy, so the caller can still read it.
+ * read: each attempt sends a copy, so the caller can still read it. The
+ * answer it returns has its body read already, so the limit and the
+ * retries cover the body too.
  */
 export const retryingFetch = (
   options: RetryingFetchOptions
@@ -161,9 +178,7 @@ export const retryingFetch = (
   const now = options.now ?? Date.now;
 
   /** One attempt's answer, or what its fetch rejected with. */
-  const sendOnce = async (
-    request: Request
-  ): Promise<{ readonly response: Response } | { readonly error: Error }> => {
+  const sendOnce = async (request: Request): Promise<Outcome> => {
     try {
       return { response: await (options.fetch ?? globalThis.fetch)(request) };
     } catch (error) {
@@ -184,22 +199,23 @@ export const retryingFetch = (
     const caller = original.signal;
 
     const timer = Number.isFinite(settings.timeoutMs)
-      ? AbortSignal.timeout(settings.timeoutMs)
+      ? new AbortController()
       : undefined;
 
-    if (timer !== undefined) {
-      timerByRequest.set(original, {
-        signal: timer,
-        timeoutMs: settings.timeoutMs,
-      });
-    }
+    const clock =
+      timer === undefined
+        ? undefined
+        : setTimeout(() => {
+            timer.abort(
+              new DOMException("The attempt timed out.", "TimeoutError")
+            );
+          }, settings.timeoutMs);
 
     const signal =
-      timer === undefined ? caller : AbortSignal.any([caller, timer]);
+      timer === undefined ? caller : AbortSignal.any([caller, timer.signal]);
 
     const last = retry >= settings.maxRetries;
     const started = now();
-    const sent = await sendOnce(new Request(original.clone(), { signal }));
 
     /** Tells `debug` about this attempt, and when the next one goes. */
     const reported = (
@@ -216,55 +232,69 @@ export const retryingFetch = (
       });
     };
 
-    if ("error" in sent) {
-      // The caller's own signal: no retry, and its reason as it is.
-      if (caller.aborted) {
-        reported({ error: sent.error.name }, undefined);
+    let sent = await sendOnce(new Request(original.clone(), { signal }));
 
-        throw sent.error;
+    if ("response" in sent) {
+      const wait = last
+        ? undefined
+        : waitAfter(sent.response, settings, retry + 1, {
+            now: now(),
+            random: random(),
+          });
+
+      if (wait !== undefined) {
+        clearTimeout(clock);
+        reported(
+          {
+            requestId: sent.response.headers.get("x-request-id") ?? undefined,
+            status: sent.response.status,
+          },
+          wait
+        );
+        await discard(sent.response);
+        await sleep(wait, caller);
+
+        return await attempt(original, settings, retry + 1);
       }
 
-      const failure =
-        timer?.aborted === true
-          ? new PealTimeoutError(original, settings.timeoutMs, sent.error)
-          : new PealConnectionError(original, sent.error);
-
-      const wait =
-        last || !settings.replaySafe
-          ? undefined
-          : backoffMs(retry + 1, random());
-
-      reported({ error: sent.error.name }, wait);
-
-      if (wait === undefined) {
-        throw failure;
-      }
-
-      await sleep(wait, caller);
-
-      return await attempt(original, settings, retry + 1);
+      sent = await readWhole(sent.response);
     }
 
-    const wait = last
-      ? undefined
-      : waitAfter(sent.response, settings, retry + 1, {
-          now: now(),
-          random: random(),
-        });
+    clearTimeout(clock);
 
-    reported(
-      {
-        requestId: sent.response.headers.get("x-request-id") ?? undefined,
-        status: sent.response.status,
-      },
-      wait
-    );
+    if ("response" in sent) {
+      reported(
+        {
+          requestId: sent.response.headers.get("x-request-id") ?? undefined,
+          status: sent.response.status,
+        },
+        undefined
+      );
 
-    if (wait === undefined) {
       return sent.response;
     }
 
-    await discard(sent.response);
+    // The caller's own signal: no retry, and its reason.
+    if (caller.aborted) {
+      reported({ error: sent.error.name }, undefined);
+
+      throw abortErrorOf(caller);
+    }
+
+    const failure =
+      timer?.signal.aborted === true
+        ? new PealTimeoutError(original, settings.timeoutMs, sent.error)
+        : new PealConnectionError(original, sent.error);
+
+    const wait =
+      last || !settings.replaySafe ? undefined : backoffMs(retry + 1, random());
+
+    reported({ error: sent.error.name }, wait);
+
+    if (wait === undefined) {
+      throw failure;
+    }
+
     await sleep(wait, caller);
 
     return await attempt(original, settings, retry + 1);

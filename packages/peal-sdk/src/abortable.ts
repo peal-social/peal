@@ -1,13 +1,26 @@
 // Waiting that an `AbortSignal` can cut short, shared by the client's
 // retries and `waitForMedia`.
 
-/** What an aborted signal rejects with: its reason when it is an `Error`. */
+/**
+ * What an aborted signal rejects with: its reason when it is an `Error`,
+ * otherwise an `AbortError` whose `cause` is the reason.
+ */
 export const abortErrorOf = (signal: AbortSignal): Error => {
-  if (signal.reason instanceof Error) {
-    return signal.reason;
+  const reason: unknown = signal.reason;
+
+  if (reason instanceof Error) {
+    return reason;
   }
 
-  return new DOMException("The operation was aborted.", "AbortError");
+  const error = new DOMException("The operation was aborted.", "AbortError");
+
+  Object.defineProperty(error, "cause", {
+    configurable: true,
+    value: reason,
+    writable: true,
+  });
+
+  return error;
 };
 
 /** Waits `ms` milliseconds, or rejects as soon as `signal` is aborted. */

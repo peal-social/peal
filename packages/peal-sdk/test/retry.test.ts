@@ -17,7 +17,7 @@ import type { Peal as PublishedPeal } from "../types/index.d.ts";
 // attempt. Waits are recorded, not slept, or come from `retry-after: 0`.
 
 /** One scripted answer: a response, a rejection, or no answer until aborted. */
-type Step = Response | Error | "hang" | "endless-body";
+type Step = Response | Error | "dropped-body" | "endless-body" | "hang";
 
 // A fetch that answers each attempt with the next step of a script (the
 // last one again once the script runs out) and records what it is sent.
@@ -54,11 +54,27 @@ const scripted = (...steps: readonly Step[]) => {
       });
     }
 
+    if (step === "dropped-body") {
+      // Headers, then a connection that drops while the body is read.
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          controller.error(new TypeError("terminated"));
+        },
+      });
+
+      return new Response(body, {
+        headers: { "content-type": "application/json" },
+        status: 201,
+      });
+    }
+
     if (step instanceof Error) {
       throw step;
     }
 
-    return step;
+    // The client reads each answer's body, so the last step, which may be
+    // answered again, is answered as a copy.
+    return step === steps.at(-1) ? step.clone() : step;
   };
 
   // Bun's `typeof fetch` adds `preconnect`: the global one is attached.
@@ -184,12 +200,15 @@ describe("retryingFetch", () => {
     expect(sent).toHaveLength(2);
   });
 
-  it("sends a PUT again after a 502", async () => {
+  it("sends a PUT once after a 502", async () => {
     const { fetch, sent } = direct([answer(502), ok()]);
 
-    await fetch(new Request(url, { body: "{}", method: "PUT" }));
+    const response = await fetch(
+      new Request(url, { body: "{}", method: "PUT" })
+    );
 
-    expect(sent).toHaveLength(2);
+    expect(response.status).toBe(502);
+    expect(sent).toHaveLength(1);
   });
 
   it("sends a POST or a PATCH once on a 408 or a 5xx", async () => {
@@ -321,6 +340,50 @@ describe("retryingFetch", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("gives back a caller's reason that is not an Error as an AbortError's cause, in an attempt and in a wait", async () => {
+    const during = new AbortController();
+    const inAttempt = direct(["hang"]);
+
+    const pending = inAttempt.fetch(
+      new Request(url, { signal: during.signal })
+    );
+
+    during.abort("synthetic-stop");
+    const fromAttempt = await rejectionOf(pending);
+
+    const between = new AbortController();
+    const script = scripted(answer(503), ok());
+
+    const fetch = retryingFetch({
+      defaults: { maxRetries: 2, timeoutMs: 60_000 },
+      fetch: script.fetch,
+      sleep: async (ms, signal) => {
+        between.abort("synthetic-stop");
+        await sleepWithSignal(ms, signal);
+      },
+    });
+
+    const fromWait = await rejectionOf(
+      fetch(new Request(url, { signal: between.signal }))
+    );
+
+    for (const failure of [fromAttempt, fromWait]) {
+      expect(failure.name).toBe("AbortError");
+      expect(failure.cause).toBe("synthetic-stop");
+    }
+  });
+
+  it("gives back a caller's Error reason as it is, in an attempt", async () => {
+    const controller = new AbortController();
+    const reason = new Error("synthetic stop");
+    const { fetch } = direct(["hang"]);
+
+    const pending = fetch(new Request(url, { signal: controller.signal }));
+    controller.abort(reason);
+
+    expect(await rejectionOf(pending)).toBe(reason);
+  });
+
   it("gives back the caller's abort as it is, after one attempt", async () => {
     const controller = new AbortController();
     const { fetch, sent } = direct(["hang"]);
@@ -358,7 +421,7 @@ describe("retryingFetch", () => {
 
   it("leaves the request it is given unread", async () => {
     const { fetch } = direct([answer(500), ok()]);
-    const request = new Request(url, { body: '{"a":1}', method: "PUT" });
+    const request = new Request(url, { body: '{"a":1}', method: "DELETE" });
 
     await fetch(request);
 
@@ -536,14 +599,64 @@ describe("createPeal's retries", () => {
     expect(sent).toHaveLength(1);
   });
 
-  it("times out an answer whose body stalls, without sending again", async () => {
+  it("times out a GET whose answer's body stalls, and sends it again", async () => {
     const { peal, sent } = pealOver(["endless-body"]);
 
     const { error } = await peal.workspace.get({ meta: { timeoutMs: 20 } });
 
     expect(error).toBeInstanceOf(PealTimeoutError);
     expect(error instanceof PealTimeoutError && error.timeoutMs).toBe(20);
+    expect(sent).toHaveLength(3);
+  });
+
+  it("sends a GET again when the connection drops while its body is read", async () => {
+    const { peal, sent } = pealOver(["dropped-body", ok()]);
+
+    const { data } = await peal.workspace.get();
+
+    expect(data).toStrictEqual({ id: "synthetic" });
+    expect(sent).toHaveLength(2);
+  });
+
+  it("throws a POST whose body dropped as a PealConnectionError carrying its key, sent once", async () => {
+    const { peal, sent } = pealOver(["dropped-body", ok()]);
+
+    let failure: unknown;
+
+    try {
+      await peal.posts.create({ body: post, throwOnError: true });
+    } catch (error) {
+      failure = error;
+    }
+
+    expect(failure).toBeInstanceOf(PealConnectionError);
+    expect(
+      failure instanceof PealConnectionError &&
+        failure.request?.headers.get("idempotency-key")
+    ).toBe(sent[0]?.headers.get("idempotency-key"));
     expect(sent).toHaveLength(1);
+  });
+
+  it("sends a PUT again only when its meta sets idempotent, and a DELETE set to false once", async () => {
+    const plain = pealOver([answer(503, "0"), ok()]);
+    const marked = pealOver([answer(503, "0"), ok()]);
+    const refused = pealOver([answer(503, "0"), ok()]);
+
+    const tagging = {
+      body: { tagIds: ["tag_synthetic"] },
+      path: { postId: "post_synthetic" },
+    };
+
+    await plain.peal.posts.tag(tagging);
+    await marked.peal.posts.tag({ ...tagging, meta: { idempotent: true } });
+    await refused.peal.tags.remove({
+      meta: { idempotent: false },
+      path: { tagId: "tag_synthetic" },
+    });
+
+    expect(plain.sent).toHaveLength(1);
+    expect(marked.sent).toHaveLength(2);
+    expect(refused.sent).toHaveLength(1);
   });
 
   it("gives back the caller's own timeout as its reason, when it fires during the attempt", async () => {
