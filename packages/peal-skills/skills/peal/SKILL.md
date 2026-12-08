@@ -273,8 +273,8 @@ any text of 1 to 255 characters.
 - While the first request still runs, the same one is refused
   (`idempotency_key_in_use`, 409). Wait `Retry-After`, then send it again
   with the same key.
-- The same key with another request is refused (`idempotency_key_reused`),
-  and makes nothing.
+- The same key with another request within 30 days is refused
+  (`idempotency_key_reused`), and makes nothing.
 
 Derive the key from the task, such as a hash of the user's request and the
 day, so a second run of the same task sends the same key. After a timeout,

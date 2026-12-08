@@ -4,7 +4,7 @@ What changed in each release of Peal's agent skill, plugin manifests, and MCP Re
 
 ## 0.2.3
 
-- The guide's idempotency section says what the API now does with a repeated key: within 24 hours of a success, the same request gets its first answer back; after that, a post made or edited under the key still applies once within 30 days, and other changes may apply again. It also names `idempotency_key_in_use` (409), which asks to wait `Retry-After` and send again with the same key.
+- The guide's idempotency section says what the API now does with a repeated key: within 24 hours of a success, the same request gets its first answer back; after that, a post made or edited under the key still applies once within 30 days, and other changes may apply again. It also names `idempotency_key_in_use` (409), which asks to wait `Retry-After` and send again with the same key, and says a key reused with another request is refused for 30 days.
 - The skill and the plugin manifests stay under Apache-2.0 while the rest of Peal moves to AGPL-3.0-only.
 
 ## 0.2.2
