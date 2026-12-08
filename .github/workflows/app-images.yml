@@ -8,7 +8,7 @@ name: App Images
 #
 # Built and pushed through the Alchemy App images stack
 # (packages/peal-stacks/tooling/app-images), reusing Alchemy's exact PealApi and
-# Effect Cluster runner bundles alongside packages/peal-docker/web.Dockerfile.
+# Effect Cluster runner bundles alongside packages/peal-stacks/stages/app/docker/web.Dockerfile.
 on:
   push:
     branches: [main]
@@ -19,8 +19,8 @@ on:
       - patches/**
       - packages/peal-ai/**
       - packages/peal-contract/**
-      - packages/peal-docker/runtime.Dockerfile
-      - packages/peal-docker/web.Dockerfile
+      - packages/peal-stacks/stages/app/docker/runtime.Dockerfile
+      - packages/peal-stacks/stages/app/docker/web.Dockerfile
       - packages/peal-domain/**
       - packages/peal-emails/**
       - packages/peal-mcp/**

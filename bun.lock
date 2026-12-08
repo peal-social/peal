@@ -115,15 +115,6 @@
         "typescript": "7.0.2",
       },
     },
-    "packages/peal-docker": {
-      "name": "peal-docker",
-      "devDependencies": {
-        "@types/bun": "1.4.5",
-        "effect": "4.2.0",
-        "typescript": "7.0.2",
-        "vitest": "5.1.1",
-      },
-    },
     "packages/peal-docs": {
       "name": "peal-docs",
       "dependencies": {
@@ -3922,8 +3913,6 @@
     "peal-cli": ["peal-cli@workspace:packages/peal-cli"],
 
     "peal-contract": ["peal-contract@workspace:packages/peal-contract"],
-
-    "peal-docker": ["peal-docker@workspace:packages/peal-docker"],
 
     "peal-docs": ["peal-docs@workspace:packages/peal-docs"],
 

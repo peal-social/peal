@@ -9,15 +9,13 @@
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { describe, expect, it } from "@effect/vitest";
+import * as Schema from "effect/Schema";
+import { findRepositoryRoot } from "peal-stacks-topology";
 
-import { Schema } from "effect";
-import { describe, expect, it } from "vitest";
+const root = findRepositoryRoot();
 
-const root = path.join(import.meta.dirname, "..", "..", "..");
-
-const DependenciesSchema = Schema.optional(
-  Schema.Record(Schema.String, Schema.String)
-);
+const DependenciesSchema = Schema.optional(Schema.Record(Schema.String, Schema.String));
 
 const LockfileSchema = Schema.Struct({
   workspaces: Schema.Record(
@@ -28,18 +26,16 @@ const LockfileSchema = Schema.Struct({
       devDependencies: DependenciesSchema,
       optionalDependencies: DependenciesSchema,
       peerDependencies: DependenciesSchema,
-    })
+    }),
   ),
 });
 
 // `bun.lock` is JSON with trailing commas.
-const lockfile = Schema.decodeUnknownSync(
-  Schema.fromJsonString(LockfileSchema)
-)(
+const lockfile = Schema.decodeSync(Schema.fromJsonString(LockfileSchema))(
   readFileSync(path.join(root, "bun.lock"), "utf-8").replaceAll(
     /,(?<close>\s*[\]}])/gu,
-    "$<close>"
-  )
+    "$<close>",
+  ),
 );
 
 /** Every workspace the lockfile names, by name: its folder and the workspace packages it names. */
@@ -57,7 +53,7 @@ const workspace = new Map(
         .filter(([, version]) => version.startsWith("workspace:"))
         .map(([name]) => name),
     },
-  ])
+  ]),
 );
 
 const rootName = lockfile.workspaces[""]?.name ?? "";
@@ -83,7 +79,7 @@ const foldersOf = (names: readonly string[]): string[] => {
 };
 
 const dockerfileOf = (file: string): string =>
-  readFileSync(path.join(import.meta.dirname, "..", file), "utf-8");
+  readFileSync(path.join(import.meta.dirname, "..", "docker", file), "utf-8");
 
 const instructionsOf = (dockerfile: string, keyword: string): string[] =>
   dockerfile
@@ -92,50 +88,44 @@ const instructionsOf = (dockerfile: string, keyword: string): string[] =>
     .filter((line) => line.startsWith(`${keyword} `))
     .map((line) => line.slice(keyword.length + 1).trim());
 
-describe.each([
-  "web.Dockerfile",
-  "static.Dockerfile",
-  "docs.Dockerfile",
-  "blog.Dockerfile",
-])("%s", (file) => {
-  const dockerfile = dockerfileOf(file);
+describe.each(["web.Dockerfile", "static.Dockerfile", "docs.Dockerfile", "blog.Dockerfile"])(
+  "%s",
+  (file) => {
+    const dockerfile = dockerfileOf(file);
 
-  const installs = instructionsOf(dockerfile, "RUN").filter((run) =>
-    run.includes("bun install")
-  );
+    const installs = instructionsOf(dockerfile, "RUN").filter((run) => run.includes("bun install"));
 
-  const filtered = [
-    ...new Set(
-      installs.flatMap((run) =>
-        [...run.matchAll(/--filter (?<name>\S+)/gu)].flatMap(
-          (match) => match.groups?.["name"] ?? []
-        )
-      )
-    ),
-  ];
+    const filtered = [
+      ...new Set(
+        installs.flatMap((run) =>
+          [...run.matchAll(/--filter (?<name>\S+)/gu)].flatMap(
+            (match) => match.groups?.["name"] ?? [],
+          ),
+        ),
+      ),
+    ];
 
-  const copies = instructionsOf(dockerfile, "COPY");
+    const copies = instructionsOf(dockerfile, "COPY");
 
-  const times = (copy: string): number =>
-    copies.filter((other) => other === copy).length;
+    const times = (copy: string): number => copies.filter((other) => other === copy).length;
 
-  it("names workspaces the lockfile has", () => {
-    expect(workspace.has(rootName)).toBeTruthy();
-    expect(filtered.filter((name) => !workspace.has(name))).toStrictEqual([]);
-  });
+    it("names workspaces the lockfile has", () => {
+      expect(workspace.has(rootName)).toBeTruthy();
+      expect(filtered.filter((name) => !workspace.has(name))).toStrictEqual([]);
+    });
 
-  it("copies the manifest of every workspace package the root and its filters install, before each install", () => {
-    expect(
-      foldersOf([rootName, ...filtered]).filter(
-        (folder) =>
-          times(`${folder}/package.json ${folder}/`) !== installs.length
-      )
-    ).toStrictEqual([]);
-  });
+    it("copies the manifest of every workspace package the root and its filters install, before each install", () => {
+      expect(
+        foldersOf([rootName, ...filtered]).filter(
+          (folder) => times(`${folder}/package.json ${folder}/`) !== installs.length,
+        ),
+      ).toStrictEqual([]);
+    });
 
-  it("copies the sources of every workspace package it builds, once", () => {
-    expect(
-      foldersOf(filtered).filter((folder) => times(`${folder} ${folder}`) !== 1)
-    ).toStrictEqual([]);
-  });
-});
+    it("copies the sources of every workspace package it builds, once", () => {
+      expect(
+        foldersOf(filtered).filter((folder) => times(`${folder} ${folder}`) !== 1),
+      ).toStrictEqual([]);
+    });
+  },
+);

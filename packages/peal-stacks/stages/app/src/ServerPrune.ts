@@ -106,7 +106,7 @@ export const ServerPrune = (after: ReadonlyArray<Output.Output<unknown>>) =>
         TARGET: engine.context.name,
         KEEP_CACHE: keptBuildCache,
         OWN_REPOSITORIES: ownRepositories(stack.name),
-        TASK_HISTORY_LIMIT: settings.kind === "local" || settings.kind === "self-host" ? "" : "2",
+        TASK_HISTORY_LIMIT: settings.kind === "local" ? "" : "2",
         // Orders the prune after what it names; the value itself is unused.
         AFTER: Output.map(Output.all(...after), (done) => `${done.length}`),
       },

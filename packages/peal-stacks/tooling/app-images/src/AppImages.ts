@@ -63,7 +63,7 @@ export const appImages = (settings: AppImagesSettings) =>
       name: appImageNames.web,
       tag: settings.version,
       context: contexts.webDir,
-      dockerfile: "packages/peal-docker/web.Dockerfile",
+      dockerfile: "packages/peal-stacks/stages/app/docker/web.Dockerfile",
     });
 
     const latest = settings.tagLatest
@@ -87,7 +87,7 @@ export const appImages = (settings: AppImagesSettings) =>
             name: appImageNames.web,
             tag: "latest",
             context: contexts.webDir,
-            dockerfile: "packages/peal-docker/web.Dockerfile",
+            dockerfile: "packages/peal-stacks/stages/app/docker/web.Dockerfile",
           })).imageRef,
         }
       : undefined;

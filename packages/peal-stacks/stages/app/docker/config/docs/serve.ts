@@ -64,9 +64,7 @@ const groupsOf = (address: string): number[] => {
   const dotted = /(?<v4>\d+\.\d+\.\d+\.\d+)$/u.exec(address)?.groups?.["v4"];
 
   const hex =
-    dotted === undefined
-      ? address
-      : `${address.slice(0, -dotted.length)}${hexOfDotted(dotted)}`;
+    dotted === undefined ? address : `${address.slice(0, -dotted.length)}${hexOfDotted(dotted)}`;
 
   const [head = "", tail] = hex.split("::");
   const before = groupsIn(head);
@@ -102,10 +100,7 @@ export const readerAddressOf = (address: string): string | undefined => {
   const groups = groupsOf(bare.toLowerCase());
 
   // ::ffff:0:0/96 carries an IPv4 address.
-  if (
-    groups.slice(0, 5).every((group) => group === 0) &&
-    groups[5] === 0xff_ff
-  ) {
+  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xff_ff) {
     return groups
       .slice(6)
       .flatMap((group) => [Math.floor(group / byte), group % byte])
@@ -139,9 +134,7 @@ const forwardReader = (request: IncomingMessage): void => {
   }
 };
 
-const docsHistogramBounds = [
-  0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10,
-] as const;
+const docsHistogramBounds = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10] as const;
 
 const docsOtlpEndpoint = (): string | undefined => {
   const raw = process.env["OTEL_EXPORTER_OTLP_ENDPOINT"]?.trim();
@@ -180,9 +173,7 @@ const normalizeDocsRoute = (rawUrl: string | undefined): string => {
 
 interface DocsOtlpAttribute {
   readonly key: string;
-  readonly value:
-    | { readonly stringValue: string }
-    | { readonly intValue: string };
+  readonly value: { readonly stringValue: string } | { readonly intValue: string };
 }
 
 interface DocsOtlpResource {
@@ -286,7 +277,7 @@ const docsResource = (): DocsOtlpResource => ({
 const docsAttrsOf = (
   method: string,
   route: string,
-  status: number
+  status: number,
 ): readonly DocsOtlpAttribute[] => [
   { key: "http.request.method", value: { stringValue: method } },
   { key: "http.route", value: { stringValue: route } },
@@ -296,7 +287,7 @@ const docsAttrsOf = (
 
 const postDocsOtlp = (
   suffix: string,
-  payload: DocsOtlpMetricsPayload | DocsOtlpLogsPayload
+  payload: DocsOtlpMetricsPayload | DocsOtlpLogsPayload,
 ): void => {
   const endpoint = docsOtlpEndpoint();
 
@@ -374,12 +365,7 @@ const ensureDocsFlushTimer = (): void => {
   }
 };
 
-const incrementDocsCounter = (
-  key: string,
-  method: string,
-  route: string,
-  status: number
-): void => {
+const incrementDocsCounter = (key: string, method: string, route: string, status: number): void => {
   const counter = docsCounters.get(key);
 
   if (counter !== undefined) {
@@ -402,7 +388,7 @@ const getOrCreateDocsHistogram = (
   key: string,
   method: string,
   route: string,
-  status: number
+  status: number,
 ): DocsHistogram | null => {
   const existing = docsHistograms.get(key);
 
@@ -433,7 +419,7 @@ const observeDocsHistogram = (
   method: string,
   route: string,
   status: number,
-  seconds: number
+  seconds: number,
 ): void => {
   const hist = getOrCreateDocsHistogram(key, method, route, status);
 
@@ -450,11 +436,7 @@ const observeDocsHistogram = (
   hist.buckets[target] = (hist.buckets[target] ?? 0) + 1;
 };
 
-const reportDocsServerError = (
-  method: string,
-  route: string,
-  status: number
-): void => {
+const reportDocsServerError = (method: string, route: string, status: number): void => {
   postDocsOtlp("/v1/logs", {
     resourceLogs: [
       {
@@ -484,7 +466,7 @@ const recordDocsRequest = (
   method: string,
   route: string,
   status: number,
-  durationMs: number
+  durationMs: number,
 ): void => {
   if (docsOtlpEndpoint() === undefined) {
     return;
@@ -503,9 +485,7 @@ const recordDocsRequest = (
   }
 };
 
-const normalizeAcceptHeader = (
-  accept: string | string[] | undefined
-): string | undefined => {
+const normalizeAcceptHeader = (accept: string | string[] | undefined): string | undefined => {
   const header = Array.isArray(accept) ? accept.join(",") : accept;
 
   return header === undefined || header.trim() === "" ? undefined : header;
@@ -526,7 +506,7 @@ const parseQualityValue = (params: readonly string[]): number => {
 };
 
 const parseAcceptEntry = (
-  part: string
+  part: string,
 ): { readonly kind: "markdown" | "html"; readonly q: number } | undefined => {
   const [rawType = "", ...params] = part.trim().split(";");
   const mediaType = rawType.trim().toLowerCase();
@@ -546,9 +526,7 @@ const parseAcceptEntry = (
  * Parses an RFC 9110 `Accept` header and reports whether the caller prefers
  * `text/markdown` (or `text/x-markdown`) at least as strongly as `text/html`.
  */
-export const prefersMarkdown = (
-  accept: string | string[] | undefined
-): boolean => {
+export const prefersMarkdown = (accept: string | string[] | undefined): boolean => {
   const header = normalizeAcceptHeader(accept);
 
   if (header === undefined) {
@@ -589,22 +567,17 @@ const decodePathname = (rawUrl: string | undefined): string | undefined => {
 };
 
 const hasUnsafePathSegment = (decoded: string): boolean =>
-  decoded.includes("\0") ||
-  decoded.includes("\\") ||
-  decoded.split("/").includes("..");
+  decoded.includes("\0") || decoded.includes("\\") || decoded.split("/").includes("..");
 
 const isNonPagePath = (cleaned: string): boolean =>
-  nonPagePrefixes.some((prefix) => cleaned.startsWith(prefix)) ||
-  /\.[a-z0-9]+$/iu.test(cleaned);
+  nonPagePrefixes.some((prefix) => cleaned.startsWith(prefix)) || /\.[a-z0-9]+$/iu.test(cleaned);
 
 /**
  * Maps a negotiable docs request URL to its static `.md` mirror path, or
  * returns `undefined` for non-page routes (assets, API routes, `.well-known`,
  * files with extensions, or unsafe paths).
  */
-export const markdownPathFor = (
-  rawUrl: string | undefined
-): string | undefined => {
+export const markdownPathFor = (rawUrl: string | undefined): string | undefined => {
   const decoded = decodePathname(rawUrl);
 
   if (decoded === undefined || hasUnsafePathSegment(decoded)) {
@@ -626,9 +599,7 @@ export const markdownTokenEstimate = (bytes: number): number =>
 
 const safePathSegmentPattern = /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/u;
 
-const normalizeMarkdownSegments = (
-  mdPath: string
-): readonly string[] | undefined => {
+const normalizeMarkdownSegments = (mdPath: string): readonly string[] | undefined => {
   if (!mdPath.startsWith("/") || !mdPath.endsWith(".md")) {
     return undefined;
   }
@@ -642,7 +613,7 @@ const normalizeMarkdownSegments = (
         segment === "" ||
         segment === "." ||
         segment === ".." ||
-        !safePathSegmentPattern.test(segment)
+        !safePathSegmentPattern.test(segment),
     )
   ) {
     return undefined;
@@ -657,7 +628,7 @@ const normalizeMarkdownSegments = (
  */
 export const resolveMarkdownFile = (
   clientDir: string,
-  mdPath: string
+  mdPath: string,
 ): { readonly bytes: number; readonly filePath: string } | undefined => {
   const segments = normalizeMarkdownSegments(mdPath);
 
@@ -671,9 +642,7 @@ export const resolveMarkdownFile = (
   try {
     const stat = statSync(candidate);
 
-    return stat.isFile()
-      ? { bytes: stat.size, filePath: candidate }
-      : undefined;
+    return stat.isFile() ? { bytes: stat.size, filePath: candidate } : undefined;
   } catch {
     return undefined;
   }
@@ -683,10 +652,7 @@ const defaultDocsClientDir = (): string =>
   path.resolve(process.cwd(), "packages/peal-docs/dist/client");
 
 export interface HeaderWriter {
-  readonly setHeader: (
-    name: string,
-    value: string | number | readonly string[]
-  ) => void;
+  readonly setHeader: (name: string, value: string | number | readonly string[]) => void;
 }
 
 const queryStringOf = (rawUrl = "/"): string => {
@@ -703,7 +669,7 @@ const queryStringOf = (rawUrl = "/"): string => {
 export const negotiateMarkdownRequest = (
   request: Pick<IncomingMessage, "headers" | "method" | "url">,
   response: HeaderWriter,
-  clientDir: string = defaultDocsClientDir()
+  clientDir: string = defaultDocsClientDir(),
 ): boolean => {
   const verb = (request.method ?? "GET").toUpperCase();
 
@@ -731,10 +697,7 @@ export const negotiateMarkdownRequest = (
 
   request.url = `${encodeURI(mdPath)}${queryStringOf(request.url)}`;
   response.setHeader("Content-Type", "text/markdown; charset=utf-8");
-  response.setHeader(
-    "X-Markdown-Tokens",
-    String(markdownTokenEstimate(found.bytes))
-  );
+  response.setHeader("X-Markdown-Tokens", String(markdownTokenEstimate(found.bytes)));
 
   return true;
 };
@@ -761,24 +724,16 @@ export const docsLinkHeaderOf = (rawUrl: string | undefined): string => {
     /\.[a-z0-9]+$/iu.test(cleaned)
   ) {
     if (cleaned === "") {
-      return [
-        '</index.md>; rel="alternate"; type="text/markdown"',
-        ...baseLinks,
-      ].join(", ");
+      return ['</index.md>; rel="alternate"; type="text/markdown"', ...baseLinks].join(", ");
     }
 
     return baseLinks.join(", ");
   }
 
-  return [
-    `<${cleaned}.md>; rel="alternate"; type="text/markdown"`,
-    ...baseLinks,
-  ].join(", ");
+  return [`<${cleaned}.md>; rel="alternate"; type="text/markdown"`, ...baseLinks].join(", ");
 };
 
-const isCacheableDocsRequest = (
-  request: IncomingMessage | undefined
-): boolean => {
+const isCacheableDocsRequest = (request: IncomingMessage | undefined): boolean => {
   const verb = (request?.method ?? "GET").toUpperCase();
 
   if (verb !== "GET" && verb !== "HEAD") {
@@ -792,15 +747,12 @@ const isCacheableDocsRequest = (
 
 const applyDocsResponseHeaders = (
   request: IncomingMessage | undefined,
-  response: Pick<ServerResponse, "setHeader">
+  response: Pick<ServerResponse, "setHeader">,
 ): void => {
   response.setHeader("Link", docsLinkHeaderOf(request?.url));
 
   if (isCacheableDocsRequest(request)) {
-    response.setHeader(
-      "Cache-Control",
-      "public, max-age=300, stale-while-revalidate=86400"
-    );
+    response.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=86400");
   }
 };
 
@@ -809,10 +761,7 @@ interface HttpExchange {
   readonly response: ServerResponse | undefined;
 }
 
-const observeDocsResponse = (
-  request: IncomingMessage,
-  response: ServerResponse
-): void => {
+const observeDocsResponse = (request: IncomingMessage, response: ServerResponse): void => {
   if (docsOtlpEndpoint() === undefined) {
     return;
   }
@@ -828,7 +777,7 @@ const observeDocsResponse = (
 
 const handleDocsResponse = (
   request: IncomingMessage | undefined,
-  response: ServerResponse
+  response: ServerResponse,
 ): void => {
   if (request !== undefined) {
     negotiateMarkdownRequest(request, response);

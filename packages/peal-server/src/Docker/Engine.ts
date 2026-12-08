@@ -85,7 +85,7 @@ export const Swarm = Effect.gen(function* () {
   const engine = yield* Engine;
   const settings = yield* Settings;
   const swarm = Docker.Swarm("Swarm", engine);
-  return settings.kind === "local" || settings.kind === "self-host"
+  return settings.kind === "local"
     ? yield* swarm.pipe(adopt(true), RemovalPolicy.retain())
     : yield* swarm;
 });

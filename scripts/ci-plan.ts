@@ -135,6 +135,7 @@ export const outsideProjects = (change: Change): readonly string[] =>
     (file) =>
       !file.endsWith(".md") &&
       !file.startsWith(".repos/") &&
+      !file.startsWith("packages/peal-stacks/tooling/compose/") &&
       !change.roots.some((root) => file.startsWith(`${root}/`))
   );
 
@@ -211,7 +212,7 @@ const crossPackageFileRules: readonly CrossPackageRule[] = [
     matches: (file) =>
       file === "packages/peal-web/vite.config.ts" ||
       (file.startsWith("packages/") && file.endsWith("/package.json")),
-    projects: ["peal-docker"],
+    projects: ["peal-stacks-app"],
   },
   {
     matches: (file) =>
@@ -226,7 +227,9 @@ const crossPackageFileRules: readonly CrossPackageRule[] = [
     projects: ["peal-ui", "peal-site"],
   },
   {
-    matches: (file) => file.startsWith("packages/peal-docker/"),
+    matches: (file) =>
+      file.startsWith("packages/peal-stacks/stages/app/docker/") ||
+      file.startsWith("packages/peal-stacks/tooling/compose/"),
     projects: [
       "peal-stacks-app",
       "peal-stacks-app-images",

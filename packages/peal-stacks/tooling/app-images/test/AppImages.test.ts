@@ -130,7 +130,14 @@ describe("app-images Dockerfiles and compose file", () => {
 
   it("pins Postgres, SeaweedFS, and Mailpit digests in docker-compose.yml to match devImages", () => {
     const compose = readFileSync(
-      path.join(repositoryRoot, "packages", "peal-docker", "compose", "docker-compose.yml"),
+      path.join(
+        repositoryRoot,
+        "packages",
+        "peal-stacks",
+        "tooling",
+        "compose",
+        "docker-compose.yml",
+      ),
       "utf-8",
     );
 

@@ -102,7 +102,7 @@ COPY --from=dependencies /app/node_modules node_modules
 COPY --from=dependencies /app/packages/peal-docs/node_modules packages/peal-docs/node_modules
 COPY --from=build /app/packages/peal-docs/package.json packages/peal-docs/package.json
 COPY --from=build /app/packages/peal-docs/dist packages/peal-docs/dist
-COPY packages/peal-docker/config/docs/serve.ts packages/peal-docs/serve.ts
+COPY packages/peal-stacks/stages/app/docker/config/docs/serve.ts packages/peal-docs/serve.ts
 
 USER node
 

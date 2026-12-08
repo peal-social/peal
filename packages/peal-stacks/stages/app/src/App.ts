@@ -15,7 +15,6 @@ import { DevServices, MailCatcher } from "./DevServices.ts";
 import { DocsServer } from "./DocsServer.ts";
 import { Door } from "./Door.ts";
 import type { AppInputs } from "./Inputs.ts";
-import { Proxy } from "./Proxy.ts";
 import { ServerPrune } from "./ServerPrune.ts";
 import { Site } from "./Site.ts";
 import { Tunnel } from "./Tunnel.ts";
@@ -81,8 +80,6 @@ const stage = (inputs: AppInputs | undefined, destinations: TelemetryDestination
       const web = yield* Web;
       if (web !== undefined) built.push(web.id);
     }
-    // A self-hoster's stage: Caddy in front, in place of the tunnel.
-    if (settings.proxy) yield* Proxy;
     if (settings.blog || settings.tunnel || settings.docs === "server") {
       if (inputs === undefined) {
         return yield* Effect.die(

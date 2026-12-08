@@ -71,7 +71,7 @@ RUN cd packages/peal-site && ./node_modules/.bin/astro build
 
 FROM nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
 
-COPY packages/peal-docker/config/static/default.conf /etc/nginx/conf.d/default.conf
+COPY packages/peal-stacks/stages/app/docker/config/static/default.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/packages/peal-site/dist /usr/share/nginx/site
 COPY --from=build /app/packages/peal-docs/dist /usr/share/nginx/docs
 
