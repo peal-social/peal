@@ -13,7 +13,7 @@ import { Collector, type TelemetryDestinations, telemetryDestinations } from "./
 import { DevServices, MailCatcher } from "./DevServices.ts";
 import { Door } from "./Door.ts";
 import type { AppInputs } from "./Inputs.ts";
-import { ServerPrune } from "./ServerPrune.ts";
+import { ServerPrePrune, ServerPrune } from "./ServerPrune.ts";
 import { Tunnel } from "./Tunnel.ts";
 import { Web } from "./Web.ts";
 
@@ -68,9 +68,10 @@ const stage = (inputs: AppInputs | undefined, destinations: TelemetryDestination
     if (settings.mailCatcher) yield* MailCatcher;
     if (settings.operatorDoor) built.push((yield* Door).id);
 
+    const prePrune = yield* ServerPrePrune;
     const edge: Array<EdgeNetworkId> = [edgeOrigins.api.network];
     if (settings.web) {
-      const web = yield* Web;
+      const web = yield* Web(prePrune);
       if (web !== undefined) built.push(web.id);
     }
     if (settings.tunnel) {

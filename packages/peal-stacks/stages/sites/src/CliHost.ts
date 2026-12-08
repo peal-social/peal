@@ -1,8 +1,8 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import * as AdoptPolicy from "alchemy/AdoptPolicy";
 import type { Input } from "alchemy/Input";
-import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Effect from "effect/Effect";
-import { type EnvironmentSettings, hostOf } from "./Settings.ts";
+import type { SiteStageSettings } from "./Settings.ts";
 
 /**
  * Where the install scripts are: the assets of the command line's latest
@@ -71,19 +71,14 @@ export default {
 
 /**
  * The command line's install host (`cli.<domain>`, where the settings name
- * one): a Worker on its custom domain, which Cloudflare gives its DNS
- * record and certificate, and no workers.dev address. The Workers free
- * plan covers it (100,000 requests a day).
- *
- * Marked `RemovalPolicy.retain()` as Step 1 of migrating ownership from
- * `Environment` to `Sites` without deleting `peal-production-cli` or dropping
- * `cli.peal.social` during the handoff.
+ * one): a Worker on its custom domain, adopted from `Environment` into `Sites`
+ * without downtime on `cli.peal.social`.
  */
-export const cliHost = (settings: EnvironmentSettings, label: string, zoneId: Input<string>) =>
+export const cliHost = (settings: SiteStageSettings, hostname: string, zoneId: Input<string>) =>
   Cloudflare.Worker("CliHost", {
     name: `peal-${settings.environment}-cli`,
     script: cliWorkerSource(cliReleaseDownloads, cliDocs),
     compatibility: { date: "2026-11-01" },
     workersDev: false,
-    domain: { name: hostOf(settings, label), zoneId },
-  }).pipe(RemovalPolicy.retain(), Effect.as(hostOf(settings, label)));
+    domain: { name: hostname, zoneId },
+  }).pipe(AdoptPolicy.adopt(true), Effect.as(hostname));

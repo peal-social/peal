@@ -5,7 +5,12 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "@effect/vitest";
 import { shipScript } from "peal-server/Docker/ShippedImage";
-import { keptBuildCache, ownRepositories, pruneScript } from "../src/ServerPrune.ts";
+import {
+  keepRepositories,
+  keptBuildCache,
+  ownRepositories,
+  pruneScript,
+} from "../src/ServerPrune.ts";
 
 // A server's disk filled with each deploy's build cache and the images a
 // new load left without a tag (13.7 GB of cache on the sandbox's 38 GB on
@@ -24,11 +29,12 @@ afterEach(() => {
 const runner = "app-runnersrunnerimage-sandbox-mkql";
 const runtime = "app-runtimeimage-sandbox-4ptf";
 
-/** What the stand-in answers: `image ls` lines (created, repository, tag), the services' images, the containers' images. */
+/** What the stand-in answers: `image ls` lines (created, repository, tag), the services' images, the containers' images, and exited Swarm task containers (created, service, id). */
 interface Server {
   readonly images: ReadonlyArray<readonly [string, string, string]>;
   readonly services: ReadonlyArray<string>;
   readonly containers: ReadonlyArray<string>;
+  readonly exitedSwarmTasks?: ReadonlyArray<readonly [string, string, string]>;
   readonly refuses?: string;
 }
 
@@ -52,7 +58,14 @@ const run = (server: Server = empty) => {
       server.refuses === undefined ? "" : `case "$*" in *"${server.refuses}"*) exit 125;; esac`,
       'case "$3 $4" in',
       `  "service ls") cat ${answer("services", server.services)};;`,
-      `  "ps --all") cat ${answer("containers", server.containers)};;`,
+      '  "ps --all")',
+      '    case "$*" in',
+      `      *"label=com.docker.swarm.task.id"*) cat ${answer(
+        "exited-tasks",
+        (server.exitedSwarmTasks ?? []).map((line) => line.join("\t")),
+      )};;`,
+      `      *) cat ${answer("containers", server.containers)};;`,
+      "    esac;;",
       `  "image ls") cat ${answer(
         "images",
         server.images.map((line) => line.join("\t")),
@@ -68,6 +81,7 @@ const run = (server: Server = empty) => {
       TARGET: "peal-sandbox",
       KEEP_CACHE: keptBuildCache,
       OWN_REPOSITORIES: ownRepositories("App"),
+      KEEP_REPOSITORIES: keepRepositories,
       TASK_HISTORY_LIMIT: "2",
     },
   });
@@ -79,6 +93,11 @@ const removed = (calls: ReadonlyArray<string>) =>
     .filter((call) => call.includes(" image rm "))
     .map((call) => call.replace("--context peal-sandbox image rm ", ""));
 
+const removedContainers = (calls: ReadonlyArray<string>) =>
+  calls
+    .filter((call) => call.startsWith("--context peal-sandbox rm "))
+    .map((call) => call.replace("--context peal-sandbox rm ", ""));
+
 describe("a server's prune after a deploy", () => {
   it("caps swarm task history, removes the old tags first, then keeps the newest build cache up to its bound and drops the images nothing names", () => {
     expect(run().filter((call) => !/ (service ls|ps --all|image ls)/u.test(call))).toEqual([
@@ -86,6 +105,27 @@ describe("a server's prune after a deploy", () => {
       `--context peal-sandbox builder prune --force --max-used-space ${keptBuildCache}`,
       "--context peal-sandbox image prune --force",
     ]);
+  });
+
+  it("reaps excess exited Swarm task containers beyond one per service before listing used images", () => {
+    const calls = run({
+      images: [],
+      services: [],
+      containers: [],
+      exitedSwarmTasks: [
+        ["2026-12-05 13:02:07 +0000 UTC", "app-blog-sandbox", "newest-blog"],
+        ["2026-12-05 11:59:13 +0000 UTC", "app-blog-sandbox", "old-blog-1"],
+        ["2026-12-04 21:31:31 +0000 UTC", "app-blog-sandbox", "old-blog-2"],
+        ["2026-12-05 12:59:09 +0000 UTC", "app-web-sandbox", "newest-web"],
+        ["2026-12-04 21:35:06 +0000 UTC", "app-web-sandbox", "old-web-1"],
+      ],
+    });
+    expect(removedContainers(calls).toSorted()).toEqual(
+      ["old-blog-1", "old-blog-2", "old-web-1"].toSorted(),
+    );
+    expect(calls.findIndex((call) => call.includes(" rm "))).toBeLessThan(
+      calls.findIndex((call) => call.includes("service ls")),
+    );
   });
 
   it("keeps the two newest tags, what a service names and what a container was made from; removes the rest", () => {
@@ -114,7 +154,7 @@ describe("a server's prune after a deploy", () => {
     );
   });
 
-  it("never names an image of a repository the stage does not build, nor an untagged one", () => {
+  it("removes retired own repositories, keeps sibling uptime images, and never names third-party or untagged images", () => {
     const calls = run({
       images: [
         ["2026-12-01 15:00:00 +0200 EET", "axllent/mailpit", "v1"],
@@ -123,13 +163,17 @@ describe("a server's prune after a deploy", () => {
         ["2026-12-01 15:00:00 +0200 EET", "peal-door", "c98d"],
         ["2026-11-30 15:00:00 +0200 EET", "peal-door", "ebc8"],
         ["2026-11-29 15:00:00 +0200 EET", "peal-door", "0a1b"],
+        ["2026-12-01 15:00:00 +0200 EET", "peal-uptime-status", "1096"],
         ["2026-11-29 15:00:00 +0200 EET", "app-door-unused", "x"],
+        ["2026-11-29 15:00:00 +0200 EET", "peal-sandbox-blogimage", "retired"],
         ["2026-11-29 15:00:00 +0200 EET", runner, "<none>"],
       ],
       services: [],
       containers: ["peal-door:c98d"],
     });
-    expect(removed(calls)).toEqual(["peal-door:0a1b"]);
+    expect(removed(calls).toSorted()).toEqual(
+      ["app-door-unused:x", "peal-door:0a1b", "peal-sandbox-blogimage:retired"].toSorted(),
+    );
   });
 
   it("goes on when the engine refuses to remove a tag", () => {
@@ -149,10 +193,18 @@ describe("a server's prune after a deploy", () => {
   });
 
   it("never forces, prunes all, or touches volumes, nor anything but the server's engine", () => {
-    for (const call of run({ images: [], services: [], containers: ["x:y"] })) {
+    for (const call of run({
+      images: [],
+      services: [],
+      containers: ["x:y"],
+      exitedSwarmTasks: [
+        ["2026-12-05 13:02:07 +0000 UTC", "app-web", "keep"],
+        ["2026-12-04 13:02:07 +0000 UTC", "app-web", "drop"],
+      ],
+    })) {
       expect(call.startsWith("--context peal-sandbox ")).toBe(true);
       expect(call).not.toMatch(
-        /prune.*(--all|\s-a\b)|image rm .*(-f\b|--force)|system prune|volume|container (rm|prune)/u,
+        /prune.*(--all|\s-a\b)|(image )?rm .*(-f\b|--force|-v\b|--volumes)|system prune|volume|container prune/u,
       );
     }
   });

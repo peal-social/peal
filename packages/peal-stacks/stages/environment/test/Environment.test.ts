@@ -303,7 +303,7 @@ describe("SSH's own tunnel", () => {
         (propsOf(recorded, "Hostname-docs") as { readonly content: string }).content,
         "100::",
       );
-      assert.strictEqual(byId(recorded, "CliHost")?.removalPolicy, "retain");
+      assert.isUndefined(byId(recorded, "CliHost"));
     }),
   );
 

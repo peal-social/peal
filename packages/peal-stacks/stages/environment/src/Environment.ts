@@ -2,7 +2,6 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Effect from "effect/Effect";
 import { type AccountPolicies, accessApplications } from "./Access.ts";
 import { buckets } from "./Buckets.ts";
-import { cliHost } from "./CliHost.ts";
 import { type EnvironmentSettings, hostOf } from "./Settings.ts";
 import { type AccountZones, tunnel } from "./Tunnel.ts";
 
@@ -45,9 +44,6 @@ export const environment = (settings: EnvironmentSettings, account: AccountRefs)
       settings.docsWidget === undefined
         ? undefined
         : yield* docsWidget(settings, settings.docsWidget);
-    if (settings.cliHost !== undefined) {
-      yield* cliHost(settings, settings.cliHost, account.zoneId);
-    }
 
     return {
       tunnelId,

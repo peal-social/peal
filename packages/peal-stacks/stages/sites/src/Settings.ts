@@ -18,6 +18,7 @@ export interface SiteStageSettings {
   readonly siteUrl: string;
   readonly docsHost: string;
   readonly docsUrl: string;
+  readonly cliHost: string | undefined;
   readonly mailFrom: string;
   readonly behindAccess: boolean;
   /** Whether the docs Worker runs the SSR assistant (Anthropic + Turnstile + rate limit). */
@@ -50,6 +51,7 @@ const buildStageSettings = (
     siteUrl: topology.urls.site,
     docsHost: topology.hosts.docs,
     docsUrl: topology.urls.docs,
+    cliHost: topology.hosts.cli,
     behindAccess: topology.behindAccess,
     ...flags,
   };

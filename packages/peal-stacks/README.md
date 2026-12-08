@@ -11,9 +11,9 @@ How Peal's infrastructure and servers run: production and the sandbox behind Clo
 | `global/` | `global/workspace` | `peal-stacks-workspace` | `Workspace` | `peal` | `Cloudflare.state()` | Google Workspace configuration |
 | `global/` | `global/uptime` | `peal-stacks-uptime` | `Uptime` | `peal` | `Cloudflare.state()` | Gatus + Caddy status page (`status.peal.social`) + Cloudflare canary Worker |
 | `stages/` | `stages/servers` | `peal-stacks-servers` | `Servers` | `sandbox`, `production` | `Cloudflare.state()` | Scaleway Dedibox, Hetzner sandbox VM, SSH baseline & firewall |
-| `stages/` | `stages/environment` | `peal-stacks-environment` | `Environment` | `sandbox`, `production` | `Cloudflare.state()` | Cloudflare Tunnels, Access apps, EU R2 buckets, Turnstile, `CliHost` |
+| `stages/` | `stages/environment` | `peal-stacks-environment` | `Environment` | `sandbox`, `production` | `Cloudflare.state()` | Cloudflare Tunnels, Access apps, EU R2 buckets, Turnstile |
 | `stages/` | `stages/telemetry` | `peal-stacks-telemetry` | `Telemetry` | `sandbox`, `production` | `Cloudflare.state()` | Axiom datasets, monitors, and dashboards |
-| `stages/` | `stages/sites` | `peal-stacks-sites` | `Sites` | `sandbox`, `production` | `Cloudflare.state()` | Cloudflare Workers (`peal-site`, `peal-docs`, `peal-blog` on D1/R2/KV, `/pulse/site/e/` relay) & Zone Workers Routes |
+| `stages/` | `stages/sites` | `peal-stacks-sites` | `Sites` | `sandbox`, `production` | `Cloudflare.state()` | Cloudflare Workers (`peal-site`, `peal-docs`, `peal-blog` on D1/R2/KV, `/pulse/site/e/` relay, `CliHost`) & Zone Workers Routes |
 | `stages/` | `stages/app` | `peal-stacks-app` | `App` | `sandbox`, `production`, local | `Cloudflare.state()` / `.alchemy/` | Docker Swarm app stack (Postgres, API, runners, web, collector) |
 | `tooling/` | `tooling/dev` | `peal-stacks-dev` | `Dev` | local | `.alchemy/` | Local contributor services (Postgres, SeaweedFS, Mailpit, stripe-mock) |
 | `tooling/` | `tooling/app-images` | `peal-stacks-app-images` | `AppImages` | CI / local | `.alchemy/` | Prebuilt GHCR `peal-{api,runner,web}` images |
