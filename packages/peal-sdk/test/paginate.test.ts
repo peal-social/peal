@@ -41,6 +41,27 @@ const collect = async (items: AsyncIterable<string>) => {
 };
 
 describe("paginate", () => {
+  it("ends at a page without nextCursor, instead of reading the first one again", async () => {
+    const queries: PageQuery[] = [];
+
+    // What a JavaScript caller may hand over: a listing that is not paged.
+    const readPage = async (page: PageQuery) => {
+      queries.push(page);
+
+      if (queries.length > 2) {
+        throw new Error("read the listing again");
+      }
+
+      const data: PageOf<string> = { items: ["a"], nextCursor: null };
+      Reflect.deleteProperty(data, "nextCursor");
+
+      return await Promise.resolve({ data });
+    };
+
+    expect(await collect(paginate(readPage))).toStrictEqual(["a"]);
+    expect(queries).toStrictEqual([{}]);
+  });
+
   it("reads every page in order, through an empty one, until the cursor is null", async () => {
     const { queries, readPage } = listing({
       first: { items: ["a", "b"], nextCursor: "c1" },

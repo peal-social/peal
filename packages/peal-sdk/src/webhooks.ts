@@ -43,9 +43,15 @@ export interface WebhookEvent {
   };
 }
 
+/** Headers read by name: a `Headers` of any implementation, a fetch polyfill's among them. */
+export interface HeadersReadByName {
+  readonly get: (name: string) => string | null;
+}
+
 /** A request's headers: a `Headers`, or a record such as Node's `IncomingHttpHeaders`. */
 export type WebhookHeaders =
   | Headers
+  | HeadersReadByName
   | Readonly<Record<string, string | readonly string[] | undefined>>;
 
 export interface VerifyWebhookOptions {
@@ -72,13 +78,14 @@ const isText = (
   value: string | readonly string[] | undefined
 ): value is string => typeof value === "string";
 
+/** Whether the headers read by name, as a `Headers` of any implementation does. */
+const readsByName = (headers: WebhookHeaders): headers is HeadersReadByName =>
+  "get" in headers && typeof headers.get === "function";
+
 const headerOf = (headers: WebhookHeaders, name: string): string => {
-  const found =
-    headers instanceof Headers
-      ? (headers.get(name) ?? undefined)
-      : Object.entries(headers).find(
-          ([key]) => key.toLowerCase() === name
-        )?.[1];
+  const found = readsByName(headers)
+    ? (headers.get(name) ?? undefined)
+    : Object.entries(headers).find(([key]) => key.toLowerCase() === name)?.[1];
 
   const value = isText(found) ? found : found?.[0];
 
@@ -119,11 +126,20 @@ const timestampOf = (
   }
 
   const now = (options.now ?? new Date()).getTime() / 1000;
+  const tolerance = options.toleranceSeconds ?? defaultWebhookTolerance;
 
-  if (
-    Math.abs(now - seconds) >
-    (options.toleranceSeconds ?? defaultWebhookTolerance)
-  ) {
+  // A value that cannot be compared would let any timestamp through.
+  if (!Number.isFinite(tolerance) || tolerance < 0) {
+    throw new RangeError(
+      "toleranceSeconds must be a non-negative finite number."
+    );
+  }
+
+  if (!Number.isFinite(now)) {
+    throw new RangeError("now must be a valid Date.");
+  }
+
+  if (Math.abs(now - seconds) > tolerance) {
     throw new WebhookVerificationError(
       "timestamp_out_of_range",
       "The delivery's webhook-timestamp is too far from now: it may be a replay."

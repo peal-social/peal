@@ -150,6 +150,58 @@ describe("createPeal", () => {
     ).toHaveLength(1);
   });
 
+  it("still adds a key where crypto.randomUUID is missing, as on a page served over plain http", async () => {
+    const { fetch, requests } = recording();
+
+    // An own property hides the runtime's method until it is deleted.
+    Object.defineProperty(crypto, "randomUUID", {
+      configurable: true,
+      value: undefined,
+    });
+
+    try {
+      await createPeal({ apiKey: "peal_synthetic_key", fetch }).tags.create({
+        body: { colour: "teal", name: "synthetic" },
+      });
+    } finally {
+      Reflect.deleteProperty(crypto, "randomUUID");
+    }
+
+    expect(crypto.randomUUID()).not.toBe(crypto.randomUUID());
+
+    expect(only(requests).headers.get("idempotency-key")).toMatch(
+      /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/u
+    );
+  });
+
+  it("drops per-call headers given as a Headers instance on a call with a body: pass a plain object", async () => {
+    const { fetch, requests } = recording();
+
+    await createPeal({ apiKey: "peal_synthetic_key", fetch }).tags.create({
+      body: { colour: "teal", name: "synthetic" },
+      headers: new Headers({ "Idempotency-Key": "mine" }),
+    });
+
+    // The generated method spreads the headers, which keeps nothing of a
+    // Headers instance: the request goes out under a key of the client's.
+    expect(only(requests).headers.get("idempotency-key")).not.toBe("mine");
+  });
+
+  it("sends the headers it is given with every call", async () => {
+    const { fetch, requests } = recording();
+
+    await createPeal({
+      apiKey: "peal_synthetic_key",
+      fetch,
+      headers: { "user-agent": "synthetic-agent/1.0" },
+      workspace: "ws_synthetic",
+    }).workspace.get();
+
+    const request = only(requests);
+    expect(request.headers.get("user-agent")).toBe("synthetic-agent/1.0");
+    expect(request.headers.get("peal-workspace")).toBe("ws_synthetic");
+  });
+
   it("adds no key to a read, nor to a bulk import, whose importKey is its key", async () => {
     const { fetch, requests } = recording();
     const peal = createPeal({ apiKey: "peal_synthetic_key", fetch });

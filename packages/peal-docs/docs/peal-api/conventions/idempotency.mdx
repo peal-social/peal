@@ -24,7 +24,7 @@ Send `Idempotency-Key` (1–255 characters, such as a UUID) on every mutating `/
 
 In-flight claims hold a 60-second pending lease; completed keys stay recorded for 30 days per workspace and operation.
 
-The [TypeScript SDK](/peal-api/sdks#idempotency) adds a random key to every changing request you send without one, except `POST /api/v1/posts/bulk-import`, whose `importKey` is its key. Pass your own key to retry safely, or read the one the SDK sent from the result's `request`.
+The [TypeScript SDK](/peal-api/sdks#idempotency) adds a random key to every changing request you send without one, except `POST /api/v1/posts/bulk-import`, whose `importKey` is its key. Pass your own key to retry safely, or read the one the SDK sent from the result's `request`. With `throwOnError: true` the error thrown does not carry the request, so pass your own key to any such call you mean to retry.
 
 ### Route-specific exceptions [#exceptions]
 

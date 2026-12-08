@@ -20,13 +20,15 @@ const { data, error } = await peal.posts.create({
 });
 ```
 
-An error comes back as `error`, in the API's envelope (`_tag`, `code`, `message`, `requestId`); pass `throwOnError: true` to a call to have it thrown instead. A self-hosted server passes its own `baseUrl` to `createPeal`, and a credential that is not bound to one workspace passes `workspace`.
+An error comes back as `error`, in the API's envelope (`_tag`, `code`, `message`, `requestId`); pass `throwOnError: true` to a call to have it thrown instead. Each operation's error type lists the codes it declares. An answer of a status it does not declare carries `_tag: "HttpError"` and `code: "http_<status>"`, and a 503 from the edge may have no body at all, so a `switch` on `code` needs a default branch.
+
+A self-hosted server passes its own `baseUrl` to `createPeal`, and a credential that is not bound to one workspace passes `workspace`. `headers` are sent with every call. To log or retry, pass your own `fetch`. A call's own `headers` must be a plain object: a call that sends a body keeps nothing of a `Headers` instance or of an array of pairs.
 
 ## Idempotency keys
 
-The client adds a random `idempotency-key` to every POST, PUT, PATCH and DELETE you send without one. A bulk import (`peal.posts.bulkImport`) gets none, because the server reads its key from the header before the body's `importKey`, and the `importKey` is the one you retry under. A key you set yourself, in any case, is sent unchanged.
+The client adds a random `idempotency-key` to every POST, PUT, PATCH and DELETE you send without one. A bulk import (`peal.posts.bulkImport`) gets none: its body's `importKey` stays its only key, the one you retry under, and the server keeps no idempotency record for it. A key you set yourself is sent unchanged, however the header's name is spelt.
 
-The client never retries. To retry a call safely, send it again under the same key: pass your own, or read the one it sent from the result, `result.request.headers.get("idempotency-key")`.
+The client never retries. To retry a call safely, send it again under the same key: pass your own, or read the one it sent from the result, `result.request.headers.get("idempotency-key")`. With `throwOnError: true` the error thrown does not carry the request, so pass your own key to any such call you mean to retry.
 
 This has a cost on the server: for each keyed request it reads the body and writes a record of the key, kept 30 days per workspace and operation. Sending `peal.webhooks.create` again under a key that already made an endpoint answers `409 webhook_already_created` by design, since the endpoint's secret is shown only once.
 
@@ -59,13 +61,17 @@ A page is read only once the items before it are used, so a `break` stops the re
 ```ts
 import { verifyWebhook } from "@peal-social/sdk";
 
-const event = await verifyWebhook({
-  secret: process.env.PEAL_WEBHOOK_SECRET ?? "",
-  headers: request.headers,
-  body: await request.text(),
-});
+export const receive = async (request: Request): Promise<Response> => {
+  const event = await verifyWebhook({
+    secret: process.env.PEAL_WEBHOOK_SECRET ?? "",
+    headers: request.headers,
+    body: await request.text(),
+  });
 
-console.log(event.id, event.type, event.data.workspaceId);
+  console.log(event.id, event.type, event.data.workspaceId);
+
+  return new Response(null, { status: 204 });
+};
 ```
 
 ## Bundle size

@@ -38,7 +38,7 @@ console.log(workspace.name);
 
 ## Upload media with `waitForMedia` [#media]
 
-`waitForMedia` polls `GET /api/v1/media/{mediaId}` until `status === "ready"` and throws a typed `MediaWaitError` (`media_rejected`, `media_failed`, `probe_failed`, `timeout`, or `api_error`) on failure or cancellation via `AbortSignal`.
+`waitForMedia` polls `GET /api/v1/media/{mediaId}` until `status === "ready"` and throws a `MediaWaitError` (`media_rejected`, `probe_failed`, `timeout` or `api_error`) when the file does not get there. Aborting its `signal` rejects with the signal's reason, or with `api_error` when the abort lands during a request.
 
 ```ts
 import { createPeal, waitForMedia } from "@peal-social/sdk";
@@ -86,7 +86,7 @@ console.log(post.id, post.status);
 
 ## Error handling and pagination [#errors]
 
-Every method returns `{ data, error, request, response }`. Pass `throwOnError: true` to throw on non-2xx responses and narrow `data` as defined. Always branch on `error.code`, and inspect `response.headers` for `X-Request-Id`, `RateLimit-Remaining`, and `Retry-After`.
+Every method returns `{ data, error, request, response }`. Pass `throwOnError: true` to throw on non-2xx responses and narrow `data` as defined. Always branch on `error.code`, with a default branch: an answer of a status the operation does not declare carries `code: "http_<status>"`, and a `503` from the edge may come with no body. Inspect `response.headers` for `X-Request-Id`, `RateLimit-Remaining`, and `Retry-After`.
 
 All paginated endpoints accept numeric `limit` and `cursor`. `paginate` reads the pages one after another and gives you their items. Spread the `page` it passes into the query, and pass `throwOnError: true`:
 
@@ -109,9 +109,9 @@ A page is read only once the items before it are used, so a `break` stops the re
 
 ## Idempotency keys and retries [#idempotency]
 
-The SDK adds a random `Idempotency-Key` to every `POST`, `PUT`, `PATCH` and `DELETE` you send without one, except `peal.posts.bulkImport`, whose body's `importKey` is its key. A key you pass yourself is sent unchanged. Each keyed request makes the server read its body and keep a record of the key for 30 days.
+The SDK adds a random `Idempotency-Key` to every `POST`, `PUT`, `PATCH` and `DELETE` you send without one, except `peal.posts.bulkImport`, whose body's `importKey` is its key. A key you pass yourself is sent unchanged. Pass a call's `headers` as a plain object: a call that sends a body keeps nothing of a `Headers` instance. Each keyed request makes the server read its body and keep a record of the key for 30 days.
 
-The SDK does not retry. To retry a call safely, send it again under the same key: pass your own, or read the one the SDK sent from the result's `request`. Retry `429 rate_limited` after `retryAfterSeconds` (`Retry-After`), and `500` or `503` with backoff.
+The SDK does not retry. To retry a call safely, send it again under the same key: pass your own, or read the one the SDK sent from the result's `request`. With `throwOnError: true` the error thrown does not carry the request, so pass your own key to any such call you mean to retry. Retry `429 rate_limited` after `retryAfterSeconds` (`Retry-After`), and `500` or `503` with backoff.
 
 ```ts
 import { createPeal } from "@peal-social/sdk";

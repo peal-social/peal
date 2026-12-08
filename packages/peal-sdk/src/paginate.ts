@@ -58,7 +58,8 @@ export const paginate = <TItem>(
     const { data } = await readPage(cursor === undefined ? {} : { cursor });
 
     buffer = data.items[Symbol.iterator]();
-    cursor = data.nextCursor;
+    // A page without the field ends the listing, as `null` does.
+    cursor = data.nextCursor ?? null;
 
     return await next();
   };

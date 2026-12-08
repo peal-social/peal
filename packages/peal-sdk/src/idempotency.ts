@@ -4,9 +4,8 @@
 const changing = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /**
- * The bulk import takes its key from the header before the body's
- * `importKey`: a key drawn here would hide the `importKey` a caller retries
- * under, so it gets none.
+ * A bulk import gets no key: its body's `importKey` stays the only key the
+ * import is known by, and the server keeps no idempotency record for it.
  */
 const bulkImport = "/api/v1/posts/bulk-import";
 
@@ -15,10 +14,41 @@ export interface RequestTarget {
   readonly url: string;
 }
 
+const hex = (byte: number) => byte.toString(16).padStart(2, "0");
+
+/** A random version 4 UUID built from `crypto.getRandomValues`. */
+const builtKey = (): string => {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  // The version (4) and the variant (10xx), as RFC 9562 sets them.
+  bytes[6] = 0x40 + ((bytes[6] ?? 0) % 0x10);
+  bytes[8] = 0x80 + ((bytes[8] ?? 0) % 0x40);
+  const text = [...bytes].map(hex).join("");
+
+  return `${text.slice(0, 8)}-${text.slice(8, 12)}-${text.slice(12, 16)}-${text.slice(16, 20)}-${text.slice(20)}`;
+};
+
+/**
+ * A random version 4 UUID: `crypto.randomUUID` where the runtime has it
+ * (a secure context, Node.js 19 and later), else one built from
+ * `crypto.getRandomValues`, else `undefined` where there is no `crypto`.
+ */
+const randomKey = (): string | undefined => {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    try {
+      return builtKey();
+    } catch {
+      return undefined;
+    }
+  }
+};
+
 /**
  * Adds a random `idempotency-key` to a POST, PUT, PATCH or DELETE request
- * that has none, except a bulk import. A key the caller set, in any case,
- * is kept as it is.
+ * that has none, except a bulk import. A key the caller set is kept as it
+ * is, however its header's name is spelt. Where the runtime cannot draw a
+ * random key, the request goes out without one.
  */
 export const addIdempotencyKey = (
   request: Request,
@@ -29,7 +59,11 @@ export const addIdempotencyKey = (
     target.url !== bulkImport &&
     !request.headers.has("idempotency-key")
   ) {
-    request.headers.set("idempotency-key", crypto.randomUUID());
+    const key = randomKey();
+
+    if (key !== undefined) {
+      request.headers.set("idempotency-key", key);
+    }
   }
 
   return request;

@@ -183,6 +183,36 @@ describe("verifyWebhook", () => {
     ).toBe("accepted");
   });
 
+  it("refuses a tolerance or a time it cannot compare, instead of accepting any timestamp", async () => {
+    const secret = secretOf();
+
+    const { body, headers } = signed(
+      [secret],
+      jsonBody(),
+      seconds - 31_536_000
+    );
+
+    const refusal = async (options: {
+      readonly toleranceSeconds?: number;
+      readonly now?: Date;
+    }) => {
+      try {
+        await verifyWebhook({ body, headers, now, secret, ...options });
+      } catch (error) {
+        return error instanceof RangeError ? "range_error" : String(error);
+      }
+
+      return "accepted";
+    };
+
+    expect(await refusal({ toleranceSeconds: Number.NaN })).toBe("range_error");
+    expect(await refusal({ toleranceSeconds: -1 })).toBe("range_error");
+    expect(await refusal({ toleranceSeconds: Number.POSITIVE_INFINITY })).toBe(
+      "range_error"
+    );
+    expect(await refusal({ now: new Date("not a date") })).toBe("range_error");
+  });
+
   it("names what is wrong with a malformed delivery", async () => {
     const secret = secretOf();
     const { body, headers } = signed([secret], jsonBody());
@@ -243,5 +273,34 @@ describe("verifyWebhook", () => {
     );
 
     expect(codes).toStrictEqual(["accepted", "accepted", "accepted"]);
+  });
+
+  it("reads the headers from a Headers of another implementation, as a fetch polyfill gives", async () => {
+    const secret = secretOf();
+    const { body, headers } = signed([secret], jsonBody());
+
+    // Not the global class: what a polyfill or another realm hands over.
+    class OtherHeaders {
+      readonly #values: ReadonlyMap<string, string>;
+
+      constructor(values: Readonly<Record<string, string>>) {
+        this.#values = new Map(
+          Object.entries(values).map(([name, value]) => [
+            name.toLowerCase(),
+            value,
+          ])
+        );
+      }
+
+      get(name: string): string | null {
+        return this.#values.get(name.toLowerCase()) ?? null;
+      }
+    }
+
+    expect(
+      await codeOf(
+        verifyWebhook({ body, headers: new OtherHeaders(headers), now, secret })
+      )
+    ).toBe("accepted");
   });
 });

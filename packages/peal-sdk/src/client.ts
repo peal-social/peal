@@ -13,8 +13,10 @@ export interface PealOptions {
   readonly baseUrl?: string;
   /** The workspace to act in, for a credential that is not bound to one (`Peal-Workspace`). */
   readonly workspace?: string;
-  /** The fetch to send requests with: the global one by default. */
+  /** The fetch to send requests with: the global one by default. Wrap it to log or retry. */
   readonly fetch?: typeof globalThis.fetch;
+  /** Headers sent with every call, such as a `user-agent`. */
+  readonly headers?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -26,7 +28,12 @@ export interface PealOptions {
  * A POST, PUT, PATCH or DELETE sent without an `idempotency-key` gets a
  * random one (a bulk import excepted, whose `importKey` is its key). Pass
  * your own to retry a call safely, or read the one sent back from the
- * result's `request`. The client never retries on its own.
+ * result's `request`; a call made with `throwOnError` throws the error
+ * alone, so pass your own key to any such call you mean to retry. The
+ * client never retries on its own.
+ *
+ * Give a call's own `headers` as a plain object: a call that sends a body
+ * keeps nothing of a `Headers` instance or of an array of pairs.
  */
 export const createPeal = (options: PealOptions): Peal => {
   const client = createClient(
@@ -37,6 +44,10 @@ export const createPeal = (options: PealOptions): Peal => {
   );
 
   // `setConfig` merges headers, so the default `Content-Type` stays.
+  if (options.headers !== undefined) {
+    client.setConfig({ headers: options.headers });
+  }
+
   if (options.workspace !== undefined) {
     client.setConfig({ headers: { "peal-workspace": options.workspace } });
   }

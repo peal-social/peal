@@ -23,6 +23,7 @@ export { paginate, type PageOf, type PageQuery } from "./paginate.ts";
 
 export {
   defaultWebhookTolerance,
+  type HeadersReadByName,
   type JsonValue,
   type VerifyWebhookOptions,
   verifyWebhook,
