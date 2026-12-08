@@ -2,6 +2,11 @@
 
 What changed in each release of Peal's agent skill, plugin manifests, and MCP Registry listing.
 
+## 0.2.3
+
+- The guide's idempotency section says what the API now does with a repeated key: within 24 hours of a success, the same request gets its first answer back; after that, a post made or edited under the key still applies once within 30 days, and other changes may apply again. It also names `idempotency_key_in_use` (409), which asks to wait `Retry-After` and send again with the same key.
+- The skill and the plugin manifests stay under Apache-2.0 while the rest of Peal moves to AGPL-3.0-only.
+
 ## 0.2.2
 
 - The skill's description and the guide now also name hiding, unhiding and deleting comments (command line only), private replies, deleting and retrying posts, approving or rejecting a post a member asked for, importing media, revoking connect links, deleting queues, tags, signatures, social account sets and posting defaults, deleting webhook endpoints, and pausing a boost. ClawHub's audit of 0.2.1 flagged comment moderation as missing from the description.
