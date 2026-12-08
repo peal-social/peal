@@ -20,7 +20,8 @@ import { canonical } from "./Domain.ts";
 /**
  * How long a request in flight holds its key without news: 60 seconds.
  * The guard renews it every {@link leaseRenewMs} while the request runs,
- * so it lapses only when the process that runs the request is gone.
+ * so it lapses when the process that runs the request is gone, or one
+ * lease after the request was cut off before its answer.
  */
 export const pendingLeaseMs = 60_000;
 

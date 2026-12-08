@@ -11,6 +11,6 @@ While the first request still runs, or for up to a minute after it was cut off b
 
 A few operations run again instead, because their answer holds a secret, a value that works once or an address that expires, such as creating a webhook endpoint or a media upload. Their reference pages say so.
 
-The TypeScript SDK adds a key to every `POST`, `PUT` and `PATCH` you send without one, and sends a keyed write again after a dropped connection, a time limit or a `408`, `500`, `502`, `503` or `504`. It sends once the writes that may have acted outside Peal before failing, such as most ads writes, a mention reply or a workflow trigger: read what is there before you send one of them again. If you host Peal yourself, update the server before the SDK.
+The TypeScript SDK adds a key to every `POST`, `PUT` and `PATCH` you send without one, except `POST /api/v1/posts/bulk-import`, and sends a keyed write again after a dropped connection, a time limit or a `408`, `500`, `502`, `503` or `504`. It sends once the writes that may have acted outside Peal before failing, such as most ads writes, a mention reply or a workflow trigger: read what is there before you send one of them again. If you host Peal yourself, update the server before the SDK.
 
 See [Idempotency & reliability](https://docs.peal.social/peal-api/conventions/idempotency) for the details.

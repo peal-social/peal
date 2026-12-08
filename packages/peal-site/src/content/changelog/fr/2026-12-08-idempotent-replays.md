@@ -10,6 +10,6 @@ Tant que la première requête s'exécute, ou pendant une minute au plus après 
 
 Quelques opérations s'exécutent à nouveau, car leur réponse contient un secret, une valeur à usage unique ou une adresse qui expire, comme la création d'un point de terminaison webhook ou l'envoi d'un média. Leurs pages de référence le précisent.
 
-Le SDK TypeScript ajoute une clé à chaque `POST`, `PUT` et `PATCH` envoyé sans clé, et renvoie une écriture munie d'une clé après une connexion coupée, un délai dépassé ou une `408`, `500`, `502`, `503` ou `504`. Il n'envoie qu'une fois les écritures qui ont pu agir hors de Peal avant d'échouer, comme la plupart des écritures publicitaires, une réponse à une mention ou le déclenchement d'un workflow. Vérifiez ce qui existe avant d'en renvoyer une. Si vous hébergez Peal vous-même, mettez à jour le serveur avant le SDK.
+Le SDK TypeScript ajoute une clé à chaque `POST`, `PUT` et `PATCH` envoyé sans clé, sauf `POST /api/v1/posts/bulk-import`, et renvoie une écriture munie d'une clé après une connexion coupée, un délai dépassé ou une `408`, `500`, `502`, `503` ou `504`. Il n'envoie qu'une fois les écritures qui ont pu agir hors de Peal avant d'échouer, comme la plupart des écritures publicitaires, une réponse à une mention ou le déclenchement d'un workflow. Vérifiez ce qui existe avant d'en renvoyer une. Si vous hébergez Peal vous-même, mettez à jour le serveur avant le SDK.
 
 Les détails sont dans [Idempotence et fiabilité](https://docs.peal.social/peal-api/conventions/idempotency).
