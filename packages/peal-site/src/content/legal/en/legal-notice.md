@@ -3,7 +3,7 @@ title: Legal notice
 description: Who publishes Peal's websites and service, who hosts them, and which consumer mediator handles disputes.
 draft: false
 effective: 2026-11-27
-updated: 2026-12-05
+updated: 2026-12-08
 ---
 
 French law asks every website to say who publishes and hosts it (law no. 2004-575 of 21 June 2004 on confidence in the digital economy, Article 6 III). This page gives those details for peal.social, Peal's documentation and blog, and the hosted Peal service at app.peal.social.
@@ -42,7 +42,7 @@ The [terms of service](/terms/#governing-law-and-disputes) say when a request ca
 
 The Peal name and logo, and the text and pictures of these websites, belong to Peal. The names and logos of the platforms Peal publishes to belong to their owners.
 
-Peal's source code, its SDKs and its API contract included, is published under the Apache License, Version 2.0. That licence, in the [repository](https://github.com/peal-social/peal), says what you may do with the code.
+Peal's source code is published under the GNU Affero General Public License, version 3. Its SDK and its API contract are published under the Apache License, Version 2.0, and its n8n nodes under the MIT License. Those licences, in the [repository](https://github.com/peal-social/peal), say what you may do with the code. They grant no right to the Peal name or logo.
 
 ## Personal data
 

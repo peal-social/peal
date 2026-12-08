@@ -15,6 +15,6 @@ Every PR that modifies `packages/peal-skills/` (and its site mirror under `packa
 ## Manifests, mirror & releases
 
 - **Lockstep version:** Keep `version` identical across `plugin.json`, `.claude-plugin/plugin.json`, `.cursor-plugin/plugin.json`, `.codex-plugin/plugin.json`, `server.json`, `skills/peal/SKILL.md` (`metadata.version`), and a matching `CHANGELOG.md` section (use `bun scripts/release.ts version peal-skills <patch|minor|major|x.y.z>`). Keep `name`, `description`, and `license` identical across the four `plugin.json` manifests.
-- **Licence split:** Keep `skills/peal/LICENSE` and `SKILL.md` under `Apache-2.0` in the repository; `scripts/publish-skills.ts` rewrites only the ClawHub upload bundle to `MIT-0`.
+- **Licence split:** Keep `skills/peal/LICENSE`, `SKILL.md` and the four manifests under `Apache-2.0` in the repository, whatever the rest of the repository is under (`AGPL-3.0-only`); `scripts/publish-skills.ts` rewrites only the ClawHub upload bundle to `MIT-0`.
 - **Organisation ownership:** ClawHub skill and plugin publishes must always target the `peal` organisation (`DEFAULT_CLAWHUB_OWNER_HANDLE = "peal"`), never a personal profile.
 - **Site mirror & verification:** After changing `skills/peal/`, regenerate the site mirror (`bun packages/peal-site/src/write-agent-skills.ts`) and verify with `bun nx run peal-skills:test`, `bun test scripts/publish-skills.test.ts`, and `bun scripts/publish-skills.ts check`.

@@ -2,8 +2,8 @@ import { defineConfig } from "blume";
 import type { ComponentMarkdown } from "blume";
 import { anthropic } from "blume/ai";
 import { turnstile } from "blume/captcha";
-import { node } from "blume/deploy";
-import { memory } from "blume/ratelimit";
+import { cloudflare, node } from "blume/deploy";
+import { cloudflare as cloudflareRateLimit, memory } from "blume/ratelimit";
 import { openapi } from "blume/reference";
 import { Option, Schema } from "effect";
 
@@ -51,7 +51,26 @@ const assistantModel = fromEnvironment("DOCS_ASSISTANT_MODEL");
 // script; the route checks the answer with TURNSTILE_SECRET_KEY.
 const turnstileSiteKey = fromEnvironment("DOCS_TURNSTILE_SITE_KEY");
 
+// Deployment target: `"cloudflare"` builds a Cloudflare Workers bundle
+// (`@astrojs/cloudflare` + Workers Rate Limiting); unset builds static files
+// or the Node server when `DOCS_ASSISTANT_MODEL` is set.
+const deployTarget = fromEnvironment("DOCS_DEPLOY_TARGET");
+
 const deployment = () => {
+  if (deployTarget === "cloudflare") {
+    if (assistantModel === undefined) {
+      return cloudflare(
+        site === undefined ? { output: "static" } : { output: "static", site }
+      );
+    }
+
+    return cloudflare(
+      site === undefined
+        ? {}
+        : { allowedDomains: [{ hostname: new URL(site).hostname }], site }
+    );
+  }
+
   if (assistantModel === undefined) {
     return site === undefined ? {} : { site };
   }
@@ -62,6 +81,15 @@ const deployment = () => {
       : { allowedDomains: [{ hostname: new URL(site).hostname }], site }
   );
 };
+
+const rateLimit = () =>
+  deployTarget === "cloudflare"
+    ? cloudflareRateLimit({
+        namespaceId: "1001",
+        requests: 10,
+        window: 60,
+      })
+    : memory({ requests: 10, window: 600 });
 
 const assistant = () => {
   if (assistantModel === undefined) {
@@ -127,7 +155,7 @@ export default defineConfig({
   // model call. A reader is an IPv4 address or an IPv6 /64, which the
   // docs image's serve.ts writes into X-Forwarded-For. The count is the
   // server's own memory, exact as the image runs one process.
-  rateLimit: memory({ requests: 10, window: 600 }),
+  rateLimit: rateLimit(),
   // Five-section IA, one top-level tab per journey: Overview (root pages),
   // PealCreative, PealAPI, API Reference, and Changelog.
   navigation: {

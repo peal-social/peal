@@ -12,7 +12,7 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import type * as Redacted from "effect/Redacted";
-import { pealDockerfileText } from "peal-server/Docker/PealDocker";
+import { findRepositoryRoot } from "peal-stacks-topology";
 import { caddyfile } from "./Caddyfile.ts";
 import { defaultCanaryTargets } from "./CanaryWorker.ts";
 import {
@@ -24,7 +24,7 @@ import {
 } from "./Gatus.ts";
 import { type AlertingSetting, alertingSettings, type UptimeSettings } from "./Settings.ts";
 
-const packages = fileURLToPath(new URL("../../../../", import.meta.url));
+const packages = join(findRepositoryRoot(), "packages");
 
 /** The status page's mark, icon and fonts, from the repository (DESIGN.md). */
 const brandFiles: ReadonlyArray<{ readonly from: string; readonly to: string }> = [
@@ -47,9 +47,13 @@ const brandFiles: ReadonlyArray<{ readonly from: string; readonly to: string }> 
 /** The status page's own style sheet. */
 const statusCssFile = fileURLToPath(new URL("../files/status.css", import.meta.url));
 
+/** The Uptime stack's own Dockerfiles (`docker/uptime-{caddy,gatus}.Dockerfile`). */
+export const uptimeDockerfile = (name: "gatus" | "caddy"): string =>
+  fileURLToPath(new URL(`../docker/uptime-${name}.Dockerfile`, import.meta.url));
+
 /**
  * An image built on the server's engine from its Dockerfile in
- * `packages/peal-docker` (`uptime-<name>.Dockerfile`, a pinned base) and
+ * `global/uptime/docker/` (`uptime-<name>.Dockerfile`, a pinned base) and
  * files this stack writes: the files go to a folder of their own, which is
  * the build context, and the tag is a hash of all of it, so a deploy that
  * changes nothing builds nothing, and a changed file rolls its container
@@ -62,7 +66,8 @@ const builtImage = (
   files: ReadonlyArray<{ readonly path: string; readonly content: string | Uint8Array }>,
 ) =>
   Effect.gen(function* () {
-    const dockerfile = yield* pealDockerfileText(`uptime-${name}`);
+    const fs = yield* FileSystem.FileSystem;
+    const dockerfile = yield* fs.readFileString(uptimeDockerfile(name)).pipe(Effect.orDie);
     const hash = createHash("sha256").update(dockerfile);
     for (const file of files) hash.update(file.path).update("\0").update(file.content).update("\0");
     const tag = hash.digest("hex").slice(0, 16);

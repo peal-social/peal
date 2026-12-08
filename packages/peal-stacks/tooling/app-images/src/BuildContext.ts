@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import { runtimeDockerfileText } from "peal-server/Docker/Runtime";
+import { findRepositoryRoot } from "peal-stacks-topology";
 import { bootScript } from "./SecretBoot.ts";
 
 const VIRTUAL_CLUSTER_ENTITIES = "virtual:cluster-entities";
@@ -85,7 +86,7 @@ export const renderServiceDockerfile = (spec: ServiceDockerfileSpec): string =>
     '      org.opencontainers.image.url="https://docs.peal.social/peal-api/self-hosting" \\',
     `      org.opencontainers.image.version=${quoteJson(spec.version)} \\`,
     `      org.opencontainers.image.revision=${quoteJson(spec.revision)} \\`,
-    '      org.opencontainers.image.licenses="Apache-2.0"',
+    '      org.opencontainers.image.licenses="AGPL-3.0-only"',
     "USER node",
     `HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=3 CMD ["node", "-e", "fetch(\\"${spec.healthUrl}\\").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]`,
     'ENTRYPOINT ["node", "/app/boot.mjs"]',
@@ -108,9 +109,7 @@ export const writeAppImageContexts = (options: {
     const virtualEntryPlugin = yield* Bundle.virtualEntryPlugin;
     const runtimeBase = yield* runtimeDockerfileText;
 
-    const repoRoot = yield* path
-      .fromFileUrl(new URL("../../../../../", import.meta.url))
-      .pipe(Effect.orDie);
+    const repoRoot = findRepositoryRoot();
     const serverRoot = path.join(repoRoot, "packages/peal-server");
     const apiMainPath = path.join(serverRoot, "src/Docker/PealApi.ts");
     const pealEntityPath = path.join(serverRoot, "src/Docker/Peal.ts");

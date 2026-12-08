@@ -7,17 +7,13 @@ import { deployCrons } from "peal-server/Docker/Crons";
 import { edgeOrigins, type EdgeNetworkId } from "peal-server/Docker/Edge";
 import PealApi from "peal-server/Docker/PealApi";
 import { Postgres } from "peal-server/Docker/Postgres";
-import { ServerPrune } from "peal-server/Docker/ServerPrune";
 import { Settings } from "peal-server/Docker/Settings";
 import { CollectorRuns } from "peal-server/Telemetry";
-import { Blog } from "./Blog.ts";
 import { Collector, type TelemetryDestinations, telemetryDestinations } from "./Collector.ts";
 import { DevServices, MailCatcher } from "./DevServices.ts";
-import { DocsServer } from "./DocsServer.ts";
 import { Door } from "./Door.ts";
 import type { AppInputs } from "./Inputs.ts";
-import { Proxy } from "./Proxy.ts";
-import { Site } from "./Site.ts";
+import { ServerPrePrune, ServerPrune } from "./ServerPrune.ts";
 import { Tunnel } from "./Tunnel.ts";
 import { Web } from "./Web.ts";
 
@@ -39,10 +35,10 @@ const portOf = (ports: Readonly<Record<string, number>>, internal: number) =>
  * - a developer's stage: the development services beside them (Mailpit,
  *   the S3 store, the payment provider's mock), and the Api on a port of
  *   this machine;
- * - a server's stage: the tunnel's connector, the site and the docs, the
- *   docs server, the blog and the web app, each where its settings want it,
- *   with nothing published. `inputs` are the Environment stack's outputs it
- *   needs; a server's stage without them is refused.
+ * - a server's stage: the tunnel's connector and the web app, with nothing
+ *   published (the site, docs, and blog run on Cloudflare Workers in
+ *   `packages/peal-stacks/stages/sites/`). `inputs` are the Environment
+ *   stack's outputs it needs; a server's stage without them is refused.
  */
 export const app = (inputs: AppInputs | undefined) =>
   Effect.gen(function* () {
@@ -72,32 +68,19 @@ const stage = (inputs: AppInputs | undefined, destinations: TelemetryDestination
     if (settings.mailCatcher) yield* MailCatcher;
     if (settings.operatorDoor) built.push((yield* Door).id);
 
+    const prePrune = yield* ServerPrePrune;
     const edge: Array<EdgeNetworkId> = [edgeOrigins.api.network];
-    if (settings.site) {
-      yield* Site;
-      edge.push(edgeOrigins.site.network);
-    }
     if (settings.web) {
-      const web = yield* Web;
+      const web = yield* Web(prePrune);
       if (web !== undefined) built.push(web.id);
     }
-    // A self-hoster's stage: Caddy in front, in place of the tunnel.
-    if (settings.proxy) yield* Proxy;
-    if (settings.blog || settings.tunnel || settings.docs === "server") {
+    if (settings.tunnel) {
       if (inputs === undefined) {
         return yield* Effect.die(
           new Error(
-            `The ${settings.kind} stage needs the Environment stack's outputs (the tunnel, the blog's bucket).`,
+            `The ${settings.kind} stage needs the Environment stack's outputs (the tunnel).`,
           ),
         );
-      }
-      if (settings.docs === "server") {
-        yield* DocsServer(inputs.docsTurnstile);
-        edge.push(edgeOrigins.docsServer.network);
-      }
-      if (settings.blog) {
-        yield* Blog(inputs);
-        edge.push(edgeOrigins.blog.network);
       }
       // The connector, unless PEAL_TUNNEL_CONNECTOR=off: a stage deployed
       // beside another that still serves the tunnel, or before its routes
@@ -105,7 +88,7 @@ const stage = (inputs: AppInputs | undefined, destinations: TelemetryDestination
       const connector = yield* Config.String("PEAL_TUNNEL_CONNECTOR").pipe(
         Config.withDefault("on"),
       );
-      if (settings.tunnel && connector !== "off") yield* Tunnel(inputs.tunnelToken, edge);
+      if (connector !== "off") yield* Tunnel(inputs.tunnelToken, edge);
     }
     // A server's build cache and untagged images, freed once the rest is up (`peal-server/Docker/ServerPrune`).
     yield* ServerPrune(built);

@@ -3,7 +3,7 @@
   "private": true,
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/peal-social/peal.git",
@@ -14,10 +14,12 @@
     "prepare": "astro sync"
   },
   "dependencies": {
+    "@astrojs/cloudflare": "14.4.10",
     "@astrojs/node": "11.1.14",
     "@astrojs/react": "7.1.9",
     "@aws-sdk/client-s3": "3.1175.0",
     "@aws-sdk/s3-request-presigner": "3.1175.0",
+    "@emdash-cms/cloudflare": "1.5.0",
     "@tailwindcss/typography": "0.5.20",
     "@tailwindcss/vite": "4.3.5",
     "astro": "7.4.13",

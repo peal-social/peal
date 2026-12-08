@@ -45,11 +45,11 @@ export const homeJsonLd = (
         "@type": "SoftwareApplication",
         applicationCategory: "BusinessApplication",
         description,
-        license: "https://www.apache.org/licenses/LICENSE-2.0",
+        license: "https://www.gnu.org/licenses/agpl-3.0.html",
         name: "Peal",
         offers: {
           "@type": "Offer",
-          description: `First ${free} connected accounts free forever; self-hosted Apache-2.0 free.`,
+          description: `First ${free} connected accounts free forever; self-hosted AGPL-3.0 free.`,
           price: "0.00",
           priceCurrency: "USD",
           url: `${cleanOrigin}/pricing/`,

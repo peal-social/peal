@@ -3,6 +3,7 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import { kindOf, localSecrets, serverEnvironment, settingsOf } from "peal-server/Docker/Settings";
 import { gitOutput } from "./RepositoryImage.ts";
+import { serverStageSettings } from "./Settings.ts";
 
 /**
  * The release a deploy gives the server's processes (`OTEL_SERVICE_VERSION`,
@@ -29,11 +30,14 @@ export const releaseOf = gitOutput(["rev-parse", "--short=12", "HEAD"]).pipe(
 export const StageSettings = ConfigProvider.layerAdd(
   Effect.gen(function* () {
     const stage = yield* Stage;
+    const kind = kindOf(stage);
+    const settings =
+      kind === "sandbox" || kind === "production" ? serverStageSettings(kind) : settingsOf(stage);
     const release = yield* releaseOf;
     return ConfigProvider.fromEnv({
       env: {
-        ...serverEnvironment(settingsOf(stage)),
-        ...(kindOf(stage) === "local" ? localSecrets(stage) : {}),
+        ...serverEnvironment(settings),
+        ...(kind === "local" ? localSecrets(stage) : {}),
         OTEL_SERVICE_VERSION: release,
       },
     });

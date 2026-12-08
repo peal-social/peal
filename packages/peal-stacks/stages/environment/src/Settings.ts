@@ -1,3 +1,5 @@
+import { domains, environments, hostOf as resolveHost } from "peal-stacks-topology";
+
 /** The two environments, each a stage of the Environment stack. */
 export const environmentStages = ["sandbox", "production"] as const;
 export type EnvironmentStage = (typeof environmentStages)[number];
@@ -21,15 +23,12 @@ export const hostnameKeys = ["app", "site", "docs", "ssh"] as const satisfies Re
 
 /**
  * Where the tunnel's connector reaches each service: an App stack's edge
- * network (`edge` below).
+ * network (`edge` below). Site, docs, and blog run on Cloudflare Workers
+ * (`packages/peal-stacks/stages/sites/`).
  */
 export interface Origins {
   readonly server: string;
   readonly web: string;
-  readonly site: string;
-  readonly docs: string;
-  readonly docsServer: string;
-  readonly blog: string;
   readonly ssh: string;
 }
 
@@ -61,12 +60,6 @@ export interface EnvironmentSettings {
   readonly behindAccess: boolean;
   /** The Zero Trust team (<team>.cloudflareaccess.com). */
   readonly accessTeam: string;
-  /** The blog runs on the site's host name (packages/peal-blog). */
-  readonly blog: boolean;
-  /** The site, the docs and the blog send their measurement to the web app's relay. */
-  readonly siteMeasurement: boolean;
-  /** The docs are served by the docs server (the assistant), not the static image. */
-  readonly docsServer: boolean;
   /**
    * The docs assistant's Turnstile widget, by its name at Cloudflare, on the
    * docs' host name. Unset, the environment has none.
@@ -88,13 +81,6 @@ export interface EnvironmentSettings {
    * owner approves.
    */
   readonly backupCopy: boolean;
-  /**
-   * The command line's install host, a first-level label (`cli` for
-   * cli.<domain>), served by a Worker that redirects to the latest
-   * release's install scripts (`CliHost.ts`). Unset, the environment has
-   * none: the scripts belong to the releases, not to an environment.
-   */
-  readonly cliHost: string | undefined;
   readonly origins: Origins;
 }
 
@@ -113,10 +99,6 @@ export const hostSsh = "ssh://127.0.0.1:22";
 const edge: Origins = {
   server: "http://api:3000",
   web: "http://web:3001",
-  site: "http://site:8080",
-  docs: "http://site:8081",
-  docsServer: "http://docs:4323",
-  blog: "http://blog:4324",
   ssh: "http_status:404",
 };
 
@@ -124,58 +106,50 @@ const edge: Origins = {
 export const environmentSettings: Readonly<Record<EnvironmentStage, EnvironmentSettings>> = {
   sandbox: {
     environment: "sandbox",
-    domain: "peal.social",
+    domain: domains.main,
     hostnames: {
-      app: "sandbox",
-      site: "sandbox-site",
-      docs: "sandbox-docs",
-      ssh: "sandbox-ssh",
+      app: environments.sandbox.labels.app,
+      site: environments.sandbox.labels.site,
+      docs: environments.sandbox.labels.docs,
+      ssh: environments.sandbox.labels.ssh,
     },
     retiredHostnames: {},
-    shortLinkHost: "sandbox.peal.link",
-    behindAccess: true,
-    accessTeam: "winter-resonance-b4ec",
-    blog: true,
-    siteMeasurement: false,
-    docsServer: false,
+    shortLinkHost: environments.sandbox.hosts.shortLinks,
+    behindAccess: environments.sandbox.behindAccess,
+    accessTeam: domains.accessTeam,
     docsWidget: undefined,
     // The way production reaches its server, tried here first
     // (2026-12-01), and the sandbox's only SSH: port 22 is closed at
     // Hetzner's firewall (the Servers stack's guide).
     sshTunnel: "serving",
     backupCopy: false,
-    cliHost: undefined,
     origins: edge,
   },
   production: {
     environment: "production",
-    domain: "peal.social",
+    domain: domains.main,
     hostnames: {
-      app: "app",
-      site: "@",
-      docs: "docs",
-      ssh: "ssh",
+      app: environments.production.labels.app,
+      site: environments.production.labels.site,
+      docs: environments.production.labels.docs,
+      ssh: environments.production.labels.ssh,
     },
     retiredHostnames: {},
-    shortLinkHost: "peal.link",
-    behindAccess: false,
-    accessTeam: "winter-resonance-b4ec",
-    blog: true,
-    siteMeasurement: true,
-    docsServer: true,
+    shortLinkHost: environments.production.hosts.shortLinks,
+    behindAccess: environments.production.behindAccess,
+    accessTeam: domains.accessTeam,
     docsWidget: "Peal docs assistant",
     // SSH's own tunnel carries the SSH name since 2026-12-01
     // (packages/peal-stacks/app/CUTOVER.md, "SSH").
     sshTunnel: "serving",
     backupCopy: false,
-    cliHost: "cli",
     origins: edge,
   },
 };
 
 /** A host name of the environment: `@` is the bare domain. */
 export const hostOf = (settings: Pick<EnvironmentSettings, "domain">, label: string): string =>
-  label === "@" ? settings.domain : `${label}.${settings.domain}`;
+  resolveHost(settings.domain, label);
 
 export const isEnvironmentStage = (stage: string): stage is EnvironmentStage =>
   (environmentStages as ReadonlyArray<string>).includes(stage);

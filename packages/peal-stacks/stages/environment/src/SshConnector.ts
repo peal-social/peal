@@ -4,6 +4,7 @@ import type { Input } from "alchemy/Input";
 import type * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
+import { adminUser } from "peal-stacks-topology";
 import { type EnvironmentSettings, hostOf } from "./Settings.ts";
 
 /**
@@ -27,9 +28,6 @@ export const sshConnectorCommand = [
   "127.0.0.1:0",
   "run",
 ] as const;
-
-/** The administrators' account on every server (the Servers stack's `adminUser`). */
-const adminUser = "ops";
 
 /**
  * A short digest of what the connector runs. It names the container, so a

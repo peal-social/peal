@@ -3,7 +3,7 @@
   "private": true,
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/peal-social/peal.git"
@@ -51,8 +51,5 @@
     "bun": "1.4.5",
     "node": ">=26.13.0"
   },
-  "packageManager": "bun@1.4.5",
-  "patchedDependencies": {
-    "@shotstack/shotstack-studio@2.33.1": "patches/@shotstack%2Fshotstack-studio@2.33.1.patch"
-  }
+  "packageManager": "bun@1.4.5"
 }

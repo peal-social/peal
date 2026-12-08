@@ -3,7 +3,7 @@ title: Terms of service
 description: The terms that govern the use of the hosted Peal service.
 draft: false
 effective: 2026-11-23
-updated: 2026-11-28
+updated: 2026-12-08
 ---
 
 ## Summary
@@ -23,7 +23,7 @@ This summary is here to help you read the terms. It is not part of them, and the
 
 These terms govern the use of the hosted Peal service at app.peal.social, provided by Peal ("we"), 15 rue Paul Verlaine, 85710 La Garnache, France, registered with the La Roche-sur-Yon trade and companies register under number 133 102 822. You accept these terms when you create an account, and again when you order.
 
-They do not cover the Peal source code. The source code, the SDKs and the API contract included, is licensed separately under the Apache License, Version 2.0, which governs self-hosting, modifying and redistributing it.
+They do not cover the Peal source code. The source code is licensed separately, under the GNU Affero General Public License, version 3, which governs self-hosting, modifying and redistributing it. The SDK and the API contract are under the Apache License, Version 2.0, and the n8n nodes under the MIT License.
 
 <aside>
 

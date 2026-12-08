@@ -27,7 +27,7 @@ describe("pricing summary, FAQ, and structured data", () => {
       const description = pricingMetaDescription(locale);
 
       expect(summary).toContain(String(freeAccountsOf(rateCard)));
-      expect(summary).toContain("Apache-2.0");
+      expect(summary).toContain("AGPL-3.0");
       expect(description).toContain(String(freeAccountsOf(rateCard)));
       expect(description.length).toBeGreaterThan(60);
       expect(description.length).toBeLessThan(200);
@@ -53,7 +53,7 @@ describe("pricing summary, FAQ, and structured data", () => {
 
       expect(joined).toContain(tenMonthly);
       expect(joined).toContain(page.partMonth.price.excluded);
-      expect(joined).toContain("Apache-2.0");
+      expect(joined).toContain("AGPL-3.0");
     }
   );
 

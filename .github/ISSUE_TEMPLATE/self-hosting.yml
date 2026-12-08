@@ -13,9 +13,8 @@ body:
     attributes:
       label: How you run it
       options:
-        - The App stack (PEAL_STAGE_KIND=self-host), with its Caddy
-        - The App stack behind my own proxy
-        - The images on another platform (Kubernetes, a PaaS, …)
+        - Docker Compose (packages/peal-stacks/tooling/compose/docker-compose.yml)
+        - The prebuilt GHCR images on another platform (Coolify, Dokploy, Portainer, Kubernetes, …)
         - Built from source without Docker
     validations:
       required: true
@@ -42,5 +41,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: The server's and the web app's output (`docker service logs` of the Api service and the web app), with secrets removed.
+      description: The server's and the web app's output (`docker compose logs api runner web`), with secrets removed.
       render: shell

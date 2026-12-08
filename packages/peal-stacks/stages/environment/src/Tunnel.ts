@@ -66,16 +66,34 @@ export const tunnel = (settings: EnvironmentSettings, zones: AccountZones, audie
         comment: "",
       }).pipe(RemovalPolicy.protect());
 
-    // `@` is the bare domain, which Cloudflare flattens as a proxied CNAME.
+    const toWorkersOrigin = (id: string, name: string, zoneId: Input<string>) =>
+      Cloudflare.DNS.Record(id, {
+        zoneId,
+        name,
+        type: "AAAA",
+        content: "100::",
+        proxied: true,
+        ttl: 1,
+        comment: "",
+      }).pipe(RemovalPolicy.protect());
+
+    // `site` and `docs` are served by Cloudflare Workers Routes (`stages/sites`)
+    // via proxied originless `AAAA 100::` DNS records (updating the existing
+    // protected records in place); `app` and `ssh` stay Tunnel CNAMEs.
     for (const key of hostnameKeys) {
-      yield* toTunnel(
-        `Hostname-${key}`,
-        hostOf(settings, settings.hostnames[key]),
-        zones.zoneId,
-        key === "ssh" && ssh !== undefined && settings.sshTunnel === "serving"
-          ? targetOf(ssh.tunnelId)
-          : target,
-      );
+      const fqdn = hostOf(settings, settings.hostnames[key]);
+      if (key === "site" || key === "docs") {
+        yield* toWorkersOrigin(`Hostname-${key}`, fqdn, zones.zoneId);
+      } else {
+        yield* toTunnel(
+          `Hostname-${key}`,
+          fqdn,
+          zones.zoneId,
+          key === "ssh" && ssh !== undefined && settings.sshTunnel === "serving"
+            ? targetOf(ssh.tunnelId)
+            : target,
+        );
+      }
     }
     // Retired host names, unprotected for the one deploy before the next
     // deletes them (`retiredHostnames`).

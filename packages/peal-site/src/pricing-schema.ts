@@ -39,10 +39,10 @@ export const pricingSummary = (locale: Locale, page: PricingPage): string => {
     .join(", ");
 
   if (locale === "fr") {
-    return `Peal Cloud facture au compte social connecté et au jour en USD : vos ${free} premiers comptes sont gratuits sans carte bancaire, puis ${paidBands} HT, avec membres, espaces de travail et publications illimités — ou auto-hébergez Peal gratuitement sous licence Apache-2.0.`;
+    return `Peal Cloud facture au compte social connecté et au jour en USD : vos ${free} premiers comptes sont gratuits sans carte bancaire, puis ${paidBands} HT, avec membres, espaces de travail et publications illimités — ou auto-hébergez Peal gratuitement sous licence AGPL-3.0.`;
   }
 
-  return `Peal Cloud bills per connected social account per day in USD: your first ${free} accounts are free forever with no credit card required, then ${paidBands} excl. VAT, with unlimited team members, workspaces, and scheduled posts — or self-host Peal free under Apache-2.0.`;
+  return `Peal Cloud bills per connected social account per day in USD: your first ${free} accounts are free forever with no credit card required, then ${paidBands} excl. VAT, with unlimited team members, workspaces, and scheduled posts — or self-host Peal free under AGPL-3.0.`;
 };
 
 /** Concise meta description derived from rateCard for /pricing. */
@@ -53,10 +53,10 @@ export const pricingMetaDescription = (locale: Locale): string => {
   const tenCost = formatUsd(locale, accountsMonthly(10));
 
   if (locale === "fr") {
-    return `Tarifs Peal Cloud en USD : ${free} premiers comptes gratuits sans carte bancaire, puis dès ${startRate}/compte/mois (10 comptes = ${tenCost}/mois HT). Auto-hébergement Apache-2.0 gratuit.`;
+    return `Tarifs Peal Cloud en USD : ${free} premiers comptes gratuits sans carte bancaire, puis dès ${startRate}/compte/mois (10 comptes = ${tenCost}/mois HT). Auto-hébergement AGPL-3.0 gratuit.`;
   }
 
-  return `Peal Cloud pricing in USD: first ${free} connected accounts free with no credit card, then from ${startRate}/account/mo (10 accounts = ${tenCost}/mo excl. VAT). Apache-2.0 self-hosting is free.`;
+  return `Peal Cloud pricing in USD: first ${free} connected accounts free with no credit card, then from ${startRate}/account/mo (10 accounts = ${tenCost}/mo excl. VAT). AGPL-3.0 self-hosting is free.`;
 };
 
 interface PricingFaqFacts {
@@ -166,7 +166,7 @@ const frenchPricingFaq = (f: PricingFaqFacts): readonly PricingFaqItem[] => [
   },
   {
     answer:
-      "Oui. Peal est open source sous licence Apache-2.0. Vous pouvez l’auto-héberger gratuitement sur votre propre serveur avec Postgres et un stockage compatible S3, sans limite de comptes ni de fonctionnalités.",
+      "Oui. Peal est open source sous licence AGPL-3.0. Vous pouvez l’auto-héberger gratuitement sur votre propre serveur avec Postgres et un stockage compatible S3, sans limite de comptes ni de fonctionnalités.",
     question: "Puis-je auto-héberger Peal gratuitement ?",
   },
 ];
@@ -195,7 +195,7 @@ const englishPricingFaq = (f: PricingFaqFacts): readonly PricingFaqItem[] => [
   },
   {
     answer:
-      "Yes. Peal is open source under the Apache-2.0 license. You can self-host it for free on your own server with Postgres and S3-compatible storage, with every feature unlocked and no account limits.",
+      "Yes. Peal is open source under the AGPL-3.0 license. You can self-host it for free on your own server with Postgres and S3-compatible storage, with every feature unlocked and no account limits.",
     question: "Can I self-host Peal for free?",
   },
 ];
@@ -258,8 +258,8 @@ export const pricingJsonLd = (
     "@type": "Offer",
     availability: "https://schema.org/InStock",
     description:
-      "Self-hosted Peal under Apache-2.0: free with all features and no account limits.",
-    name: "Peal Self-Hosted (Apache-2.0)",
+      "Self-hosted Peal under AGPL-3.0: free with all features and no account limits.",
+    name: "Peal Self-Hosted (AGPL-3.0)",
     price: "0.00",
     priceCurrency: "USD",
     url: "https://docs.peal.social/peal-api/self-hosting",
@@ -272,7 +272,7 @@ export const pricingJsonLd = (
         "@type": "SoftwareApplication",
         applicationCategory: "BusinessApplication",
         description: pricingSummary(locale, page),
-        license: "https://www.apache.org/licenses/LICENSE-2.0",
+        license: "https://www.gnu.org/licenses/agpl-3.0.html",
         name: "Peal",
         offers: [...bandOffers, selfHostedOffer],
         operatingSystem: "Web, macOS, Linux, Windows",

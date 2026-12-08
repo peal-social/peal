@@ -4,20 +4,14 @@ import { Swarm } from "./Engine.ts";
 import { Settings } from "./Settings.ts";
 
 /**
- * The origins the tunnel's connector reaches, each on an overlay network of
- * its own that the connector and that origin alone join, as the compose
- * file's `app`, `site`, `docs` and `blog` networks did: the site
- * reaches nothing, the blog nothing but its database, and so on. The
- * connector reaches each by its alias, and nothing publishes a port on a
- * server.
+ * The origins the tunnel's connector reaches on the server's overlay edge
+ * network (`ApiEdge`): `api` and `web` alone (site, docs, and blog run on
+ * Cloudflare Workers). The connector reaches each by its alias, and nothing
+ * publishes a port on a server.
  */
 export const edgeOrigins = {
   api: { network: "ApiEdge", alias: "api", port: 3000 },
   web: { network: "ApiEdge", alias: "web", port: 3001 },
-  site: { network: "SiteEdge", alias: "site", port: 8080 },
-  docs: { network: "SiteEdge", alias: "site", port: 8081 },
-  docsServer: { network: "DocsEdge", alias: "docs", port: 4323 },
-  blog: { network: "BlogEdge", alias: "blog", port: 4324 },
 } as const;
 
 export type EdgeNetworkId = (typeof edgeOrigins)[keyof typeof edgeOrigins]["network"];
@@ -25,24 +19,6 @@ export type EdgeNetworkId = (typeof edgeOrigins)[keyof typeof edgeOrigins]["netw
 /** An origin's address from the connector, for the tunnel's ingress rules. */
 export const originUrl = (origin: keyof typeof edgeOrigins): string =>
   `http://${edgeOrigins[origin].alias}:${edgeOrigins[origin].port}`;
-
-/**
- * What a self-hoster's Caddy runs (`peal-stacks/app/src/Proxy.ts`): a
- * reverse proxy from the stage's `PUBLIC_URL` to the web app, which
- * forwards `/api/*` and the OAuth discovery documents to the Api (short
- * links included, under `/api/l/`). An `https` address gets a certificate
- * from Let's Encrypt on its own, an `http` one is served plainly. No word
- * holds a space, as a swarm service's command is joined with them on an
- * update.
- */
-export const proxyCommand = (publicUrl: string): ReadonlyArray<string> => [
-  "caddy",
-  "reverse-proxy",
-  "--from",
-  publicUrl,
-  "--to",
-  originUrl("web"),
-];
 
 /** One of the edge's networks. */
 export const EdgeNetwork = (id: EdgeNetworkId) =>

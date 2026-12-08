@@ -11,5 +11,6 @@ Fetch any page as plain Markdown by opening its `.md` URL below or sending `Acce
 
 ## Releases
 
+- [AGPL-3.0 for Peal, with Apache-2.0 and MIT for the SDK, API contract, skills, and n8n nodes](https://docs.peal.social/changelog/2026-12-08-agpl-3-and-permissive-ecosystem-licensing.md): Peal's server, web app, CLI, MCP server, and stacks now use AGPL-3.0-only, while the API contract, TypeScript SDK, agent skills, shared domain ids, and n8n nodes stay permissive under Apache-2.0 and MIT.
 - [A redesigned workspace with keyboard navigation across light and dark themes](https://docs.peal.social/changelog/2026-12-07-workspace-redesign-and-keyboard-navigation.md): Peal's workspace now uses a unified high-density layout across light and dark themes, with a command palette, keyboard shortcuts, and redesigned posts, inbox, media, analytics, and settings screens.
 - [Feedback, the roadmap and the changelog are public](https://docs.peal.social/changelog/2026-11-29-public-feedback-roadmap-changelog.md): Ideas, plans and releases are on GitHub now, where anyone can read them and add their own.

@@ -58,7 +58,7 @@ Fetch any page as plain Markdown by opening its `.md` URL below or sending `Acce
 
 ## Self-hosting
 
-- [Self-hosting](https://docs.peal.social/peal-api/self-hosting.md): How a self-hosted Peal runs, what it needs, and how to deploy it with the App stack on a Docker swarm.
+- [Self-hosting](https://docs.peal.social/peal-api/self-hosting.md): How a self-hosted Peal runs, what it needs, and how to deploy it with Docker Compose.
 - [Ads](https://docs.peal.social/peal-api/self-hosting/ads.md): Enable paid-media integrations across up to 9 ad networks on a self-hosted server, including Meta App Review and Google Ads access setup.
 - [Writing assistant](https://docs.peal.social/peal-api/self-hosting/assistant.md): Turn on the writing assistant and its images with a provider Peal knows by name or any OpenAI-compatible endpoint.
 - [Database](https://docs.peal.social/peal-api/self-hosting/database.md): The Postgres database the App stack deploys for Peal, how it's backed up, and how to restore it.

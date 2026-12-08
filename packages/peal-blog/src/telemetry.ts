@@ -226,8 +226,12 @@ const flushMetrics = (): void => {
   });
 };
 
+const isWorkersRuntime = (): boolean =>
+  typeof navigator !== "undefined" &&
+  navigator.userAgent === "Cloudflare-Workers";
+
 const ensureTimer = (): void => {
-  if (flushTimer !== null) {
+  if (flushTimer !== null || isWorkersRuntime()) {
     return;
   }
 

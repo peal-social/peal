@@ -4,7 +4,7 @@
   "description": "The blogs model: articles, long-form pieces for a workspace's connected websites, scheduled, sent once, then updated or unpublished there.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/peal-social/peal.git",

@@ -1,15 +1,16 @@
 import { createHash } from "node:crypto";
-import { fileURLToPath } from "node:url";
 import type { Input } from "alchemy/Input";
+import type * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Stream from "effect/Stream";
 import { ShippedImage } from "peal-server/Docker/ShippedImage";
+import { findRepositoryRoot } from "peal-stacks-topology";
 
-/** The repository's root: the images of `packages/peal-docker` build from it (`.dockerignore` there). */
-export const repositoryRoot = fileURLToPath(new URL("../../../../../", import.meta.url));
+/** The repository's root: the images in `stages/app/docker` build from it (`.dockerignore` there). */
+export const repositoryRoot = findRepositoryRoot();
 
 /** What every build from the root reads besides its Dockerfile's `COPY` lines: which files the context leaves out. */
 const contextFiles = [".dockerignore"];
@@ -115,7 +116,7 @@ export const imageSources = Effect.fn("imageSources")(function* (
   root: string = repositoryRoot,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const dockerfile = `packages/peal-docker/${name}.Dockerfile`;
+  const dockerfile = `packages/peal-stacks/stages/app/docker/${name}.Dockerfile`;
   const text = yield* fs.readFileString(`${root}${dockerfile}`).pipe(Effect.orDie);
   const sources: ReadonlyArray<string> = [dockerfile, ...contextFiles, ...copiedPaths(text)];
   return sources;
@@ -145,6 +146,8 @@ export const RepositoryImage = (
   lateArgs: Readonly<Record<string, Input<string>>> = {},
   // Extra `docker build` options (for instance BuildKit `--secret` mounts).
   options?: ReadonlyArray<string>,
+  // Prerequisite output that must settle before shipping (e.g. `ServerPrePrune`).
+  after?: Output.Output<unknown>,
 ) =>
   Effect.gen(function* () {
     const sources = yield* imageSources(name);
@@ -160,9 +163,10 @@ export const RepositoryImage = (
       tag: yield* treeTag(sources, args),
       build: {
         context: repositoryRoot,
-        dockerfile: `${repositoryRoot}packages/peal-docker/${name}.Dockerfile`,
+        dockerfile: `${repositoryRoot}packages/peal-stacks/stages/app/docker/${name}.Dockerfile`,
         args: { ...args, ...lateArgs },
         ...(options === undefined ? {} : { options }),
       },
+      ...(after === undefined ? {} : { after }),
     });
   });

@@ -4,7 +4,7 @@
   "description": "The development stack: Postgres, the S3 store, Mailpit and the payment provider's mock on this machine's Docker engine, as an Alchemy stack.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/peal-social/peal.git",

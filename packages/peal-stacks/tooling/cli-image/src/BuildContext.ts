@@ -27,7 +27,7 @@ export const dockerfile = (version: string, revision: string) =>
     `      org.opencontainers.image.url="https://docs.peal.social/peal-api/cli" \\`,
     `      org.opencontainers.image.version="${version}" \\`,
     `      org.opencontainers.image.revision="${revision}" \\`,
-    `      org.opencontainers.image.licenses="Apache-2.0"`,
+    `      org.opencontainers.image.licenses="AGPL-3.0-only"`,
     `ENTRYPOINT ["/usr/local/bin/peal"]`,
     `CMD ["--help"]`,
     "",

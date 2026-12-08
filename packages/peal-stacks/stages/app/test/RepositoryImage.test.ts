@@ -11,8 +11,8 @@ import { copiedPaths, imageSources, treeTag, uncommittedPaths } from "../src/Rep
 const run = <A>(effect: Effect.Effect<A, never, PlatformServices>) =>
   Effect.runPromise(effect.pipe(Effect.provide(PlatformServices)));
 
-/** The images a server's stage builds from the repository (`Web.ts`, `Site.ts`, `DocsServer.ts`, `Blog.ts`). */
-const images = ["web", "static", "docs", "blog"];
+/** The image a server's stage builds from the repository (`Web.ts`). */
+const images = ["web"];
 
 /** What every one of them copies from the root: an install's inputs and the compiler's settings. */
 const rootInputs = ["package.json", "bun.lock", "patches", "tsconfig.base.json"];
@@ -24,7 +24,7 @@ describe("what an image's tag hashes", () => {
       const sources = await run(imageSources(name));
       expect(sources).toEqual(
         expect.arrayContaining([
-          `packages/peal-docker/${name}.Dockerfile`,
+          `packages/peal-stacks/stages/app/docker/${name}.Dockerfile`,
           ".dockerignore",
           ...rootInputs,
         ]),
@@ -44,12 +44,12 @@ describe("what an image's tag hashes", () => {
       "COPY packages/peal-ui packages/peal-ui",
       "FROM nginx",
       "COPY --from=build /app/dist /usr/share/nginx/site",
-      "COPY packages/peal-docker/config/static/default.conf /etc/nginx/conf.d/default.conf",
+      "COPY packages/peal-stacks/stages/app/docker/config/static/default.conf /etc/nginx/conf.d/default.conf",
     ].join("\n");
     expect(copiedPaths(dockerfile)).toEqual([
       "bun.lock",
       "package.json",
-      "packages/peal-docker/config/static/default.conf",
+      "packages/peal-stacks/stages/app/docker/config/static/default.conf",
       "packages/peal-ui",
       "packages/peal-ui/package.json",
       "patches",

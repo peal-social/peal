@@ -1,3 +1,5 @@
+import { environments, uptimeHosts } from "peal-stacks-topology";
+
 /**
  * What the uptime monitor checks and how. All of it is public: no
  * secret, no address.
@@ -56,35 +58,35 @@ export interface UptimeSettings {
 }
 
 export const uptimeSettings: UptimeSettings = {
-  hostname: "uptime.peal.social",
-  statusHostname: "status.peal.social",
+  hostname: uptimeHosts.monitor,
+  statusHostname: uptimeHosts.status,
   environments: [
     {
       name: "production",
       hostnames: {
-        app: "app.peal.social",
-        site: "peal.social",
-        docs: "docs.peal.social",
-        shortLinks: "peal.link",
+        app: environments.production.hosts.app,
+        site: environments.production.hosts.site,
+        docs: environments.production.hosts.docs,
+        shortLinks: environments.production.hosts.shortLinks,
       },
       // Its Grafana sent one until the App stack left Grafana for Axiom
       // (2026-12-02), whose dead man's switch, the Telemetry stack's
       // `silent` monitor, watches the stage's records instead.
       heartbeat: false,
       public: true,
-      access: false,
+      access: environments.production.behindAccess,
     },
     {
       name: "sandbox",
       hostnames: {
-        app: "sandbox.peal.social",
-        site: "sandbox-site.peal.social",
-        docs: "sandbox-docs.peal.social",
-        shortLinks: "sandbox.peal.link",
+        app: environments.sandbox.hosts.app,
+        site: environments.sandbox.hosts.site,
+        docs: environments.sandbox.hosts.docs,
+        shortLinks: environments.sandbox.hosts.shortLinks,
       },
       heartbeat: false,
       public: false,
-      access: true,
+      access: environments.sandbox.behindAccess,
     },
   ],
   checks: [

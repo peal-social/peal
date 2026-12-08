@@ -4,7 +4,7 @@
   "description": "The legal model: what French law has a host keep to identify whoever contributed content, its two-stage purge, and the record of each answer to an authority's request.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/peal-social/peal.git",

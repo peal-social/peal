@@ -97,27 +97,26 @@ elif [ "$command" = deploy ]; then
   release check
 fi
 
-# One field of a stack's output, revealed. `jq -e` fails on a missing field.
-output() {
-  alchemy state read "$1" --reveal --profile peal --backend cloudflare --no-input 2>/dev/null |
-    jq -er "$2 | if type == \"object\" then .__redacted__ else . end"
-}
-
-environment=Environment/production/output
-PEAL_S3_ENDPOINT=$(output "$environment" .r2Endpoint)
-PEAL_S3_BUCKET=$(output "$environment" .media.bucket)
-PEAL_S3_ACCESS_KEY_ID=$(output "$environment" .media.key.accessKeyId)
-PEAL_S3_SECRET_ACCESS_KEY=$(output "$environment" .media.key.secretAccessKey)
-PEAL_S3_REGION=auto
-PEAL_S3_KEY_PREFIX=app-stack-production/
-export PEAL_S3_ENDPOINT PEAL_S3_BUCKET PEAL_S3_ACCESS_KEY_ID PEAL_S3_SECRET_ACCESS_KEY PEAL_S3_REGION PEAL_S3_KEY_PREFIX
-
 # The smoke test (`packages/peal-server/scripts/smoke.ts`): a made-up person
 # signs up at Resend's address that reaches no one, then the Smoke
 # workspace's key (the schema's `#smoke`) sends one image through the public API
-# and deletes it, checked in the bucket with the media key read above.
-# Unknown short links are looked for at production's own name.
+# and deletes it, checked in the bucket with the media key read from
+# Environment stack outputs. Unknown short links are looked for at production's
+# own name. (During plan/deploy, alchemy.run.ts reads Environment.stage.production
+# directly without shell scraping.)
 if [ "$command" = smoke ]; then
+  output() {
+    alchemy state read "$1" --reveal --profile peal --backend cloudflare --no-input 2>/dev/null |
+      jq -er "$2 | if type == \"object\" then .__redacted__ else . end"
+  }
+  environment=Environment/production/output
+  PEAL_S3_ENDPOINT=$(output "$environment" .r2Endpoint)
+  PEAL_S3_BUCKET=$(output "$environment" .media.bucket)
+  PEAL_S3_ACCESS_KEY_ID=$(output "$environment" .media.key.accessKeyId)
+  PEAL_S3_SECRET_ACCESS_KEY=$(output "$environment" .media.key.secretAccessKey)
+  PEAL_S3_REGION=auto
+  PEAL_S3_KEY_PREFIX=app-stack-production/
+  export PEAL_S3_ENDPOINT PEAL_S3_BUCKET PEAL_S3_ACCESS_KEY_ID PEAL_S3_SECRET_ACCESS_KEY PEAL_S3_REGION PEAL_S3_KEY_PREFIX
   SHORT_LINK_BASE=https://peal.link/ varlock run --inject vars --filter '#smoke,PEAL_S3_*' -- \
     bun "$root/packages/peal-server/scripts/smoke.ts" https://app.peal.social
   exit

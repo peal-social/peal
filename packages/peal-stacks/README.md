@@ -11,21 +11,30 @@ How Peal's infrastructure and servers run: production and the sandbox behind Clo
 | `global/` | `global/workspace` | `peal-stacks-workspace` | `Workspace` | `peal` | `Cloudflare.state()` | Google Workspace configuration |
 | `global/` | `global/uptime` | `peal-stacks-uptime` | `Uptime` | `peal` | `Cloudflare.state()` | Gatus + Caddy status page (`status.peal.social`) + Cloudflare canary Worker |
 | `stages/` | `stages/servers` | `peal-stacks-servers` | `Servers` | `sandbox`, `production` | `Cloudflare.state()` | Scaleway Dedibox, Hetzner sandbox VM, SSH baseline & firewall |
-| `stages/` | `stages/environment` | `peal-stacks-environment` | `Environment` | `sandbox`, `production` | `Cloudflare.state()` | Cloudflare Tunnels, Access apps, EU R2 buckets, Turnstile, `CliHost` |
+| `stages/` | `stages/environment` | `peal-stacks-environment` | `Environment` | `sandbox`, `production` | `Cloudflare.state()` | Cloudflare Tunnels, Access apps, EU R2 buckets, Turnstile |
 | `stages/` | `stages/telemetry` | `peal-stacks-telemetry` | `Telemetry` | `sandbox`, `production` | `Cloudflare.state()` | Axiom datasets, monitors, and dashboards |
+| `stages/` | `stages/sites` | `peal-stacks-sites` | `Sites` | `sandbox`, `production` | `Cloudflare.state()` | Cloudflare Workers (`peal-site`, `peal-docs`, `peal-blog` on D1/R2/KV, `/pulse/site/e/` relay, `CliHost`) & Zone Workers Routes |
 | `stages/` | `stages/app` | `peal-stacks-app` | `App` | `sandbox`, `production`, local | `Cloudflare.state()` / `.alchemy/` | Docker Swarm app stack (Postgres, API, runners, web, collector) |
 | `tooling/` | `tooling/dev` | `peal-stacks-dev` | `Dev` | local | `.alchemy/` | Local contributor services (Postgres, SeaweedFS, Mailpit, stripe-mock) |
 | `tooling/` | `tooling/app-images` | `peal-stacks-app-images` | `AppImages` | CI / local | `.alchemy/` | Prebuilt GHCR `peal-{api,runner,web}` images |
 | `tooling/` | `tooling/cli-image` | `peal-stacks-cli-image` | `CliImage` | CI / local | `.alchemy/` | Prebuilt GHCR `peal-cli` image |
+| `tooling/` | `tooling/compose` | — | — | self-host | — | Docker Compose (`docker-compose.yml` + `.env.example`) for self-hosting |
 | `lib/` | `lib/providers` | `peal-stacks-providers` | — | library | — | Shared custom Alchemy providers (PostHog, Resend, GoogleWorkspace) |
+| `lib/` | `lib/topology` | `peal-stacks-topology` | — | library | — | Shared domains, environment hostnames/URLs, uptime hosts, admin user, repo root discovery |
 
-Deploy order for a new environment: `global/account` → `stages/servers` → `stages/environment` → `stages/telemetry` → `stages/app` → `global/uptime`.
+Deploy order for a new environment: `global/account` → `stages/servers` → `stages/environment` → `stages/telemetry` → `stages/sites` → `stages/app` → `global/uptime`.
+
+Plan or deploy any single stack with the shared wrapper:
+
+```sh
+sh packages/peal-stacks/scripts/stack.sh stages/servers production plan
+```
 
 ## Servers
 
 | Server | What it runs |
 | --- | --- |
-| Production | The App stack's `production` stage (`stages/app`): Postgres, the Api and the cluster's runners, the web app, the site, the docs, the blog, the collector |
+| Production | The App stack's `production` stage (`stages/app`): Postgres, the Api, the cluster's runners, the web app, and the collector (site, docs, and blog run on Cloudflare Workers via `stages/sites`) |
 | Sandbox | The App stack's `sandbox` stage, before production, with its own database, buckets, Stripe account and platform apps, and the Uptime stack |
 
 Production is a dedicated server, the sandbox a cloud server, both in Europe, on Ubuntu LTS, with security updates every day, an admin account that signs in with a key, and a firewall that refuses every connection it does not need. The Servers stack (`stages/servers`) configures both. Each is reached only through Cloudflare Tunnels it dials out to, SSH included, and Cloudflare Access guards SSH, the admin and the whole sandbox (`stages/environment`).

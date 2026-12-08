@@ -4,7 +4,7 @@
   "description": "The automations model: event and scheduled automations, drip sequences, chat workflows, automated ad rules, safety controls, approvals, and reusable templates.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/peal-social/peal.git",

@@ -1,6 +1,7 @@
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import type { ForwardingDisposition } from "peal-stacks-providers/GoogleWorkspace/GmailForwarding";
+import { domains } from "peal-stacks-topology";
 
 export interface AliasCategory {
   /** Local part of the `@<domain>` address (e.g. `privacy`). */
@@ -28,7 +29,7 @@ export interface WorkspaceSettings {
 }
 
 export const workspaceSettings: WorkspaceSettings = {
-  domain: "peal.social",
+  domain: domains.main,
   primaryLocal: "hello",
   primaryCategory: "Hello",
   labelPrefix: "Peal",

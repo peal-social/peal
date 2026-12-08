@@ -9,8 +9,9 @@ export const generated = [
   // Vendored upstream reference repositories (git subtrees).
   ".repos",
   ".repos/**",
-  // The Apache License's text, word for word and laid out as the Apache
-  // Software Foundation publishes it, so GitHub recognises it.
+  // The GNU Affero General Public License's text, word for word and laid
+  // out as the Free Software Foundation publishes it, so GitHub recognises
+  // it.
   "LICENSE.md",
   // The SDK's client and declarations, as hey api writes them from the
   // contract's document (packages/peal-sdk/scripts/generate.ts).

@@ -127,8 +127,8 @@ only the section they need:
    - One line per page with `.md` URL and concise 1-sentence description.
 3. **Clean `.md` URLs & `Accept: text/markdown` negotiation**:
    - Blume emits `/<route>.md` for every page at build time.
-   - Both production runtimes (`packages/peal-docker/config/docs/serve.ts` for
-     Node and `packages/peal-docker/config/static/default.conf` for nginx)
+   - Both production runtimes (`packages/peal-stacks/stages/app/docker/config/docs/serve.ts` for
+     Node and `packages/peal-stacks/stages/app/docker/config/static/default.conf` for nginx)
      implement RFC q-value `Accept: text/markdown` negotiation returning
      `Content-Type: text/markdown; charset=utf-8`, `Vary: Accept`, and
      `x-markdown-tokens`.

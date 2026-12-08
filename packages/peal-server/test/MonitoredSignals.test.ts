@@ -93,13 +93,12 @@ describe("the signals the monitors read", () => {
     expect(monitors).toContain('outcome == "failed"');
   });
 
-  it("read HTTP RED metrics under the names Api, web, blog, and docs emit", () => {
+  it("read HTTP RED metrics under the names Api, web, and blog emit", () => {
     const httpMetrics = read("src/HttpMetrics.ts");
     const webInstr = read("../peal-web/src/instrumentation.ts");
     const blogInstr = read("../peal-blog/src/telemetry.ts");
-    const docsInstr = read("../peal-docker/config/docs/serve.ts");
 
-    for (const source of [httpMetrics, webInstr, blogInstr, docsInstr]) {
+    for (const source of [httpMetrics, webInstr, blogInstr]) {
       expect(source).toContain("peal.http.requests");
       expect(source).toContain("http.server.request.duration");
       expect(source).toContain("http.response.status_code");

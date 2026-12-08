@@ -71,6 +71,11 @@ runs:
     # Seeded on every push to main (nx-cache.yml): an exact hit restores
     # root and workspace node_modules (including effect-tsgo patches) and
     # skips bun install completely.
+    # Bun links each workspace's dependencies into its own node_modules, so
+    # the paths must reach the deepest workspace glob in package.json
+    # (packages/peal-stacks/*/*). Keep them in step with nx-cache.yml, and
+    # bump the vN in the key whenever they change: a saved entry is never
+    # overwritten, so an old one missing a directory keeps being restored.
     - id: node-modules
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -78,7 +83,8 @@ runs:
           node_modules
           packages/*/node_modules
           packages/*/*/node_modules
-        key: nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bun-version', 'bun.lock', 'scripts/patch-typescript.ts') }}
+          packages/*/*/*/node_modules
+        key: nm-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bun-version', 'bun.lock', 'scripts/patch-typescript.ts') }}
     # On a lockfile change, restore Bun's tarball cache so bun install avoids
     # re-downloading unchanged packages over the network.
     - if: steps.node-modules.outputs.cache-hit != 'true'
