@@ -81,7 +81,7 @@ curl -X POST "https://app.peal.social/api/v1/webhooks/0190f3a0-0000-7000-8000-00
 
 ## Payload shape and thin-payload hydration [#payload]
 
-Every JSON body contains `id`, `type`, `timestamp` (UTC ISO 8601), `version` (`1`), `data` (always including `workspaceId`), and `workspaceExternalId` (currently `null` — route partner deliveries using `data.workspaceId`). Sample test deliveries also include `"sample": true`.
+Every JSON body contains `id`, `type`, `timestamp` (UTC ISO 8601), `version` (`1`), `data` (always including `workspaceId`), and `workspaceExternalId` (currently `null` — route partner deliveries using `data.workspaceId`). Sample test deliveries also include `"sample": true`. Peal adds event types and fields over time without changing `version`, so ignore a type or a field you do not know.
 
 Payloads intentionally omit post copy, media URLs, and message text so sensitive content remains gated behind API credentials. Hydrate details by calling `GET /api/v1/posts/{postId}` (or the relevant resource) with your API key.
 

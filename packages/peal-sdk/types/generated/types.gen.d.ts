@@ -2,7 +2,7 @@ export type ClientOptions = {
     baseUrl: 'https://app.peal.social' | (string & {});
 };
 /**
- * An event Peal sends to a webhook endpoint. Its `type` tells which one it is, and which fields its `data` holds.
+ * An event Peal sends to a webhook endpoint. Its `type` tells which one it is, and which fields its `data` holds. Types and fields are added over time without a new `version`, so ignore a type or a field you do not know.
  */
 export type WebhookEvent = PostScheduledWebhookEvent | PostUnscheduledWebhookEvent | PostPublishedWebhookEvent | PostFailedWebhookEvent | PostUnconfirmedWebhookEvent | PostCancelledWebhookEvent | PostFinishedWebhookEvent | PostUnpublishedWebhookEvent | PostUnpublishFailedWebhookEvent | PostEditedWebhookEvent | PostEditFailedWebhookEvent | PostApprovalRequestedWebhookEvent | PostApprovedWebhookEvent | PostChangesRequestedWebhookEvent | SocialAccountConnectedWebhookEvent | SocialAccountDisconnectedWebhookEvent | SocialAccountReconnectNeededWebhookEvent | SocialAccountDisabledWebhookEvent | SocialAccountEnabledWebhookEvent | SocialAccountExpiringWebhookEvent | MediaReadyWebhookEvent | MediaFailedWebhookEvent | CommentReceivedWebhookEvent | CommentRepliedWebhookEvent | ReviewReceivedWebhookEvent | ReviewRepliedWebhookEvent | MentionReceivedWebhookEvent | MessageReceivedWebhookEvent | MessageSentWebhookEvent | MessageDeliveredWebhookEvent | MessageReadWebhookEvent | MessageFailedWebhookEvent | BoostStartedWebhookEvent | BoostPausedWebhookEvent | BoostResumedWebhookEvent | BoostStoppedWebhookEvent | BoostEndedWebhookEvent | BoostFailedWebhookEvent | BoostUnconfirmedWebhookEvent | BoostBudgetReachedWebhookEvent | ArticlePublishedWebhookEvent | ArticleFailedWebhookEvent | AnalyticsSyncedWebhookEvent | LeadReceivedWebhookEvent | WorkflowRunStartedWebhookEvent | WorkflowRunCompletedWebhookEvent | WorkflowRunFailedWebhookEvent | WebhookTestWebhookEvent;
 /**
@@ -17,7 +17,7 @@ export type WebhookTestWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -36,7 +36,7 @@ export type WorkflowRunFailedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -55,7 +55,7 @@ export type WorkflowRunCompletedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -73,7 +73,7 @@ export type WorkflowRunStartedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -94,7 +94,7 @@ export type LeadReceivedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -113,7 +113,7 @@ export type AnalyticsSyncedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -133,7 +133,7 @@ export type ArticleFailedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -154,7 +154,7 @@ export type ArticlePublishedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -180,7 +180,7 @@ export type BoostBudgetReachedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -206,7 +206,7 @@ export type BoostUnconfirmedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -232,7 +232,7 @@ export type BoostFailedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -258,7 +258,7 @@ export type BoostEndedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -284,11 +284,11 @@ export type BoostStoppedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
- * A paused boost runs again. Not sent yet.
+ * A paused boost runs again.
  */
 export type BoostResumedWebhookEvent = {
     type: 'boost.resumed';
@@ -310,11 +310,11 @@ export type BoostResumedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
- * A boost was paused. Not sent yet.
+ * A boost was paused.
  */
 export type BoostPausedWebhookEvent = {
     type: 'boost.paused';
@@ -336,7 +336,7 @@ export type BoostPausedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -362,7 +362,7 @@ export type BoostStartedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -381,7 +381,7 @@ export type MessageFailedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -399,7 +399,7 @@ export type MessageReadWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -417,7 +417,7 @@ export type MessageDeliveredWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -435,11 +435,11 @@ export type MessageSentWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
- * Someone sent a direct message to a social account. Not sent yet.
+ * Someone sent a direct message to a social account.
  */
 export type MessageReceivedWebhookEvent = {
     type: 'message.received';
@@ -453,7 +453,7 @@ export type MessageReceivedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -473,7 +473,7 @@ export type MentionReceivedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -492,7 +492,7 @@ export type ReviewRepliedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -510,7 +510,7 @@ export type ReviewReceivedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -531,7 +531,7 @@ export type CommentRepliedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -550,7 +550,7 @@ export type CommentReceivedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -566,7 +566,7 @@ export type MediaFailedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -582,7 +582,7 @@ export type MediaReadyWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -599,7 +599,7 @@ export type SocialAccountExpiringWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -615,7 +615,7 @@ export type SocialAccountEnabledWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -631,7 +631,7 @@ export type SocialAccountDisabledWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -647,7 +647,7 @@ export type SocialAccountReconnectNeededWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -663,7 +663,7 @@ export type SocialAccountDisconnectedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -680,7 +680,7 @@ export type SocialAccountConnectedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -696,7 +696,7 @@ export type PostChangesRequestedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -713,7 +713,7 @@ export type PostApprovedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -729,7 +729,7 @@ export type PostApprovalRequestedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -750,7 +750,7 @@ export type PostEditFailedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -770,7 +770,7 @@ export type PostEditedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -790,7 +790,7 @@ export type PostUnpublishFailedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -810,11 +810,11 @@ export type PostUnpublishedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
- * Every social account of a post has its result. Not sent yet.
+ * Every social account of a post has its result.
  */
 export type PostFinishedWebhookEvent = {
     type: 'post.finished';
@@ -836,7 +836,7 @@ export type PostFinishedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -858,7 +858,7 @@ export type PostCancelledWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -883,7 +883,7 @@ export type PostUnconfirmedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -908,7 +908,7 @@ export type PostFailedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -933,7 +933,7 @@ export type PostPublishedWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -948,7 +948,7 @@ export type PostUnscheduledWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 /**
@@ -970,7 +970,7 @@ export type PostScheduledWebhookEvent = {
     id: string;
     timestamp: string;
     version: 1;
-    workspaceExternalId: null;
+    workspaceExternalId: string | null;
     sample?: true;
 };
 export type RateLimited = {

@@ -105,7 +105,7 @@ const boost = <Type extends string>(type: Type) =>
 
 /**
  * Every event an endpoint can subscribe to, with its data. The model each
- * comes from is in the report of this package and in the `PublishEvent`
+ * comes from is in the webhooks model's report and in its `PublishEvent`
  * command's description.
  */
 export const Subscribable = [
@@ -242,11 +242,14 @@ export const Subscribable = [
 ] as const;
 
 /**
- * The event a member asks for on one endpoint, whatever it subscribes to.
- * `endpointId` has the webhooks model's limits for an endpoint's id.
+ * An endpoint's id as text: the webhooks model brands its `EndpointId` on
+ * this schema, so the two keep one set of limits.
  */
+export const EndpointIdText = Schema.NonEmptyString.check(Schema.isMaxLength(128));
+
+/** The event a member asks for on one endpoint, whatever it subscribes to. */
 export const Test = event("webhook.test", {
-  endpointId: Schema.NonEmptyString.check(Schema.isMaxLength(128)),
+  endpointId: EndpointIdText,
 });
 
 /** An event another model tells, with its data: any but the test. */
@@ -321,7 +324,8 @@ type AnyPayload = (typeof Payload.members)[number];
 /**
  * The body a delivery of one payload schema carries: its `type`, its `data`
  * with the workspace's id first, the event's `id`, the `timestamp` it
- * happened at, the `version` of its data, `workspaceExternalId` (null) and,
+ * happened at, the `version` of its data, `workspaceExternalId` (null for
+ * now, text once workspaces a partner owns exist again) and,
  * on a test event of a type, `sample: true`. Keys are written in this order.
  */
 export const deliveryOf = <P extends AnyPayload>(payload: P) =>
@@ -331,7 +335,7 @@ export const deliveryOf = <P extends AnyPayload>(payload: P) =>
     id: Schema.String,
     timestamp: Schema.DateTimeUtc,
     version: Schema.Literal(version),
-    workspaceExternalId: Schema.Null,
+    workspaceExternalId: Schema.NullOr(Schema.String),
     sample: Schema.optionalKey(Schema.Literal(true)),
   });
 

@@ -240,6 +240,20 @@ describe("a body", () => {
     expect(bodyOf(event)).toBe(bodyOf(event));
   });
 
+  it("names the event's own workspace, whatever the payload's data holds", () => {
+    const payload = sampleOf("post.unscheduled", at("2026-11-30T09:00:00Z"));
+    // A payload built in memory can carry a key its type does not list.
+    Object.assign(payload.data, { workspaceId: "ws-other" });
+    const event = {
+      eventId: EventId.make("Post/post-1:7"),
+      workspaceId: WorkspaceId.make("ws-1"),
+      occurredAt: at("2026-11-30T09:00:00Z"),
+      payload,
+      sample: false,
+    };
+    expect(bodyOf(event)).toContain('"data":{"workspaceId":"ws-1",');
+  });
+
   it("writes every type's sample, and the test event, through the documented body", () => {
     const when = at("2026-11-30T09:00:00Z");
     const read = Schema.decodeUnknownSync(Schema.toCodecJson(Delivery));

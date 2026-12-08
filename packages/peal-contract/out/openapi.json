@@ -71060,7 +71060,7 @@
             "$ref": "#/components/schemas/WebhookTestWebhookEvent"
           }
         ],
-        "description": "An event Peal sends to a webhook endpoint. Its `type` tells which one it is, and which fields its `data` holds."
+        "description": "An event Peal sends to a webhook endpoint. Its `type` tells which one it is, and which fields its `data` holds. Types and fields are added over time without a new `version`, so ignore a type or a field you do not know."
       },
       "WebhookTestWebhookEvent": {
         "type": "object",
@@ -71102,7 +71102,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -71176,7 +71183,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -71252,7 +71266,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -71322,7 +71343,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -71411,7 +71439,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -71496,7 +71531,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -71588,7 +71630,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -71684,7 +71733,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -71802,7 +71858,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -71920,7 +71983,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -72038,7 +72108,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -72156,7 +72233,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -72274,7 +72358,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -72392,7 +72483,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -72410,7 +72508,7 @@
           "workspaceExternalId"
         ],
         "additionalProperties": false,
-        "description": "A paused boost runs again. Not sent yet."
+        "description": "A paused boost runs again."
       },
       "BoostPausedWebhookEvent": {
         "type": "object",
@@ -72510,7 +72608,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -72528,7 +72633,7 @@
           "workspaceExternalId"
         ],
         "additionalProperties": false,
-        "description": "A boost was paused. Not sent yet."
+        "description": "A boost was paused."
       },
       "BoostStartedWebhookEvent": {
         "type": "object",
@@ -72628,7 +72733,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -72702,7 +72814,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -72772,7 +72891,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -72842,7 +72968,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -72912,7 +73045,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -72982,7 +73122,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -73000,7 +73147,7 @@
           "workspaceExternalId"
         ],
         "additionalProperties": false,
-        "description": "Someone sent a direct message to a social account. Not sent yet."
+        "description": "Someone sent a direct message to a social account."
       },
       "MentionReceivedWebhookEvent": {
         "type": "object",
@@ -73074,7 +73221,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -73148,7 +73302,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -73218,7 +73379,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -73314,7 +73482,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -73395,7 +73570,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -73457,7 +73639,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -73519,7 +73708,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -73585,7 +73781,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -73647,7 +73850,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -73709,7 +73919,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -73771,7 +73988,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -73833,7 +74057,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -73899,7 +74130,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -73966,7 +74204,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -74037,7 +74282,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -74099,7 +74351,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -74190,7 +74449,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -74277,7 +74543,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -74362,7 +74635,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -74447,7 +74727,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -74582,7 +74869,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -74600,7 +74894,7 @@
           "workspaceExternalId"
         ],
         "additionalProperties": false,
-        "description": "Every social account of a post has its result. Not sent yet."
+        "description": "Every social account of a post has its result."
       },
       "PostCancelledWebhookEvent": {
         "type": "object",
@@ -74683,7 +74977,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -74795,7 +75096,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -74907,7 +75215,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -75026,7 +75341,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -75084,7 +75406,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",
@@ -75181,7 +75510,14 @@
             ]
           },
           "workspaceExternalId": {
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample": {
             "type": "boolean",

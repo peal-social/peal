@@ -31,7 +31,8 @@ export interface Published {
 export const bodyOf = (event: Published): Effect.Effect<string> => {
   const fields = {
     type: event.payload.type,
-    data: { workspaceId: event.workspaceId, ...event.payload.data },
+    // The event's own workspace wins over any key of the payload.
+    data: { ...event.payload.data, workspaceId: event.workspaceId },
     id: event.eventId,
     timestamp: event.occurredAt,
     version,

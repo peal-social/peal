@@ -34,5 +34,5 @@ export const WebhookEventSchemas = Deliveries.map((schema) =>
 /** Any event Peal sends to a webhook endpoint, named `WebhookEvent` in the document. */
 export const WebhookEventSchema = Schema.Union(WebhookEventSchemas).annotate({
   identifier: "WebhookEvent",
-  description: `An event Peal sends to a webhook endpoint. Its \`type\` tells which one it is, and which fields its \`data\` holds.`,
+  description: `An event Peal sends to a webhook endpoint. Its \`type\` tells which one it is, and which fields its \`data\` holds. Types and fields are added over time without a new \`version\`, so ignore a type or a field you do not know.`,
 });

@@ -68,7 +68,7 @@ export const webhookEventTypes = [
   },
   {
     type: "post.finished",
-    description: "Every social account of a post has its result. Not sent yet.",
+    description: "Every social account of a post has its result.",
   },
   { type: "post.unpublished", description: "A post was deleted from a social account's platform." },
   {
@@ -114,7 +114,7 @@ export const webhookEventTypes = [
   },
   {
     type: "message.received",
-    description: "Someone sent a direct message to a social account. Not sent yet.",
+    description: "Someone sent a direct message to a social account.",
   },
   { type: "message.sent", description: "A direct message went out from Peal." },
   {
@@ -130,8 +130,8 @@ export const webhookEventTypes = [
     description: "A direct message queued in Peal failed to deliver.",
   },
   { type: "boost.started", description: "A boost was made and runs." },
-  { type: "boost.paused", description: "A boost was paused. Not sent yet." },
-  { type: "boost.resumed", description: "A paused boost runs again. Not sent yet." },
+  { type: "boost.paused", description: "A boost was paused." },
+  { type: "boost.resumed", description: "A paused boost runs again." },
   { type: "boost.stopped", description: "A boost was stopped for good." },
   { type: "boost.ended", description: "A boost reached its end date." },
   { type: "boost.failed", description: "A boost could not be made, and nothing ran." },
