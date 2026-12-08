@@ -1,0 +1,61 @@
+// Written by scripts/generate.ts from the document's x-peal-replay and
+// x-peal-resend: never edit it.
+
+/**
+ * The operations, as `METHOD /path/{template}`, the client does not send
+ * again by itself: the server runs them again rather than give back the
+ * first answer, or keeps nothing for their key, or their failure can come
+ * after work done outside Peal, such as on an ad network.
+ */
+export const notResent: ReadonlySet<string> = new Set([
+  "POST /api/v1/connect/{platform}",
+  "POST /api/v1/connect/{platform}/callback",
+  "POST /api/v1/connect/{platform}/accounts",
+  "POST /api/v1/connect/{platform}/secret",
+  "POST /api/v1/connect-links",
+  "POST /api/v1/media",
+  "POST /api/v1/posts/bulk-import",
+  "PUT /api/v1/ads/accounts/{adAccountId}/spending",
+  "POST /api/v1/ads/boost",
+  "POST /api/v1/ads/boosts/{boostId}/pause",
+  "POST /api/v1/ads/boosts/{boostId}/resume",
+  "POST /api/v1/ads/boosts/{boostId}/stop",
+  "POST /api/v1/ads/campaigns",
+  "POST /api/v1/ads/create",
+  "POST /api/v1/ads/campaigns/bulk-status",
+  "PUT /api/v1/ads/campaigns/{campaignId}",
+  "PUT /api/v1/ads/campaigns/{campaignId}/status",
+  "POST /api/v1/ads/campaigns/{campaignId}/duplicate",
+  "POST /api/v1/ads/ad-sets",
+  "PUT /api/v1/ads/ad-sets/{adSetId}",
+  "PUT /api/v1/ads/ad-sets/{adSetId}/status",
+  "POST /api/v1/ads/ad-sets/{adSetId}/duplicate",
+  "POST /api/v1/ads/alerts/{alertId}/dismiss",
+  "PUT /api/v1/ads/{adId}",
+  "PUT /api/v1/ads/{adId}/status",
+  "POST /api/v1/ads/{adId}/duplicate",
+  "POST /api/v1/ads/creatives",
+  "PUT /api/v1/ads/creatives/{creativeId}",
+  "POST /api/v1/ads/images",
+  "POST /api/v1/ads/videos",
+  "POST /api/v1/ads/preview",
+  "POST /api/v1/ads/reports",
+  "POST /api/v1/ads/changes",
+  "PATCH /api/v1/ads/changes/{changeId}",
+  "POST /api/v1/ads/changes/{changeId}/confirm",
+  "POST /api/v1/ads/changes/{changeId}/restage",
+  "POST /api/v1/ads/targeting/reach-estimate",
+  "POST /api/v1/ads/targeting/bid-pricing",
+  "POST /api/v1/ads/audiences",
+  "PUT /api/v1/ads/audiences/{audienceId}",
+  "POST /api/v1/ads/audiences/{audienceId}/users",
+  "POST /api/v1/ads/audiences/{audienceId}/companies",
+  "POST /api/v1/ads/lead-forms",
+  "POST /api/v1/ads/lead-forms/{formId}/test-leads",
+  "PATCH /api/v1/ads/leads/{leadId}",
+  "POST /api/v1/ads/messaging",
+  "POST /api/v1/ads/call",
+  "PATCH /api/v1/ads/{adId}/tracking-tags",
+  "POST /api/v1/webhooks",
+  "POST /api/v1/webhooks/{webhookId}/rotate-secret",
+]);

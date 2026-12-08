@@ -60,6 +60,7 @@ import {
   workspaceHeaders,
 } from "./Errors.ts";
 import { pageOf, pageQuery } from "./Page.ts";
+import { adNetworkWrites } from "./Replay.ts";
 
 // A workspace's ad accounts, their monthly spending ceilings, and what ad
 // networks this server offers (`/api/v1/ads`). Connecting an ad account goes
@@ -1427,4 +1428,5 @@ export class AdsGroup extends HttpApiGroup.make("ads")
     ),
   )
   .annotateMerge(adsDocs)
+  .annotateMerge(adNetworkWrites)
   .prefix("/api/v1/ads") {}

@@ -43,6 +43,7 @@ import {
   workspaceHeaders,
 } from "./Errors.ts";
 import { pageQuery } from "./Page.ts";
+import { adNetworkWrites } from "./Replay.ts";
 
 const adAccountQuery = {
   adAccountId: Schema.String.annotate({
@@ -311,4 +312,5 @@ export class AdsLeadsGroup extends HttpApiGroup.make("adsLeads")
     ),
   )
   .annotateMerge(docs)
+  .annotateMerge(adNetworkWrites)
   .prefix("/api/v1/ads") {}

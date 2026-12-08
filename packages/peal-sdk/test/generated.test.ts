@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { notReplayed } from "../src/generated/replay.ts";
+import { notResent } from "../src/generated/resend.ts";
 import { apiVersion, createPeal } from "../src/index.ts";
 import type { PostsCreateError, ServiceUnavailable } from "../src/index.ts";
 
@@ -60,7 +60,7 @@ const hasMethod = <TGroup extends object>(
   isKeyOf(group, name) && isCallable(group[name]);
 
 describe("the generated SDK", () => {
-  it("lists as not answered again exactly the operations the document marks x-peal-replay", () => {
+  it("lists as not sent again exactly the operations the document marks x-peal-replay or x-peal-resend", () => {
     const document: unknown = JSON.parse(
       read("../../peal-contract/out/openapi.json").toString()
     );
@@ -71,7 +71,9 @@ describe("the generated SDK", () => {
     const marked = Object.entries(paths).flatMap(([template, item]) =>
       isRecord(item)
         ? Object.entries(item).flatMap(([method, operation]) =>
-            isRecord(operation) && operation["x-peal-replay"] !== undefined
+            isRecord(operation) &&
+            (operation["x-peal-replay"] !== undefined ||
+              operation["x-peal-resend"] !== undefined)
               ? [`${method.toUpperCase()} ${template}`]
               : []
           )
@@ -79,8 +81,8 @@ describe("the generated SDK", () => {
     );
 
     expect(marked.length).toBeGreaterThan(0);
-    expect(new Set(notReplayed)).toStrictEqual(new Set(marked));
-    expect(notReplayed.size).toBe(marked.length);
+    expect(new Set(notResent)).toStrictEqual(new Set(marked));
+    expect(notResent.size).toBe(marked.length);
   });
 
   it("was generated from the contract's current document (bun nx run peal-sdk:generate)", () => {

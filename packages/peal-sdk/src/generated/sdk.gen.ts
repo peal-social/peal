@@ -2390,7 +2390,7 @@ export class Ads extends HeyApiClient {
     /**
      * Allow spending or change the monthly ceiling
      *
-     * Allows an ad account to spend through Peal up to a monthly ceiling in integer minor units of its own currency, or changes that ceiling (lowering is always allowed). Owners only (ads:authorize), in their own session.
+     * Allows an ad account to spend through Peal up to a monthly ceiling in integer minor units of its own currency, or changes that ceiling (lowering is always allowed). Owners only (ads:authorize), in their own session. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public allowSpending<ThrowOnError extends boolean = false>(options: Options<AdsAllowSpendingData, ThrowOnError>): RequestResult<AdsAllowSpendingResponses, AdsAllowSpendingErrors, ThrowOnError> {
         return (options.client ?? this.client).put<AdsAllowSpendingResponses, AdsAllowSpendingErrors, ThrowOnError>({
@@ -2407,7 +2407,7 @@ export class Ads extends HeyApiClient {
     /**
      * Boost a published post
      *
-     * Boosts a published Facebook or Instagram feed post on a connected ad account, committing its budget atomically against the account's monthly spending ceiling before creating objects paused and activating innermost-out. Send `Idempotency-Key` so retries never place a boost twice. Send `validateOnly: true` to run a dry-run checking plan rules, billing `managedAds` allowance, account/network standing, monthly ceiling, and post eligibility without committing spend. Needs ads:spend.
+     * Boosts a published Facebook or Instagram feed post on a connected ad account, committing its budget atomically against the account's monthly spending ceiling before creating objects paused and activating innermost-out. Send `Idempotency-Key` so retries never place a boost twice. Send `validateOnly: true` to run a dry-run checking plan rules, billing `managedAds` allowance, account/network standing, monthly ceiling, and post eligibility without committing spend. Needs ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public boost<ThrowOnError extends boolean = false>(options: Options<AdsBoostData, ThrowOnError>): RequestResult<AdsBoostResponses, AdsBoostErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsBoostResponses, AdsBoostErrors, ThrowOnError>({
@@ -2450,7 +2450,7 @@ export class Ads extends HeyApiClient {
     /**
      * Pause a running boost
      *
-     * Asks the ad network to pause a running boost. Its ceiling commitment stays counted whole so a later resume always fits. Idempotent when already pausing or not active. Needs ads:spend or ads:manage.
+     * Asks the ad network to pause a running boost. Its ceiling commitment stays counted whole so a later resume always fits. Idempotent when already pausing or not active. Needs ads:spend or ads:manage. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public pauseBoost<ThrowOnError extends boolean = false>(options: Options<AdsPauseBoostData, ThrowOnError>): RequestResult<AdsPauseBoostResponses, AdsPauseBoostErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsPauseBoostResponses, AdsPauseBoostErrors, ThrowOnError>({
@@ -2463,7 +2463,7 @@ export class Ads extends HeyApiClient {
     /**
      * Resume a paused boost
      *
-     * Resumes a paused boost after re-checking the monthly spending ceiling, owner authorization, operator mode, and run end time, then activating the campaign at the network. Needs ads:spend.
+     * Resumes a paused boost after re-checking the monthly spending ceiling, owner authorization, operator mode, and run end time, then activating the campaign at the network. Needs ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public resumeBoost<ThrowOnError extends boolean = false>(options: Options<AdsResumeBoostData, ThrowOnError>): RequestResult<AdsResumeBoostResponses, AdsResumeBoostErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsResumeBoostResponses, AdsResumeBoostErrors, ThrowOnError>({
@@ -2476,7 +2476,7 @@ export class Ads extends HeyApiClient {
     /**
      * Stop a boost for good
      *
-     * Stops a boost permanently: immediately if nothing has run yet, otherwise once the ad network confirms its campaign is paused. Idempotent when already stopping or ended. Needs ads:spend or ads:manage.
+     * Stops a boost permanently: immediately if nothing has run yet, otherwise once the ad network confirms its campaign is paused. Idempotent when already stopping or ended. Needs ads:spend or ads:manage. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public stopBoost<ThrowOnError extends boolean = false>(options: Options<AdsStopBoostData, ThrowOnError>): RequestResult<AdsStopBoostResponses, AdsStopBoostErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsStopBoostResponses, AdsStopBoostErrors, ThrowOnError>({
@@ -2502,7 +2502,7 @@ export class Ads extends HeyApiClient {
     /**
      * Create a campaign
      *
-     * Creates a campaign on a connected ad account (defaults to `paused`). Budgeted or active campaigns atomically reserve spend against the monthly ceiling and check `managedAds` allowance. Needs ads:spend.
+     * Creates a campaign on a connected ad account (defaults to `paused`). Budgeted or active campaigns atomically reserve spend against the monthly ceiling and check `managedAds` allowance. Needs ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public createCampaign<ThrowOnError extends boolean = false>(options: Options<AdsCreateCampaignData, ThrowOnError>): RequestResult<AdsCreateCampaignResponses, AdsCreateCampaignErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsCreateCampaignResponses, AdsCreateCampaignErrors, ThrowOnError>({
@@ -2558,7 +2558,7 @@ export class Ads extends HeyApiClient {
     /**
      * Create a standalone ad
      *
-     * Atomically reserves budget against the ad account's monthly ceiling, creates a campaign, ad set, and ad paused (default `PAUSED`), and when `activate: true` activates innermost-out (ad -> ad set -> campaign). Supports `validateOnly: true` dry-run and `Idempotency-Key`. Needs ads:spend.
+     * Atomically reserves budget against the ad account's monthly ceiling, creates a campaign, ad set, and ad paused (default `PAUSED`), and when `activate: true` activates innermost-out (ad -> ad set -> campaign). Supports `validateOnly: true` dry-run and `Idempotency-Key`. Needs ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public createStandaloneAd<ThrowOnError extends boolean = false>(options: Options<AdsCreateStandaloneAdData, ThrowOnError>): RequestResult<AdsCreateStandaloneAdResponses, AdsCreateStandaloneAdErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsCreateStandaloneAdResponses, AdsCreateStandaloneAdErrors, ThrowOnError>({
@@ -2575,7 +2575,7 @@ export class Ads extends HeyApiClient {
     /**
      * Bulk update campaign statuses
      *
-     * Transitions up to 50 campaigns on one ad account through its serial gate. Turning campaigns `active` checks spending authorization, monthly ceiling standing, and `managedAds` allowance. Needs ads:spend (or ads:manage when pausing/archiving).
+     * Transitions up to 50 campaigns on one ad account through its serial gate. Turning campaigns `active` checks spending authorization, monthly ceiling standing, and `managedAds` allowance. Needs ads:spend (or ads:manage when pausing/archiving). After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public bulkSetCampaignStatus<ThrowOnError extends boolean = false>(options: Options<AdsBulkSetCampaignStatusData, ThrowOnError>): RequestResult<AdsBulkSetCampaignStatusResponses, AdsBulkSetCampaignStatusErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsBulkSetCampaignStatusResponses, AdsBulkSetCampaignStatusErrors, ThrowOnError>({
@@ -2618,7 +2618,7 @@ export class Ads extends HeyApiClient {
     /**
      * Update a campaign
      *
-     * Updates mutable fields of a campaign. Budget changes validate currency, rules, `managedAds` allowance, and reserve additional commitment against the monthly ceiling. Needs ads:spend.
+     * Updates mutable fields of a campaign. Budget changes validate currency, rules, `managedAds` allowance, and reserve additional commitment against the monthly ceiling. Needs ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public updateCampaign<ThrowOnError extends boolean = false>(options: Options<AdsUpdateCampaignData, ThrowOnError>): RequestResult<AdsUpdateCampaignResponses, AdsUpdateCampaignErrors, ThrowOnError> {
         return (options.client ?? this.client).put<AdsUpdateCampaignResponses, AdsUpdateCampaignErrors, ThrowOnError>({
@@ -2635,7 +2635,7 @@ export class Ads extends HeyApiClient {
     /**
      * Change a campaign's status
      *
-     * Transitions a campaign to `active`, `paused`, or `archived`. Activating requires `ads:spend`, owner spending authorization, and `managedAds` allowance; a lost activation answer returns `unconfirmed`. Needs ads:spend (or ads:manage when pausing/archiving).
+     * Transitions a campaign to `active`, `paused`, or `archived`. Activating requires `ads:spend`, owner spending authorization, and `managedAds` allowance; a lost activation answer returns `unconfirmed`. Needs ads:spend (or ads:manage when pausing/archiving). After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public setCampaignStatus<ThrowOnError extends boolean = false>(options: Options<AdsSetCampaignStatusData, ThrowOnError>): RequestResult<AdsSetCampaignStatusResponses, AdsSetCampaignStatusErrors, ThrowOnError> {
         return (options.client ?? this.client).put<AdsSetCampaignStatusResponses, AdsSetCampaignStatusErrors, ThrowOnError>({
@@ -2652,7 +2652,7 @@ export class Ads extends HeyApiClient {
     /**
      * Duplicate a campaign
      *
-     * Duplicates a campaign at its ad network (defaults to `paused`). Activating the copy requires spending authorization and `managedAds` allowance. Needs ads:spend.
+     * Duplicates a campaign at its ad network (defaults to `paused`). Activating the copy requires spending authorization and `managedAds` allowance. Needs ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public duplicateCampaign<ThrowOnError extends boolean = false>(options: Options<AdsDuplicateCampaignData, ThrowOnError>): RequestResult<AdsDuplicateCampaignResponses, AdsDuplicateCampaignErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsDuplicateCampaignResponses, AdsDuplicateCampaignErrors, ThrowOnError>({
@@ -2695,7 +2695,7 @@ export class Ads extends HeyApiClient {
     /**
      * Create an ad set
      *
-     * Creates an ad set under a campaign (defaults to `paused`) after reserving its budget atomically against the monthly ceiling and checking `managedAds` allowance. Needs ads:spend.
+     * Creates an ad set under a campaign (defaults to `paused`) after reserving its budget atomically against the monthly ceiling and checking `managedAds` allowance. Needs ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public createAdSet<ThrowOnError extends boolean = false>(options: Options<AdsCreateAdSetData, ThrowOnError>): RequestResult<AdsCreateAdSetResponses, AdsCreateAdSetErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsCreateAdSetResponses, AdsCreateAdSetErrors, ThrowOnError>({
@@ -2738,7 +2738,7 @@ export class Ads extends HeyApiClient {
     /**
      * Update an ad set
      *
-     * Updates mutable fields of an ad set. Budget increases reserve commitment against the monthly ceiling and check `managedAds` allowance. Needs ads:spend.
+     * Updates mutable fields of an ad set. Budget increases reserve commitment against the monthly ceiling and check `managedAds` allowance. Needs ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public updateAdSet<ThrowOnError extends boolean = false>(options: Options<AdsUpdateAdSetData, ThrowOnError>): RequestResult<AdsUpdateAdSetResponses, AdsUpdateAdSetErrors, ThrowOnError> {
         return (options.client ?? this.client).put<AdsUpdateAdSetResponses, AdsUpdateAdSetErrors, ThrowOnError>({
@@ -2755,7 +2755,7 @@ export class Ads extends HeyApiClient {
     /**
      * Change an ad set's status
      *
-     * Transitions an ad set to `active`, `paused`, or `archived`. Activating requires `ads:spend`, owner spending authorization, and `managedAds` allowance. Needs ads:spend (or ads:manage when pausing/archiving).
+     * Transitions an ad set to `active`, `paused`, or `archived`. Activating requires `ads:spend`, owner spending authorization, and `managedAds` allowance. Needs ads:spend (or ads:manage when pausing/archiving). After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public setAdSetStatus<ThrowOnError extends boolean = false>(options: Options<AdsSetAdSetStatusData, ThrowOnError>): RequestResult<AdsSetAdSetStatusResponses, AdsSetAdSetStatusErrors, ThrowOnError> {
         return (options.client ?? this.client).put<AdsSetAdSetStatusResponses, AdsSetAdSetStatusErrors, ThrowOnError>({
@@ -2772,7 +2772,7 @@ export class Ads extends HeyApiClient {
     /**
      * Duplicate an ad set
      *
-     * Duplicates an ad set at its ad network (defaults to `paused`). Needs ads:spend.
+     * Duplicates an ad set at its ad network (defaults to `paused`). Needs ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public duplicateAdSet<ThrowOnError extends boolean = false>(options: Options<AdsDuplicateAdSetData, ThrowOnError>): RequestResult<AdsDuplicateAdSetResponses, AdsDuplicateAdSetErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsDuplicateAdSetResponses, AdsDuplicateAdSetErrors, ThrowOnError>({
@@ -2802,7 +2802,7 @@ export class Ads extends HeyApiClient {
     /**
      * Dismiss an ads alert
      *
-     * Marks an ads alert as dismissed for this workspace. Needs ads:manage or ads:spend.
+     * Marks an ads alert as dismissed for this workspace. Needs ads:manage or ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public dismissAlert<ThrowOnError extends boolean = false>(options: Options<AdsDismissAlertData, ThrowOnError>): RequestResult<AdsDismissAlertResponses, AdsDismissAlertErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsDismissAlertResponses, AdsDismissAlertErrors, ThrowOnError>({
@@ -2854,7 +2854,7 @@ export class Ads extends HeyApiClient {
     /**
      * Update an ad
      *
-     * Updates mutable fields (name or creative) of an existing ad. Needs ads:spend.
+     * Updates mutable fields (name or creative) of an existing ad. Needs ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public updateAd<ThrowOnError extends boolean = false>(options: Options<AdsUpdateAdData, ThrowOnError>): RequestResult<AdsUpdateAdResponses, AdsUpdateAdErrors, ThrowOnError> {
         return (options.client ?? this.client).put<AdsUpdateAdResponses, AdsUpdateAdErrors, ThrowOnError>({
@@ -2871,7 +2871,7 @@ export class Ads extends HeyApiClient {
     /**
      * Change an ad's status
      *
-     * Transitions an ad to `active`, `paused`, or `archived`. Activating requires `ads:spend`, owner spending authorization, and `managedAds` allowance. Needs ads:spend (or ads:manage when pausing/archiving).
+     * Transitions an ad to `active`, `paused`, or `archived`. Activating requires `ads:spend`, owner spending authorization, and `managedAds` allowance. Needs ads:spend (or ads:manage when pausing/archiving). After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public setAdStatus<ThrowOnError extends boolean = false>(options: Options<AdsSetAdStatusData, ThrowOnError>): RequestResult<AdsSetAdStatusResponses, AdsSetAdStatusErrors, ThrowOnError> {
         return (options.client ?? this.client).put<AdsSetAdStatusResponses, AdsSetAdStatusErrors, ThrowOnError>({
@@ -2888,7 +2888,7 @@ export class Ads extends HeyApiClient {
     /**
      * Duplicate an ad
      *
-     * Duplicates an ad at its ad network (defaults to `paused`). Needs ads:spend.
+     * Duplicates an ad at its ad network (defaults to `paused`). Needs ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public duplicateAd<ThrowOnError extends boolean = false>(options: Options<AdsDuplicateAdData, ThrowOnError>): RequestResult<AdsDuplicateAdResponses, AdsDuplicateAdErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsDuplicateAdResponses, AdsDuplicateAdErrors, ThrowOnError>({
@@ -2946,7 +2946,7 @@ export class AdsCreatives extends HeyApiClient {
     /**
      * Create an ad creative
      *
-     * Creates a reusable ad creative on a connected ad account. Needs ads:spend or ads:manage.
+     * Creates a reusable ad creative on a connected ad account. Needs ads:spend or ads:manage. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public createCreative<ThrowOnError extends boolean = false>(options: Options<AdsCreativesCreateCreativeData, ThrowOnError>): RequestResult<AdsCreativesCreateCreativeResponses, AdsCreativesCreateCreativeErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsCreativesCreateCreativeResponses, AdsCreativesCreateCreativeErrors, ThrowOnError>({
@@ -2989,7 +2989,7 @@ export class AdsCreatives extends HeyApiClient {
     /**
      * Update an ad creative
      *
-     * Updates mutable fields of an ad creative. Needs ads:spend or ads:manage.
+     * Updates mutable fields of an ad creative. Needs ads:spend or ads:manage. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public updateCreative<ThrowOnError extends boolean = false>(options: Options<AdsCreativesUpdateCreativeData, ThrowOnError>): RequestResult<AdsCreativesUpdateCreativeResponses, AdsCreativesUpdateCreativeErrors, ThrowOnError> {
         return (options.client ?? this.client).put<AdsCreativesUpdateCreativeResponses, AdsCreativesUpdateCreativeErrors, ThrowOnError>({
@@ -3019,7 +3019,7 @@ export class AdsCreatives extends HeyApiClient {
     /**
      * Upload an ad image
      *
-     * Uploads an image asset to the ad account's media library and returns its image hash. Needs ads:spend or ads:manage.
+     * Uploads an image asset to the ad account's media library and returns its image hash. Needs ads:spend or ads:manage. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public uploadAdImage<ThrowOnError extends boolean = false>(options: Options<AdsCreativesUploadAdImageData, ThrowOnError>): RequestResult<AdsCreativesUploadAdImageResponses, AdsCreativesUploadAdImageErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsCreativesUploadAdImageResponses, AdsCreativesUploadAdImageErrors, ThrowOnError>({
@@ -3049,7 +3049,7 @@ export class AdsCreatives extends HeyApiClient {
     /**
      * Upload an ad video
      *
-     * Uploads a video asset from a media URL to the ad account's library. Needs ads:spend or ads:manage.
+     * Uploads a video asset from a media URL to the ad account's library. Needs ads:spend or ads:manage. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public uploadAdVideo<ThrowOnError extends boolean = false>(options: Options<AdsCreativesUploadAdVideoData, ThrowOnError>): RequestResult<AdsCreativesUploadAdVideoResponses, AdsCreativesUploadAdVideoErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsCreativesUploadAdVideoResponses, AdsCreativesUploadAdVideoErrors, ThrowOnError>({
@@ -3079,7 +3079,7 @@ export class AdsCreatives extends HeyApiClient {
     /**
      * Generate an ad preview
      *
-     * Generates a placement preview for a creative specification before launching an ad. Needs ads:read. Sent again under the same `Idempotency-Key`, it runs again rather than give back its first answer. The ad network's preview address expires, and a preview changes nothing.
+     * Generates a placement preview for a creative specification before launching an ad. Needs ads:read. Sent again under the same `Idempotency-Key`, it runs again rather than give back its first answer. The ad network's preview address expires, and a preview changes nothing. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public generateAdPreview<ThrowOnError extends boolean = false>(options: Options<AdsCreativesGenerateAdPreviewData, ThrowOnError>): RequestResult<AdsCreativesGenerateAdPreviewResponses, AdsCreativesGenerateAdPreviewErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsCreativesGenerateAdPreviewResponses, AdsCreativesGenerateAdPreviewErrors, ThrowOnError>({
@@ -3135,7 +3135,7 @@ export class AdsCreatives extends HeyApiClient {
     /**
      * Create an asynchronous ads report
      *
-     * Starts an asynchronous insights report job at the ad network for large date ranges or multi-dimensional breakdowns. Needs ads:read.
+     * Starts an asynchronous insights report job at the ad network for large date ranges or multi-dimensional breakdowns. Needs ads:read. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public createAdsReport<ThrowOnError extends boolean = false>(options: Options<AdsCreativesCreateAdsReportData, ThrowOnError>): RequestResult<AdsCreativesCreateAdsReportResponses, AdsCreativesCreateAdsReportErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsCreativesCreateAdsReportResponses, AdsCreativesCreateAdsReportErrors, ThrowOnError>({
@@ -3178,7 +3178,7 @@ export class AdsCreatives extends HeyApiClient {
     /**
      * Stage an ad change for review
      *
-     * Stages a proposed ad creation or mutation for human review without committing spend or calling the ad network. Needs ads:read or ads:spend.
+     * Stages a proposed ad creation or mutation for human review without committing spend or calling the ad network. Needs ads:read or ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public createStagedChange<ThrowOnError extends boolean = false>(options: Options<AdsCreativesCreateStagedChangeData, ThrowOnError>): RequestResult<AdsCreativesCreateStagedChangeResponses, AdsCreativesCreateStagedChangeErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsCreativesCreateStagedChangeResponses, AdsCreativesCreateStagedChangeErrors, ThrowOnError>({
@@ -3221,7 +3221,7 @@ export class AdsCreatives extends HeyApiClient {
     /**
      * Edit a staged ad change
      *
-     * Updates a pending staged change's summary, payload, or spend estimate before confirmation. Needs ads:manage or ads:spend.
+     * Updates a pending staged change's summary, payload, or spend estimate before confirmation. Needs ads:manage or ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public updateStagedChange<ThrowOnError extends boolean = false>(options: Options<AdsCreativesUpdateStagedChangeData, ThrowOnError>): RequestResult<AdsCreativesUpdateStagedChangeResponses, AdsCreativesUpdateStagedChangeErrors, ThrowOnError> {
         return (options.client ?? this.client).patch<AdsCreativesUpdateStagedChangeResponses, AdsCreativesUpdateStagedChangeErrors, ThrowOnError>({
@@ -3238,7 +3238,7 @@ export class AdsCreatives extends HeyApiClient {
     /**
      * Confirm and execute a staged ad change
      *
-     * Executes a pending staged ad change under full money invariants (atomic ceiling reservation, `managedAds` allowance, serial gate, and innermost-out activation). Needs ads:spend.
+     * Executes a pending staged ad change under full money invariants (atomic ceiling reservation, `managedAds` allowance, serial gate, and innermost-out activation). Needs ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public confirmStagedChange<ThrowOnError extends boolean = false>(options: Options<AdsCreativesConfirmStagedChangeData, ThrowOnError>): RequestResult<AdsCreativesConfirmStagedChangeResponses, AdsCreativesConfirmStagedChangeErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsCreativesConfirmStagedChangeResponses, AdsCreativesConfirmStagedChangeErrors, ThrowOnError>({
@@ -3251,7 +3251,7 @@ export class AdsCreatives extends HeyApiClient {
     /**
      * Restage an ad change
      *
-     * Clones an existing staged change (e.g. failed or confirmed) into a fresh `pending` staged change for re-review. Needs ads:manage or ads:spend.
+     * Clones an existing staged change (e.g. failed or confirmed) into a fresh `pending` staged change for re-review. Needs ads:manage or ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public restageChange<ThrowOnError extends boolean = false>(options: Options<AdsCreativesRestageChangeData, ThrowOnError>): RequestResult<AdsCreativesRestageChangeResponses, AdsCreativesRestageChangeErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsCreativesRestageChangeResponses, AdsCreativesRestageChangeErrors, ThrowOnError>({
@@ -3331,7 +3331,7 @@ export class AdsTargeting extends HeyApiClient {
     /**
      * Estimate audience reach
      *
-     * Estimates the reachable audience size for a targeting specification before spending. Needs ads:read.
+     * Estimates the reachable audience size for a targeting specification before spending. Needs ads:read. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public estimateReach<ThrowOnError extends boolean = false>(options: Options<AdsTargetingEstimateReachData, ThrowOnError>): RequestResult<AdsTargetingEstimateReachResponses, AdsTargetingEstimateReachErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsTargetingEstimateReachResponses, AdsTargetingEstimateReachErrors, ThrowOnError>({
@@ -3348,7 +3348,7 @@ export class AdsTargeting extends HeyApiClient {
     /**
      * Estimate suggested bid pricing
      *
-     * Estimates suggested bid ranges (in integer minor units) and daily reach bounds for a targeting spec and optimization goal. Needs ads:read.
+     * Estimates suggested bid ranges (in integer minor units) and daily reach bounds for a targeting spec and optimization goal. Needs ads:read. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public estimateBidPricing<ThrowOnError extends boolean = false>(options: Options<AdsTargetingEstimateBidPricingData, ThrowOnError>): RequestResult<AdsTargetingEstimateBidPricingResponses, AdsTargetingEstimateBidPricingErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsTargetingEstimateBidPricingResponses, AdsTargetingEstimateBidPricingErrors, ThrowOnError>({
@@ -3378,7 +3378,7 @@ export class AdsTargeting extends HeyApiClient {
     /**
      * Create a custom audience
      *
-     * Creates a custom or lookalike audience. Customer-list audiences require explicit `customerFileSource` and `consentConfirmed: true`. Needs ads:manage or ads:spend.
+     * Creates a custom or lookalike audience. Customer-list audiences require explicit `customerFileSource` and `consentConfirmed: true`. Needs ads:manage or ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public createAudience<ThrowOnError extends boolean = false>(options: Options<AdsTargetingCreateAudienceData, ThrowOnError>): RequestResult<AdsTargetingCreateAudienceResponses, AdsTargetingCreateAudienceErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsTargetingCreateAudienceResponses, AdsTargetingCreateAudienceErrors, ThrowOnError>({
@@ -3421,7 +3421,7 @@ export class AdsTargeting extends HeyApiClient {
     /**
      * Update a custom audience
      *
-     * Updates a custom audience's name or description. Needs ads:manage or ads:spend.
+     * Updates a custom audience's name or description. Needs ads:manage or ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public updateAudience<ThrowOnError extends boolean = false>(options: Options<AdsTargetingUpdateAudienceData, ThrowOnError>): RequestResult<AdsTargetingUpdateAudienceResponses, AdsTargetingUpdateAudienceErrors, ThrowOnError> {
         return (options.client ?? this.client).put<AdsTargetingUpdateAudienceResponses, AdsTargetingUpdateAudienceErrors, ThrowOnError>({
@@ -3455,7 +3455,7 @@ export class AdsTargeting extends HeyApiClient {
     /**
      * Add users to a custom audience
      *
-     * Normalizes and SHA-256 hashes user identifiers server-side before forwarding to the ad network. Raw PII is never stored or logged. Requires `consentConfirmed: true` and `customerFileSource`. Needs ads:manage or ads:spend.
+     * Normalizes and SHA-256 hashes user identifiers server-side before forwarding to the ad network. Raw PII is never stored or logged. Requires `consentConfirmed: true` and `customerFileSource`. Needs ads:manage or ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public addAudienceUsers<ThrowOnError extends boolean = false>(options: Options<AdsTargetingAddAudienceUsersData, ThrowOnError>): RequestResult<AdsTargetingAddAudienceUsersResponses, AdsTargetingAddAudienceUsersErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsTargetingAddAudienceUsersResponses, AdsTargetingAddAudienceUsersErrors, ThrowOnError>({
@@ -3472,7 +3472,7 @@ export class AdsTargeting extends HeyApiClient {
     /**
      * Upload companies to a matched company audience
      *
-     * Uploads B2B company identifiers (name, domain, LinkedIn org URN, stock symbol, country) into a matched company audience. Needs ads:manage or ads:spend.
+     * Uploads B2B company identifiers (name, domain, LinkedIn org URN, stock symbol, country) into a matched company audience. Needs ads:manage or ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public addAudienceCompanies<ThrowOnError extends boolean = false>(options: Options<AdsTargetingAddAudienceCompaniesData, ThrowOnError>): RequestResult<AdsTargetingAddAudienceCompaniesResponses, AdsTargetingAddAudienceCompaniesErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsTargetingAddAudienceCompaniesResponses, AdsTargetingAddAudienceCompaniesErrors, ThrowOnError>({
@@ -3517,7 +3517,7 @@ export class AdsLeads extends HeyApiClient {
     /**
      * Create a lead generation form
      *
-     * Creates a native lead generation form on a page or organization. Needs ads:manage or ads:spend.
+     * Creates a native lead generation form on a page or organization. Needs ads:manage or ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public createLeadForm<ThrowOnError extends boolean = false>(options: Options<AdsLeadsCreateLeadFormData, ThrowOnError>): RequestResult<AdsLeadsCreateLeadFormResponses, AdsLeadsCreateLeadFormErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsLeadsCreateLeadFormResponses, AdsLeadsCreateLeadFormErrors, ThrowOnError>({
@@ -3573,7 +3573,7 @@ export class AdsLeads extends HeyApiClient {
     /**
      * Create a synthetic test lead
      *
-     * Creates a test lead on a lead generation form and emits a PII-free `lead.received` webhook event. Needs ads:manage or ads:spend.
+     * Creates a test lead on a lead generation form and emits a PII-free `lead.received` webhook event. Needs ads:manage or ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public createTestLead<ThrowOnError extends boolean = false>(options: Options<AdsLeadsCreateTestLeadData, ThrowOnError>): RequestResult<AdsLeadsCreateTestLeadResponses, AdsLeadsCreateTestLeadErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsLeadsCreateTestLeadResponses, AdsLeadsCreateTestLeadErrors, ThrowOnError>({
@@ -3629,7 +3629,7 @@ export class AdsLeads extends HeyApiClient {
     /**
      * Update lead CRM metadata
      *
-     * Updates a lead's workspace CRM status or notes without storing lead PII in Peal event history. Needs ads:manage or ads:spend.
+     * Updates a lead's workspace CRM status or notes without storing lead PII in Peal event history. Needs ads:manage or ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public updateLead<ThrowOnError extends boolean = false>(options: Options<AdsLeadsUpdateLeadData, ThrowOnError>): RequestResult<AdsLeadsUpdateLeadResponses, AdsLeadsUpdateLeadErrors, ThrowOnError> {
         return (options.client ?? this.client).patch<AdsLeadsUpdateLeadResponses, AdsLeadsUpdateLeadErrors, ThrowOnError>({
@@ -3646,7 +3646,7 @@ export class AdsLeads extends HeyApiClient {
     /**
      * Create a Click-to-Message ad
      *
-     * Creates a Click-to-WhatsApp, Click-to-Messenger, or Click-to-Instagram-Direct campaign, ad set, and ad atomically under the account's spending ceiling (created PAUSED by default). Needs ads:spend.
+     * Creates a Click-to-WhatsApp, Click-to-Messenger, or Click-to-Instagram-Direct campaign, ad set, and ad atomically under the account's spending ceiling (created PAUSED by default). Needs ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public createMessagingAd<ThrowOnError extends boolean = false>(options: Options<AdsLeadsCreateMessagingAdData, ThrowOnError>): RequestResult<AdsLeadsCreateMessagingAdResponses, AdsLeadsCreateMessagingAdErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsLeadsCreateMessagingAdResponses, AdsLeadsCreateMessagingAdErrors, ThrowOnError>({
@@ -3663,7 +3663,7 @@ export class AdsLeads extends HeyApiClient {
     /**
      * Create a Click-to-Call ad
      *
-     * Creates a Click-to-Call campaign, ad set, and ad atomically under the account's spending ceiling (created PAUSED by default). Needs ads:spend.
+     * Creates a Click-to-Call campaign, ad set, and ad atomically under the account's spending ceiling (created PAUSED by default). Needs ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public createCallAd<ThrowOnError extends boolean = false>(options: Options<AdsLeadsCreateCallAdData, ThrowOnError>): RequestResult<AdsLeadsCreateCallAdResponses, AdsLeadsCreateCallAdErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsLeadsCreateCallAdResponses, AdsLeadsCreateCallAdErrors, ThrowOnError>({
@@ -3693,7 +3693,7 @@ export class AdsLeads extends HeyApiClient {
     /**
      * Assign tracking tags to an ad
      *
-     * Sets the conversion pixels / tracking tags attached to an ad. Needs ads:manage or ads:spend.
+     * Sets the conversion pixels / tracking tags attached to an ad. Needs ads:manage or ads:spend. After a timeout or a `5xx`, read what is there before sending it again: the ad network may have acted on the first request, and running it again could act twice.
      */
     public updateAdTrackingTags<ThrowOnError extends boolean = false>(options: Options<AdsLeadsUpdateAdTrackingTagsData, ThrowOnError>): RequestResult<AdsLeadsUpdateAdTrackingTagsResponses, AdsLeadsUpdateAdTrackingTagsErrors, ThrowOnError> {
         return (options.client ?? this.client).patch<AdsLeadsUpdateAdTrackingTagsResponses, AdsLeadsUpdateAdTrackingTagsErrors, ThrowOnError>({

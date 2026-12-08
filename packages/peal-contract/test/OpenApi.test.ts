@@ -8,7 +8,7 @@ import { errorCodeOf, generalErrors } from "../src/ErrorCodes.ts";
 import { foldAnnotationMembers, plainNonEmptyArrays } from "../src/OpenApiShape.ts";
 import { isRefusedPath } from "../src/PathSpelling.ts";
 import { PublicApi } from "../src/PublicApi.ts";
-import { replayExtension } from "../src/Replay.ts";
+import { replayExtension, resendExtension } from "../src/Replay.ts";
 import { webhookEventSchemaName } from "../src/WebhookEvents.ts";
 import { type WebhookEventNameSchema, webhookEventTypes } from "../src/WebhooksGroup.ts";
 
@@ -228,6 +228,23 @@ describe("the document's idempotent replays", () => {
         "POST /api/v1/webhooks/{webhookId}/rotate-secret unguarded",
       ].toSorted(),
     );
+  });
+});
+
+describe("the document's writes a client does not send again", () => {
+  const adNetworkTags = new Set(["ads", "adsCreatives", "adsLeads", "adsTargeting"]);
+
+  it("marks every POST, PUT and PATCH that reaches an ad network, and nothing else", () => {
+    for (const { path, method, operation } of operations) {
+      const where = `${method.toUpperCase()} ${path}`;
+      const writes = method === "post" || method === "put" || method === "patch";
+      const onAdNetwork = (operation.tags ?? []).some((tag) => adNetworkTags.has(tag));
+      const mark = Reflect.get(operation, resendExtension);
+      expect(mark, where).toBe(writes && onAdNetwork ? "never" : undefined);
+      if (mark !== undefined) {
+        expect(operation.description, where).toContain("before sending it again");
+      }
+    }
   });
 });
 

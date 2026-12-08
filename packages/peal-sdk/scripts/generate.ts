@@ -59,34 +59,37 @@ writeFileSync(
   ].join("\n")
 );
 
-// The operations the server does not answer again from a kept answer
-// (`x-peal-replay`), which the client does not send again by itself.
+// The operations the client does not send again by itself: those the
+// server does not answer from a kept answer (`x-peal-replay`), and those
+// whose failure can come after work done outside Peal (`x-peal-resend`).
 const methods = ["get", "put", "post", "patch", "delete"] as const;
 
-const notReplayed = Object.entries(paths).flatMap(([template, item]) =>
+const notResent = Object.entries(paths).flatMap(([template, item]) =>
   methods.flatMap((method) => {
     const operation = isRecord(item) ? item[method] : undefined;
 
-    return isRecord(operation) && operation["x-peal-replay"] !== undefined
+    return isRecord(operation) &&
+      (operation["x-peal-replay"] !== undefined ||
+        operation["x-peal-resend"] !== undefined)
       ? [`${method.toUpperCase()} ${template}`]
       : [];
   })
 );
 
 writeFileSync(
-  path.join(root, "src", "generated", "replay.ts"),
+  path.join(root, "src", "generated", "resend.ts"),
   [
-    "// Written by scripts/generate.ts from the document's x-peal-replay: never edit it.",
+    "// Written by scripts/generate.ts from the document's x-peal-replay and",
+    "// x-peal-resend: never edit it.",
     "",
     "/**",
-    " * The operations, as `METHOD /path/{template}`, that the server runs again",
-    " * rather than answer from the first answer when they are sent again under",
-    " * the same idempotency key, or that keep nothing for the key.",
+    " * The operations, as `METHOD /path/{template}`, the client does not send",
+    " * again by itself: the server runs them again rather than give back the",
+    " * first answer, or keeps nothing for their key, or their failure can come",
+    " * after work done outside Peal, such as on an ad network.",
     " */",
-    "export const notReplayed: ReadonlySet<string> = new Set([",
-    ...notReplayed.map(
-      (operation: string) => `  ${JSON.stringify(operation)},`
-    ),
+    "export const notResent: ReadonlySet<string> = new Set([",
+    ...notResent.map((operation: string) => `  ${JSON.stringify(operation)},`),
     "]);",
     "",
   ].join("\n")

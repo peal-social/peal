@@ -773,6 +773,40 @@ describe("createPeal's retries", () => {
     ).toBe(sent[0]?.headers.get("idempotency-key"));
   });
 
+  it("sends an ads write once, since the ad network may have acted, unless its meta sets idempotent", async () => {
+    const calls = [
+      async (peal: Peal, idempotent?: boolean) =>
+        await peal.ads.createCampaign({
+          body: {
+            adAccountId: "act_synthetic",
+            name: "Synthetic campaign",
+            objective: "traffic",
+          },
+          meta: { idempotent },
+        }),
+      async (peal: Peal, idempotent?: boolean) =>
+        await peal.ads.setCampaignStatus({
+          body: { adAccountId: "act_synthetic", status: "paused" },
+          meta: { idempotent },
+          path: { campaignId: "campaign_synthetic" },
+        }),
+    ];
+
+    await Promise.all(
+      calls.map(async (call) => {
+        const byDefault = pealOver([answer(503, "0"), ok()]);
+        const marked = pealOver([answer(503, "0"), ok()]);
+
+        await call(byDefault.peal);
+        await call(marked.peal, true);
+
+        expect(byDefault.sent).toHaveLength(1);
+        expect(byDefault.sent[0]?.headers.has("idempotency-key")).toBe(true);
+        expect(marked.sent).toHaveLength(2);
+      })
+    );
+  });
+
   it("sends a PUT, POST or PATCH once when its meta sets idempotent to false, and a DELETE set to false once", async () => {
     const refused = await Promise.all(
       (["PUT", "POST", "PATCH", "DELETE"] as const).map(async (method) => {

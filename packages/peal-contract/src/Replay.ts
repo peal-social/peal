@@ -19,7 +19,7 @@ import type * as HttpApiGroup from "effect/http-api/HttpApiGroup";
  * Every other operation that changes something gives the first answer
  * back. The OpenAPI document marks each exception with
  * {@link replayExtension}, which the SDK reads to know what it must not
- * send again by itself.
+ * send again by itself, along with what {@link resendExtension} marks.
  */
 export type ReplayRule = "runsAgain" | "unguarded";
 
@@ -45,6 +45,30 @@ export interface ReplayEntry extends ReplayException {
   readonly path: string;
 }
 
+/**
+ * The annotation of an endpoint whose request a client must not send again
+ * by itself after a failure, though the server gives the first answer back
+ * to it after a success: a failure can come after work done outside Peal,
+ * such as on an ad network, which running the request again would repeat.
+ */
+export class NotResent extends Context.Service<NotResent, { readonly reason: string }>()(
+  "peal-contract/NotResent",
+) {}
+
+/** The OpenAPI operation field that marks an endpoint {@link NotResent}: `"never"`. */
+export const resendExtension = "x-peal-resend";
+
+/** The annotations of an endpoint, or a group, a client does not send again by itself: `.annotateMerge(notResent(...))`. */
+export const notResent = (reason: string) => Context.make(NotResent, { reason });
+
+/** What the ads groups carry: each of their writes reaches an ad network. */
+export const adNetworkWrites = notResent(
+  "the ad network may have acted on the first request, and running it again could act twice.",
+);
+
+/** The methods {@link NotResent} applies to: what DELETE does is the same when sent again. */
+const resendMethods = new Set(["POST", "PUT", "PATCH"]);
+
 const openApiPathOf = (path: string): string => path.replaceAll(/:([^/]+)/gu, "{$1}");
 
 /** Every endpoint of `api` that does not give its first answer back. */
@@ -67,6 +91,33 @@ export const replayExceptions = <Id extends string, Groups extends HttpApiGroup.
   return found;
 };
 
+/** One endpoint a client does not send again by itself, by method and OpenAPI path. */
+export interface ResendEntry {
+  readonly method: string;
+  readonly path: string;
+  readonly reason: string;
+}
+
+/** Every POST, PUT or PATCH endpoint of `api` that a client does not send again by itself. */
+export const resendExceptions = <Id extends string, Groups extends HttpApiGroup.Constraint>(
+  api: HttpApi.HttpApi<Id, Groups>,
+): ReadonlyArray<ResendEntry> => {
+  const found: Array<ResendEntry> = [];
+  HttpApi.reflect(api, {
+    onGroup: () => {},
+    onEndpoint: ({ endpoint, mergedAnnotations }) => {
+      const exception = Context.getOption(mergedAnnotations, NotResent);
+      if (exception._tag === "None" || !resendMethods.has(endpoint.method)) return;
+      found.push({
+        method: endpoint.method,
+        path: openApiPathOf(endpoint.path),
+        reason: exception.value.reason,
+      });
+    },
+  });
+  return found;
+};
+
 /** What an operation's description says of its rule, before the reason. */
 const ruleSentence: Record<ReplayRule, string> = {
   runsAgain:
@@ -77,9 +128,31 @@ const ruleSentence: Record<ReplayRule, string> = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** The OpenAPI operation of `method` at `path`, or a thrown error naming it. */
+const operationAt = (
+  paths: Record<string, unknown>,
+  method: string,
+  path: string,
+): Record<string, unknown> => {
+  const pathItem = paths[path];
+  const operation = isRecord(pathItem) ? pathItem[method.toLowerCase()] : undefined;
+  if (!isRecord(operation)) {
+    throw new Error(`No OpenAPI operation for ${method} ${path}`);
+  }
+  return operation;
+};
+
+/** Ends an operation's description with these sentences. */
+const describe = (operation: Record<string, unknown>, sentences: string): void => {
+  const said = typeof operation["description"] === "string" ? `${operation["description"]} ` : "";
+  operation["description"] = `${said}${sentences}`;
+};
+
 /**
  * Marks each exception's operation in the OpenAPI document with
- * {@link replayExtension}, and ends its description with the rule and why.
+ * {@link replayExtension}, and ends its description with the rule and why;
+ * then marks each operation a client does not send again by itself with
+ * {@link resendExtension}, and says so in its description.
  */
 export const applyReplayExceptions = <
   Id extends string,
@@ -92,14 +165,17 @@ export const applyReplayExceptions = <
   const paths = spec["paths"];
   if (!isRecord(paths)) return spec;
   for (const entry of replayExceptions(api)) {
-    const pathItem = paths[entry.path];
-    const operation = isRecord(pathItem) ? pathItem[entry.method.toLowerCase()] : undefined;
-    if (!isRecord(operation)) {
-      throw new Error(`No OpenAPI operation for ${entry.method} ${entry.path}`);
-    }
+    const operation = operationAt(paths, entry.method, entry.path);
     operation[replayExtension] = entry.rule;
-    const said = typeof operation["description"] === "string" ? `${operation["description"]} ` : "";
-    operation["description"] = `${said}${ruleSentence[entry.rule]} ${entry.reason}`;
+    describe(operation, `${ruleSentence[entry.rule]} ${entry.reason}`);
+  }
+  for (const entry of resendExceptions(api)) {
+    const operation = operationAt(paths, entry.method, entry.path);
+    operation[resendExtension] = "never";
+    describe(
+      operation,
+      `After a timeout or a \`5xx\`, read what is there before sending it again: ${entry.reason}`,
+    );
   }
   return spec;
 };
