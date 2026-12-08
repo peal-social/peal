@@ -19,6 +19,7 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
+import { Delivery } from "peal-domain-shared/WebhookEvents";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
@@ -78,6 +79,7 @@ const waitFor = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean)
   );
 
 const Connected = Schema.Struct({ socialAccountId: SocialAccountId });
+const readDelivery = Schema.decodeUnknownSync(Schema.toCodecJson(Delivery));
 
 for (const where of ["memory", "postgres"] as const) {
   const available = where === "memory" || databaseUrl !== "";
@@ -198,6 +200,13 @@ for (const where of ["memory", "postgres"] as const) {
                 (body) => !body.includes("A synthetic post") && !body.includes(`@${name}`),
               ),
             );
+            // Each body, told by publishing's announcements and by its settled round,
+            // is exactly the documented body of its type: no field more, none less.
+            for (const body of bodies) {
+              const told = readDelivery(JSON.parse(body), { onExcessProperty: "error" });
+              assert.include(types, told.type);
+              assert.strictEqual(told.data.workspaceId, workspaceId);
+            }
 
             // The author hears it went live, once.
             const notifications = yield* NotificationsApi.Client;

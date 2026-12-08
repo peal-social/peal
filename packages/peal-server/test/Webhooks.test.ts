@@ -15,12 +15,14 @@ import * as NetAddress from "effect/net/NetAddress";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { type Actor, member, staff } from "peal-domain-shared/Actor";
 import { Audited } from "peal-domain-shared/Audit.middleware";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { Delivery } from "peal-domain-shared/WebhookEvents";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Announcements as WebhooksAnnouncements } from "peal-domain-webhooks/Announcements";
 import { TooManyEndpoints } from "peal-domain-webhooks/Endpoint/CreateEndpoint.command";
@@ -1029,6 +1031,48 @@ describe("the webhooks model, hosted", () => {
         assert.strictEqual(tagOf(yield* test(31)), "TooManySends");
       }),
     ),
+  );
+
+  it.live(
+    "a test, with a type or without, and a told event are sent as the documented body of their type",
+    () =>
+      run(
+        Effect.gen(function* () {
+          const receiver = yield* Receiver;
+          const created = yield* create("https://receiver.example/hooks");
+          const endpointId = EndpointId.make(created.endpoint?.endpointId ?? "");
+          const members = yield* membersAs(manager);
+          yield* members.SendTest({
+            workspaceId: ws,
+            endpointId,
+            eventId: EventId.make("test-plain"),
+          });
+          yield* members.SendTest({
+            workspaceId: ws,
+            endpointId,
+            eventId: EventId.make("test-typed"),
+            type: "post.finished",
+          });
+          yield* publish(3);
+          yield* eventually(
+            Effect.sync(() => receiver.sent.length),
+            (n) => n === 3,
+          );
+          const read = Schema.decodeUnknownSync(Schema.toCodecJson(Delivery));
+          const sent = receiver.sent.map((exchange) =>
+            read(JSON.parse(new TextDecoder().decode(exchange.body ?? new Uint8Array())), {
+              onExcessProperty: "error",
+            }),
+          );
+          assert.deepStrictEqual(
+            sent
+              .map((body) => `${body.type}:${body.sample === true}`)
+              .sort((a, b) => a.localeCompare(b)),
+            ["post.finished:true", "post.published:false", "webhook.test:false"],
+          );
+          for (const body of sent) assert.strictEqual(body.data.workspaceId, ws);
+        }),
+      ),
   );
 
   it.live("staff read endpoints by host and deliveries without answers; members do not", () =>
