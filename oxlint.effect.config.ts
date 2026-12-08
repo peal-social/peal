@@ -152,19 +152,7 @@ const infrastructureFirst = alchemyProviders.map(([distilled, alchemy]) => ({
 }));
 
 // The stacks: Peal's infrastructure.
-const stacks = [
-  "packages/peal-stacks/account/**",
-  "packages/peal-stacks/environment/**",
-  "packages/peal-stacks/github/**",
-  "packages/peal-stacks/app/**",
-  "packages/peal-stacks/app-images/**",
-  "packages/peal-stacks/cli-image/**",
-  "packages/peal-stacks/providers/**",
-  "packages/peal-stacks/servers/**",
-  "packages/peal-stacks/telemetry/**",
-  "packages/peal-stacks/uptime/**",
-  "packages/peal-stacks/workspace/**",
-];
+const stacks = ["packages/peal-stacks/**"];
 
 const tests = ["**/test/**", "**/*.test.ts", "**/*.prove.test.ts"];
 
@@ -420,8 +408,8 @@ export default defineConfig({
       // value reaches a terminal, and a rewrite can only be proved against
       // the vault and a real backup. Ported to Effect with that proof.
       files: [
-        "packages/peal-stacks/app/scripts/keep-secrets.ts",
-        "packages/peal-stacks/app/scripts/restore-drill.ts",
+        "packages/peal-stacks/stages/app/scripts/keep-secrets.ts",
+        "packages/peal-stacks/stages/app/scripts/restore-drill.ts",
       ],
       rules: {
         "no-restricted-imports": "off",
@@ -601,7 +589,7 @@ export default defineConfig({
     },
     {
       // Stack providers wrap distilled SDKs rather than making ad-hoc raw HttpClient requests.
-      files: ["packages/peal-stacks/providers/src/**"],
+      files: ["packages/peal-stacks/lib/providers/src/**"],
       rules: {
         "no-restricted-imports": [
           "error",
@@ -623,7 +611,7 @@ export default defineConfig({
       // @alchemy.run/gcp covers GCP cloud infrastructure, not Google Workspace
       // Admin Directory (admin_directory_v1) or Gmail (gmail_v1), which
       // @distilled.cloud/gcp exposes from Google's Discovery APIs.
-      files: ["packages/peal-stacks/providers/src/GoogleWorkspace/**"],
+      files: ["packages/peal-stacks/lib/providers/src/GoogleWorkspace/**"],
       rules: {
         "no-restricted-imports": [
           "error",

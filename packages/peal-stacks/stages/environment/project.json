@@ -1,0 +1,20 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "peal-stacks-environment",
+  "projectType": "application",
+  "tags": ["alchemy"],
+  "targets": {
+    "typecheck": {
+      "command": "tsc --noEmit",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    },
+    "test": {
+      "command": "bun test --parallel --isolate --randomize --timeout=30000",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    }
+  }
+}

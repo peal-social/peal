@@ -51,7 +51,7 @@ describe("the builds Alchemy runs for a stage", () => {
   );
 
   it("are given with the App stack's providers, which its plan and deploy run under", () => {
-    const stack = readFileSync(join(root, "../peal-stacks/app/alchemy.run.ts"), "utf8");
+    const stack = readFileSync(join(root, "../peal-stacks/stages/app/alchemy.run.ts"), "utf8");
     assert.match(stack, /providers: Layer\.mergeAll\((?:[^()]|\([^()]*\))*\bSteadyBuilds\b/u);
   });
 });

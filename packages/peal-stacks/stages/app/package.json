@@ -1,0 +1,38 @@
+{
+  "name": "peal-stacks-app",
+  "private": true,
+  "description": "The App stack: Peal's server on a Docker swarm, with its Postgres, the cluster's runners, the Api service and the collector that sends its telemetry on.",
+  "homepage": "https://peal.social",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/peal-stacks/stages/app"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "@alchemy.run/docker": "2.0.0-beta.88",
+    "@alchemy.run/effect-cluster": "2.0.0-beta.88",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.0",
+    "peal-server": "workspace:*",
+    "peal-stacks-dev": "workspace:*",
+    "peal-stacks-environment": "workspace:*",
+    "peal-stacks-servers": "workspace:*",
+    "peal-stacks-telemetry": "workspace:*"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.0",
+    "@types/node": "26.6.6",
+    "@varlock/proton-pass-plugin": "2.0.3",
+    "typescript": "7.0.2",
+    "varlock": "1.25.0",
+    "vitest": "5.1.1"
+  }
+}

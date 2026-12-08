@@ -177,7 +177,7 @@ const pealMailIdentity = {
 
 /**
  * The server stages. Their host names are the Environment stack's
- * (`packages/peal-stacks/environment/src/Settings.ts`, which this package
+ * (`packages/peal-stacks/stages/environment/src/Settings.ts`, which this package
  * cannot import: the stacks import the server, not the reverse): change
  * them in both places.
  */

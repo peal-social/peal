@@ -87,7 +87,7 @@ Per-account pricing is a meter, a product and a metered price for each line of t
 | `peal_managed_ads`        | Managed ads                                           |
 | `peal_x_api`              | X API usage                                           |
 
-Peal's own catalogue, with its webhook endpoint, its event destination and its portal configuration, is declared from the rate card in the Environment stack (`packages/peal-stacks/environment/src/Catalogue.ts`), so the prices there and on the site can't differ. That file isn't part of the stack's program yet, so on your own account you make the catalogue by hand, from the rate card's amounts.
+Peal's own catalogue, with its webhook endpoint, its event destination and its portal configuration, is declared from the rate card in the Environment stack (`packages/peal-stacks/stages/environment/src/Catalogue.ts`), so the prices there and on the site can't differ. That file isn't part of the stack's program yet, so on your own account you make the catalogue by hand, from the rate card's amounts.
 
 ### How subscriptions behave [#subscriptions]
 

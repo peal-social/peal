@@ -1,0 +1,26 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "peal-stacks-app-images",
+  "projectType": "application",
+  "tags": ["alchemy"],
+  "targets": {
+    "typecheck": {
+      "command": "tsc --noEmit",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    },
+    "test": {
+      "command": "bun test --parallel --isolate --randomize --timeout=30000",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    },
+    "build-local": {
+      "command": "PEAL_APP_IMAGES_VERSION=local PEAL_APP_IMAGES_TAG_LATEST=false bunx alchemy deploy --stage local --yes",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    }
+  }
+}

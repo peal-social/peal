@@ -9,14 +9,14 @@ import {
 } from "../src/Docker/CollectorConfig.ts";
 import { allCronNames, jobs } from "../src/Jobs.ts";
 
-// The Telemetry stack's monitors at Axiom (`peal-stacks/telemetry/src/Monitors.ts`)
+// The Telemetry stack's monitors at Axiom (`peal-stacks/stages/telemetry/src/Monitors.ts`)
 // read names the server's processes report: EVERY metric name, label, service name,
 // and log body a monitor reads is tied here to what emits it, so a rename breaks
 // this contract test rather than silently breaking an alert.
 
 const root = new URL("..", import.meta.url).pathname;
 const read = (path: string) => readFileSync(join(root, path), "utf8");
-const monitors = read("../peal-stacks/telemetry/src/Monitors.ts");
+const monitors = read("../peal-stacks/stages/telemetry/src/Monitors.ts");
 
 /** A server stage's collector, as the App stack writes it (`CollectorConfig.ts`). */
 const serverOptions = {
@@ -172,8 +172,8 @@ describe("the signals the monitors read", () => {
   });
 
   it("read the RAID arrays', disks', and container health under the names host timers post", () => {
-    const diskScript = read("../peal-stacks/servers/src/Host/DiskHealth.ts");
-    const containerScript = read("../peal-stacks/servers/src/Host/ContainerHealth.ts");
+    const diskScript = read("../peal-stacks/stages/servers/src/Host/DiskHealth.ts");
+    const containerScript = read("../peal-stacks/stages/servers/src/Host/ContainerHealth.ts");
     for (const name of ["peal_host_raid_degraded", "peal_host_disks_failing"]) {
       expect(diskScript).toContain(`gauge ${name} `);
       expect(monitors).toContain(`metric("${name}")`);

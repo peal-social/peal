@@ -102,9 +102,17 @@ const workspaceManifestPaths = (): string[] => {
     ...readdirSync(path.join(repoRoot, "packages/peal-domain")).map((d) =>
       path.join("packages/peal-domain", d)
     ),
-    ...readdirSync(path.join(repoRoot, "packages/peal-stacks")).map((d) =>
-      path.join("packages/peal-stacks", d)
-    ),
+    ...readdirSync(path.join(repoRoot, "packages/peal-stacks"), {
+      withFileTypes: true,
+    })
+      .filter((entry) => entry.isDirectory())
+      .flatMap((group) =>
+        readdirSync(path.join(repoRoot, "packages/peal-stacks", group.name), {
+          withFileTypes: true,
+        })
+          .filter((entry) => entry.isDirectory())
+          .map((pkg) => path.join("packages/peal-stacks", group.name, pkg.name))
+      ),
   ];
 
   return dirs

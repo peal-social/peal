@@ -162,7 +162,7 @@ describe("server structural invariants", () => {
 
   it("keeps container hardening enabled on the Uptime stack container", () => {
     const uptime = readFileSync(
-      path.join(repoRoot, "packages/peal-stacks/uptime/src/Uptime.ts"),
+      path.join(repoRoot, "packages/peal-stacks/global/uptime/src/Uptime.ts"),
       "utf8",
     );
     expect(uptime).toContain("readOnlyRootFilesystem: true");
@@ -223,7 +223,7 @@ describe("observability privacy, parity, and dashboard signal invariants", () =>
 
   it("verifies every metric in Dashboards.ts mplQueryPackOf is emitted by a known source", () => {
     const dashboards = readFileSync(
-      path.join(repoRoot, "packages/peal-stacks/telemetry/src/Dashboards.ts"),
+      path.join(repoRoot, "packages/peal-stacks/stages/telemetry/src/Dashboards.ts"),
       "utf8",
     );
     const packSection = dashboards.split("export const mplQueryPackOf")[1] ?? "";

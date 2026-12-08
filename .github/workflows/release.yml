@@ -21,13 +21,13 @@ name: Release
 #
 # The command line's release is the source every other channel reads: its
 # install scripts (cli.peal.social redirects to them), its container image
-# on GHCR, which the CLI image stack (packages/peal-stacks/cli-image, on
+# on GHCR, which the CLI image stack (packages/peal-stacks/tooling/cli-image, on
 # Alchemy) builds from the release's own executables, and the Homebrew tap
 # (peal-social/homebrew-tap), which writes its formula and Scoop manifest
 # from the release's SHA256SUMS: this workflow only asks it to, with a
 # GitHub App's token limited to starting that repository's workflows. Once
 # the repository variable CLI_NPM is `on` (the GitHub stack,
-# packages/peal-stacks/github), npm gets `@peal-social/cli`, the command
+# packages/peal-stacks/global/github), npm gets `@peal-social/cli`, the command
 # line on Node.js, by trusted publishing too.
 on:
   push:
@@ -388,7 +388,7 @@ jobs:
 
   # The command line's image, ghcr.io/peal-social/peal-cli, for linux/amd64
   # and linux/arm64, tagged with the version and `latest`: the CLI image
-  # stack (packages/peal-stacks/cli-image), deployed with Alchemy, builds it
+  # stack (packages/peal-stacks/tooling/cli-image), deployed with Alchemy, builds it
   # from the release's own Linux executables, checked against its
   # SHA256SUMS, and pushes it with the run's token. Its state is this run's.
   cli-image:
@@ -424,7 +424,7 @@ jobs:
       - run: |
           gh release download "peal-cli-v${VERSION}" --repo "$GITHUB_REPOSITORY" \
             --dir "$RUNNER_TEMP/release" --pattern 'peal-linux-*' --pattern SHA256SUMS
-      - working-directory: packages/peal-stacks/cli-image
+      - working-directory: packages/peal-stacks/tooling/cli-image
         env:
           PEAL_CLI_VERSION: ${{ needs.plan.outputs.cli-version }}
           PEAL_CLI_REVISION: ${{ github.sha }}
@@ -504,7 +504,7 @@ jobs:
   # and run before anything is published. The release's executables stay
   # for the install scripts, Homebrew, Scoop and the image. Off until the
   # repository variable CLI_NPM is `on` (the GitHub stack,
-  # packages/peal-stacks/github).
+  # packages/peal-stacks/global/github).
   cli-npm-build:
     needs: [plan, cli-release]
     if: vars.CLI_NPM == 'on'

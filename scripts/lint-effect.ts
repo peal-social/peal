@@ -42,8 +42,10 @@ const batches = {
     "packages/peal-cli",
   ],
   server: ["packages/peal-server"],
-  stacks: folders.filter((folder) =>
-    folder.startsWith("packages/peal-stacks/")
+  stacks: folders.filter(
+    (folder) =>
+      folder === "packages/peal-stacks" ||
+      folder.startsWith("packages/peal-stacks/")
   ),
   ui: ["packages/peal-ui"],
   web: ["packages/peal-web"],
