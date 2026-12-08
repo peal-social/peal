@@ -1,6 +1,6 @@
 // The home page's code says what Peal really answers: every way in sends
-// the same post, the TypeScript calls what the SDK generated from the
-// contract exports, the curl calls an operation of the contract's
+// the same post, the TypeScript calls the SDK client's method for an
+// operation of the contract's document, the curl calls an operation of the contract's
 // document with fields its schema has, and the command line runs a
 // command its help lists, with its flags. The highlighted runs give back
 // the source, and the theme names only colours tokens.css defines.
@@ -77,7 +77,6 @@ describe("the home page's requests", () => {
   );
 
   it("calls in TypeScript what the SDK exports", () => {
-    const exported = read("peal-sdk/src/generated/sdk.gen.ts");
     const { code: source } = publishSnippets.typescript;
 
     const imported =
@@ -86,11 +85,13 @@ describe("the home page's requests", () => {
         ?.groups?.["names"]?.split(",")
         .map((name) => name.trim()) ?? [];
 
-    expect(imported).toStrictEqual(["createPeal", "postsCreate"]);
-    expect(exported).toContain("export const postsCreate = ");
-    expect(read("peal-sdk/src/index.ts")).toContain(
-      "export const createPeal = "
+    // The client has one method per operation, at the operation's id.
+    expect(imported).toStrictEqual(["createPeal"]);
+    expect(source).toContain("peal.posts.create(");
+    expect(read("peal-contract/out/openapi.json")).toContain(
+      '"operationId": "posts.create"'
     );
+    expect(read("peal-sdk/src/index.ts")).toMatch(/^export \{ createPeal\b/mu);
     expect(source).toContain('"idempotency-key"');
   });
 

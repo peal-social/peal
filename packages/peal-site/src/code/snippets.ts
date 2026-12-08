@@ -71,12 +71,11 @@ peal publishing send-post --json '{
   "allowDuplicate": false
 }' --command-id ${idempotencyKey}`;
 
-const typescript = `import { createPeal, postsCreate } from "@peal-social/sdk";
+const typescript = `import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
-const { data: post, error } = await postsCreate({
-  client,
+const { data: post, error } = await peal.posts.create({
   headers: { "idempotency-key": "${idempotencyKey}" },
   body: {
     content: {

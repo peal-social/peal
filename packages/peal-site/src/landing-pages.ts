@@ -170,12 +170,11 @@ const mcpSnippet = JSON.stringify(
   2
 );
 
-const sdkPublishSnippet = `import { createPeal, postsCreate } from "@peal-social/sdk";
+const sdkPublishSnippet = `import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
-const { data, error } = await postsCreate({
-  client,
+const { data, error } = await peal.posts.create({
   headers: { "idempotency-key": "${idempotencyKey}" },
   body: {
     content: { parts: [{ text: "Shipping release notes across every channel." }] },
@@ -187,12 +186,11 @@ const { data, error } = await postsCreate({
   },
 });`;
 
-const scheduleSnippet = `import { createPeal, postsCreate } from "@peal-social/sdk";
+const scheduleSnippet = `import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
-await postsCreate({
-  client,
+await peal.posts.create({
   headers: { "idempotency-key": "${idempotencyKey}" },
   body: {
     content: {
@@ -204,7 +202,7 @@ await postsCreate({
     targets: [{ socialAccountId: "${firstAccount}" }],
     schedule: {
       type: "at",
-      scheduledAt: "2026-12-15T14:00:00Z",
+      at: "2026-12-15T14:00:00Z",
       timeZone: "Europe/Paris",
     },
   },
@@ -1313,10 +1311,10 @@ const builders = (
         },
         {
           body: tr(
-            "Une fonction nommée par opération (`postsCreate`, `mediaCreate`, `socialAccountsList`…), entièrement tree-shakeable.",
-            "One tree-shakeable function per operation (`postsCreate`, `mediaCreate`, `socialAccountsList`, …) for minimal client bundles."
+            "Une méthode typée par opération, rangée comme dans l’API (`peal.posts.create`, `peal.media.create`, `peal.socialAccounts.list`…).",
+            "One typed method per operation, grouped as in the API (`peal.posts.create`, `peal.media.create`, `peal.socialAccounts.list`, …)."
           ),
-          title: tr("Tree-shakeable", "Tree-shakeable ESM"),
+          title: tr("Une méthode par opération", "One method per operation"),
         },
       ],
       related: ["social-media-api", "cli", "mcp"],

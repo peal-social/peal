@@ -541,12 +541,11 @@ export interface PlatformPageData {
 const [firstAccount] = socialAccountIds;
 
 const sdkExampleFor = (profile: PlatformProfile): string =>
-  `import { createPeal, postsCreate } from "@peal-social/sdk";
+  `import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
-const { data, error } = await postsCreate({
-  client,
+const { data, error } = await peal.posts.create({
   headers: { "idempotency-key": "${idempotencyKey}" },
   body: {
     content: {

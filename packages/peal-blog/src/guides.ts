@@ -131,17 +131,25 @@ const buyerGuideEn: EditorialGuide = Schema.decodeUnknownSync(
 // Endpoint: https://app.peal.social/api/mcp
 // Grant workspace:write (without workspace:publish) for human-approved drafts.
 
-import { PealClient } from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
 
-const peal = new PealClient({ apiKey: process.env.PEAL_API_KEY! });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
-const draft = await peal.posts.create({
-  idempotencyKey: "release-2026-q2-announcement",
-  mode: "draft",
-  targets: [
-    { socialAccountId: "sa_linkedin_01", content: "Shipping our Q2 developer release today." },
-    { socialAccountId: "sa_bluesky_01", content: "Q2 developer release is live." },
-  ],
+// Without a schedule, the post stays a draft until a person publishes it.
+const { data: draft } = await peal.posts.create({
+  throwOnError: true,
+  headers: { "idempotency-key": "release-2026-q2-announcement" },
+  body: {
+    content: {
+      parts: [
+        {
+          text: "Shipping our Q2 developer release today.",
+          overrides: [{ socialAccountId: "sa_bluesky_01", text: "Q2 developer release is live." }],
+        },
+      ],
+    },
+    targets: [{ socialAccountId: "sa_linkedin_01" }, { socialAccountId: "sa_bluesky_01" }],
+  },
 });`,
     language: "typescript",
     title: "Draft-Safe Cross-Platform Publishing via SDK or Remote MCP",
@@ -372,18 +380,26 @@ const technicalGuideEn: EditorialGuide = Schema.decodeUnknownSync(
   slug: "social-media-scheduling-api-rate-limits-and-webhooks-2026",
   snippet: {
     code: `import { createHmac, timingSafeEqual } from "node:crypto";
-import { PealClient } from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
 
-const peal = new PealClient({ apiKey: process.env.PEAL_API_KEY! });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
 // 1. Schedule with Idempotency-Key so retries never double-post
 await peal.posts.create({
-  idempotencyKey: "campaign-42-launch-post",
-  scheduledAt: "2026-06-15T15:00:00Z",
-  targets: [
-    { socialAccountId: "sa_instagram_01", content: "Behind the scenes of our 2026 release." },
-    { socialAccountId: "sa_x_01", content: "2026 release is live — read the changelog." },
-  ],
+  throwOnError: true,
+  headers: { "idempotency-key": "campaign-42-launch-post" },
+  body: {
+    content: {
+      parts: [
+        {
+          text: "Behind the scenes of our 2026 release.",
+          overrides: [{ socialAccountId: "sa_x_01", text: "2026 release is live. Read the changelog." }],
+        },
+      ],
+    },
+    targets: [{ socialAccountId: "sa_instagram_01" }, { socialAccountId: "sa_x_01" }],
+    schedule: { type: "at", at: "2026-06-15T15:00:00Z" },
+  },
 });
 
 // 2. Verify signed webhook payloads (post.published / post.failed / post.unconfirmed)
