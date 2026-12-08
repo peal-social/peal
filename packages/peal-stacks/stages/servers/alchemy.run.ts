@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { providers } from "./src/Dedibox/Providers.ts";
 import { providers as hostProviders } from "./src/Host/Providers.ts";
+import { ProtonPassSecrets } from "./src/Secrets.ts";
 import { servers } from "./src/Servers.ts";
 import { isServerStage, serverSettings, serverStages } from "./src/Settings.ts";
 import { Servers } from "./src/Stack.ts";
@@ -23,7 +24,7 @@ export default Servers.make(
   {
     providers: Layer.mergeAll(providers(), hostProviders(), Hetzner.providers()),
     state: Cloudflare.state(),
-    secrets: [Alchemy.Secrets.DotEnv(), Alchemy.Secrets.ProcessEnv()],
+    secrets: [Alchemy.Secrets.DotEnv(), ProtonPassSecrets, Alchemy.Secrets.ProcessEnv()],
   },
   Effect.gen(function* () {
     const { stage } = yield* Alchemy.Stack;

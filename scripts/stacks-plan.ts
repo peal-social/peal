@@ -15,10 +15,6 @@ interface StackTarget {
   readonly name: string;
   readonly script?: string;
   readonly stage: "peal" | "production" | "sandbox";
-  readonly varlock: boolean;
-  readonly varlockFilter?: string;
-  readonly varlockPath?: string;
-  readonly varlockStage?: string;
 }
 
 export const liveStackTargets: readonly StackTarget[] = [
@@ -26,88 +22,74 @@ export const liveStackTargets: readonly StackTarget[] = [
     dir: "packages/peal-stacks/global/account",
     name: "account",
     stage: "peal",
-    varlock: true,
   },
   {
     dir: "packages/peal-stacks/global/github",
     githubToken: true,
     name: "github",
     stage: "peal",
-    varlock: false,
   },
   {
     dir: "packages/peal-stacks/global/workspace",
     name: "workspace",
     stage: "peal",
-    varlock: true,
   },
   {
     dir: "packages/peal-stacks/stages/servers",
     name: "servers",
     stage: "sandbox",
-    varlock: true,
   },
   {
     dir: "packages/peal-stacks/stages/servers",
     name: "servers",
     stage: "production",
-    varlock: true,
   },
   {
     dir: "packages/peal-stacks/stages/environment",
     name: "environment",
     stage: "sandbox",
-    varlock: false,
   },
   {
     dir: "packages/peal-stacks/stages/environment",
     name: "environment",
     stage: "production",
-    varlock: false,
   },
   {
     dir: "packages/peal-stacks/stages/telemetry",
     name: "telemetry",
     stage: "sandbox",
-    varlock: true,
   },
   {
     dir: "packages/peal-stacks/stages/telemetry",
     name: "telemetry",
     stage: "production",
-    varlock: true,
   },
   {
     dir: "packages/peal-stacks/stages/sites",
     name: "sites",
     stage: "sandbox",
-    varlock: true,
   },
   {
     dir: "packages/peal-stacks/stages/sites",
     name: "sites",
     stage: "production",
-    varlock: true,
   },
   {
     dir: "packages/peal-stacks/stages/app",
     name: "app",
     script: "scripts/sandbox.sh",
     stage: "sandbox",
-    varlock: true,
   },
   {
     dir: "packages/peal-stacks/stages/app",
     name: "app",
     script: "scripts/production.sh",
     stage: "production",
-    varlock: true,
   },
   {
     dir: "packages/peal-stacks/global/uptime",
     name: "uptime",
     stage: "peal",
-    varlock: true,
   },
 ];
 
@@ -131,30 +113,7 @@ const commandFor = (target: StackTarget): readonly string[] => {
     return ["sh", target.script, "plan"];
   }
 
-  const alchemyCmd = [
-    "alchemy",
-    "plan",
-    "--stage",
-    target.stage,
-    "--profile",
-    "peal",
-  ];
-
-  if (!target.varlock) {
-    return alchemyCmd;
-  }
-
-  const varlockCmd = ["varlock", "run", "--inject", "vars"];
-
-  if (target.varlockPath !== undefined) {
-    varlockCmd.push("--path", target.varlockPath);
-  }
-
-  if (target.varlockFilter !== undefined) {
-    varlockCmd.push("--filter", target.varlockFilter);
-  }
-
-  return [...varlockCmd, "--", ...alchemyCmd];
+  return ["alchemy", "plan", "--stage", target.stage, "--profile", "peal"];
 };
 
 const flagValue = (name: string): string | undefined =>
@@ -184,16 +143,13 @@ const resolveGithubToken = (): string | undefined => {
 };
 
 const envFor = (target: StackTarget, cwd: string) => {
-  const binDirs = [path.join(cwd, "node_modules", ".bin")];
-
-  if (target.varlockPath !== undefined) {
-    binDirs.push(path.join(cwd, target.varlockPath, "node_modules", ".bin"));
-  }
-
   const baseEnv = {
     ...process.env,
-    ALCHEMY_STAGE: target.varlockStage ?? target.stage,
-    PATH: [...binDirs, process.env["PATH"] ?? ""].join(":"),
+    ALCHEMY_STAGE: target.stage,
+    PATH: [
+      path.join(cwd, "node_modules", ".bin"),
+      process.env["PATH"] ?? "",
+    ].join(":"),
   };
 
   if (target.githubToken === true) {

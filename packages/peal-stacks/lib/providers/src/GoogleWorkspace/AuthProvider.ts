@@ -87,7 +87,7 @@ const googleWorkspaceAuth = makeStoredAuthProvider<GoogleWorkspaceResolvedCreden
 /**
  * Registers GoogleWorkspace in Alchemy's auth providers, so `alchemy profile
  * edit --add GoogleWorkspace` stores the service account key and subject, or
- * CI/Varlock supplies `GOOGLE_WORKSPACE_SERVICE_ACCOUNT_JSON` and
- * `GOOGLE_WORKSPACE_SUBJECT`.
+ * CI or the stack's secrets supply `GOOGLE_WORKSPACE_SERVICE_ACCOUNT_JSON`
+ * and `GOOGLE_WORKSPACE_SUBJECT`.
  */
 export const GoogleWorkspaceAuth = googleWorkspaceAuth.layer;

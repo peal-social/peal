@@ -128,7 +128,7 @@ stage). `<stage>` is `production`, `sandbox` or the developer's stage.
 ## A new server
 
 The stage's secrets are in the App stack's state, and production's have
-a copy in Proton Pass (`.env.production`), the backups' passphrase
+a copy in Proton Pass (`src/Secrets.ts`), the backups' passphrase
 among them: a lost server loses none of them.
 
 1. Make the new server with the Servers stack (a plan first), of the

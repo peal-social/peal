@@ -113,7 +113,7 @@ const metricsName = `peal-${stage}-metrics`;
 const runMpl = async (title: string, queries: readonly { readonly label: string; readonly mpl: string }[]) => {
   console.log(`\n=== ${title} ===`);
   if (axiomToken === undefined || axiomToken === "") {
-    console.log("(skipped: set AXIOM_TOKEN via varlock to query MPL metrics)");
+    console.log("(skipped: set AXIOM_TOKEN to query MPL metrics)");
     return;
   }
   for (const item of queries) {

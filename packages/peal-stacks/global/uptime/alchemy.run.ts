@@ -7,6 +7,7 @@ import { Environment } from "peal-stacks-environment/Stack";
 import { Servers } from "peal-stacks-servers/Stack";
 import { dockerHostOf } from "./src/DockerHost.ts";
 import { providers } from "./src/Providers.ts";
+import { ProtonPassSecrets } from "./src/Secrets.ts";
 import { uptimeSettings } from "./src/Settings.ts";
 import { Uptime, uptimeStage } from "./src/Stack.ts";
 import { uptime } from "./src/Uptime.ts";
@@ -16,14 +17,14 @@ import { uptime } from "./src/Uptime.ts";
  * sandbox's server (the Servers stack's `sandbox` stage), watching
  * production and the sandbox from outside. One stage, `peal`; its state is
  * in Cloudflare's encrypted store. It reads the sandbox's uptime service
- * token from the Environment stack, and its alerting credentials from the
- * operator's environment at deploy (AGENTS.md).
+ * token from the Environment stack, and its alerting credentials from
+ * Proton Pass at deploy (`src/Secrets.ts`, AGENTS.md).
  */
 export default Uptime.make(
   {
     providers: providers(),
     state: Cloudflare.state(),
-    secrets: [Alchemy.Secrets.DotEnv(), Alchemy.Secrets.ProcessEnv()],
+    secrets: [Alchemy.Secrets.DotEnv(), ProtonPassSecrets, Alchemy.Secrets.ProcessEnv()],
   },
   Effect.gen(function* () {
     const { stage } = yield* Alchemy.Stack;

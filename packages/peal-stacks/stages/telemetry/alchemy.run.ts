@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PostHog from "peal-stacks-providers/PostHog/Providers";
-import { generated } from "./src/Env.generated.ts";
+import { PlainSettings, ProtonPassSecrets, readTelemetrySecrets } from "./src/Secrets.ts";
 import { isTelemetryStage, telemetrySettings, telemetryStages } from "./src/Settings.ts";
 import { Telemetry } from "./src/Stack.ts";
 import { telemetry } from "./src/Telemetry.ts";
@@ -19,17 +19,15 @@ import { telemetry } from "./src/Telemetry.ts";
  * `SLACK_ALERTS_WEBHOOK_URL`, its Telegram bot and chat
  * `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, and the Claude Code routine's trigger
  * `CLAUDE_ROUTINE_ID` and `CLAUDE_ROUTINE_TOKEN` (production only), all
- * declared in `.env.schema`, resolved from Proton Pass by `varlock run`
- * and read through the `Config` Varlock generates from that schema
- * (`src/Env.generated.ts`), never stored but in the state (AGENTS.md);
- * the state is in Cloudflare's encrypted store, where the App stack reads
- * its outputs.
+ * named in `src/Secrets.ts`, resolved from Proton Pass by Alchemy's Proton
+ * Pass provider, never stored but in the state (AGENTS.md); the state is in
+ * Cloudflare's encrypted store, where the App stack reads its outputs.
  */
 export default Telemetry.make(
   {
     providers: Layer.mergeAll(Axiom.providers(), PostHog.providers()),
     state: Cloudflare.state(),
-    secrets: [Alchemy.Secrets.ProcessEnv()],
+    secrets: [PlainSettings, ProtonPassSecrets, Alchemy.Secrets.ProcessEnv()],
   },
   Effect.gen(function* () {
     const { stage } = yield* Alchemy.Stack;
@@ -40,7 +38,7 @@ export default Telemetry.make(
         ),
       );
     }
-    const env = yield* generated;
+    const env = yield* readTelemetrySecrets;
     const slackWebhook = env.SLACK_ALERTS_WEBHOOK_URL;
     const telegram = Option.all({ botToken: env.TELEGRAM_BOT_TOKEN, chatId: env.TELEGRAM_CHAT_ID });
     const claudeRoutine = Option.all({

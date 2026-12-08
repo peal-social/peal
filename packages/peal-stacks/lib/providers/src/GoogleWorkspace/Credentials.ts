@@ -72,8 +72,8 @@ export const fromServiceAccountJson = (
   );
 
 /**
- * The SDK's credentials, from the Alchemy profile that deploys (or Varlock /
- * environment variables).
+ * The SDK's credentials, from the Alchemy profile that deploys (or the
+ * stack's secrets and environment variables).
  */
 export const fromAuthProvider = () =>
   Layer.effect(
