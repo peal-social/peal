@@ -1,21 +1,5 @@
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  adRulesActivate,
-  adRulesCreate,
-  adRulesGet,
-  adRulesList,
-  adRulesListActivity,
-  adRulesPause,
-  adRulesRemove,
-  adRulesUndoActivity,
-  adRulesUpdate,
-  automationsBacktest,
-  automationsBacktestSpec,
-  automationsControls,
-  automationsUpdateAdAccountControls,
-  automationsUpdateControls,
-} from "@peal-social/sdk";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -49,28 +33,9 @@ const call = (request: HttpClientRequest.HttpClientRequest, headers?: Record<str
 
 describe("public REST API /api/v1/ads/rules & /api/v1/automations/{controls,backtest}", () => {
   it.live(
-    "supports ad rule CRUD, If-Match, unified surfacing, kill-switch controls, dry-run backtest, activity undo, and SDK exports",
+    "supports ad rule CRUD, If-Match, unified surfacing, kill-switch controls, dry-run backtest and activity undo",
     () =>
       Effect.gen(function* () {
-        for (const fn of [
-          adRulesList,
-          adRulesCreate,
-          adRulesGet,
-          adRulesUpdate,
-          adRulesRemove,
-          adRulesActivate,
-          adRulesPause,
-          adRulesListActivity,
-          adRulesUndoActivity,
-          automationsControls,
-          automationsUpdateControls,
-          automationsUpdateAdAccountControls,
-          automationsBacktestSpec,
-          automationsBacktest,
-        ]) {
-          assert.strictEqual(typeof fn, "function");
-        }
-
         const workspaceId = WorkspaceId.make("ws-pub-adrules");
         const owner = yield* openWorkspace(workspaceId);
         const readOnly = yield* keyOf(owner, workspaceId, ["automations:read"]);

@@ -15,6 +15,7 @@
       "inputs": [
         "{projectRoot}/scripts/**",
         "{projectRoot}/openapi-ts.config.ts",
+        "{projectRoot}/src/*.ts",
         "{workspaceRoot}/packages/peal-contract/out/openapi.json"
       ],
       "outputs": ["{projectRoot}/src/generated", "{projectRoot}/types"]

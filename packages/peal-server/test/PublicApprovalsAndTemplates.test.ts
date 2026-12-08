@@ -1,17 +1,5 @@
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  automationsApproveRequest,
-  automationsCreateTemplate,
-  automationsGetApproval,
-  automationsGetTemplate,
-  automationsInstallTemplate,
-  automationsListApprovals,
-  automationsListTemplates,
-  automationsRejectRequest,
-  automationsRemoveTemplate,
-  automationsUpdateTemplate,
-} from "@peal-social/sdk";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -57,24 +45,9 @@ const call = (request: HttpClientRequest.HttpClientRequest, headers?: Record<str
 
 describe("public REST API /api/v1/automations/{id}/approvals & /api/v1/automations/templates", () => {
   it.live(
-    "supports human-in-the-loop approval.request approve/reject, built-in & custom template CRUD, multi-target install 201/207, and SDK exports",
+    "supports human-in-the-loop approval.request approve/reject, built-in & custom template CRUD and multi-target install 201/207",
     () =>
       Effect.gen(function* () {
-        for (const fn of [
-          automationsListApprovals,
-          automationsGetApproval,
-          automationsApproveRequest,
-          automationsRejectRequest,
-          automationsListTemplates,
-          automationsCreateTemplate,
-          automationsGetTemplate,
-          automationsUpdateTemplate,
-          automationsRemoveTemplate,
-          automationsInstallTemplate,
-        ]) {
-          assert.strictEqual(typeof fn, "function");
-        }
-
         const workspaceId = WorkspaceId.make("ws-pub-appr-tpl");
         const owner = yield* openWorkspace(workspaceId);
         const readOnly = yield* keyOf(owner, workspaceId, ["automations:read"]);

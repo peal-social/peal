@@ -1,17 +1,5 @@
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  sequencesActivate,
-  sequencesCreate,
-  sequencesEnroll,
-  sequencesGet,
-  sequencesList,
-  sequencesListEnrollments,
-  sequencesPause,
-  sequencesRemove,
-  sequencesUnenroll,
-  sequencesUpdate,
-} from "@peal-social/sdk";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -42,24 +30,9 @@ const call = (request: HttpClientRequest.HttpClientRequest, headers?: Record<str
 
 describe("public REST API /api/v1/sequences", () => {
   it.live(
-    "supports full CRUD, If-Match concurrency, HUMAN_AGENT 422, activate/pause, enroll/unenroll, unified /api/v1/automations?kind=sequence surfacing, and SDK exports",
+    "supports full CRUD, If-Match concurrency, HUMAN_AGENT 422, activate/pause, enroll/unenroll and unified /api/v1/automations?kind=sequence surfacing",
     () =>
       Effect.gen(function* () {
-        for (const fn of [
-          sequencesList,
-          sequencesCreate,
-          sequencesGet,
-          sequencesUpdate,
-          sequencesRemove,
-          sequencesActivate,
-          sequencesPause,
-          sequencesEnroll,
-          sequencesUnenroll,
-          sequencesListEnrollments,
-        ]) {
-          assert.strictEqual(typeof fn, "function");
-        }
-
         const workspaceId = WorkspaceId.make("ws-pub-sequences");
         const owner = yield* openWorkspace(workspaceId);
         const readOnly = yield* keyOf(owner, workspaceId, ["automations:read"]);

@@ -36,7 +36,8 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-import { createPeal, postsCreate } from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
+import type { Peal } from "@peal-social/sdk";
 import { Option, Schema } from "effect";
 
 /** The repository the app's releases are on. */
@@ -163,7 +164,7 @@ const decodeRefusal = Schema.decodeUnknownOption(
 
 /** How a post is sent: the SDK's client, and how to wait between tries. */
 export interface Sender {
-  readonly client: ReturnType<typeof createPeal>;
+  readonly peal: Peal;
   readonly sleep: (milliseconds: number) => Promise<void>;
 }
 
@@ -171,13 +172,12 @@ const sendOnce = async (
   sender: Sender,
   post: Post
 ): Promise<Outcome | { readonly kind: "retry"; readonly status: number }> => {
-  const result = await postsCreate({
+  const result = await sender.peal.posts.create({
     body: {
       content: { parts: [{ text: post.text }] },
       schedule: { type: "now" },
       targets: [{ socialAccountId: post.socialAccountId }],
     },
-    client: sender.client,
     headers: { "idempotency-key": post.key },
   });
 
@@ -490,7 +490,7 @@ const sendPosts = async (
   }
 
   const sender: Sender = {
-    client: createPeal({
+    peal: createPeal({
       apiKey: settings.apiKey,
       baseUrl: settings.apiUrl,
       fetch: context.fetch,

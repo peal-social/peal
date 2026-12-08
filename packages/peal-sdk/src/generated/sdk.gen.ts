@@ -18,5168 +18,6352 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
-/**
- * Get the workspace
- *
- * Answers the workspace the request acts in: the one its `Peal-Workspace` header names, else the API key's own. Needs member:read, which every role holds.
- */
-export const workspaceGet = <ThrowOnError extends boolean = false>(options?: Options<WorkspaceGetData, ThrowOnError>): RequestResult<WorkspaceGetResponses, WorkspaceGetErrors, ThrowOnError> => (options?.client ?? client).get<WorkspaceGetResponses, WorkspaceGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/workspace',
-    ...options
-});
-
-/**
- * List the members
- *
- * Lists the workspace's members, each user id with their role. Needs member:read, which every role holds.
- */
-export const workspaceMembers = <ThrowOnError extends boolean = false>(options?: Options<WorkspaceMembersData, ThrowOnError>): RequestResult<WorkspaceMembersResponses, WorkspaceMembersErrors, ThrowOnError> => (options?.client ?? client).get<WorkspaceMembersResponses, WorkspaceMembersErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/members',
-    ...options
-});
-
-/**
- * List the social accounts
- *
- * Lists the workspace's social accounts, by id, 50 a page unless `limit` says otherwise. Needs social-accounts:read.
- */
-export const socialAccountsList = <ThrowOnError extends boolean = false>(options?: Options<SocialAccountsListData, ThrowOnError>): RequestResult<SocialAccountsListResponses, SocialAccountsListErrors, ThrowOnError> => (options?.client ?? client).get<SocialAccountsListResponses, SocialAccountsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts',
-    ...options
-});
-
-/**
- * Get health of all social accounts
- *
- * Reports token validity, expiry, automatic renewal status, granted and missing publishing scopes, and reconnect reasons for every social account in the workspace without exposing any tokens or secrets. Needs social-accounts:read.
- */
-export const socialAccountsHealthSummary = <ThrowOnError extends boolean = false>(options?: Options<SocialAccountsHealthSummaryData, ThrowOnError>): RequestResult<SocialAccountsHealthSummaryResponses, SocialAccountsHealthSummaryErrors, ThrowOnError> => (options?.client ?? client).get<SocialAccountsHealthSummaryResponses, SocialAccountsHealthSummaryErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/health',
-    ...options
-});
-
-/**
- * Disconnect a social account
- *
- * Disconnects a social account from the workspace: its token is deleted and it leaves the plan. Connecting the same account later makes a new social account. Needs social-accounts:connect.
- */
-export const socialAccountsDisconnect = <ThrowOnError extends boolean = false>(options: Options<SocialAccountsDisconnectData, ThrowOnError>): RequestResult<SocialAccountsDisconnectResponses, SocialAccountsDisconnectErrors, ThrowOnError> => (options.client ?? client).delete<SocialAccountsDisconnectResponses, SocialAccountsDisconnectErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}',
-    ...options
-});
-
-/**
- * Get a social account
- *
- * Answers one social account: its platform, handle and picture, the name the workspace gave it, where it stands, the permissions the platform granted and when its token runs out. Never a token. Needs social-accounts:read.
- */
-export const socialAccountsGet = <ThrowOnError extends boolean = false>(options: Options<SocialAccountsGetData, ThrowOnError>): RequestResult<SocialAccountsGetResponses, SocialAccountsGetErrors, ThrowOnError> => (options.client ?? client).get<SocialAccountsGetResponses, SocialAccountsGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}',
-    ...options
-});
-
-/**
- * Rename a social account
- *
- * Gives a social account the name the workspace calls it by, shown beside the platform's handle and never sent anywhere; null takes it back. Needs social-accounts:connect.
- */
-export const socialAccountsRename = <ThrowOnError extends boolean = false>(options: Options<SocialAccountsRenameData, ThrowOnError>): RequestResult<SocialAccountsRenameResponses, SocialAccountsRenameErrors, ThrowOnError> => (options.client ?? client).patch<SocialAccountsRenameResponses, SocialAccountsRenameErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Turn a social account off
- *
- * Turns a social account off: nothing is posted, read or warned about through it until it is turned back on, and it still counts in the plan. One already off changes nothing. Needs social-accounts:connect.
- */
-export const socialAccountsDisable = <ThrowOnError extends boolean = false>(options: Options<SocialAccountsDisableData, ThrowOnError>): RequestResult<SocialAccountsDisableResponses, SocialAccountsDisableErrors, ThrowOnError> => (options.client ?? client).post<SocialAccountsDisableResponses, SocialAccountsDisableErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}/disable',
-    ...options
-});
-
-/**
- * Turn a social account back on
- *
- * Turns a social account that was turned off back on. One whose token stopped working meanwhile then asks to be reconnected. Needs social-accounts:connect.
- */
-export const socialAccountsEnable = <ThrowOnError extends boolean = false>(options: Options<SocialAccountsEnableData, ThrowOnError>): RequestResult<SocialAccountsEnableResponses, SocialAccountsEnableErrors, ThrowOnError> => (options.client ?? client).post<SocialAccountsEnableResponses, SocialAccountsEnableErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}/enable',
-    ...options
-});
-
-/**
- * Get a social account's health
- *
- * Reports token validity, expiry, automatic renewal status, granted and missing publishing scopes, and reconnect reason for one social account without exposing any tokens or secrets. Needs social-accounts:read.
- */
-export const socialAccountsHealth = <ThrowOnError extends boolean = false>(options: Options<SocialAccountsHealthData, ThrowOnError>): RequestResult<SocialAccountsHealthResponses, SocialAccountsHealthErrors, ThrowOnError> => (options.client ?? client).get<SocialAccountsHealthResponses, SocialAccountsHealthErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}/health',
-    ...options
-});
-
-/**
- * List recent posts published on the platform
- *
- * Reads recent posts published directly on the connected platform account (whether published through Peal or directly on the platform), for external-post commenting, analytics, and boosting. Supported on Mastodon, Bluesky, Instagram, Facebook, Threads, YouTube, and Pinterest. Needs social-accounts:read.
- */
-export const socialAccountsListPosts = <ThrowOnError extends boolean = false>(options: Options<SocialAccountsListPostsData, ThrowOnError>): RequestResult<SocialAccountsListPostsResponses, SocialAccountsListPostsErrors, ThrowOnError> => (options.client ?? client).get<SocialAccountsListPostsResponses, SocialAccountsListPostsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}/posts',
-    ...options
-});
-
-/**
- * Clear a social account's default options
- *
- * Removes any default platform options saved for this social account. Clearing an account that has no saved defaults succeeds without changes. Needs post:update.
- */
-export const socialAccountsClearDefaults = <ThrowOnError extends boolean = false>(options: Options<SocialAccountsClearDefaultsData, ThrowOnError>): RequestResult<SocialAccountsClearDefaultsResponses, SocialAccountsClearDefaultsErrors, ThrowOnError> => (options.client ?? client).delete<SocialAccountsClearDefaultsResponses, SocialAccountsClearDefaultsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}/defaults',
-    ...options
-});
-
-/**
- * Get a social account's default options
- *
- * Answers the default platform options saved for new posts on this social account, or `options: null` when none are saved. Needs post:read.
- */
-export const socialAccountsGetDefaults = <ThrowOnError extends boolean = false>(options: Options<SocialAccountsGetDefaultsData, ThrowOnError>): RequestResult<SocialAccountsGetDefaultsResponses, SocialAccountsGetDefaultsErrors, ThrowOnError> => (options.client ?? client).get<SocialAccountsGetDefaultsResponses, SocialAccountsGetDefaultsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}/defaults',
-    ...options
-});
-
-/**
- * Set a social account's default options
- *
- * Saves platform-specific default options for new posts on this social account, replacing any previously saved defaults. Options must belong to the account's platform and may not reference media library files. Needs post:update.
- */
-export const socialAccountsSetDefaults = <ThrowOnError extends boolean = false>(options: Options<SocialAccountsSetDefaultsData, ThrowOnError>): RequestResult<SocialAccountsSetDefaultsResponses, SocialAccountsSetDefaultsErrors, ThrowOnError> => (options.client ?? client).put<SocialAccountsSetDefaultsResponses, SocialAccountsSetDefaultsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}/defaults',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Turn direct messages on or off for a social account
- *
- * Turns direct message reading and sending on (`enabled: true`) or off (`enabled: false`, immediately forgetting stored conversations) for a connected social account. Requires a human session (`messages:manage`).
- */
-export const socialAccountsSetMessages = <ThrowOnError extends boolean = false>(options: Options<SocialAccountsSetMessagesData, ThrowOnError>): RequestResult<SocialAccountsSetMessagesResponses, SocialAccountsSetMessagesErrors, ThrowOnError> => (options.client ?? client).put<SocialAccountsSetMessagesResponses, SocialAccountsSetMessagesErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}/messages',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List a social account's lookups
- *
- * Lists the lookups a social account has: what its platform tells about the account that a post's options refer to, such as the boards a Pinterest Pin is saved to or the categories a YouTube video is filed under. Each says the input it takes and the options it fills. Empty for a platform without lookups. Needs social-accounts:read.
- */
-export const lookupsList = <ThrowOnError extends boolean = false>(options: Options<LookupsListData, ThrowOnError>): RequestResult<LookupsListResponses, LookupsListErrors, ThrowOnError> => (options.client ?? client).get<LookupsListResponses, LookupsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}/lookups',
-    ...options
-});
-
-/**
- * Run a social account's lookup
- *
- * Runs one of a social account's lookups: asks the platform now, with the account's token, and answers a page of items tagged by the lookup's name. It changes nothing, on Peal or on the platform. A paged lookup names the next page in `nextCursor`, to send back as `cursor`. A name the account's platform does not have is LookupNotFound; an input the lookup does not take, LookupInputInvalid; an account turned off or to reconnect, SocialAccountCannotPost; a platform that did not answer, PlatformUnreachable, and one that asked to slow down, PlatformRateLimited. Needs post:create.
- */
-export const lookupsRun = <ThrowOnError extends boolean = false>(options: Options<LookupsRunData, ThrowOnError>): RequestResult<LookupsRunResponses, LookupsRunErrors, ThrowOnError> => (options.client ?? client).get<LookupsRunResponses, LookupsRunErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}/lookups/{name}',
-    ...options
-});
-
-/**
- * Read a TikTok creator's settings
- *
- * Reads a TikTok social account's creator from TikTok: their nickname, the audiences the account offers, the interactions they turned off and the longest video they may post, or why they cannot post now. TikTok asks a client to show them before a post. A social account that is not TikTok's is SocialAccountNotFound. Needs post:create.
- */
-export const lookupsTiktokCreator = <ThrowOnError extends boolean = false>(options: Options<LookupsTiktokCreatorData, ThrowOnError>): RequestResult<LookupsTiktokCreatorResponses, LookupsTiktokCreatorErrors, ThrowOnError> => (options.client ?? client).get<LookupsTiktokCreatorResponses, LookupsTiktokCreatorErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}/tiktok-creator',
-    ...options
-});
-
-/**
- * Create a YouTube playlist
- *
- * Creates a new playlist on a connected YouTube channel so videos can be filed under it. A social account that is not YouTube's is SocialAccountNotFound. Requires a YouTube token with playlist write permission (`youtube.force-ssl` or `youtube`). Needs post:create.
- */
-export const lookupsCreateYouTubePlaylist = <ThrowOnError extends boolean = false>(options: Options<LookupsCreateYouTubePlaylistData, ThrowOnError>): RequestResult<LookupsCreateYouTubePlaylistResponses, LookupsCreateYouTubePlaylistErrors, ThrowOnError> => (options.client ?? client).post<LookupsCreateYouTubePlaylistResponses, LookupsCreateYouTubePlaylistErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}/youtube-playlists',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Create a Pinterest board
- *
- * Creates a new board on a connected Pinterest account so Pins can be saved to it. A social account that is not Pinterest's is SocialAccountNotFound. Needs post:create.
- */
-export const lookupsCreatePinterestBoard = <ThrowOnError extends boolean = false>(options: Options<LookupsCreatePinterestBoardData, ThrowOnError>): RequestResult<LookupsCreatePinterestBoardResponses, LookupsCreatePinterestBoardErrors, ThrowOnError> => (options.client ?? client).post<LookupsCreatePinterestBoardResponses, LookupsCreatePinterestBoardErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}/pinterest-boards',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List connectable platforms and capabilities
- *
- * Lists every platform configured on this server, how it signs in (`oauth` or `secret`), its login modes, and which publishing and live-change capabilities it supports. Needs social-accounts:read.
- */
-export const connectPlatforms = <ThrowOnError extends boolean = false>(options?: Options<ConnectPlatformsData, ThrowOnError>): RequestResult<ConnectPlatformsResponses, ConnectPlatformsErrors, ThrowOnError> => (options?.client ?? client).get<ConnectPlatformsResponses, ConnectPlatformsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/connect/platforms',
-    ...options
-});
-
-/**
- * Start a programmatic OAuth connection
- *
- * Starts an OAuth sign-in for a platform and returns the platform authorization URL and exact `redirectUri` without requiring the Peal dashboard. Supports custom `redirectUrl`, custom `scopes`, reconnecting an existing account via `reconnectAccountId`, and bring-your-own OAuth app credentials via `oauthAppId`. Needs social-accounts:connect.
- */
-export const connectStart = <ThrowOnError extends boolean = false>(options: Options<ConnectStartData, ThrowOnError>): RequestResult<ConnectStartResponses, ConnectStartErrors, ThrowOnError> => (options.client ?? client).post<ConnectStartResponses, ConnectStartErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/connect/{platform}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Complete a programmatic OAuth callback
- *
- * Exchanges the `state` and `code` received at your OAuth callback URL and connects the account(s) to the workspace, or returns a `choose` list when multiple pages/accounts were authorized. Needs social-accounts:connect.
- */
-export const connectCallback = <ThrowOnError extends boolean = false>(options: Options<ConnectCallbackData, ThrowOnError>): RequestResult<ConnectCallbackResponses, ConnectCallbackErrors, ThrowOnError> => (options.client ?? client).post<ConnectCallbackResponses, ConnectCallbackErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/connect/{platform}/callback',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Select accounts from a multi-account OAuth sign-in
- *
- * Connects the platform account ids chosen from a `choose` outcome returned by `POST /api/v1/connect/{platform}/callback`. Needs social-accounts:connect.
- */
-export const connectChoose = <ThrowOnError extends boolean = false>(options: Options<ConnectChooseData, ThrowOnError>): RequestResult<ConnectChooseResponses, ConnectChooseErrors, ThrowOnError> => (options.client ?? client).post<ConnectChooseResponses, ConnectChooseErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/connect/{platform}/accounts',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Connect a secret-based platform account
- *
- * Connects a platform that authenticates with a secret (such as a Bluesky app password, Telegram bot token, or Discord webhook URL) directly through the API. Rate-limited per workspace per hour. Needs social-accounts:connect.
- */
-export const connectSecret = <ThrowOnError extends boolean = false>(options: Options<ConnectSecretData, ThrowOnError>): RequestResult<ConnectSecretResponses, ConnectSecretErrors, ThrowOnError> => (options.client ?? client).post<ConnectSecretResponses, ConnectSecretErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/connect/{platform}/secret',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List custom OAuth applications
- *
- * Lists the workspace's bring-your-own OAuth applications (metadata only; client secrets are encrypted at rest and never returned). Needs social-accounts:connect.
- */
-export const oauthAppsList = <ThrowOnError extends boolean = false>(options?: Options<OauthAppsListData, ThrowOnError>): RequestResult<OauthAppsListResponses, OauthAppsListErrors, ThrowOnError> => (options?.client ?? client).get<OauthAppsListResponses, OauthAppsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/oauth-apps',
-    ...options
-});
-
-/**
- * Register a custom OAuth application
- *
- * Registers bring-your-own OAuth app credentials for multi-tenant white-label connections. The client secret is encrypted with workspace-scoped authenticated encryption and never returned. Pass the returned `id` as `oauthAppId` to `POST /api/v1/connect/{platform}`. Needs social-accounts:connect.
- */
-export const oauthAppsCreate = <ThrowOnError extends boolean = false>(options: Options<OauthAppsCreateData, ThrowOnError>): RequestResult<OauthAppsCreateResponses, OauthAppsCreateErrors, ThrowOnError> => (options.client ?? client).post<OauthAppsCreateResponses, OauthAppsCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/oauth-apps',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete a custom OAuth application
- *
- * Removes a custom OAuth application from the workspace. Already-connected accounts keep their current access tokens until renewal. Needs social-accounts:connect.
- */
-export const oauthAppsRemove = <ThrowOnError extends boolean = false>(options: Options<OauthAppsRemoveData, ThrowOnError>): RequestResult<OauthAppsRemoveResponses, OauthAppsRemoveErrors, ThrowOnError> => (options.client ?? client).delete<OauthAppsRemoveResponses, OauthAppsRemoveErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/oauth-apps/{oauthAppId}',
-    ...options
-});
-
-/**
- * Get a custom OAuth application
- *
- * Returns metadata for one custom OAuth application in the workspace without exposing its client secret. Needs social-accounts:connect.
- */
-export const oauthAppsGet = <ThrowOnError extends boolean = false>(options: Options<OauthAppsGetData, ThrowOnError>): RequestResult<OauthAppsGetResponses, OauthAppsGetErrors, ThrowOnError> => (options.client ?? client).get<OauthAppsGetResponses, OauthAppsGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/oauth-apps/{oauthAppId}',
-    ...options
-});
-
-/**
- * Update a custom OAuth application
- *
- * Updates a custom OAuth application's name, client ID, rotated client secret, default redirect URI, or default scopes. Needs social-accounts:connect.
- */
-export const oauthAppsUpdate = <ThrowOnError extends boolean = false>(options: Options<OauthAppsUpdateData, ThrowOnError>): RequestResult<OauthAppsUpdateResponses, OauthAppsUpdateErrors, ThrowOnError> => (options.client ?? client).patch<OauthAppsUpdateResponses, OauthAppsUpdateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/oauth-apps/{oauthAppId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List the connect links
- *
- * Lists the workspace's connect links waiting to be used, oldest first: 100 at most, in one page. Never their address. Needs social-accounts:connect.
- */
-export const connectLinksList = <ThrowOnError extends boolean = false>(options?: Options<ConnectLinksListData, ThrowOnError>): RequestResult<ConnectLinksListResponses, ConnectLinksListErrors, ThrowOnError> => (options?.client ?? client).get<ConnectLinksListResponses, ConnectLinksListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/connect-links',
-    ...options
-});
-
-/**
- * Create a connect link
- *
- * Makes a connect link: whoever holds its address connects an account of each platform named to the workspace, or connects one social account again, without a Peal account of their own. The address is answered once. A workspace has 100 links waiting at most. Needs social-accounts:connect.
- */
-export const connectLinksCreate = <ThrowOnError extends boolean = false>(options: Options<ConnectLinksCreateData, ThrowOnError>): RequestResult<ConnectLinksCreateResponses, ConnectLinksCreateErrors, ThrowOnError> => (options.client ?? client).post<ConnectLinksCreateResponses, ConnectLinksCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/connect-links',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Revoke a connect link
- *
- * Takes a connect link back, so its address connects nothing more. One used up, run out or revoked already changes nothing. Needs social-accounts:connect.
- */
-export const connectLinksRevoke = <ThrowOnError extends boolean = false>(options: Options<ConnectLinksRevokeData, ThrowOnError>): RequestResult<ConnectLinksRevokeResponses, ConnectLinksRevokeErrors, ThrowOnError> => (options.client ?? client).delete<ConnectLinksRevokeResponses, ConnectLinksRevokeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/connect-links/{connectLinkId}',
-    ...options
-});
-
-/**
- * Get a connect link
- *
- * Answers where a connect link stands, the platforms it waits on and those done, and the social accounts it connected. Never its token. Needs social-accounts:connect.
- */
-export const connectLinksGet = <ThrowOnError extends boolean = false>(options: Options<ConnectLinksGetData, ThrowOnError>): RequestResult<ConnectLinksGetResponses, ConnectLinksGetErrors, ThrowOnError> => (options.client ?? client).get<ConnectLinksGetResponses, ConnectLinksGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/connect-links/{connectLinkId}',
-    ...options
-});
-
-/**
- * List the media
- *
- * Lists the workspace's files, newest first, 30 a page unless `limit` says otherwise, of one `status` or all. A file that expired or was deleted is not listed. Needs media:read.
- */
-export const mediaList = <ThrowOnError extends boolean = false>(options?: Options<MediaListData, ThrowOnError>): RequestResult<MediaListResponses, MediaListErrors, ThrowOnError> => (options?.client ?? client).get<MediaListResponses, MediaListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/media',
-    ...options
-});
-
-/**
- * Create a file
- *
- * Declares a file before sending it: its content type, its exact size, its name and its description. Answers the file, `pending`, and the signed requests that send its bytes straight to the bucket: send each as it is, then complete the upload. Needs media:upload.
- */
-export const mediaCreate = <ThrowOnError extends boolean = false>(options: Options<MediaCreateData, ThrowOnError>): RequestResult<MediaCreateResponses, MediaCreateErrors, ThrowOnError> => (options.client ?? client).post<MediaCreateResponses, MediaCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/media',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Import a file from an address
- *
- * Fetches a file from its public HTTPS address and stores it as the workspace's, as an upload would: answers the file, `uploaded` while it is probed, then `ready`. The type is the one the address answers with; a file larger than its kind takes is refused before it is stored. Needs media:upload.
- */
-export const mediaImport = <ThrowOnError extends boolean = false>(options: Options<MediaImportData, ThrowOnError>): RequestResult<MediaImportResponses, MediaImportErrors, ThrowOnError> => (options.client ?? client).post<MediaImportResponses, MediaImportErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/media/import',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete a file
- *
- * Deletes a file and its bytes. Refused while a post scheduled or publishing shows it; drafts that show it lose it. Needs media:delete.
- */
-export const mediaDelete = <ThrowOnError extends boolean = false>(options: Options<MediaDeleteData, ThrowOnError>): RequestResult<MediaDeleteResponses, MediaDeleteErrors, ThrowOnError> => (options.client ?? client).delete<MediaDeleteResponses, MediaDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/media/{mediaId}',
-    ...options
-});
-
-/**
- * Get a file
- *
- * Answers one file: its status, type, size, name, description, what the probe read, and the posts on their way with it. Read it again after completing an upload until it is `ready`. Needs media:read.
- */
-export const mediaGet = <ThrowOnError extends boolean = false>(options: Options<MediaGetData, ThrowOnError>): RequestResult<MediaGetResponses, MediaGetErrors, ThrowOnError> => (options.client ?? client).get<MediaGetResponses, MediaGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/media/{mediaId}',
-    ...options
-});
-
-/**
- * Describe a file
- *
- * Sets the text platforms attach to a file for people who cannot see it, at most 2000 characters. Empty text clears it. Needs media:upload.
- */
-export const mediaDescribe = <ThrowOnError extends boolean = false>(options: Options<MediaDescribeData, ThrowOnError>): RequestResult<MediaDescribeResponses, MediaDescribeErrors, ThrowOnError> => (options.client ?? client).patch<MediaDescribeResponses, MediaDescribeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/media/{mediaId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Sign a file's upload again
- *
- * Signs fresh requests that send a pending file's bytes to the bucket, when those answered at its creation ran out. Needs media:upload.
- */
-export const mediaUpload = <ThrowOnError extends boolean = false>(options: Options<MediaUploadData, ThrowOnError>): RequestResult<MediaUploadResponses, MediaUploadErrors, ThrowOnError> => (options.client ?? client).get<MediaUploadResponses, MediaUploadErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/media/{mediaId}/upload',
-    ...options
-});
-
-/**
- * Complete an upload
- *
- * Says the file's bytes are sent. Peal checks the bucket holds the declared size and type, then probes the file: read it until it is `ready`. Safe to send again. Needs media:upload.
- */
-export const mediaComplete = <ThrowOnError extends boolean = false>(options: Options<MediaCompleteData, ThrowOnError>): RequestResult<MediaCompleteResponses, MediaCompleteErrors, ThrowOnError> => (options.client ?? client).post<MediaCompleteResponses, MediaCompleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/media/{mediaId}/complete',
-    ...options
-});
-
-/**
- * Prepare a file for target platforms
- *
- * Checks whether an uploaded file is probed and compatible with each requested platform's format, size, resolution, aspect-ratio, and duration rules, optionally waiting for in-flight probing to finish. Reports per-platform readiness and whether transcoding or resizing is required. Needs media:read.
- */
-export const mediaPrepare = <ThrowOnError extends boolean = false>(options: Options<MediaPrepareData, ThrowOnError>): RequestResult<MediaPrepareResponses, MediaPrepareErrors, ThrowOnError> => (options.client ?? client).post<MediaPrepareResponses, MediaPrepareErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/media/{mediaId}/prepare',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List the posts
- *
- * Lists the workspace's posts, newest first, 30 a page unless `limit` says otherwise, of one `status` or all. Read a post for its content and targets. Needs post:read.
- */
-export const postsList = <ThrowOnError extends boolean = false>(options?: Options<PostsListData, ThrowOnError>): RequestResult<PostsListResponses, PostsListErrors, ThrowOnError> => (options?.client ?? client).get<PostsListResponses, PostsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts',
-    ...options
-});
-
-/**
- * Create a post
- *
- * Writes a post for some of the workspace's social accounts, one target each. Parts may reference uploaded `media` ids or inline public HTTPS URLs (in `media` or `mediaUrls`), which Peal imports and probes transparently. With a `schedule` it gets its time at once (`now` sends it), or waits for an approval where the workspace holds posts; without, it is a draft. Pass `recycling` alongside `schedule` to start an evergreen recycling rule in the same request. Send an `Idempotency-Key`: a retry then makes one post. Needs post:create, post:schedule to give it a time or recycle, and media:upload when importing inline URLs.
- */
-export const postsCreate = <ThrowOnError extends boolean = false>(options: Options<PostsCreateData, ThrowOnError>): RequestResult<PostsCreateResponses, PostsCreateErrors, ThrowOnError> => (options.client ?? client).post<PostsCreateResponses, PostsCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Bulk import posts from CSV
- *
- * Imports up to 100 posts from a CSV file under an idempotency key (from `importKey` or `Idempotency-Key`). Set `dryRun: true` to validate every row and detect intra-file duplicates without creating anything. Otherwise, every row is scheduled in order and its outcome is reported at `GET /api/v1/posts/bulk-import/{importId}`. Needs post:create.
- */
-export const postsBulkImport = <ThrowOnError extends boolean = false>(options: Options<PostsBulkImportData, ThrowOnError>): RequestResult<PostsBulkImportResponses, PostsBulkImportErrors, ThrowOnError> => (options.client ?? client).post<PostsBulkImportResponses, PostsBulkImportErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/bulk-import',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Get bulk import progress
- *
- * Returns the status of a CSV bulk import and the per-row outcomes recorded so far (`sent` with `postId`, or `refused` with structured rejection details). `done` is true once every row has settled. Needs post:read.
- */
-export const postsGetBulkImport = <ThrowOnError extends boolean = false>(options: Options<PostsGetBulkImportData, ThrowOnError>): RequestResult<PostsGetBulkImportResponses, PostsGetBulkImportErrors, ThrowOnError> => (options.client ?? client).get<PostsGetBulkImportResponses, PostsGetBulkImportErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/bulk-import/{importId}',
-    ...options
-});
-
-/**
- * Delete a post
- *
- * Deletes a post from Peal only: what is live stays on the platforms. A post with a time is cancelled first. Needs post:delete.
- */
-export const postsDelete = <ThrowOnError extends boolean = false>(options: Options<PostsDeleteData, ThrowOnError>): RequestResult<PostsDeleteResponses, PostsDeleteErrors, ThrowOnError> => (options.client ?? client).delete<PostsDeleteResponses, PostsDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}',
-    ...options
-});
-
-/**
- * Get a post
- *
- * Answers a post: what it says, its time, where it stands on each social account and what went live, and the approval it waits for. Needs post:read.
- */
-export const postsGet = <ThrowOnError extends boolean = false>(options: Options<PostsGetData, ThrowOnError>): RequestResult<PostsGetResponses, PostsGetErrors, ThrowOnError> => (options.client ?? client).get<PostsGetResponses, PostsGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}',
-    ...options
-});
-
-/**
- * Edit a post
- *
- * Replaces what a draft, scheduled, or pending-approval post says and the social accounts (and optional per-target schedules) it goes to. Provide `schedule` to reschedule atomically (pass `queueId: null` to detach from a queue), `schedule: null` to unschedule back to draft, or omit `schedule` to keep the current schedule. Posts already publishing, finished, or cancelled are refused. Needs post:update, plus post:schedule when changing or keeping a schedule, and media:upload when importing inline URLs.
- */
-export const postsEdit = <ThrowOnError extends boolean = false>(options: Options<PostsEditData, ThrowOnError>): RequestResult<PostsEditResponses, PostsEditErrors, ThrowOnError> => (options.client ?? client).put<PostsEditResponses, PostsEditErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Copy a post
- *
- * Makes a new draft from an existing post of the workspace, keeping its content, overrides, poll, and non-dropped social accounts with their options, without its schedule, approval, or tags. Send an `Idempotency-Key` so a retry makes one copy. Needs post:read and post:create.
- */
-export const postsCopy = <ThrowOnError extends boolean = false>(options: Options<PostsCopyData, ThrowOnError>): RequestResult<PostsCopyResponses, PostsCopyErrors, ThrowOnError> => (options.client ?? client).post<PostsCopyResponses, PostsCopyErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}/copy',
-    ...options
-});
-
-/**
- * Schedule a post
- *
- * Gives a draft its time, or moves a post waiting for its time or for an approval: an instant, a wall-clock time, or a queue's next free time. Where the workspace holds posts, it waits for an approval instead. Needs post:schedule.
- */
-export const postsSchedule = <ThrowOnError extends boolean = false>(options: Options<PostsScheduleData, ThrowOnError>): RequestResult<PostsScheduleResponses, PostsScheduleErrors, ThrowOnError> => (options.client ?? client).post<PostsScheduleResponses, PostsScheduleErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}/schedule',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Send a post now
- *
- * Sends a draft, or a post waiting for its time, now. Needs post:schedule.
- */
-export const postsSend = <ThrowOnError extends boolean = false>(options: Options<PostsSendData, ThrowOnError>): RequestResult<PostsSendResponses, PostsSendErrors, ThrowOnError> => (options.client ?? client).post<PostsSendResponses, PostsSendErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}/send',
-    ...options
-});
-
-/**
- * Unschedule a post
- *
- * Takes a post that waits for its time, or for an approval, back to draft: nothing sends it. Needs post:schedule.
- */
-export const postsUnschedule = <ThrowOnError extends boolean = false>(options: Options<PostsUnscheduleData, ThrowOnError>): RequestResult<PostsUnscheduleResponses, PostsUnscheduleErrors, ThrowOnError> => (options.client ?? client).post<PostsUnscheduleResponses, PostsUnscheduleErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}/unschedule',
-    ...options
-});
-
-/**
- * Cancel a post
- *
- * Cancels a draft, a post waiting for its time or an approval, or what of a publishing post has not gone out. A call already made to a platform still ends. Needs post:schedule.
- */
-export const postsCancel = <ThrowOnError extends boolean = false>(options: Options<PostsCancelData, ThrowOnError>): RequestResult<PostsCancelResponses, PostsCancelErrors, ThrowOnError> => (options.client ?? client).post<PostsCancelResponses, PostsCancelErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}/cancel',
-    ...options
-});
-
-/**
- * Get a post's tags
- *
- * Answers a post's tags, by id. Needs post:read.
- */
-export const postsTags = <ThrowOnError extends boolean = false>(options: Options<PostsTagsData, ThrowOnError>): RequestResult<PostsTagsResponses, PostsTagsErrors, ThrowOnError> => (options.client ?? client).get<PostsTagsResponses, PostsTagsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}/tags',
-    ...options
-});
-
-/**
- * Tag a post
- *
- * Gives a post its tags, in place of those it had: 10 at most. An empty list takes them all off. Needs post:update.
- */
-export const postsTag = <ThrowOnError extends boolean = false>(options: Options<PostsTagData, ThrowOnError>): RequestResult<PostsTagResponses, PostsTagErrors, ThrowOnError> => (options.client ?? client).put<PostsTagResponses, PostsTagErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}/tags',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Retry all retryable failed targets
- *
- * Sends every retryable failed target of a post again in one call, each in a new round from the part after its last live part. Unconfirmed targets are never retried blindly: inspect them on the platform and confirm or retry each target individually. Refuses with InvalidTransition when no target is a retryable failure. Needs post:schedule.
- */
-export const postsRetry = <ThrowOnError extends boolean = false>(options: Options<PostsRetryData, ThrowOnError>): RequestResult<PostsRetryResponses, PostsRetryErrors, ThrowOnError> => (options.client ?? client).post<PostsRetryResponses, PostsRetryErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}/retry',
-    ...options
-});
-
-/**
- * Retry a target
- *
- * Sends a failed or unconfirmed target again, now, from the part after the last one live. Check an unconfirmed one on the platform first: it may be live. Needs post:schedule.
- */
-export const postsRetryTarget = <ThrowOnError extends boolean = false>(options: Options<PostsRetryTargetData, ThrowOnError>): RequestResult<PostsRetryTargetResponses, PostsRetryTargetErrors, ThrowOnError> => (options.client ?? client).post<PostsRetryTargetResponses, PostsRetryTargetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}/targets/{targetId}/retry',
-    ...options
-});
-
-/**
- * Confirm a target
- *
- * Records what you found on the platform for an unconfirmed target: live, or not there. The post's result is revised. Needs post:schedule.
- */
-export const postsConfirmTarget = <ThrowOnError extends boolean = false>(options: Options<PostsConfirmTargetData, ThrowOnError>): RequestResult<PostsConfirmTargetResponses, PostsConfirmTargetErrors, ThrowOnError> => (options.client ?? client).post<PostsConfirmTargetResponses, PostsConfirmTargetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}/targets/{targetId}/confirm',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Take a social account off a post
- *
- * Takes one target off a post that waits for its time or an approval: it goes out on the others. The last one is refused: cancel the post instead. Needs post:schedule.
- */
-export const postsDropTarget = <ThrowOnError extends boolean = false>(options: Options<PostsDropTargetData, ThrowOnError>): RequestResult<PostsDropTargetResponses, PostsDropTargetErrors, ThrowOnError> => (options.client ?? client).delete<PostsDropTargetResponses, PostsDropTargetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}/targets/{targetId}',
-    ...options
-});
-
-/**
- * Edit a live post
- *
- * Replaces the text of one part of a published post on one social account's platform, checked as scheduling checks it. The change goes out in the background: read the post to follow it. Needs post:publish.
- */
-export const postsEditLive = <ThrowOnError extends boolean = false>(options: Options<PostsEditLiveData, ThrowOnError>): RequestResult<PostsEditLiveResponses, PostsEditLiveErrors, ThrowOnError> => (options.client ?? client).post<PostsEditLiveResponses, PostsEditLiveErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}/targets/{targetId}/edit',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete a live post from a platform
- *
- * Deletes a published post from one social account's platform, every part of it, the last first. A failed removal may be asked again. Needs post:publish.
- */
-export const postsUnpublish = <ThrowOnError extends boolean = false>(options: Options<PostsUnpublishData, ThrowOnError>): RequestResult<PostsUnpublishResponses, PostsUnpublishErrors, ThrowOnError> => (options.client ?? client).post<PostsUnpublishResponses, PostsUnpublishErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}/targets/{targetId}/unpublish',
-    ...options
-});
-
-/**
- * Unpin a live post
- *
- * Unpins a published post on one social account's platform where supported (Mastodon, Bluesky, Telegram, Slack). Runs through the durable change journal in the background: read the post to follow it. Needs post:publish.
- */
-export const postsUnpinTarget = <ThrowOnError extends boolean = false>(options: Options<PostsUnpinTargetData, ThrowOnError>): RequestResult<PostsUnpinTargetResponses, PostsUnpinTargetErrors, ThrowOnError> => (options.client ?? client).delete<PostsUnpinTargetResponses, PostsUnpinTargetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}/targets/{targetId}/pin',
-    ...options
-});
-
-/**
- * Pin a live post
- *
- * Pins a published post on one social account's platform where supported (Mastodon, Bluesky, Telegram, Slack). Runs through the durable change journal in the background: read the post to follow it. Platforms without pinning end the change with `notSupported`. Needs post:publish.
- */
-export const postsPinTarget = <ThrowOnError extends boolean = false>(options: Options<PostsPinTargetData, ThrowOnError>): RequestResult<PostsPinTargetResponses, PostsPinTargetErrors, ThrowOnError> => (options.client ?? client).post<PostsPinTargetResponses, PostsPinTargetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}/targets/{targetId}/pin',
-    ...options
-});
-
-/**
- * Toggle comments on a live post
- *
- * Enables or disables comments on a published post where supported (Instagram, Bluesky). Runs through the durable change journal in the background: read the post to follow it. Platforms without comment toggling end the change with `notSupported`. Needs post:publish.
- */
-export const postsSetCommentsEnabled = <ThrowOnError extends boolean = false>(options: Options<PostsSetCommentsEnabledData, ThrowOnError>): RequestResult<PostsSetCommentsEnabledResponses, PostsSetCommentsEnabledErrors, ThrowOnError> => (options.client ?? client).put<PostsSetCommentsEnabledResponses, PostsSetCommentsEnabledErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}/targets/{targetId}/comments-enabled',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Update live post metadata
- *
- * Updates platform metadata on a published post where supported (YouTube title, description, tags, category, visibility, playlist, made-for-kids, embeddable, language; Pinterest title, description, board, board section, link). Runs through the durable change journal in the background. Needs post:publish.
- */
-export const postsUpdateTargetMetadata = <ThrowOnError extends boolean = false>(options: Options<PostsUpdateTargetMetadataData, ThrowOnError>): RequestResult<PostsUpdateTargetMetadataResponses, PostsUpdateTargetMetadataErrors, ThrowOnError> => (options.client ?? client).patch<PostsUpdateTargetMetadataResponses, PostsUpdateTargetMetadataErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}/targets/{targetId}/metadata',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Approve a post
- *
- * Approves a post that waits for an approval, naming the request and the subject hash its `approval` gave. It gets its time, or goes back to draft if its time passed meanwhile. An API key approves only what a member asked for in person. Needs post:approve.
- */
-export const postsApprove = <ThrowOnError extends boolean = false>(options: Options<PostsApproveData, ThrowOnError>): RequestResult<PostsApproveResponses, PostsApproveErrors, ThrowOnError> => (options.client ?? client).post<PostsApproveResponses, PostsApproveErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}/approve',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Send a post back for changes
- *
- * Sends a post that waits for an approval back to draft, naming the request and the subject hash its `approval` gave. Needs post:approve.
- */
-export const postsReject = <ThrowOnError extends boolean = false>(options: Options<PostsRejectData, ThrowOnError>): RequestResult<PostsRejectResponses, PostsRejectErrors, ThrowOnError> => (options.client ?? client).post<PostsRejectResponses, PostsRejectErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/posts/{postId}/reject',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Validate a post
- *
- * Checks a post with the same payload as creating a post, without creating, scheduling or claiming anything. Returns every problem at once: empty parts, unknown social accounts or media, per-target platform rule violations, schedule and queue slot status, duplicates within 23 hours, and whether it would await approval. Needs post:create.
- */
-export const validatePost = <ThrowOnError extends boolean = false>(options: Options<ValidatePostData, ThrowOnError>): RequestResult<ValidatePostResponses, ValidatePostErrors, ThrowOnError> => (options.client ?? client).post<ValidatePostResponses, ValidatePostErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/validate/post',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Measure post length per platform
- *
- * Computes each platform's exact character count (including X weighted length, Threads emoji-byte count, Slack escaping, graphemes, code points, and UTF-16/UTF-8 units), remaining room, forbidden characters, and hashtag/mention/link counts. Needs post:read or post:create.
- */
-export const validatePostLength = <ThrowOnError extends boolean = false>(options: Options<ValidatePostLengthData, ThrowOnError>): RequestResult<ValidatePostLengthResponses, ValidatePostLengthErrors, ThrowOnError> => (options.client ?? client).post<ValidatePostLengthResponses, ValidatePostLengthErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/validate/post-length',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Validate media fit per platform
- *
- * Checks whether a media file fits each platform's format, size, resolution, aspect-ratio, duration, and alt-text rules without storing anything. Provide `mediaId` (an uploaded workspace asset), `url` (a public HTTPS file to fetch and inspect), or inline `contentType` and `byteSize` with optional dimensions and duration. Needs post:read or post:create (and media:read when checking a `mediaId`).
- */
-export const validateMedia = <ThrowOnError extends boolean = false>(options: Options<ValidateMediaData, ThrowOnError>): RequestResult<ValidateMediaResponses, ValidateMediaErrors, ThrowOnError> => (options.client ?? client).post<ValidateMediaResponses, ValidateMediaErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/validate/media',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Get the approval settings
- *
- * Answers which of the workspace's posts wait for an approval. Needs post:read.
- */
-export const approvalsGet = <ThrowOnError extends boolean = false>(options?: Options<ApprovalsGetData, ThrowOnError>): RequestResult<ApprovalsGetResponses, ApprovalsGetErrors, ThrowOnError> => (options?.client ?? client).get<ApprovalsGetResponses, ApprovalsGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/approval-settings',
-    ...options
-});
-
-/**
- * Set the approval settings
- *
- * Sets which of the workspace's posts wait for an approval before they get their time: `never`, those of contributors and applications, or `always`. Posts already waiting keep waiting. Needs organization:update.
- */
-export const approvalsSet = <ThrowOnError extends boolean = false>(options: Options<ApprovalsSetData, ThrowOnError>): RequestResult<ApprovalsSetResponses, ApprovalsSetErrors, ThrowOnError> => (options.client ?? client).put<ApprovalsSetResponses, ApprovalsSetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/approval-settings',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List the posts waiting for an approval
- *
- * Lists the workspace's posts waiting for an approval, newest first, 30 a page unless `limit` says otherwise: the same as listing the posts with `status=pendingApproval`. Approve or reject each. Needs post:read.
- */
-export const pendingApprovalsList = <ThrowOnError extends boolean = false>(options?: Options<PendingApprovalsListData, ThrowOnError>): RequestResult<PendingApprovalsListResponses, PendingApprovalsListErrors, ThrowOnError> => (options?.client ?? client).get<PendingApprovalsListResponses, PendingApprovalsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/approvals',
-    ...options
-});
-
-/**
- * List the queues
- *
- * Lists the workspace's queues, oldest first: all of them, in one page. Needs post:read.
- */
-export const queuesList = <ThrowOnError extends boolean = false>(options?: Options<QueuesListData, ThrowOnError>): RequestResult<QueuesListResponses, QueuesListErrors, ThrowOnError> => (options?.client ?? client).get<QueuesListResponses, QueuesListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/queues',
-    ...options
-});
-
-/**
- * Create a queue
- *
- * Saves a queue: the times of the week its posts go out at, in a time zone, for some social accounts. A post scheduled at its `nextSlot` takes its next free time. A workspace keeps 20. Needs post:update.
- */
-export const queuesCreate = <ThrowOnError extends boolean = false>(options: Options<QueuesCreateData, ThrowOnError>): RequestResult<QueuesCreateResponses, QueuesCreateErrors, ThrowOnError> => (options.client ?? client).post<QueuesCreateResponses, QueuesCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/queues',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Remove a queue
- *
- * Removes a queue. Posts it already served keep what they took. Needs post:update.
- */
-export const queuesRemove = <ThrowOnError extends boolean = false>(options: Options<QueuesRemoveData, ThrowOnError>): RequestResult<QueuesRemoveResponses, QueuesRemoveErrors, ThrowOnError> => (options.client ?? client).delete<QueuesRemoveResponses, QueuesRemoveErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/queues/{queueId}',
-    ...options
-});
-
-/**
- * Get a queue
- *
- * Answers one queue. Needs post:read.
- */
-export const queuesGet = <ThrowOnError extends boolean = false>(options: Options<QueuesGetData, ThrowOnError>): RequestResult<QueuesGetResponses, QueuesGetErrors, ThrowOnError> => (options.client ?? client).get<QueuesGetResponses, QueuesGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/queues/{queueId}',
-    ...options
-});
-
-/**
- * Replace a queue
- *
- * Replaces what a queue holds. Posts it already served keep what they took. Needs post:update.
- */
-export const queuesReplace = <ThrowOnError extends boolean = false>(options: Options<QueuesReplaceData, ThrowOnError>): RequestResult<QueuesReplaceResponses, QueuesReplaceErrors, ThrowOnError> => (options.client ?? client).put<QueuesReplaceResponses, QueuesReplaceErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/queues/{queueId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Get a queue's next available slot
- *
- * Answers the next free UTC instant and wall-clock date/time in the queue's time zone without locking the slot. Fails with `queue_has_no_room` if the queue has no weekly times or every slot within a year is held. Needs post:read.
- */
-export const queuesNextSlot = <ThrowOnError extends boolean = false>(options: Options<QueuesNextSlotData, ThrowOnError>): RequestResult<QueuesNextSlotResponses, QueuesNextSlotErrors, ThrowOnError> => (options.client ?? client).get<QueuesNextSlotResponses, QueuesNextSlotErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/queues/{queueId}/next-slot',
-    ...options
-});
-
-/**
- * Preview upcoming queue slots
- *
- * Lists the next `count` free slots (default 10, up to 100) and currently occupied future slots from the queue's timetable in its time zone, without locking any slot. Needs post:read.
- */
-export const queuesPreview = <ThrowOnError extends boolean = false>(options: Options<QueuesPreviewData, ThrowOnError>): RequestResult<QueuesPreviewResponses, QueuesPreviewErrors, ThrowOnError> => (options.client ?? client).get<QueuesPreviewResponses, QueuesPreviewErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/queues/{queueId}/preview',
-    ...options
-});
-
-/**
- * Reshuffle a queue
- *
- * Moves the queue's waiting posts (scheduled or pending approval) onto its current weekly timetable from now on, preserving their order; posts already on their target slot stay put. Answers how many posts moved and the updated queue. Needs post:schedule.
- */
-export const queuesReshuffle = <ThrowOnError extends boolean = false>(options: Options<QueuesReshuffleData, ThrowOnError>): RequestResult<QueuesReshuffleResponses, QueuesReshuffleErrors, ThrowOnError> => (options.client ?? client).post<QueuesReshuffleResponses, QueuesReshuffleErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/queues/{queueId}/reshuffle',
-    ...options
-});
-
-/**
- * List recycling rules
- *
- * Lists the workspace's evergreen recycling rules. Omit `status` to list active and paused rules; pass `status=ended` or `status=all` to include ended rules. Needs post:read.
- */
-export const recyclingList = <ThrowOnError extends boolean = false>(options?: Options<RecyclingListData, ThrowOnError>): RequestResult<RecyclingListResponses, RecyclingListErrors, ThrowOnError> => (options?.client ?? client).get<RecyclingListResponses, RecyclingListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/recycling',
-    ...options
-});
-
-/**
- * Start evergreen recycling
- *
- * Starts an evergreen recycling rule for a scheduled, publishing, or published post. Each occurrence repeats at the same wall-clock time in the post's time zone (DST-safe), optionally routed through a queue and rotating through up to 10 text variants. Posts targeting excluded platforms (YouTube, TikTok) are rejected with `recycling_platform_not_supported`. Needs post:schedule.
- */
-export const recyclingCreate = <ThrowOnError extends boolean = false>(options: Options<RecyclingCreateData, ThrowOnError>): RequestResult<RecyclingCreateResponses, RecyclingCreateErrors, ThrowOnError> => (options.client ?? client).post<RecyclingCreateResponses, RecyclingCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/recycling',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Get a recycling rule
- *
- * Reads one evergreen recycling rule, including its cadence, variants, occurrence count, next due instant, and current status. Needs post:read.
- */
-export const recyclingGet = <ThrowOnError extends boolean = false>(options: Options<RecyclingGetData, ThrowOnError>): RequestResult<RecyclingGetResponses, RecyclingGetErrors, ThrowOnError> => (options.client ?? client).get<RecyclingGetResponses, RecyclingGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/recycling/{ruleId}',
-    ...options
-});
-
-/**
- * Update a recycling rule
- *
- * Replaces a recycling rule's ending and/or text variants. Refused if the rule has ended or if the new ending excludes the next planned occurrence. Needs post:schedule, or to be the rule's starter.
- */
-export const recyclingUpdate = <ThrowOnError extends boolean = false>(options: Options<RecyclingUpdateData, ThrowOnError>): RequestResult<RecyclingUpdateResponses, RecyclingUpdateErrors, ThrowOnError> => (options.client ?? client).put<RecyclingUpdateResponses, RecyclingUpdateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/recycling/{ruleId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Pause a recycling rule
- *
- * Pauses an active recycling rule so no further occurrences are generated until resumed. Needs post:schedule, or to be the rule's starter.
- */
-export const recyclingPause = <ThrowOnError extends boolean = false>(options: Options<RecyclingPauseData, ThrowOnError>): RequestResult<RecyclingPauseResponses, RecyclingPauseErrors, ThrowOnError> => (options.client ?? client).post<RecyclingPauseResponses, RecyclingPauseErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/recycling/{ruleId}/pause',
-    ...options
-});
-
-/**
- * Resume a recycling rule
- *
- * Resumes a paused recycling rule, or one that ended for a recoverable reason (`contentRejected`, `noSocialAccounts`, `planLimit`, `queueFull`, `sourceWithdrawn`), optionally replacing its text variants. Needs post:schedule, or to be the rule's starter.
- */
-export const recyclingResume = <ThrowOnError extends boolean = false>(options: Options<RecyclingResumeData, ThrowOnError>): RequestResult<RecyclingResumeResponses, RecyclingResumeErrors, ThrowOnError> => (options.client ?? client).post<RecyclingResumeResponses, RecyclingResumeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/recycling/{ruleId}/resume',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Stop a recycling rule
- *
- * Permanently stops a recycling rule (`status: ended`, `endReason: stopped`). Occurrences already created keep their scheduled times. Needs post:schedule, or to be the rule's starter.
- */
-export const recyclingStop = <ThrowOnError extends boolean = false>(options: Options<RecyclingStopData, ThrowOnError>): RequestResult<RecyclingStopResponses, RecyclingStopErrors, ThrowOnError> => (options.client ?? client).post<RecyclingStopResponses, RecyclingStopErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/recycling/{ruleId}/stop',
-    ...options
-});
-
-/**
- * List feeds
- *
- * Lists all automated RSS, Atom, and JSON feeds followed by the workspace. Needs post:read.
- */
-export const feedsList = <ThrowOnError extends boolean = false>(options?: Options<FeedsListData, ThrowOnError>): RequestResult<FeedsListResponses, FeedsListErrors, ThrowOnError> => (options?.client ?? client).get<FeedsListResponses, FeedsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/feeds',
-    ...options
-});
-
-/**
- * Follow a feed
- *
- * Follows an RSS 2.0, Atom 1.0, or JSON Feed 1.1 at a public HTTPS address. The first read establishes a baseline without creating posts; subsequent hourly reads turn newly appearing items into drafts or queued posts (up to 3 per read and 12 per UTC day). Needs post:create, and post:schedule when mode is `queue`.
- */
-export const feedsCreate = <ThrowOnError extends boolean = false>(options: Options<FeedsCreateData, ThrowOnError>): RequestResult<FeedsCreateResponses, FeedsCreateErrors, ThrowOnError> => (options.client ?? client).post<FeedsCreateResponses, FeedsCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/feeds',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Preview a feed
- *
- * Fetches a feed address once and renders its 5 newest items using the given template (or the default `{title}\n\n{link}` template) without following the feed or creating posts. Needs post:create.
- */
-export const feedsPreview = <ThrowOnError extends boolean = false>(options: Options<FeedsPreviewData, ThrowOnError>): RequestResult<FeedsPreviewResponses, FeedsPreviewErrors, ThrowOnError> => (options.client ?? client).post<FeedsPreviewResponses, FeedsPreviewErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/feeds/preview',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Remove a feed
- *
- * Stops following a feed and removes it from the workspace. Posts already created from it stay intact. Needs post:create.
- */
-export const feedsDelete = <ThrowOnError extends boolean = false>(options: Options<FeedsDeleteData, ThrowOnError>): RequestResult<FeedsDeleteResponses, FeedsDeleteErrors, ThrowOnError> => (options.client ?? client).delete<FeedsDeleteResponses, FeedsDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/feeds/{feedId}',
-    ...options
-});
-
-/**
- * Get a feed
- *
- * Reads one feed's configuration, polling status, failure state, and next scheduled read time. Needs post:read.
- */
-export const feedsGet = <ThrowOnError extends boolean = false>(options: Options<FeedsGetData, ThrowOnError>): RequestResult<FeedsGetResponses, FeedsGetErrors, ThrowOnError> => (options.client ?? client).get<FeedsGetResponses, FeedsGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/feeds/{feedId}',
-    ...options
-});
-
-/**
- * Update a feed
- *
- * Updates a feed's mode (`draft` or `queue`), target social accounts, and template from the next read onward. Already created posts are unchanged. Needs post:create, and post:schedule when mode is `queue`.
- */
-export const feedsUpdate = <ThrowOnError extends boolean = false>(options: Options<FeedsUpdateData, ThrowOnError>): RequestResult<FeedsUpdateResponses, FeedsUpdateErrors, ThrowOnError> => (options.client ?? client).put<FeedsUpdateResponses, FeedsUpdateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/feeds/{feedId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Move a feed to a new address
- *
- * Changes the HTTPS address a feed is polled from and runs a fresh baseline read so existing items at the new address are not turned into posts. Needs post:create.
- */
-export const feedsMove = <ThrowOnError extends boolean = false>(options: Options<FeedsMoveData, ThrowOnError>): RequestResult<FeedsMoveResponses, FeedsMoveErrors, ThrowOnError> => (options.client ?? client).post<FeedsMoveResponses, FeedsMoveErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/feeds/{feedId}/move',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Pause a feed
- *
- * Pauses polling for a feed until resumed. Needs post:create.
- */
-export const feedsPause = <ThrowOnError extends boolean = false>(options: Options<FeedsPauseData, ThrowOnError>): RequestResult<FeedsPauseResponses, FeedsPauseErrors, ThrowOnError> => (options.client ?? client).post<FeedsPauseResponses, FeedsPauseErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/feeds/{feedId}/pause',
-    ...options
-});
-
-/**
- * Resume a feed
- *
- * Resumes a paused or stopped feed with a fresh baseline read. If the original starter left the workspace, the caller takes over as starter. Needs post:create.
- */
-export const feedsResume = <ThrowOnError extends boolean = false>(options: Options<FeedsResumeData, ThrowOnError>): RequestResult<FeedsResumeResponses, FeedsResumeErrors, ThrowOnError> => (options.client ?? client).post<FeedsResumeResponses, FeedsResumeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/feeds/{feedId}/resume',
-    ...options
-});
-
-/**
- * List a feed's recent items
- *
- * Returns up to 50 newest items encountered by the feed and what became of each (`made`, `heldBack`, `skipped`, `claimed`, or `abandoned`), with reason and created `postId`. Needs post:read.
- */
-export const feedsItems = <ThrowOnError extends boolean = false>(options: Options<FeedsItemsData, ThrowOnError>): RequestResult<FeedsItemsResponses, FeedsItemsErrors, ThrowOnError> => (options.client ?? client).get<FeedsItemsResponses, FeedsItemsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/feeds/{feedId}/items',
-    ...options
-});
-
-/**
- * List the tags
- *
- * Lists the workspace's tags, oldest first: all of them, in one page. Needs post:read.
- */
-export const tagsList = <ThrowOnError extends boolean = false>(options?: Options<TagsListData, ThrowOnError>): RequestResult<TagsListResponses, TagsListErrors, ThrowOnError> => (options?.client ?? client).get<TagsListResponses, TagsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/tags',
-    ...options
-});
-
-/**
- * Create a tag
- *
- * Saves a tag: a name and a colour to label posts with. A workspace keeps 100. Needs post:update.
- */
-export const tagsCreate = <ThrowOnError extends boolean = false>(options: Options<TagsCreateData, ThrowOnError>): RequestResult<TagsCreateResponses, TagsCreateErrors, ThrowOnError> => (options.client ?? client).post<TagsCreateResponses, TagsCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/tags',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Remove a tag
- *
- * Removes a tag. Posts it already served keep what they took. Needs post:update.
- */
-export const tagsRemove = <ThrowOnError extends boolean = false>(options: Options<TagsRemoveData, ThrowOnError>): RequestResult<TagsRemoveResponses, TagsRemoveErrors, ThrowOnError> => (options.client ?? client).delete<TagsRemoveResponses, TagsRemoveErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/tags/{tagId}',
-    ...options
-});
-
-/**
- * Get a tag
- *
- * Answers one tag. Needs post:read.
- */
-export const tagsGet = <ThrowOnError extends boolean = false>(options: Options<TagsGetData, ThrowOnError>): RequestResult<TagsGetResponses, TagsGetErrors, ThrowOnError> => (options.client ?? client).get<TagsGetResponses, TagsGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/tags/{tagId}',
-    ...options
-});
-
-/**
- * Replace a tag
- *
- * Replaces what a tag holds. Posts it already served keep what they took. Needs post:update.
- */
-export const tagsReplace = <ThrowOnError extends boolean = false>(options: Options<TagsReplaceData, ThrowOnError>): RequestResult<TagsReplaceResponses, TagsReplaceErrors, ThrowOnError> => (options.client ?? client).put<TagsReplaceResponses, TagsReplaceErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/tags/{tagId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List the signatures
- *
- * Lists the workspace's signatures, oldest first: all of them, in one page. Needs post:read.
- */
-export const signaturesList = <ThrowOnError extends boolean = false>(options?: Options<SignaturesListData, ThrowOnError>): RequestResult<SignaturesListResponses, SignaturesListErrors, ThrowOnError> => (options?.client ?? client).get<SignaturesListResponses, SignaturesListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/signatures',
-    ...options
-});
-
-/**
- * Create a signature
- *
- * Saves a signature: text to end posts with, for the whole workspace, one platform or one social account. A workspace keeps 50. Needs post:update.
- */
-export const signaturesCreate = <ThrowOnError extends boolean = false>(options: Options<SignaturesCreateData, ThrowOnError>): RequestResult<SignaturesCreateResponses, SignaturesCreateErrors, ThrowOnError> => (options.client ?? client).post<SignaturesCreateResponses, SignaturesCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/signatures',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Remove a signature
- *
- * Removes a signature. Posts it already served keep what they took. Needs post:update.
- */
-export const signaturesRemove = <ThrowOnError extends boolean = false>(options: Options<SignaturesRemoveData, ThrowOnError>): RequestResult<SignaturesRemoveResponses, SignaturesRemoveErrors, ThrowOnError> => (options.client ?? client).delete<SignaturesRemoveResponses, SignaturesRemoveErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/signatures/{signatureId}',
-    ...options
-});
-
-/**
- * Get a signature
- *
- * Answers one signature. Needs post:read.
- */
-export const signaturesGet = <ThrowOnError extends boolean = false>(options: Options<SignaturesGetData, ThrowOnError>): RequestResult<SignaturesGetResponses, SignaturesGetErrors, ThrowOnError> => (options.client ?? client).get<SignaturesGetResponses, SignaturesGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/signatures/{signatureId}',
-    ...options
-});
-
-/**
- * Replace a signature
- *
- * Replaces what a signature holds. Posts it already served keep what they took. Needs post:update.
- */
-export const signaturesReplace = <ThrowOnError extends boolean = false>(options: Options<SignaturesReplaceData, ThrowOnError>): RequestResult<SignaturesReplaceResponses, SignaturesReplaceErrors, ThrowOnError> => (options.client ?? client).put<SignaturesReplaceResponses, SignaturesReplaceErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/signatures/{signatureId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List the social account sets
- *
- * Lists the workspace's social account sets, oldest first: all of them, in one page. Needs post:read.
- */
-export const socialAccountSetsList = <ThrowOnError extends boolean = false>(options?: Options<SocialAccountSetsListData, ThrowOnError>): RequestResult<SocialAccountSetsListResponses, SocialAccountSetsListErrors, ThrowOnError> => (options?.client ?? client).get<SocialAccountSetsListResponses, SocialAccountSetsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-account-sets',
-    ...options
-});
-
-/**
- * Create a social account set
- *
- * Saves a social account set: 1 to 50 of the workspace's social accounts under a name, with the options posts take on some of them. A workspace keeps 50. Needs post:update.
- */
-export const socialAccountSetsCreate = <ThrowOnError extends boolean = false>(options: Options<SocialAccountSetsCreateData, ThrowOnError>): RequestResult<SocialAccountSetsCreateResponses, SocialAccountSetsCreateErrors, ThrowOnError> => (options.client ?? client).post<SocialAccountSetsCreateResponses, SocialAccountSetsCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-account-sets',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Remove a social account set
- *
- * Removes a social account set. Posts it already served keep what they took. Needs post:update.
- */
-export const socialAccountSetsRemove = <ThrowOnError extends boolean = false>(options: Options<SocialAccountSetsRemoveData, ThrowOnError>): RequestResult<SocialAccountSetsRemoveResponses, SocialAccountSetsRemoveErrors, ThrowOnError> => (options.client ?? client).delete<SocialAccountSetsRemoveResponses, SocialAccountSetsRemoveErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-account-sets/{socialAccountSetId}',
-    ...options
-});
-
-/**
- * Get a social account set
- *
- * Answers one social account set. Needs post:read.
- */
-export const socialAccountSetsGet = <ThrowOnError extends boolean = false>(options: Options<SocialAccountSetsGetData, ThrowOnError>): RequestResult<SocialAccountSetsGetResponses, SocialAccountSetsGetErrors, ThrowOnError> => (options.client ?? client).get<SocialAccountSetsGetResponses, SocialAccountSetsGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-account-sets/{socialAccountSetId}',
-    ...options
-});
-
-/**
- * Replace a social account set
- *
- * Replaces what a social account set holds. Posts it already served keep what they took. Needs post:update.
- */
-export const socialAccountSetsReplace = <ThrowOnError extends boolean = false>(options: Options<SocialAccountSetsReplaceData, ThrowOnError>): RequestResult<SocialAccountSetsReplaceResponses, SocialAccountSetsReplaceErrors, ThrowOnError> => (options.client ?? client).put<SocialAccountSetsReplaceResponses, SocialAccountSetsReplaceErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-account-sets/{socialAccountSetId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Get the usage and limits
- *
- * Answers a month's usage of the customer that pays for the workspace, meter by meter, what it costs past what is included, the bytes the workspace's files count, and the plan's limits. Needs billing:read in the workspace that pays.
- */
-export const usageGet = <ThrowOnError extends boolean = false>(options?: Options<UsageGetData, ThrowOnError>): RequestResult<UsageGetResponses, UsageGetErrors, ThrowOnError> => (options?.client ?? client).get<UsageGetResponses, UsageGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/usage',
-    ...options
-});
-
-/**
- * Get the short links' status
- *
- * Answers whether this server shortens links, what a short address starts with and how long it is, and whether the workspace's new posts ask for short links by default. Needs post:read.
- */
-export const linksStatus = <ThrowOnError extends boolean = false>(options?: Options<LinksStatusData, ThrowOnError>): RequestResult<LinksStatusResponses, LinksStatusErrors, ThrowOnError> => (options?.client ?? client).get<LinksStatusResponses, LinksStatusErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/links/status',
-    ...options
-});
-
-/**
- * Set the short links' default
- *
- * Sets whether the workspace's new posts ask for short links unless they say otherwise. Needs organization:update.
- */
-export const linksSetDefault = <ThrowOnError extends boolean = false>(options: Options<LinksSetDefaultData, ThrowOnError>): RequestResult<LinksSetDefaultResponses, LinksSetDefaultErrors, ThrowOnError> => (options.client ?? client).put<LinksSetDefaultResponses, LinksSetDefaultErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/links/settings',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List the short links
- *
- * Lists the workspace's short links, newest first, 50 a page unless `limit` says otherwise, each with its clicks from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today). Pass the page's opaque `nextCursor` as `cursor` for the next one. A link is identified by its code. Needs analytics:read.
- */
-export const linksList = <ThrowOnError extends boolean = false>(options?: Options<LinksListData, ThrowOnError>): RequestResult<LinksListResponses, LinksListErrors, ThrowOnError> => (options?.client ?? client).get<LinksListResponses, LinksListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/links',
-    ...options
-});
-
-/**
- * Get a short link
- *
- * Answers one short link with its clicks each day from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today), oldest first. Needs analytics:read.
- */
-export const linksGet = <ThrowOnError extends boolean = false>(options: Options<LinksGetData, ThrowOnError>): RequestResult<LinksGetResponses, LinksGetErrors, ThrowOnError> => (options.client ?? client).get<LinksGetResponses, LinksGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/links/{code}',
-    ...options
-});
-
-/**
- * Export the analytics
- *
- * Answers the workspace's analytics from `from` to `to` (UTC days, both included, at most 366) as a file to save: CSV, or one JSON object a line. A cell a spreadsheet would read as a formula is written as text. Needs analytics:read.
- */
-export const analyticsExport = <ThrowOnError extends boolean = false>(options: Options<AnalyticsExportData, ThrowOnError>): RequestResult<AnalyticsExportResponses, AnalyticsExportErrors, ThrowOnError> => (options.client ?? client).get<AnalyticsExportResponses, AnalyticsExportErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/export',
-    ...options
-});
-
-/**
- * List post analytics
- *
- * Lists tracked posts and their latest synced metrics from Peal's snapshot store (never burns platform API quotas), 50 per page up to 100. Defaults to the last 30 UTC days (at most 366), sorted by `publishedAt` descending. Supports filtering by account, platform, source, and tags, and sorting by metrics or `engagementRate` (null values always sort last). Needs analytics:read.
- */
-export const analyticsPosts = <ThrowOnError extends boolean = false>(options?: Options<AnalyticsPostsData, ThrowOnError>): RequestResult<AnalyticsPostsResponses, AnalyticsPostsErrors, ThrowOnError> => (options?.client ?? client).get<AnalyticsPostsResponses, AnalyticsPostsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/posts',
-    ...options
-});
-
-/**
- * Get a post's metric timeline
- *
- * Returns a tracked post's latest synced metrics and chronological snapshot history from Peal's snapshot store, oldest first. Accepts either a target id or a publishing post id. Needs analytics:read.
- */
-export const analyticsPostTimeline = <ThrowOnError extends boolean = false>(options: Options<AnalyticsPostTimelineData, ThrowOnError>): RequestResult<AnalyticsPostTimelineResponses, AnalyticsPostTimelineErrors, ThrowOnError> => (options.client ?? client).get<AnalyticsPostTimelineResponses, AnalyticsPostTimelineErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/posts/{postId}/timeline',
-    ...options
-});
-
-/**
- * Get the analytics dashboard rollup
- *
- * Single-call rollup reading Peal's synced snapshot store: period totals beside the prior period of equal length (with `previousKept` retention indicator), per-account breakdown, daily time series, top posts by engagement, and most recent posts. Defaults to the last 30 UTC days (at most 366). Needs analytics:read.
- */
-export const analyticsDashboard = <ThrowOnError extends boolean = false>(options?: Options<AnalyticsDashboardData, ThrowOnError>): RequestResult<AnalyticsDashboardResponses, AnalyticsDashboardErrors, ThrowOnError> => (options?.client ?? client).get<AnalyticsDashboardResponses, AnalyticsDashboardErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/dashboard',
-    ...options
-});
-
-/**
- * Get daily aggregated metrics
- *
- * Returns one aggregated metric row per UTC calendar day across the workspace, optionally filtered by `socialAccountId` or `platform`, combining post metrics and account day snapshots from Peal's store. Defaults to the last 30 UTC days (at most 366). Needs analytics:read.
- */
-export const analyticsDailyMetrics = <ThrowOnError extends boolean = false>(options?: Options<AnalyticsDailyMetricsData, ThrowOnError>): RequestResult<AnalyticsDailyMetricsResponses, AnalyticsDailyMetricsErrors, ThrowOnError> => (options?.client ?? client).get<AnalyticsDailyMetricsResponses, AnalyticsDailyMetricsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/daily-metrics',
-    ...options
-});
-
-/**
- * Get best times to post
- *
- * Computes when a social account's settled posts (older than 48 hours) performed best over the last 30, 90, or 180 days by weekday and hour in the requested IANA time zone. Slots with fewer than 3 posts have a null median, and nothing is ranked under 20 posts. Needs analytics:read.
- */
-export const analyticsBestTime = <ThrowOnError extends boolean = false>(options: Options<AnalyticsBestTimeData, ThrowOnError>): RequestResult<AnalyticsBestTimeResponses, AnalyticsBestTimeErrors, ThrowOnError> => (options.client ?? client).get<AnalyticsBestTimeResponses, AnalyticsBestTimeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/best-time',
-    ...options
-});
-
-/**
- * Get follower statistics
- *
- * Returns current follower counts, absolute growth, growth percentage, and bucketed time series (`daily`, `weekly`, or `monthly`) from Peal's synced social account snapshots. Defaults to the last 30 UTC days (at most 366) at `daily` granularity. Preserves null where a platform does not report followers or when baseline is 0. Needs analytics:read.
- */
-export const analyticsFollowerStats = <ThrowOnError extends boolean = false>(options?: Options<AnalyticsFollowerStatsData, ThrowOnError>): RequestResult<AnalyticsFollowerStatsResponses, AnalyticsFollowerStatsErrors, ThrowOnError> => (options?.client ?? client).get<AnalyticsFollowerStatsResponses, AnalyticsFollowerStatsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/follower-stats',
-    ...options
-});
-
-/**
- * List synced external posts
- *
- * Lists posts published outside Peal that have been synced into Peal's snapshot store (never burns platform API quotas), 50 per page up to 100. Defaults to the last 30 UTC days (at most 366), sorted by `publishedAt` descending. Equivalent to `GET /api/v1/analytics/posts?source=external`. Needs analytics:read.
- */
-export const analyticsExternalPosts = <ThrowOnError extends boolean = false>(options?: Options<AnalyticsExternalPostsData, ThrowOnError>): RequestResult<AnalyticsExternalPostsResponses, AnalyticsExternalPostsErrors, ThrowOnError> => (options?.client ?? client).get<AnalyticsExternalPostsResponses, AnalyticsExternalPostsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/external-posts',
-    ...options
-});
-
-/**
- * Sync external posts from connected platforms (live)
- *
- * **Live platform call.** Fetches recent posts published outside Peal from connected accounts (Instagram, Facebook Pages, LinkedIn Pages, TikTok, YouTube, X, Threads, Pinterest, Bluesky, Mastodon) and imports them into Peal's snapshot store, deduplicating against existing Peal and external posts and respecting platform retention. Guarded by per-account rate limiting (1 live sync per account per minute) and `SocialAccountGate` (token serialization and renewal); up to 25 accounts per workspace-wide request. Needs analytics:read.
- */
-export const analyticsSyncExternalPosts = <ThrowOnError extends boolean = false>(options: Options<AnalyticsSyncExternalPostsData, ThrowOnError>): RequestResult<AnalyticsSyncExternalPostsResponses, AnalyticsSyncExternalPostsErrors, ThrowOnError> => (options.client ?? client).post<AnalyticsSyncExternalPostsResponses, AnalyticsSyncExternalPostsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/posts/sync-external',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Incremental analytics delta sync
- *
- * Warehouse-friendly incremental sync reading Peal's snapshot store (never burns platform API quotas): returns only tracked posts and active social accounts whose `refreshedAt` advanced strictly past `cursor`, ordered ascending by refresh time. Always store `nextCursor` and poll until `hasMore` is false; subscribe to the `analytics.synced` webhook to be notified whenever fresh metrics land. Needs analytics:read.
- */
-export const analyticsDelta = <ThrowOnError extends boolean = false>(options?: Options<AnalyticsDeltaData, ThrowOnError>): RequestResult<AnalyticsDeltaResponses, AnalyticsDeltaErrors, ThrowOnError> => (options?.client ?? client).get<AnalyticsDeltaResponses, AnalyticsDeltaErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/delta',
-    ...options
-});
-
-/**
- * Get content performance decay curve
- *
- * Computes average engagement, percentage of final engagement reached, impressions, views, and engagement rate across elapsed-time buckets (`1h` through `30d` since publish) from Peal's synced snapshot history (never burns platform API quotas). Defaults to the last 30 UTC days (at most 366). Empty buckets and unreported metrics stay null. Needs analytics:read.
- */
-export const analyticsContentDecay = <ThrowOnError extends boolean = false>(options?: Options<AnalyticsContentDecayData, ThrowOnError>): RequestResult<AnalyticsContentDecayResponses, AnalyticsContentDecayErrors, ThrowOnError> => (options?.client ?? client).get<AnalyticsContentDecayResponses, AnalyticsContentDecayErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/content-decay',
-    ...options
-});
-
-/**
- * Get posting frequency vs engagement correlation
- *
- * Groups posts into ISO weeks (Monday UTC) and cadence tiers (`1-2/wk`, `3-5/wk`, `6-10/wk`, `11+/wk`) from Peal's synced snapshot store (never burns platform API quotas), returning the Pearson correlation between weekly post volume and average per-post engagement (null under 3 active weeks or zero variance). Defaults to the last 30 UTC days (at most 366). Needs analytics:read.
- */
-export const analyticsPostingFrequency = <ThrowOnError extends boolean = false>(options?: Options<AnalyticsPostingFrequencyData, ThrowOnError>): RequestResult<AnalyticsPostingFrequencyResponses, AnalyticsPostingFrequencyErrors, ThrowOnError> => (options?.client ?? client).get<AnalyticsPostingFrequencyResponses, AnalyticsPostingFrequencyErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/posting-frequency',
-    ...options
-});
-
-/**
- * Get Instagram account insights (live)
- *
- * **Live platform call.** Queries Instagram Graph API account insights (reach, views, accounts engaged, interactions, profile views, website clicks, likes, comments, shares, saves, and daily reach/follower deltas). Guarded by per-account rate limiting (10 live insight calls per account per minute) and `SocialAccountGate`. Defaults to the last 30 UTC days (Meta serves up to 30 days for daily follower counts). Needs analytics:read.
- */
-export const analyticsInstagramAccountInsights = <ThrowOnError extends boolean = false>(options: Options<AnalyticsInstagramAccountInsightsData, ThrowOnError>): RequestResult<AnalyticsInstagramAccountInsightsResponses, AnalyticsInstagramAccountInsightsErrors, ThrowOnError> => (options.client ?? client).get<AnalyticsInstagramAccountInsightsResponses, AnalyticsInstagramAccountInsightsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/platforms/instagram/{socialAccountId}/insights',
-    ...options
-});
-
-/**
- * Get Instagram audience demographics (live)
- *
- * **Live platform call.** Queries Instagram Graph API audience demographics (age/gender, top cities, top countries). Instagram requires at least 100 followers to return demographic breakdowns. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
- */
-export const analyticsInstagramDemographics = <ThrowOnError extends boolean = false>(options: Options<AnalyticsInstagramDemographicsData, ThrowOnError>): RequestResult<AnalyticsInstagramDemographicsResponses, AnalyticsInstagramDemographicsErrors, ThrowOnError> => (options.client ?? client).get<AnalyticsInstagramDemographicsResponses, AnalyticsInstagramDemographicsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/platforms/instagram/{socialAccountId}/demographics',
-    ...options
-});
-
-/**
- * Get Instagram follower history (live)
- *
- * **Live platform call.** Queries Instagram Graph API daily `follower_count` deltas (up to 30 days) alongside current follower count. For longer historical follower trends from Peal's snapshot store without calling Meta, use `GET /api/v1/analytics/follower-stats`. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
- */
-export const analyticsInstagramFollowerHistory = <ThrowOnError extends boolean = false>(options: Options<AnalyticsInstagramFollowerHistoryData, ThrowOnError>): RequestResult<AnalyticsInstagramFollowerHistoryResponses, AnalyticsInstagramFollowerHistoryErrors, ThrowOnError> => (options.client ?? client).get<AnalyticsInstagramFollowerHistoryResponses, AnalyticsInstagramFollowerHistoryErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/platforms/instagram/{socialAccountId}/follower-history',
-    ...options
-});
-
-/**
- * Get Instagram online followers by hour (live)
- *
- * **Live platform call.** Queries Instagram Graph API `online_followers` hourly activity distribution (hours 0–23). Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
- */
-export const analyticsInstagramOnlineFollowers = <ThrowOnError extends boolean = false>(options: Options<AnalyticsInstagramOnlineFollowersData, ThrowOnError>): RequestResult<AnalyticsInstagramOnlineFollowersResponses, AnalyticsInstagramOnlineFollowersErrors, ThrowOnError> => (options.client ?? client).get<AnalyticsInstagramOnlineFollowersResponses, AnalyticsInstagramOnlineFollowersErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/platforms/instagram/{socialAccountId}/online-followers',
-    ...options
-});
-
-/**
- * Get Facebook Page insights (live)
- *
- * **Live platform call.** Queries Facebook Graph API daily Page insights (impressions, reach, post engagements, page views, fans, fan adds/removes, video views) plus current followers/fans. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
- */
-export const analyticsFacebookPageInsights = <ThrowOnError extends boolean = false>(options: Options<AnalyticsFacebookPageInsightsData, ThrowOnError>): RequestResult<AnalyticsFacebookPageInsightsResponses, AnalyticsFacebookPageInsightsErrors, ThrowOnError> => (options.client ?? client).get<AnalyticsFacebookPageInsightsResponses, AnalyticsFacebookPageInsightsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/platforms/facebook/{socialAccountId}/insights',
-    ...options
-});
-
-/**
- * Get Facebook Page audience demographics (live)
- *
- * **Live platform call.** Queries Facebook Graph API Page audience demographics (age/gender, top cities, top countries). Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
- */
-export const analyticsFacebookPageDemographics = <ThrowOnError extends boolean = false>(options: Options<AnalyticsFacebookPageDemographicsData, ThrowOnError>): RequestResult<AnalyticsFacebookPageDemographicsResponses, AnalyticsFacebookPageDemographicsErrors, ThrowOnError> => (options.client ?? client).get<AnalyticsFacebookPageDemographicsResponses, AnalyticsFacebookPageDemographicsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/platforms/facebook/{socialAccountId}/demographics',
-    ...options
-});
-
-/**
- * Get Facebook post reactions breakdown (live)
- *
- * **Live platform call.** Queries Facebook Graph API `post_reactions_by_type_total` breakdown (`like`, `love`, `wow`, `haha`, `sad`, `angry`) for one Page post. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
- */
-export const analyticsFacebookPostReactions = <ThrowOnError extends boolean = false>(options: Options<AnalyticsFacebookPostReactionsData, ThrowOnError>): RequestResult<AnalyticsFacebookPostReactionsResponses, AnalyticsFacebookPostReactionsErrors, ThrowOnError> => (options.client ?? client).get<AnalyticsFacebookPostReactionsResponses, AnalyticsFacebookPostReactionsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/platforms/facebook/{socialAccountId}/posts/{postId}/reactions',
-    ...options
-});
-
-/**
- * Get YouTube channel insights (live)
- *
- * **Live platform call.** Queries YouTube Analytics API v2 channel summary metrics (views, watch time, average view duration/percentage, likes, dislikes, comments, shares, subscribers gained/lost). Requires the `yt-analytics.readonly` OAuth scope on the connected Google token. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
- */
-export const analyticsYoutubeChannelInsights = <ThrowOnError extends boolean = false>(options: Options<AnalyticsYoutubeChannelInsightsData, ThrowOnError>): RequestResult<AnalyticsYoutubeChannelInsightsResponses, AnalyticsYoutubeChannelInsightsErrors, ThrowOnError> => (options.client ?? client).get<AnalyticsYoutubeChannelInsightsResponses, AnalyticsYoutubeChannelInsightsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/platforms/youtube/{socialAccountId}/insights',
-    ...options
-});
-
-/**
- * Get YouTube daily views series (live)
- *
- * **Live platform call.** Queries YouTube Analytics API v2 daily views, watch time, engagement, and subscriber deltas over the requested date range. Requires the `yt-analytics.readonly` scope. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
- */
-export const analyticsYoutubeDailyViews = <ThrowOnError extends boolean = false>(options: Options<AnalyticsYoutubeDailyViewsData, ThrowOnError>): RequestResult<AnalyticsYoutubeDailyViewsResponses, AnalyticsYoutubeDailyViewsErrors, ThrowOnError> => (options.client ?? client).get<AnalyticsYoutubeDailyViewsResponses, AnalyticsYoutubeDailyViewsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/platforms/youtube/{socialAccountId}/daily-views',
-    ...options
-});
-
-/**
- * Get YouTube video audience retention curve (live)
- *
- * **Live platform call.** Queries YouTube Analytics API v2 `elapsedVideoTimeRatio` audience watch ratio and relative retention performance for one video. Requires the `yt-analytics.readonly` scope. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
- */
-export const analyticsYoutubeVideoRetention = <ThrowOnError extends boolean = false>(options: Options<AnalyticsYoutubeVideoRetentionData, ThrowOnError>): RequestResult<AnalyticsYoutubeVideoRetentionResponses, AnalyticsYoutubeVideoRetentionErrors, ThrowOnError> => (options.client ?? client).get<AnalyticsYoutubeVideoRetentionResponses, AnalyticsYoutubeVideoRetentionErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/platforms/youtube/{socialAccountId}/videos/{videoId}/retention',
-    ...options
-});
-
-/**
- * Get YouTube audience demographics (live)
- *
- * **Live platform call.** Queries YouTube Analytics API v2 viewer percentage by age group & gender and top countries by views and watch time. Requires the `yt-analytics.readonly` scope. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
- */
-export const analyticsYoutubeDemographics = <ThrowOnError extends boolean = false>(options: Options<AnalyticsYoutubeDemographicsData, ThrowOnError>): RequestResult<AnalyticsYoutubeDemographicsResponses, AnalyticsYoutubeDemographicsErrors, ThrowOnError> => (options.client ?? client).get<AnalyticsYoutubeDemographicsResponses, AnalyticsYoutubeDemographicsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/platforms/youtube/{socialAccountId}/demographics',
-    ...options
-});
-
-/**
- * Get Google Business Profile performance metrics (live)
- *
- * **Live platform call.** Queries Google Business Profile Performance API for daily and summary Search/Maps impressions (desktop & mobile), website clicks, call clicks, direction requests, and customer conversations. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
- */
-export const analyticsGoogleBusinessPerformance = <ThrowOnError extends boolean = false>(options: Options<AnalyticsGoogleBusinessPerformanceData, ThrowOnError>): RequestResult<AnalyticsGoogleBusinessPerformanceResponses, AnalyticsGoogleBusinessPerformanceErrors, ThrowOnError> => (options.client ?? client).get<AnalyticsGoogleBusinessPerformanceResponses, AnalyticsGoogleBusinessPerformanceErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/platforms/google-business/{socialAccountId}/performance',
-    ...options
-});
-
-/**
- * Get Google Business Profile search keywords (live)
- *
- * **Live platform call.** Queries Google Business Profile Performance API monthly search keywords impressions for the location, preserving Google's privacy `threshold` vs exact `impressions` semantics. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
- */
-export const analyticsGoogleBusinessSearchKeywords = <ThrowOnError extends boolean = false>(options: Options<AnalyticsGoogleBusinessSearchKeywordsData, ThrowOnError>): RequestResult<AnalyticsGoogleBusinessSearchKeywordsResponses, AnalyticsGoogleBusinessSearchKeywordsErrors, ThrowOnError> => (options.client ?? client).get<AnalyticsGoogleBusinessSearchKeywordsResponses, AnalyticsGoogleBusinessSearchKeywordsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/platforms/google-business/{socialAccountId}/search-keywords',
-    ...options
-});
-
-/**
- * Get TikTok account insights (live)
- *
- * **Live platform call.** Queries TikTok Display API account stats (`followers`, `following`, `totalLikes`, `videoCount`) plus a rollup of recent videos published inside the requested date range when `video.list` is granted. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
- */
-export const analyticsTiktokAccountInsights = <ThrowOnError extends boolean = false>(options: Options<AnalyticsTiktokAccountInsightsData, ThrowOnError>): RequestResult<AnalyticsTiktokAccountInsightsResponses, AnalyticsTiktokAccountInsightsErrors, ThrowOnError> => (options.client ?? client).get<AnalyticsTiktokAccountInsightsResponses, AnalyticsTiktokAccountInsightsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/platforms/tiktok/{socialAccountId}/insights',
-    ...options
-});
-
-/**
- * Get TikTok follower demographics (live)
- *
- * **Live platform call.** Queries TikTok Business Account API follower demographics (gender, country, age range). Requires the TikTok Business Account API `business.account.insights` scope; standard Display API accounts answer 409. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
- */
-export const analyticsTiktokDemographics = <ThrowOnError extends boolean = false>(options: Options<AnalyticsTiktokDemographicsData, ThrowOnError>): RequestResult<AnalyticsTiktokDemographicsResponses, AnalyticsTiktokDemographicsErrors, ThrowOnError> => (options.client ?? client).get<AnalyticsTiktokDemographicsResponses, AnalyticsTiktokDemographicsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/platforms/tiktok/{socialAccountId}/demographics',
-    ...options
-});
-
-/**
- * Get LinkedIn organization analytics (live)
- *
- * **Live platform call.** Queries LinkedIn Community Management API for aggregate Organization Page share statistics (impressions, unique impressions, clicks, likes, comments, shares, engagement rate) and page views over the requested date range. Company pages with `rw_organization_admin` only. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
- */
-export const analyticsLinkedinOrganizationInsights = <ThrowOnError extends boolean = false>(options: Options<AnalyticsLinkedinOrganizationInsightsData, ThrowOnError>): RequestResult<AnalyticsLinkedinOrganizationInsightsResponses, AnalyticsLinkedinOrganizationInsightsErrors, ThrowOnError> => (options.client ?? client).get<AnalyticsLinkedinOrganizationInsightsResponses, AnalyticsLinkedinOrganizationInsightsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/platforms/linkedin/{socialAccountId}/insights',
-    ...options
-});
-
-/**
- * Get LinkedIn follower demographics (live)
- *
- * **Live platform call.** Queries LinkedIn Community Management API lifetime Organization Page follower statistics segmented by seniority, industry, job function, country, and company size (organic vs paid). Company pages with `rw_organization_admin` only. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
- */
-export const analyticsLinkedinFollowerDemographics = <ThrowOnError extends boolean = false>(options: Options<AnalyticsLinkedinFollowerDemographicsData, ThrowOnError>): RequestResult<AnalyticsLinkedinFollowerDemographicsResponses, AnalyticsLinkedinFollowerDemographicsErrors, ThrowOnError> => (options.client ?? client).get<AnalyticsLinkedinFollowerDemographicsResponses, AnalyticsLinkedinFollowerDemographicsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/platforms/linkedin/{socialAccountId}/demographics',
-    ...options
-});
-
-/**
- * Get LinkedIn post reactions breakdown (live)
- *
- * **Live platform call.** Queries LinkedIn social metadata for one Organization post's reaction counts by type (`like`, `celebrate`, `love`, `insightful`, `support`, `funny`) and comment total. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
- */
-export const analyticsLinkedinPostReactions = <ThrowOnError extends boolean = false>(options: Options<AnalyticsLinkedinPostReactionsData, ThrowOnError>): RequestResult<AnalyticsLinkedinPostReactionsResponses, AnalyticsLinkedinPostReactionsErrors, ThrowOnError> => (options.client ?? client).get<AnalyticsLinkedinPostReactionsResponses, AnalyticsLinkedinPostReactionsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/platforms/linkedin/{socialAccountId}/posts/{postId}/reactions',
-    ...options
-});
-
-/**
- * Daily inbox volume across DMs, comments, reviews, and mentions
- *
- * Returns daily counts and period totals of inbound DMs, outbound DMs, comments, reviews, and mentions bucketed in the requested IANA time zone.
- */
-export const inboxAnalyticsVolume = <ThrowOnError extends boolean = false>(options?: Options<InboxAnalyticsVolumeData, ThrowOnError>): RequestResult<InboxAnalyticsVolumeResponses, InboxAnalyticsVolumeErrors, ThrowOnError> => (options?.client ?? client).get<InboxAnalyticsVolumeResponses, InboxAnalyticsVolumeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/inbox/volume',
-    ...options
-});
-
-/**
- * 7 × 24 day-of-week by hour inbox activity heatmap
- *
- * Returns all 168 day-of-week (`0` = Sunday .. `6` = Saturday) by hour (`0`..`23`) inbox activity cells in the requested IANA time zone.
- */
-export const inboxAnalyticsHeatmap = <ThrowOnError extends boolean = false>(options?: Options<InboxAnalyticsHeatmapData, ThrowOnError>): RequestResult<InboxAnalyticsHeatmapResponses, InboxAnalyticsHeatmapErrors, ThrowOnError> => (options?.client ?? client).get<InboxAnalyticsHeatmapResponses, InboxAnalyticsHeatmapErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/inbox/heatmap',
-    ...options
-});
-
-/**
- * Inbox volume breakdown by channel kind and platform
- *
- * Returns inbox volume totals and relative shares split by channel kind (`dm`, `comment`, `review`, `mention`) and by connected platform.
- */
-export const inboxAnalyticsSourceBreakdown = <ThrowOnError extends boolean = false>(options?: Options<InboxAnalyticsSourceBreakdownData, ThrowOnError>): RequestResult<InboxAnalyticsSourceBreakdownResponses, InboxAnalyticsSourceBreakdownErrors, ThrowOnError> => (options?.client ?? client).get<InboxAnalyticsSourceBreakdownResponses, InboxAnalyticsSourceBreakdownErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/inbox/source-breakdown',
-    ...options
-});
-
-/**
- * Median, p95, and average first-response and resolution times
- *
- * Returns first-response time (first inbound message to first outbound reply) and resolution time (first inbound message to resolution for archived conversations) percentiles across workspace conversations.
- */
-export const inboxAnalyticsResponseTime = <ThrowOnError extends boolean = false>(options?: Options<InboxAnalyticsResponseTimeData, ThrowOnError>): RequestResult<InboxAnalyticsResponseTimeResponses, InboxAnalyticsResponseTimeErrors, ThrowOnError> => (options?.client ?? client).get<InboxAnalyticsResponseTimeResponses, InboxAnalyticsResponseTimeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/inbox/response-time',
-    ...options
-});
-
-/**
- * Social accounts ranked by total inbox activity volume
- *
- * Returns connected social accounts ordered by combined inbox volume (DMs, comments, reviews, mentions) along with per-account median first-response seconds.
- */
-export const inboxAnalyticsTopAccounts = <ThrowOnError extends boolean = false>(options?: Options<InboxAnalyticsTopAccountsData, ThrowOnError>): RequestResult<InboxAnalyticsTopAccountsResponses, InboxAnalyticsTopAccountsErrors, ThrowOnError> => (options?.client ?? client).get<InboxAnalyticsTopAccountsResponses, InboxAnalyticsTopAccountsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/inbox/top-accounts',
-    ...options
-});
-
-/**
- * Paginated per-conversation inbox performance metrics
- *
- * Returns cursor-paginated non-PII volume, first-response, and resolution metrics for workspace conversations active within the requested date range.
- */
-export const inboxAnalyticsConversations = <ThrowOnError extends boolean = false>(options?: Options<InboxAnalyticsConversationsData, ThrowOnError>): RequestResult<InboxAnalyticsConversationsResponses, InboxAnalyticsConversationsErrors, ThrowOnError> => (options?.client ?? client).get<InboxAnalyticsConversationsResponses, InboxAnalyticsConversationsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/inbox/conversations',
-    ...options
-});
-
-/**
- * Detailed performance metrics for one conversation
- *
- * Returns non-PII message counts, first-response time, resolution time, turn count, and average reply gap for a single conversation.
- */
-export const inboxAnalyticsConversation = <ThrowOnError extends boolean = false>(options: Options<InboxAnalyticsConversationData, ThrowOnError>): RequestResult<InboxAnalyticsConversationResponses, InboxAnalyticsConversationErrors, ThrowOnError> => (options.client ?? client).get<InboxAnalyticsConversationResponses, InboxAnalyticsConversationErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/analytics/inbox/conversations/{conversationId}',
-    ...options
-});
-
-/**
- * List the ad networks
- *
- * Lists every ad network Peal supports and what this server offers of each: `off`, `read` (accounts connect and numbers are read) or `spend` (boosts too), and whether the network can ever spend. Needs ads:read.
- */
-export const adsListNetworks = <ThrowOnError extends boolean = false>(options?: Options<AdsListNetworksData, ThrowOnError>): RequestResult<AdsListNetworksResponses, AdsListNetworksErrors, ThrowOnError> => (options?.client ?? client).get<AdsListNetworksResponses, AdsListNetworksErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/networks',
-    ...options
-});
-
-/**
- * List the ad accounts
- *
- * Lists the workspace's connected ad accounts, by id, 50 a page unless `limit` says otherwise, with each account's network, currency, time zone, status and last read spend cap. Needs ads:read.
- */
-export const adsListAccounts = <ThrowOnError extends boolean = false>(options?: Options<AdsListAccountsData, ThrowOnError>): RequestResult<AdsListAccountsResponses, AdsListAccountsErrors, ThrowOnError> => (options?.client ?? client).get<AdsListAccountsResponses, AdsListAccountsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/accounts',
-    ...options
-});
-
-/**
- * Disconnect an ad account
- *
- * Disconnects an ad account from the workspace. Refused while any boost of the workspace on it is requested, active, unconfirmed or paused. Stops spending if this workspace held it; records of money committed stay. Needs ads:manage.
- */
-export const adsDisconnectAccount = <ThrowOnError extends boolean = false>(options: Options<AdsDisconnectAccountData, ThrowOnError>): RequestResult<AdsDisconnectAccountResponses, AdsDisconnectAccountErrors, ThrowOnError> => (options.client ?? client).delete<AdsDisconnectAccountResponses, AdsDisconnectAccountErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/accounts/{adAccountId}',
-    ...options
-});
-
-/**
- * Get an ad account
- *
- * Answers one connected ad account: its network, name, currency, time zone, status and its monthly spending ceiling and commitments when this workspace holds its spending. Needs ads:read.
- */
-export const adsGetAccount = <ThrowOnError extends boolean = false>(options: Options<AdsGetAccountData, ThrowOnError>): RequestResult<AdsGetAccountResponses, AdsGetAccountErrors, ThrowOnError> => (options.client ?? client).get<AdsGetAccountResponses, AdsGetAccountErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/accounts/{adAccountId}',
-    ...options
-});
-
-/**
- * Stop spending on an ad account
- *
- * Stops an ad account spending through Peal. Refused while a boost on it is requested, active or unconfirmed. Stopping what is already stopped changes nothing. Owners only (ads:authorize), in their own session.
- */
-export const adsStopSpending = <ThrowOnError extends boolean = false>(options: Options<AdsStopSpendingData, ThrowOnError>): RequestResult<AdsStopSpendingResponses, AdsStopSpendingErrors, ThrowOnError> => (options.client ?? client).delete<AdsStopSpendingResponses, AdsStopSpendingErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/accounts/{adAccountId}/spending',
-    ...options
-});
-
-/**
- * Allow spending or change the monthly ceiling
- *
- * Allows an ad account to spend through Peal up to a monthly ceiling in integer minor units of its own currency, or changes that ceiling (lowering is always allowed). Owners only (ads:authorize), in their own session.
- */
-export const adsAllowSpending = <ThrowOnError extends boolean = false>(options: Options<AdsAllowSpendingData, ThrowOnError>): RequestResult<AdsAllowSpendingResponses, AdsAllowSpendingErrors, ThrowOnError> => (options.client ?? client).put<AdsAllowSpendingResponses, AdsAllowSpendingErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/accounts/{adAccountId}/spending',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Boost a published post
- *
- * Boosts a published Facebook or Instagram feed post on a connected ad account, committing its budget atomically against the account's monthly spending ceiling before creating objects paused and activating innermost-out. Send `Idempotency-Key` so retries never place a boost twice. Send `validateOnly: true` to run a dry-run checking plan rules, billing `managedAds` allowance, account/network standing, monthly ceiling, and post eligibility without committing spend. Needs ads:spend.
- */
-export const adsBoost = <ThrowOnError extends boolean = false>(options: Options<AdsBoostData, ThrowOnError>): RequestResult<AdsBoostResponses, AdsBoostErrors, ThrowOnError> => (options.client ?? client).post<AdsBoostResponses, AdsBoostErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/boost',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List the boosts
- *
- * Lists the workspace's boosts, newest first, 30 a page unless `limit` says otherwise, optionally filtered by `adAccountId` or `postId`. Needs ads:read.
- */
-export const adsListBoosts = <ThrowOnError extends boolean = false>(options?: Options<AdsListBoostsData, ThrowOnError>): RequestResult<AdsListBoostsResponses, AdsListBoostsErrors, ThrowOnError> => (options?.client ?? client).get<AdsListBoostsResponses, AdsListBoostsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/boosts',
-    ...options
-});
-
-/**
- * Get a boost
- *
- * Answers one boost's full details: its order, ceiling commitment, status, created network objects, pending pause/resume/stop flags, and coded failure reason if failed. Needs ads:read.
- */
-export const adsGetBoost = <ThrowOnError extends boolean = false>(options: Options<AdsGetBoostData, ThrowOnError>): RequestResult<AdsGetBoostResponses, AdsGetBoostErrors, ThrowOnError> => (options.client ?? client).get<AdsGetBoostResponses, AdsGetBoostErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/boosts/{boostId}',
-    ...options
-});
-
-/**
- * Pause a running boost
- *
- * Asks the ad network to pause a running boost. Its ceiling commitment stays counted whole so a later resume always fits. Idempotent when already pausing or not active. Needs ads:spend or ads:manage.
- */
-export const adsPauseBoost = <ThrowOnError extends boolean = false>(options: Options<AdsPauseBoostData, ThrowOnError>): RequestResult<AdsPauseBoostResponses, AdsPauseBoostErrors, ThrowOnError> => (options.client ?? client).post<AdsPauseBoostResponses, AdsPauseBoostErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/boosts/{boostId}/pause',
-    ...options
-});
-
-/**
- * Resume a paused boost
- *
- * Resumes a paused boost after re-checking the monthly spending ceiling, owner authorization, operator mode, and run end time, then activating the campaign at the network. Needs ads:spend.
- */
-export const adsResumeBoost = <ThrowOnError extends boolean = false>(options: Options<AdsResumeBoostData, ThrowOnError>): RequestResult<AdsResumeBoostResponses, AdsResumeBoostErrors, ThrowOnError> => (options.client ?? client).post<AdsResumeBoostResponses, AdsResumeBoostErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/boosts/{boostId}/resume',
-    ...options
-});
-
-/**
- * Stop a boost for good
- *
- * Stops a boost permanently: immediately if nothing has run yet, otherwise once the ad network confirms its campaign is paused. Idempotent when already stopping or ended. Needs ads:spend or ads:manage.
- */
-export const adsStopBoost = <ThrowOnError extends boolean = false>(options: Options<AdsStopBoostData, ThrowOnError>): RequestResult<AdsStopBoostResponses, AdsStopBoostErrors, ThrowOnError> => (options.client ?? client).post<AdsStopBoostResponses, AdsStopBoostErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/boosts/{boostId}/stop',
-    ...options
-});
-
-/**
- * List an ad account's campaigns
- *
- * Lists the campaigns of one connected ad account, as last read from its ad network, 50 a page unless `limit` says otherwise. Needs ads:read.
- */
-export const adsListCampaigns = <ThrowOnError extends boolean = false>(options: Options<AdsListCampaignsData, ThrowOnError>): RequestResult<AdsListCampaignsResponses, AdsListCampaignsErrors, ThrowOnError> => (options.client ?? client).get<AdsListCampaignsResponses, AdsListCampaignsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/campaigns',
-    ...options
-});
-
-/**
- * Create a campaign
- *
- * Creates a campaign on a connected ad account (defaults to `paused`). Budgeted or active campaigns atomically reserve spend against the monthly ceiling and check `managedAds` allowance. Needs ads:spend.
- */
-export const adsCreateCampaign = <ThrowOnError extends boolean = false>(options: Options<AdsCreateCampaignData, ThrowOnError>): RequestResult<AdsCreateCampaignResponses, AdsCreateCampaignErrors, ThrowOnError> => (options.client ?? client).post<AdsCreateCampaignResponses, AdsCreateCampaignErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/campaigns',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Get account ad insights
- *
- * Returns daily spend (in minor units of the account's currency), impressions, clicks and results for a connected ad account from `since` to `until` (both included, at most 396 days), with totals over the range. Days with no read data are omitted. Needs ads:read.
- */
-export const adsGetAccountInsights = <ThrowOnError extends boolean = false>(options: Options<AdsGetAccountInsightsData, ThrowOnError>): RequestResult<AdsGetAccountInsightsResponses, AdsGetAccountInsightsErrors, ThrowOnError> => (options.client ?? client).get<AdsGetAccountInsightsResponses, AdsGetAccountInsightsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/insights/accounts',
-    ...options
-});
-
-/**
- * Get campaign ad insights
- *
- * Returns per-campaign spend (in minor units of the account's currency), impressions, clicks and results for a connected ad account from `since` to `until` (both included, at most 396 days), highest spend first (500 at most). Needs ads:read.
- */
-export const adsGetCampaignInsights = <ThrowOnError extends boolean = false>(options: Options<AdsGetCampaignInsightsData, ThrowOnError>): RequestResult<AdsGetCampaignInsightsResponses, AdsGetCampaignInsightsErrors, ThrowOnError> => (options.client ?? client).get<AdsGetCampaignInsightsResponses, AdsGetCampaignInsightsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/insights/campaigns',
-    ...options
-});
-
-/**
- * Get paid insights for a post
- *
- * Returns every boost of a post in the workspace, newest first (100 at most), with its status and lifetime campaign spend (in minor units of its ad account's currency), impressions, clicks and results as last read from the ad network. Needs ads:read.
- */
-export const adsGetPostInsights = <ThrowOnError extends boolean = false>(options: Options<AdsGetPostInsightsData, ThrowOnError>): RequestResult<AdsGetPostInsightsResponses, AdsGetPostInsightsErrors, ThrowOnError> => (options.client ?? client).get<AdsGetPostInsightsResponses, AdsGetPostInsightsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/insights/posts',
-    ...options
-});
-
-/**
- * Create a standalone ad
- *
- * Atomically reserves budget against the ad account's monthly ceiling, creates a campaign, ad set, and ad paused (default `PAUSED`), and when `activate: true` activates innermost-out (ad -> ad set -> campaign). Supports `validateOnly: true` dry-run and `Idempotency-Key`. Needs ads:spend.
- */
-export const adsCreateStandaloneAd = <ThrowOnError extends boolean = false>(options: Options<AdsCreateStandaloneAdData, ThrowOnError>): RequestResult<AdsCreateStandaloneAdResponses, AdsCreateStandaloneAdErrors, ThrowOnError> => (options.client ?? client).post<AdsCreateStandaloneAdResponses, AdsCreateStandaloneAdErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/create',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Bulk update campaign statuses
- *
- * Transitions up to 50 campaigns on one ad account through its serial gate. Turning campaigns `active` checks spending authorization, monthly ceiling standing, and `managedAds` allowance. Needs ads:spend (or ads:manage when pausing/archiving).
- */
-export const adsBulkSetCampaignStatus = <ThrowOnError extends boolean = false>(options: Options<AdsBulkSetCampaignStatusData, ThrowOnError>): RequestResult<AdsBulkSetCampaignStatusResponses, AdsBulkSetCampaignStatusErrors, ThrowOnError> => (options.client ?? client).post<AdsBulkSetCampaignStatusResponses, AdsBulkSetCampaignStatusErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/campaigns/bulk-status',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete a campaign
- *
- * Deletes a campaign at its ad network. Needs ads:spend or ads:manage.
- */
-export const adsDeleteCampaign = <ThrowOnError extends boolean = false>(options: Options<AdsDeleteCampaignData, ThrowOnError>): RequestResult<AdsDeleteCampaignResponses, AdsDeleteCampaignErrors, ThrowOnError> => (options.client ?? client).delete<AdsDeleteCampaignResponses, AdsDeleteCampaignErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/campaigns/{campaignId}',
-    ...options
-});
-
-/**
- * Get a campaign
- *
- * Reads one campaign's full details from its ad network. Needs ads:read.
- */
-export const adsGetCampaign = <ThrowOnError extends boolean = false>(options: Options<AdsGetCampaignData, ThrowOnError>): RequestResult<AdsGetCampaignResponses, AdsGetCampaignErrors, ThrowOnError> => (options.client ?? client).get<AdsGetCampaignResponses, AdsGetCampaignErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/campaigns/{campaignId}',
-    ...options
-});
-
-/**
- * Update a campaign
- *
- * Updates mutable fields of a campaign. Budget changes validate currency, rules, `managedAds` allowance, and reserve additional commitment against the monthly ceiling. Needs ads:spend.
- */
-export const adsUpdateCampaign = <ThrowOnError extends boolean = false>(options: Options<AdsUpdateCampaignData, ThrowOnError>): RequestResult<AdsUpdateCampaignResponses, AdsUpdateCampaignErrors, ThrowOnError> => (options.client ?? client).put<AdsUpdateCampaignResponses, AdsUpdateCampaignErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/campaigns/{campaignId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Change a campaign's status
- *
- * Transitions a campaign to `active`, `paused`, or `archived`. Activating requires `ads:spend`, owner spending authorization, and `managedAds` allowance; a lost activation answer returns `unconfirmed`. Needs ads:spend (or ads:manage when pausing/archiving).
- */
-export const adsSetCampaignStatus = <ThrowOnError extends boolean = false>(options: Options<AdsSetCampaignStatusData, ThrowOnError>): RequestResult<AdsSetCampaignStatusResponses, AdsSetCampaignStatusErrors, ThrowOnError> => (options.client ?? client).put<AdsSetCampaignStatusResponses, AdsSetCampaignStatusErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/campaigns/{campaignId}/status',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Duplicate a campaign
- *
- * Duplicates a campaign at its ad network (defaults to `paused`). Activating the copy requires spending authorization and `managedAds` allowance. Needs ads:spend.
- */
-export const adsDuplicateCampaign = <ThrowOnError extends boolean = false>(options: Options<AdsDuplicateCampaignData, ThrowOnError>): RequestResult<AdsDuplicateCampaignResponses, AdsDuplicateCampaignErrors, ThrowOnError> => (options.client ?? client).post<AdsDuplicateCampaignResponses, AdsDuplicateCampaignErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/campaigns/{campaignId}/duplicate',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Get unified campaign -> ad set -> ad tree
- *
- * Returns the ad account's full campaign -> ad set -> ad hierarchy with aggregated spend/impression/click/result metrics and optional period-over-period comparison. Needs ads:read.
- */
-export const adsGetAdsTree = <ThrowOnError extends boolean = false>(options: Options<AdsGetAdsTreeData, ThrowOnError>): RequestResult<AdsGetAdsTreeResponses, AdsGetAdsTreeErrors, ThrowOnError> => (options.client ?? client).get<AdsGetAdsTreeResponses, AdsGetAdsTreeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/tree',
-    ...options
-});
-
-/**
- * List ad sets
- *
- * Lists ad sets / ad groups on a connected ad account, optionally filtered by `campaignId`, 50 a page unless `limit` says otherwise. Needs ads:read.
- */
-export const adsListAdSets = <ThrowOnError extends boolean = false>(options: Options<AdsListAdSetsData, ThrowOnError>): RequestResult<AdsListAdSetsResponses, AdsListAdSetsErrors, ThrowOnError> => (options.client ?? client).get<AdsListAdSetsResponses, AdsListAdSetsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/ad-sets',
-    ...options
-});
-
-/**
- * Create an ad set
- *
- * Creates an ad set under a campaign (defaults to `paused`) after reserving its budget atomically against the monthly ceiling and checking `managedAds` allowance. Needs ads:spend.
- */
-export const adsCreateAdSet = <ThrowOnError extends boolean = false>(options: Options<AdsCreateAdSetData, ThrowOnError>): RequestResult<AdsCreateAdSetResponses, AdsCreateAdSetErrors, ThrowOnError> => (options.client ?? client).post<AdsCreateAdSetResponses, AdsCreateAdSetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/ad-sets',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete an ad set
- *
- * Deletes an ad set at its ad network. Needs ads:spend or ads:manage.
- */
-export const adsDeleteAdSet = <ThrowOnError extends boolean = false>(options: Options<AdsDeleteAdSetData, ThrowOnError>): RequestResult<AdsDeleteAdSetResponses, AdsDeleteAdSetErrors, ThrowOnError> => (options.client ?? client).delete<AdsDeleteAdSetResponses, AdsDeleteAdSetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/ad-sets/{adSetId}',
-    ...options
-});
-
-/**
- * Get an ad set
- *
- * Reads one ad set's full details from its ad network. Needs ads:read.
- */
-export const adsGetAdSet = <ThrowOnError extends boolean = false>(options: Options<AdsGetAdSetData, ThrowOnError>): RequestResult<AdsGetAdSetResponses, AdsGetAdSetErrors, ThrowOnError> => (options.client ?? client).get<AdsGetAdSetResponses, AdsGetAdSetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/ad-sets/{adSetId}',
-    ...options
-});
-
-/**
- * Update an ad set
- *
- * Updates mutable fields of an ad set. Budget increases reserve commitment against the monthly ceiling and check `managedAds` allowance. Needs ads:spend.
- */
-export const adsUpdateAdSet = <ThrowOnError extends boolean = false>(options: Options<AdsUpdateAdSetData, ThrowOnError>): RequestResult<AdsUpdateAdSetResponses, AdsUpdateAdSetErrors, ThrowOnError> => (options.client ?? client).put<AdsUpdateAdSetResponses, AdsUpdateAdSetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/ad-sets/{adSetId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Change an ad set's status
- *
- * Transitions an ad set to `active`, `paused`, or `archived`. Activating requires `ads:spend`, owner spending authorization, and `managedAds` allowance. Needs ads:spend (or ads:manage when pausing/archiving).
- */
-export const adsSetAdSetStatus = <ThrowOnError extends boolean = false>(options: Options<AdsSetAdSetStatusData, ThrowOnError>): RequestResult<AdsSetAdSetStatusResponses, AdsSetAdSetStatusErrors, ThrowOnError> => (options.client ?? client).put<AdsSetAdSetStatusResponses, AdsSetAdSetStatusErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/ad-sets/{adSetId}/status',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Duplicate an ad set
- *
- * Duplicates an ad set at its ad network (defaults to `paused`). Needs ads:spend.
- */
-export const adsDuplicateAdSet = <ThrowOnError extends boolean = false>(options: Options<AdsDuplicateAdSetData, ThrowOnError>): RequestResult<AdsDuplicateAdSetResponses, AdsDuplicateAdSetErrors, ThrowOnError> => (options.client ?? client).post<AdsDuplicateAdSetResponses, AdsDuplicateAdSetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/ad-sets/{adSetId}/duplicate',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List ads alerts
- *
- * Lists actionable ads alerts across the workspace's connected ad accounts (disapproved ads, unusable accounts, unconfirmed boosts, spending cap alerts). Needs ads:read.
- */
-export const adsListAlerts = <ThrowOnError extends boolean = false>(options?: Options<AdsListAlertsData, ThrowOnError>): RequestResult<AdsListAlertsResponses, AdsListAlertsErrors, ThrowOnError> => (options?.client ?? client).get<AdsListAlertsResponses, AdsListAlertsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/alerts',
-    ...options
-});
-
-/**
- * Dismiss an ads alert
- *
- * Marks an ads alert as dismissed for this workspace. Needs ads:manage or ads:spend.
- */
-export const adsDismissAlert = <ThrowOnError extends boolean = false>(options: Options<AdsDismissAlertData, ThrowOnError>): RequestResult<AdsDismissAlertResponses, AdsDismissAlertErrors, ThrowOnError> => (options.client ?? client).post<AdsDismissAlertResponses, AdsDismissAlertErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/alerts/{alertId}/dismiss',
-    ...options
-});
-
-/**
- * List ads
- *
- * Lists ads on a connected ad account, optionally filtered by `campaignId` or `adSetId`, 50 a page unless `limit` says otherwise. Needs ads:read.
- */
-export const adsListAds = <ThrowOnError extends boolean = false>(options: Options<AdsListAdsData, ThrowOnError>): RequestResult<AdsListAdsResponses, AdsListAdsErrors, ThrowOnError> => (options.client ?? client).get<AdsListAdsResponses, AdsListAdsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads',
-    ...options
-});
-
-/**
- * Delete an ad
- *
- * Deletes an ad at its ad network. Needs ads:spend or ads:manage.
- */
-export const adsDeleteAd = <ThrowOnError extends boolean = false>(options: Options<AdsDeleteAdData, ThrowOnError>): RequestResult<AdsDeleteAdResponses, AdsDeleteAdErrors, ThrowOnError> => (options.client ?? client).delete<AdsDeleteAdResponses, AdsDeleteAdErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/{adId}',
-    ...options
-});
-
-/**
- * Get an ad
- *
- * Reads one ad's full details from its ad network. Needs ads:read.
- */
-export const adsGetAd = <ThrowOnError extends boolean = false>(options: Options<AdsGetAdData, ThrowOnError>): RequestResult<AdsGetAdResponses, AdsGetAdErrors, ThrowOnError> => (options.client ?? client).get<AdsGetAdResponses, AdsGetAdErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/{adId}',
-    ...options
-});
-
-/**
- * Update an ad
- *
- * Updates mutable fields (name or creative) of an existing ad. Needs ads:spend.
- */
-export const adsUpdateAd = <ThrowOnError extends boolean = false>(options: Options<AdsUpdateAdData, ThrowOnError>): RequestResult<AdsUpdateAdResponses, AdsUpdateAdErrors, ThrowOnError> => (options.client ?? client).put<AdsUpdateAdResponses, AdsUpdateAdErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/{adId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Change an ad's status
- *
- * Transitions an ad to `active`, `paused`, or `archived`. Activating requires `ads:spend`, owner spending authorization, and `managedAds` allowance. Needs ads:spend (or ads:manage when pausing/archiving).
- */
-export const adsSetAdStatus = <ThrowOnError extends boolean = false>(options: Options<AdsSetAdStatusData, ThrowOnError>): RequestResult<AdsSetAdStatusResponses, AdsSetAdStatusErrors, ThrowOnError> => (options.client ?? client).put<AdsSetAdStatusResponses, AdsSetAdStatusErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/{adId}/status',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Duplicate an ad
- *
- * Duplicates an ad at its ad network (defaults to `paused`). Needs ads:spend.
- */
-export const adsDuplicateAd = <ThrowOnError extends boolean = false>(options: Options<AdsDuplicateAdData, ThrowOnError>): RequestResult<AdsDuplicateAdResponses, AdsDuplicateAdErrors, ThrowOnError> => (options.client ?? client).post<AdsDuplicateAdResponses, AdsDuplicateAdErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/{adId}/duplicate',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Get an ad's review verdict
- *
- * Returns the ad network's review status and coded policy/delivery issues for one ad (never raw network error messages). Needs ads:read.
- */
-export const adsGetAdReview = <ThrowOnError extends boolean = false>(options: Options<AdsGetAdReviewData, ThrowOnError>): RequestResult<AdsGetAdReviewResponses, AdsGetAdReviewErrors, ThrowOnError> => (options.client ?? client).get<AdsGetAdReviewResponses, AdsGetAdReviewErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/{adId}/review',
-    ...options
-});
-
-/**
- * Get campaign granular analytics
- *
- * Returns campaign performance metrics with optional demographic and placement breakdowns (`age`, `gender`, `country`, `publisher_platform`, `device_platform`, `region`). Needs ads:read.
- */
-export const adsCreativesGetCampaignAnalytics = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesGetCampaignAnalyticsData, ThrowOnError>): RequestResult<AdsCreativesGetCampaignAnalyticsResponses, AdsCreativesGetCampaignAnalyticsErrors, ThrowOnError> => (options.client ?? client).get<AdsCreativesGetCampaignAnalyticsResponses, AdsCreativesGetCampaignAnalyticsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/campaigns/{campaignId}/analytics',
-    ...options
-});
-
-/**
- * List ad creatives
- *
- * Lists creatives on a connected ad account, 50 a page unless `limit` says otherwise. Needs ads:read.
- */
-export const adsCreativesListCreatives = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesListCreativesData, ThrowOnError>): RequestResult<AdsCreativesListCreativesResponses, AdsCreativesListCreativesErrors, ThrowOnError> => (options.client ?? client).get<AdsCreativesListCreativesResponses, AdsCreativesListCreativesErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/creatives',
-    ...options
-});
-
-/**
- * Create an ad creative
- *
- * Creates a reusable ad creative on a connected ad account. Needs ads:spend or ads:manage.
- */
-export const adsCreativesCreateCreative = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesCreateCreativeData, ThrowOnError>): RequestResult<AdsCreativesCreateCreativeResponses, AdsCreativesCreateCreativeErrors, ThrowOnError> => (options.client ?? client).post<AdsCreativesCreateCreativeResponses, AdsCreativesCreateCreativeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/creatives',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete an ad creative
- *
- * Deletes an ad creative at its ad network. Needs ads:spend or ads:manage.
- */
-export const adsCreativesDeleteCreative = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesDeleteCreativeData, ThrowOnError>): RequestResult<AdsCreativesDeleteCreativeResponses, AdsCreativesDeleteCreativeErrors, ThrowOnError> => (options.client ?? client).delete<AdsCreativesDeleteCreativeResponses, AdsCreativesDeleteCreativeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/creatives/{creativeId}',
-    ...options
-});
-
-/**
- * Get an ad creative
- *
- * Reads one ad creative's details from its ad network. Needs ads:read.
- */
-export const adsCreativesGetCreative = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesGetCreativeData, ThrowOnError>): RequestResult<AdsCreativesGetCreativeResponses, AdsCreativesGetCreativeErrors, ThrowOnError> => (options.client ?? client).get<AdsCreativesGetCreativeResponses, AdsCreativesGetCreativeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/creatives/{creativeId}',
-    ...options
-});
-
-/**
- * Update an ad creative
- *
- * Updates mutable fields of an ad creative. Needs ads:spend or ads:manage.
- */
-export const adsCreativesUpdateCreative = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesUpdateCreativeData, ThrowOnError>): RequestResult<AdsCreativesUpdateCreativeResponses, AdsCreativesUpdateCreativeErrors, ThrowOnError> => (options.client ?? client).put<AdsCreativesUpdateCreativeResponses, AdsCreativesUpdateCreativeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/creatives/{creativeId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List ad images
- *
- * Lists uploaded image assets in the ad account's library. Needs ads:read.
- */
-export const adsCreativesListAdImages = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesListAdImagesData, ThrowOnError>): RequestResult<AdsCreativesListAdImagesResponses, AdsCreativesListAdImagesErrors, ThrowOnError> => (options.client ?? client).get<AdsCreativesListAdImagesResponses, AdsCreativesListAdImagesErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/images',
-    ...options
-});
-
-/**
- * Upload an ad image
- *
- * Uploads an image asset to the ad account's media library and returns its image hash. Needs ads:spend or ads:manage.
- */
-export const adsCreativesUploadAdImage = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesUploadAdImageData, ThrowOnError>): RequestResult<AdsCreativesUploadAdImageResponses, AdsCreativesUploadAdImageErrors, ThrowOnError> => (options.client ?? client).post<AdsCreativesUploadAdImageResponses, AdsCreativesUploadAdImageErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/images',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List ad videos
- *
- * Lists uploaded video assets in the ad account's library. Needs ads:read.
- */
-export const adsCreativesListAdVideos = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesListAdVideosData, ThrowOnError>): RequestResult<AdsCreativesListAdVideosResponses, AdsCreativesListAdVideosErrors, ThrowOnError> => (options.client ?? client).get<AdsCreativesListAdVideosResponses, AdsCreativesListAdVideosErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/videos',
-    ...options
-});
-
-/**
- * Upload an ad video
- *
- * Uploads a video asset from a media URL to the ad account's library. Needs ads:spend or ads:manage.
- */
-export const adsCreativesUploadAdVideo = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesUploadAdVideoData, ThrowOnError>): RequestResult<AdsCreativesUploadAdVideoResponses, AdsCreativesUploadAdVideoErrors, ThrowOnError> => (options.client ?? client).post<AdsCreativesUploadAdVideoResponses, AdsCreativesUploadAdVideoErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/videos',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete an ad video
- *
- * Deletes a video asset from the ad account's library. Needs ads:spend or ads:manage.
- */
-export const adsCreativesDeleteAdVideo = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesDeleteAdVideoData, ThrowOnError>): RequestResult<AdsCreativesDeleteAdVideoResponses, AdsCreativesDeleteAdVideoErrors, ThrowOnError> => (options.client ?? client).delete<AdsCreativesDeleteAdVideoResponses, AdsCreativesDeleteAdVideoErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/videos/{videoId}',
-    ...options
-});
-
-/**
- * Generate an ad preview
- *
- * Generates a placement preview for a creative specification before launching an ad. Needs ads:read.
- */
-export const adsCreativesGenerateAdPreview = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesGenerateAdPreviewData, ThrowOnError>): RequestResult<AdsCreativesGenerateAdPreviewResponses, AdsCreativesGenerateAdPreviewErrors, ThrowOnError> => (options.client ?? client).post<AdsCreativesGenerateAdPreviewResponses, AdsCreativesGenerateAdPreviewErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/preview',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Get ad account performance summary
- *
- * Returns account-wide KPI totals, top campaigns by spend, and optional period comparison. Needs ads:read.
- */
-export const adsCreativesGetAdsPerformance = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesGetAdsPerformanceData, ThrowOnError>): RequestResult<AdsCreativesGetAdsPerformanceResponses, AdsCreativesGetAdsPerformanceErrors, ThrowOnError> => (options.client ?? client).get<AdsCreativesGetAdsPerformanceResponses, AdsCreativesGetAdsPerformanceErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/performance',
-    ...options
-});
-
-/**
- * Get ad performance timeline
- *
- * Returns chronological spend, impressions, clicks, results, CTR, CPC, and CPM bucketed by day, week, or month. Needs ads:read.
- */
-export const adsCreativesGetAdsTimeline = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesGetAdsTimelineData, ThrowOnError>): RequestResult<AdsCreativesGetAdsTimelineResponses, AdsCreativesGetAdsTimelineErrors, ThrowOnError> => (options.client ?? client).get<AdsCreativesGetAdsTimelineResponses, AdsCreativesGetAdsTimelineErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/timeline',
-    ...options
-});
-
-/**
- * Run a live ads insights query
- *
- * Queries the ad network live for granular insights at account, campaign, ad set, or ad level with optional breakdowns. Needs ads:read.
- */
-export const adsCreativesQueryAdsInsights = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesQueryAdsInsightsData, ThrowOnError>): RequestResult<AdsCreativesQueryAdsInsightsResponses, AdsCreativesQueryAdsInsightsErrors, ThrowOnError> => (options.client ?? client).get<AdsCreativesQueryAdsInsightsResponses, AdsCreativesQueryAdsInsightsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/insights',
-    ...options
-});
-
-/**
- * Create an asynchronous ads report
- *
- * Starts an asynchronous insights report job at the ad network for large date ranges or multi-dimensional breakdowns. Needs ads:read.
- */
-export const adsCreativesCreateAdsReport = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesCreateAdsReportData, ThrowOnError>): RequestResult<AdsCreativesCreateAdsReportResponses, AdsCreativesCreateAdsReportErrors, ThrowOnError> => (options.client ?? client).post<AdsCreativesCreateAdsReportResponses, AdsCreativesCreateAdsReportErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/reports',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Poll an asynchronous ads report
- *
- * Reads the status and (once completed) rows of an asynchronous ads report job. Needs ads:read.
- */
-export const adsCreativesGetAdsReport = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesGetAdsReportData, ThrowOnError>): RequestResult<AdsCreativesGetAdsReportResponses, AdsCreativesGetAdsReportErrors, ThrowOnError> => (options.client ?? client).get<AdsCreativesGetAdsReportResponses, AdsCreativesGetAdsReportErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/reports/{reportId}',
-    ...options
-});
-
-/**
- * List staged ad changes
- *
- * Lists proposed ad mutations staged for human-in-the-loop review before committing spend. Needs ads:read.
- */
-export const adsCreativesListStagedChanges = <ThrowOnError extends boolean = false>(options?: Options<AdsCreativesListStagedChangesData, ThrowOnError>): RequestResult<AdsCreativesListStagedChangesResponses, AdsCreativesListStagedChangesErrors, ThrowOnError> => (options?.client ?? client).get<AdsCreativesListStagedChangesResponses, AdsCreativesListStagedChangesErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/changes',
-    ...options
-});
-
-/**
- * Stage an ad change for review
- *
- * Stages a proposed ad creation or mutation for human review without committing spend or calling the ad network. Needs ads:read or ads:spend.
- */
-export const adsCreativesCreateStagedChange = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesCreateStagedChangeData, ThrowOnError>): RequestResult<AdsCreativesCreateStagedChangeResponses, AdsCreativesCreateStagedChangeErrors, ThrowOnError> => (options.client ?? client).post<AdsCreativesCreateStagedChangeResponses, AdsCreativesCreateStagedChangeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/changes',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete a staged ad change
- *
- * Discards and removes a staged ad change. Needs ads:manage or ads:spend.
- */
-export const adsCreativesDeleteStagedChange = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesDeleteStagedChangeData, ThrowOnError>): RequestResult<AdsCreativesDeleteStagedChangeResponses, AdsCreativesDeleteStagedChangeErrors, ThrowOnError> => (options.client ?? client).delete<AdsCreativesDeleteStagedChangeResponses, AdsCreativesDeleteStagedChangeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/changes/{changeId}',
-    ...options
-});
-
-/**
- * Get a staged ad change
- *
- * Reads one staged ad change awaiting review or already confirmed. Needs ads:read.
- */
-export const adsCreativesGetStagedChange = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesGetStagedChangeData, ThrowOnError>): RequestResult<AdsCreativesGetStagedChangeResponses, AdsCreativesGetStagedChangeErrors, ThrowOnError> => (options.client ?? client).get<AdsCreativesGetStagedChangeResponses, AdsCreativesGetStagedChangeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/changes/{changeId}',
-    ...options
-});
-
-/**
- * Edit a staged ad change
- *
- * Updates a pending staged change's summary, payload, or spend estimate before confirmation. Needs ads:manage or ads:spend.
- */
-export const adsCreativesUpdateStagedChange = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesUpdateStagedChangeData, ThrowOnError>): RequestResult<AdsCreativesUpdateStagedChangeResponses, AdsCreativesUpdateStagedChangeErrors, ThrowOnError> => (options.client ?? client).patch<AdsCreativesUpdateStagedChangeResponses, AdsCreativesUpdateStagedChangeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/changes/{changeId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Confirm and execute a staged ad change
- *
- * Executes a pending staged ad change under full money invariants (atomic ceiling reservation, `managedAds` allowance, serial gate, and innermost-out activation). Needs ads:spend.
- */
-export const adsCreativesConfirmStagedChange = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesConfirmStagedChangeData, ThrowOnError>): RequestResult<AdsCreativesConfirmStagedChangeResponses, AdsCreativesConfirmStagedChangeErrors, ThrowOnError> => (options.client ?? client).post<AdsCreativesConfirmStagedChangeResponses, AdsCreativesConfirmStagedChangeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/changes/{changeId}/confirm',
-    ...options
-});
-
-/**
- * Restage an ad change
- *
- * Clones an existing staged change (e.g. failed or confirmed) into a fresh `pending` staged change for re-review. Needs ads:manage or ads:spend.
- */
-export const adsCreativesRestageChange = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesRestageChangeData, ThrowOnError>): RequestResult<AdsCreativesRestageChangeResponses, AdsCreativesRestageChangeErrors, ThrowOnError> => (options.client ?? client).post<AdsCreativesRestageChangeResponses, AdsCreativesRestageChangeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/changes/{changeId}/restage',
-    ...options
-});
-
-/**
- * Get a preview of an existing ad
- *
- * Renders a placement preview for an existing ad at its ad network. Needs ads:read.
- */
-export const adsCreativesGetAdPreview = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesGetAdPreviewData, ThrowOnError>): RequestResult<AdsCreativesGetAdPreviewResponses, AdsCreativesGetAdPreviewErrors, ThrowOnError> => (options.client ?? client).get<AdsCreativesGetAdPreviewResponses, AdsCreativesGetAdPreviewErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/{adId}/preview',
-    ...options
-});
-
-/**
- * Get ad granular analytics
- *
- * Returns ad-level performance metrics with optional demographic and placement breakdowns (`age`, `gender`, `country`, `publisher_platform`, `device_platform`, `region`). Needs ads:read.
- */
-export const adsCreativesGetAdAnalytics = <ThrowOnError extends boolean = false>(options: Options<AdsCreativesGetAdAnalyticsData, ThrowOnError>): RequestResult<AdsCreativesGetAdAnalyticsResponses, AdsCreativesGetAdAnalyticsErrors, ThrowOnError> => (options.client ?? client).get<AdsCreativesGetAdAnalyticsResponses, AdsCreativesGetAdAnalyticsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/{adId}/analytics',
-    ...options
-});
-
-/**
- * Search targeting interests
- *
- * Searches available interest targeting options for a connected ad account. Needs ads:read.
- */
-export const adsTargetingSearchInterests = <ThrowOnError extends boolean = false>(options: Options<AdsTargetingSearchInterestsData, ThrowOnError>): RequestResult<AdsTargetingSearchInterestsResponses, AdsTargetingSearchInterestsErrors, ThrowOnError> => (options.client ?? client).get<AdsTargetingSearchInterestsResponses, AdsTargetingSearchInterestsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/interests',
-    ...options
-});
-
-/**
- * Search targeting options
- *
- * Searches interests, behaviors, demographics, employers, job titles, locations, or keywords on a connected ad account. Needs ads:read.
- */
-export const adsTargetingSearchTargeting = <ThrowOnError extends boolean = false>(options: Options<AdsTargetingSearchTargetingData, ThrowOnError>): RequestResult<AdsTargetingSearchTargetingResponses, AdsTargetingSearchTargetingErrors, ThrowOnError> => (options.client ?? client).get<AdsTargetingSearchTargetingResponses, AdsTargetingSearchTargetingErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/targeting/search',
-    ...options
-});
-
-/**
- * Browse targeting taxonomy
- *
- * Browses the ad network's hierarchical targeting categories for a connected ad account. Needs ads:read.
- */
-export const adsTargetingBrowseTargeting = <ThrowOnError extends boolean = false>(options: Options<AdsTargetingBrowseTargetingData, ThrowOnError>): RequestResult<AdsTargetingBrowseTargetingResponses, AdsTargetingBrowseTargetingErrors, ThrowOnError> => (options.client ?? client).get<AdsTargetingBrowseTargetingResponses, AdsTargetingBrowseTargetingErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/targeting/browse',
-    ...options
-});
-
-/**
- * Estimate audience reach
- *
- * Estimates the reachable audience size for a targeting specification before spending. Needs ads:read.
- */
-export const adsTargetingEstimateReach = <ThrowOnError extends boolean = false>(options: Options<AdsTargetingEstimateReachData, ThrowOnError>): RequestResult<AdsTargetingEstimateReachResponses, AdsTargetingEstimateReachErrors, ThrowOnError> => (options.client ?? client).post<AdsTargetingEstimateReachResponses, AdsTargetingEstimateReachErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/targeting/reach-estimate',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Estimate suggested bid pricing
- *
- * Estimates suggested bid ranges (in integer minor units) and daily reach bounds for a targeting spec and optimization goal. Needs ads:read.
- */
-export const adsTargetingEstimateBidPricing = <ThrowOnError extends boolean = false>(options: Options<AdsTargetingEstimateBidPricingData, ThrowOnError>): RequestResult<AdsTargetingEstimateBidPricingResponses, AdsTargetingEstimateBidPricingErrors, ThrowOnError> => (options.client ?? client).post<AdsTargetingEstimateBidPricingResponses, AdsTargetingEstimateBidPricingErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/targeting/bid-pricing',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List custom audiences
- *
- * Lists custom and lookalike audiences on a connected ad account, 50 a page unless `limit` says otherwise. Needs ads:read.
- */
-export const adsTargetingListAudiences = <ThrowOnError extends boolean = false>(options: Options<AdsTargetingListAudiencesData, ThrowOnError>): RequestResult<AdsTargetingListAudiencesResponses, AdsTargetingListAudiencesErrors, ThrowOnError> => (options.client ?? client).get<AdsTargetingListAudiencesResponses, AdsTargetingListAudiencesErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/audiences',
-    ...options
-});
-
-/**
- * Create a custom audience
- *
- * Creates a custom or lookalike audience. Customer-list audiences require explicit `customerFileSource` and `consentConfirmed: true`. Needs ads:manage or ads:spend.
- */
-export const adsTargetingCreateAudience = <ThrowOnError extends boolean = false>(options: Options<AdsTargetingCreateAudienceData, ThrowOnError>): RequestResult<AdsTargetingCreateAudienceResponses, AdsTargetingCreateAudienceErrors, ThrowOnError> => (options.client ?? client).post<AdsTargetingCreateAudienceResponses, AdsTargetingCreateAudienceErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/audiences',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete a custom audience
- *
- * Deletes a custom audience at its ad network. Needs ads:manage or ads:spend.
- */
-export const adsTargetingDeleteAudience = <ThrowOnError extends boolean = false>(options: Options<AdsTargetingDeleteAudienceData, ThrowOnError>): RequestResult<AdsTargetingDeleteAudienceResponses, AdsTargetingDeleteAudienceErrors, ThrowOnError> => (options.client ?? client).delete<AdsTargetingDeleteAudienceResponses, AdsTargetingDeleteAudienceErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/audiences/{audienceId}',
-    ...options
-});
-
-/**
- * Get a custom audience
- *
- * Reads one custom audience from its ad network. Needs ads:read.
- */
-export const adsTargetingGetAudience = <ThrowOnError extends boolean = false>(options: Options<AdsTargetingGetAudienceData, ThrowOnError>): RequestResult<AdsTargetingGetAudienceResponses, AdsTargetingGetAudienceErrors, ThrowOnError> => (options.client ?? client).get<AdsTargetingGetAudienceResponses, AdsTargetingGetAudienceErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/audiences/{audienceId}',
-    ...options
-});
-
-/**
- * Update a custom audience
- *
- * Updates a custom audience's name or description. Needs ads:manage or ads:spend.
- */
-export const adsTargetingUpdateAudience = <ThrowOnError extends boolean = false>(options: Options<AdsTargetingUpdateAudienceData, ThrowOnError>): RequestResult<AdsTargetingUpdateAudienceResponses, AdsTargetingUpdateAudienceErrors, ThrowOnError> => (options.client ?? client).put<AdsTargetingUpdateAudienceResponses, AdsTargetingUpdateAudienceErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/audiences/{audienceId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Remove users from a custom audience
- *
- * Normalizes and SHA-256 hashes user identifiers server-side and removes matching members from the custom audience. Raw PII is never stored or logged. Needs ads:manage or ads:spend.
- */
-export const adsTargetingRemoveAudienceUsers = <ThrowOnError extends boolean = false>(options: Options<AdsTargetingRemoveAudienceUsersData, ThrowOnError>): RequestResult<AdsTargetingRemoveAudienceUsersResponses, AdsTargetingRemoveAudienceUsersErrors, ThrowOnError> => (options.client ?? client).delete<AdsTargetingRemoveAudienceUsersResponses, AdsTargetingRemoveAudienceUsersErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/audiences/{audienceId}/users',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Add users to a custom audience
- *
- * Normalizes and SHA-256 hashes user identifiers server-side before forwarding to the ad network. Raw PII is never stored or logged. Requires `consentConfirmed: true` and `customerFileSource`. Needs ads:manage or ads:spend.
- */
-export const adsTargetingAddAudienceUsers = <ThrowOnError extends boolean = false>(options: Options<AdsTargetingAddAudienceUsersData, ThrowOnError>): RequestResult<AdsTargetingAddAudienceUsersResponses, AdsTargetingAddAudienceUsersErrors, ThrowOnError> => (options.client ?? client).post<AdsTargetingAddAudienceUsersResponses, AdsTargetingAddAudienceUsersErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/audiences/{audienceId}/users',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Upload companies to a matched company audience
- *
- * Uploads B2B company identifiers (name, domain, LinkedIn org URN, stock symbol, country) into a matched company audience. Needs ads:manage or ads:spend.
- */
-export const adsTargetingAddAudienceCompanies = <ThrowOnError extends boolean = false>(options: Options<AdsTargetingAddAudienceCompaniesData, ThrowOnError>): RequestResult<AdsTargetingAddAudienceCompaniesResponses, AdsTargetingAddAudienceCompaniesErrors, ThrowOnError> => (options.client ?? client).post<AdsTargetingAddAudienceCompaniesResponses, AdsTargetingAddAudienceCompaniesErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/audiences/{audienceId}/companies',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List saved audiences
- *
- * Lists reusable saved targeting audiences on a connected ad account. Needs ads:read.
- */
-export const adsTargetingListSavedAudiences = <ThrowOnError extends boolean = false>(options: Options<AdsTargetingListSavedAudiencesData, ThrowOnError>): RequestResult<AdsTargetingListSavedAudiencesResponses, AdsTargetingListSavedAudiencesErrors, ThrowOnError> => (options.client ?? client).get<AdsTargetingListSavedAudiencesResponses, AdsTargetingListSavedAudiencesErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/saved-audiences',
-    ...options
-});
-
-/**
- * List lead generation forms
- *
- * Lists native lead forms on a connected ad account or page, 50 a page unless `limit` says otherwise. Needs ads:read.
- */
-export const adsLeadsListLeadForms = <ThrowOnError extends boolean = false>(options: Options<AdsLeadsListLeadFormsData, ThrowOnError>): RequestResult<AdsLeadsListLeadFormsResponses, AdsLeadsListLeadFormsErrors, ThrowOnError> => (options.client ?? client).get<AdsLeadsListLeadFormsResponses, AdsLeadsListLeadFormsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/lead-forms',
-    ...options
-});
-
-/**
- * Create a lead generation form
- *
- * Creates a native lead generation form on a page or organization. Needs ads:manage or ads:spend.
- */
-export const adsLeadsCreateLeadForm = <ThrowOnError extends boolean = false>(options: Options<AdsLeadsCreateLeadFormData, ThrowOnError>): RequestResult<AdsLeadsCreateLeadFormResponses, AdsLeadsCreateLeadFormErrors, ThrowOnError> => (options.client ?? client).post<AdsLeadsCreateLeadFormResponses, AdsLeadsCreateLeadFormErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/lead-forms',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete or archive a lead generation form
- *
- * Archives or deletes a lead generation form at its ad network. Needs ads:manage or ads:spend.
- */
-export const adsLeadsDeleteLeadForm = <ThrowOnError extends boolean = false>(options: Options<AdsLeadsDeleteLeadFormData, ThrowOnError>): RequestResult<AdsLeadsDeleteLeadFormResponses, AdsLeadsDeleteLeadFormErrors, ThrowOnError> => (options.client ?? client).delete<AdsLeadsDeleteLeadFormResponses, AdsLeadsDeleteLeadFormErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/lead-forms/{formId}',
-    ...options
-});
-
-/**
- * Get a lead generation form
- *
- * Reads one lead generation form from its ad network. Needs ads:read.
- */
-export const adsLeadsGetLeadForm = <ThrowOnError extends boolean = false>(options: Options<AdsLeadsGetLeadFormData, ThrowOnError>): RequestResult<AdsLeadsGetLeadFormResponses, AdsLeadsGetLeadFormErrors, ThrowOnError> => (options.client ?? client).get<AdsLeadsGetLeadFormResponses, AdsLeadsGetLeadFormErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/lead-forms/{formId}',
-    ...options
-});
-
-/**
- * List leads for a form
- *
- * Reads submitted leads for one lead generation form live from the ad network, overlaid with workspace CRM status metadata. Needs ads:read.
- */
-export const adsLeadsListFormLeads = <ThrowOnError extends boolean = false>(options: Options<AdsLeadsListFormLeadsData, ThrowOnError>): RequestResult<AdsLeadsListFormLeadsResponses, AdsLeadsListFormLeadsErrors, ThrowOnError> => (options.client ?? client).get<AdsLeadsListFormLeadsResponses, AdsLeadsListFormLeadsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/lead-forms/{formId}/leads',
-    ...options
-});
-
-/**
- * Create a synthetic test lead
- *
- * Creates a test lead on a lead generation form and emits a PII-free `lead.received` webhook event. Needs ads:manage or ads:spend.
- */
-export const adsLeadsCreateTestLead = <ThrowOnError extends boolean = false>(options: Options<AdsLeadsCreateTestLeadData, ThrowOnError>): RequestResult<AdsLeadsCreateTestLeadResponses, AdsLeadsCreateTestLeadErrors, ThrowOnError> => (options.client ?? client).post<AdsLeadsCreateTestLeadResponses, AdsLeadsCreateTestLeadErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/lead-forms/{formId}/test-leads',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete a test lead
- *
- * Deletes a test lead from its ad network. Needs ads:manage or ads:spend.
- */
-export const adsLeadsDeleteTestLead = <ThrowOnError extends boolean = false>(options: Options<AdsLeadsDeleteTestLeadData, ThrowOnError>): RequestResult<AdsLeadsDeleteTestLeadResponses, AdsLeadsDeleteTestLeadErrors, ThrowOnError> => (options.client ?? client).delete<AdsLeadsDeleteTestLeadResponses, AdsLeadsDeleteTestLeadErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/lead-forms/{formId}/test-leads/{leadId}',
-    ...options
-});
-
-/**
- * List leads
- *
- * Lists leads across a form or ad on a connected ad account, overlaid with workspace CRM status metadata. Needs ads:read.
- */
-export const adsLeadsListLeads = <ThrowOnError extends boolean = false>(options: Options<AdsLeadsListLeadsData, ThrowOnError>): RequestResult<AdsLeadsListLeadsResponses, AdsLeadsListLeadsErrors, ThrowOnError> => (options.client ?? client).get<AdsLeadsListLeadsResponses, AdsLeadsListLeadsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/leads',
-    ...options
-});
-
-/**
- * Delete a lead
- *
- * Deletes a lead at the ad network and removes its workspace CRM metadata. Needs ads:manage or ads:spend.
- */
-export const adsLeadsDeleteLead = <ThrowOnError extends boolean = false>(options: Options<AdsLeadsDeleteLeadData, ThrowOnError>): RequestResult<AdsLeadsDeleteLeadResponses, AdsLeadsDeleteLeadErrors, ThrowOnError> => (options.client ?? client).delete<AdsLeadsDeleteLeadResponses, AdsLeadsDeleteLeadErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/leads/{leadId}',
-    ...options
-});
-
-/**
- * Update lead CRM metadata
- *
- * Updates a lead's workspace CRM status or notes without storing lead PII in Peal event history. Needs ads:manage or ads:spend.
- */
-export const adsLeadsUpdateLead = <ThrowOnError extends boolean = false>(options: Options<AdsLeadsUpdateLeadData, ThrowOnError>): RequestResult<AdsLeadsUpdateLeadResponses, AdsLeadsUpdateLeadErrors, ThrowOnError> => (options.client ?? client).patch<AdsLeadsUpdateLeadResponses, AdsLeadsUpdateLeadErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/leads/{leadId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Create a Click-to-Message ad
- *
- * Creates a Click-to-WhatsApp, Click-to-Messenger, or Click-to-Instagram-Direct campaign, ad set, and ad atomically under the account's spending ceiling (created PAUSED by default). Needs ads:spend.
- */
-export const adsLeadsCreateMessagingAd = <ThrowOnError extends boolean = false>(options: Options<AdsLeadsCreateMessagingAdData, ThrowOnError>): RequestResult<AdsLeadsCreateMessagingAdResponses, AdsLeadsCreateMessagingAdErrors, ThrowOnError> => (options.client ?? client).post<AdsLeadsCreateMessagingAdResponses, AdsLeadsCreateMessagingAdErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/messaging',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Create a Click-to-Call ad
- *
- * Creates a Click-to-Call campaign, ad set, and ad atomically under the account's spending ceiling (created PAUSED by default). Needs ads:spend.
- */
-export const adsLeadsCreateCallAd = <ThrowOnError extends boolean = false>(options: Options<AdsLeadsCreateCallAdData, ThrowOnError>): RequestResult<AdsLeadsCreateCallAdResponses, AdsLeadsCreateCallAdErrors, ThrowOnError> => (options.client ?? client).post<AdsLeadsCreateCallAdResponses, AdsLeadsCreateCallAdErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/call',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Get tracking tags assigned to an ad
- *
- * Reads the conversion pixels / tracking tag ids assigned to an ad. Needs ads:read.
- */
-export const adsLeadsGetAdTrackingTags = <ThrowOnError extends boolean = false>(options: Options<AdsLeadsGetAdTrackingTagsData, ThrowOnError>): RequestResult<AdsLeadsGetAdTrackingTagsResponses, AdsLeadsGetAdTrackingTagsErrors, ThrowOnError> => (options.client ?? client).get<AdsLeadsGetAdTrackingTagsResponses, AdsLeadsGetAdTrackingTagsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/{adId}/tracking-tags',
-    ...options
-});
-
-/**
- * Assign tracking tags to an ad
- *
- * Sets the conversion pixels / tracking tags attached to an ad. Needs ads:manage or ads:spend.
- */
-export const adsLeadsUpdateAdTrackingTags = <ThrowOnError extends boolean = false>(options: Options<AdsLeadsUpdateAdTrackingTagsData, ThrowOnError>): RequestResult<AdsLeadsUpdateAdTrackingTagsResponses, AdsLeadsUpdateAdTrackingTagsErrors, ThrowOnError> => (options.client ?? client).patch<AdsLeadsUpdateAdTrackingTagsResponses, AdsLeadsUpdateAdTrackingTagsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/{adId}/tracking-tags',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List tracking tags for a social account
- *
- * Lists pixels / conversion tracking tags available on the ad account tied to a social account. Needs ads:read.
- */
-export const trackingTagsListTrackingTags = <ThrowOnError extends boolean = false>(options: Options<TrackingTagsListTrackingTagsData, ThrowOnError>): RequestResult<TrackingTagsListTrackingTagsResponses, TrackingTagsListTrackingTagsErrors, ThrowOnError> => (options.client ?? client).get<TrackingTagsListTrackingTagsResponses, TrackingTagsListTrackingTagsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}/tracking-tags',
-    ...options
-});
-
-/**
- * Create a tracking tag
- *
- * Creates a new pixel or conversion tracking tag on the connected ad account. Needs ads:manage or ads:spend.
- */
-export const trackingTagsCreateTrackingTag = <ThrowOnError extends boolean = false>(options: Options<TrackingTagsCreateTrackingTagData, ThrowOnError>): RequestResult<TrackingTagsCreateTrackingTagResponses, TrackingTagsCreateTrackingTagErrors, ThrowOnError> => (options.client ?? client).post<TrackingTagsCreateTrackingTagResponses, TrackingTagsCreateTrackingTagErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}/tracking-tags',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Update a tracking tag
- *
- * Updates a pixel / tracking tag's name or automatic matching settings. Needs ads:manage or ads:spend.
- */
-export const trackingTagsUpdateTrackingTag = <ThrowOnError extends boolean = false>(options: Options<TrackingTagsUpdateTrackingTagData, ThrowOnError>): RequestResult<TrackingTagsUpdateTrackingTagResponses, TrackingTagsUpdateTrackingTagErrors, ThrowOnError> => (options.client ?? client).patch<TrackingTagsUpdateTrackingTagResponses, TrackingTagsUpdateTrackingTagErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}/tracking-tags/{tagId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Get tracking tag diagnostics
- *
- * Reads health checks and delivery diagnostics for a tracking tag / pixel. Needs ads:read.
- */
-export const trackingTagsGetTrackingTagDiagnostics = <ThrowOnError extends boolean = false>(options: Options<TrackingTagsGetTrackingTagDiagnosticsData, ThrowOnError>): RequestResult<TrackingTagsGetTrackingTagDiagnosticsResponses, TrackingTagsGetTrackingTagDiagnosticsErrors, ThrowOnError> => (options.client ?? client).get<TrackingTagsGetTrackingTagDiagnosticsResponses, TrackingTagsGetTrackingTagDiagnosticsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}/tracking-tags/{tagId}/diagnostics',
-    ...options
-});
-
-/**
- * Get tracking tag stats
- *
- * Reads aggregated conversion event counts for a tracking tag. Needs ads:read.
- */
-export const trackingTagsGetTrackingTagStats = <ThrowOnError extends boolean = false>(options: Options<TrackingTagsGetTrackingTagStatsData, ThrowOnError>): RequestResult<TrackingTagsGetTrackingTagStatsResponses, TrackingTagsGetTrackingTagStatsErrors, ThrowOnError> => (options.client ?? client).get<TrackingTagsGetTrackingTagStatsResponses, TrackingTagsGetTrackingTagStatsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}/tracking-tags/{tagId}/stats',
-    ...options
-});
-
-/**
- * Get recent events on a tracking tag
- *
- * Lists distinct conversion events recently observed on a tracking tag. Needs ads:read.
- */
-export const trackingTagsGetTrackingTagEvents = <ThrowOnError extends boolean = false>(options: Options<TrackingTagsGetTrackingTagEventsData, ThrowOnError>): RequestResult<TrackingTagsGetTrackingTagEventsResponses, TrackingTagsGetTrackingTagEventsErrors, ThrowOnError> => (options.client ?? client).get<TrackingTagsGetTrackingTagEventsResponses, TrackingTagsGetTrackingTagEventsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/social-accounts/{socialAccountId}/tracking-tags/{tagId}/events',
-    ...options
-});
-
-/**
- * Send server-side conversion events
- *
- * Deduplicates conversion events by `eventId`, normalizes and SHA-256 hashes all customer PII server-side before leaving Peal, forwards to Meta/Google/LinkedIn/TikTok/etc. (supporting `testEventCode`), and returns Event Match Quality feedback. Needs ads:manage or ads:spend.
- */
-export const conversionEventsSendConversionEvents = <ThrowOnError extends boolean = false>(options: Options<ConversionEventsSendConversionEventsData, ThrowOnError>): RequestResult<ConversionEventsSendConversionEventsResponses, ConversionEventsSendConversionEventsErrors, ThrowOnError> => (options.client ?? client).post<ConversionEventsSendConversionEventsResponses, ConversionEventsSendConversionEventsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/events',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List commented posts
- *
- * Lists the workspace's commented posts and threads, newest first, 30 a page unless `limit` says otherwise. Filter by `socialAccountId`, `platform`, `minComments`, `since`, or `status` (`open`/`archived`). Includes `partialFailures` when any matching account needs reconnect. Needs `inbox:read`.
- */
-export const commentsList = <ThrowOnError extends boolean = false>(options?: Options<CommentsListData, ThrowOnError>): RequestResult<CommentsListResponses, CommentsListErrors, ThrowOnError> => (options?.client ?? client).get<CommentsListResponses, CommentsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/comments',
-    ...options
-});
-
-/**
- * List comments on a post
- *
- * Lists comments and nested replies under one post, with author info, moderation state, outgoing reply statuses, and per-comment capabilities (`canReply`, `canHide`, `canDelete`, `canPrivateReply`). Needs `inbox:read`.
- */
-export const commentsGet = <ThrowOnError extends boolean = false>(options: Options<CommentsGetData, ThrowOnError>): RequestResult<CommentsGetResponses, CommentsGetErrors, ThrowOnError> => (options.client ?? client).get<CommentsGetResponses, CommentsGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/comments/{postId}',
-    ...options
-});
-
-/**
- * Reply to a comment or post a top-level comment
- *
- * Replies to a comment when `commentId` is provided, or posts a top-level comment on the post when omitted. Uses at-most-once delivery with `Idempotency-Key` support and optional Facebook photo attachments (`attachmentUrl`). Needs `inbox:reply`.
- */
-export const commentsReply = <ThrowOnError extends boolean = false>(options: Options<CommentsReplyData, ThrowOnError>): RequestResult<CommentsReplyResponses, CommentsReplyErrors, ThrowOnError> => (options.client ?? client).post<CommentsReplyResponses, CommentsReplyErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/comments/{postId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Unhide a comment
- *
- * Shows a previously hidden comment again on platforms that support hiding. Needs `inbox:reply`.
- */
-export const commentsUnhide = <ThrowOnError extends boolean = false>(options: Options<CommentsUnhideData, ThrowOnError>): RequestResult<CommentsUnhideResponses, CommentsUnhideErrors, ThrowOnError> => (options.client ?? client).delete<CommentsUnhideResponses, CommentsUnhideErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/comments/{postId}/{commentId}/hide',
-    ...options
-});
-
-/**
- * Hide a comment
- *
- * Hides a comment on platforms that support hiding. Idempotent if the comment is already hidden. Needs `inbox:reply`.
- */
-export const commentsHide = <ThrowOnError extends boolean = false>(options: Options<CommentsHideData, ThrowOnError>): RequestResult<CommentsHideResponses, CommentsHideErrors, ThrowOnError> => (options.client ?? client).post<CommentsHideResponses, CommentsHideErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/comments/{postId}/{commentId}/hide',
-    ...options
-});
-
-/**
- * Delete a comment
- *
- * Deletes a comment on platforms that permit apps to delete it (any comment on Instagram, Facebook, LinkedIn organization pages, and TikTok; own comments on X, Threads, YouTube, Bluesky, and Mastodon). Needs `inbox:reply`.
- */
-export const commentsRemove = <ThrowOnError extends boolean = false>(options: Options<CommentsRemoveData, ThrowOnError>): RequestResult<CommentsRemoveResponses, CommentsRemoveErrors, ThrowOnError> => (options.client ?? client).delete<CommentsRemoveResponses, CommentsRemoveErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/comments/{postId}/{commentId}',
-    ...options
-});
-
-/**
- * Unlike a comment
- *
- * Removes the connected social account's like from a comment. Idempotent if not liked. Needs `inbox:reply`.
- */
-export const commentsUnlike = <ThrowOnError extends boolean = false>(options: Options<CommentsUnlikeData, ThrowOnError>): RequestResult<CommentsUnlikeResponses, CommentsUnlikeErrors, ThrowOnError> => (options.client ?? client).delete<CommentsUnlikeResponses, CommentsUnlikeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/comments/{postId}/{commentId}/like',
-    ...options
-});
-
-/**
- * Like a comment
- *
- * Likes a comment on platforms that support comment likes (Instagram via Facebook Login, Facebook, X, LinkedIn, Bluesky, TikTok). Idempotent if already liked. Needs `inbox:reply`.
- */
-export const commentsLike = <ThrowOnError extends boolean = false>(options: Options<CommentsLikeData, ThrowOnError>): RequestResult<CommentsLikeResponses, CommentsLikeErrors, ThrowOnError> => (options.client ?? client).post<CommentsLikeResponses, CommentsLikeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/comments/{postId}/{commentId}/like',
-    ...options
-});
-
-/**
- * Unpin a comment
- *
- * Unpins a previously pinned comment on TikTok Business. Idempotent if not pinned. Needs `inbox:reply`.
- */
-export const commentsUnpin = <ThrowOnError extends boolean = false>(options: Options<CommentsUnpinData, ThrowOnError>): RequestResult<CommentsUnpinResponses, CommentsUnpinErrors, ThrowOnError> => (options.client ?? client).delete<CommentsUnpinResponses, CommentsUnpinErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/comments/{postId}/{commentId}/pin',
-    ...options
-});
-
-/**
- * Pin a comment
- *
- * Pins a top-level comment to the top of a post on TikTok Business. Idempotent if already pinned. Returns `pin_unavailable` (409) on platforms without a pin API. Needs `inbox:reply`.
- */
-export const commentsPin = <ThrowOnError extends boolean = false>(options: Options<CommentsPinData, ThrowOnError>): RequestResult<CommentsPinResponses, CommentsPinErrors, ThrowOnError> => (options.client ?? client).post<CommentsPinResponses, CommentsPinErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/comments/{postId}/{commentId}/pin',
-    ...options
-});
-
-/**
- * Set YouTube comment moderation status
- *
- * Sets a YouTube comment's explicit moderation status (`published`, `heldForReview`, or `rejected`). Returns `moderation_unavailable` (409) on non-YouTube platforms. Needs `inbox:reply`.
- */
-export const commentsSetModerationStatus = <ThrowOnError extends boolean = false>(options: Options<CommentsSetModerationStatusData, ThrowOnError>): RequestResult<CommentsSetModerationStatusResponses, CommentsSetModerationStatusErrors, ThrowOnError> => (options.client ?? client).post<CommentsSetModerationStatusResponses, CommentsSetModerationStatusErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/comments/{postId}/{commentId}/moderation',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Send a private reply to a comment author
- *
- * Sends a one-time private message to a comment's author on Instagram or Facebook Pages within the 7-day window. Returns deterministic 409 errors (`private_reply_exists`, `private_reply_not_possible`, `messages_off`) when already sent, outside the window, or messaging is off. Needs `messages:send`.
- */
-export const commentsPrivateReply = <ThrowOnError extends boolean = false>(options: Options<CommentsPrivateReplyData, ThrowOnError>): RequestResult<CommentsPrivateReplyResponses, CommentsPrivateReplyErrors, ThrowOnError> => (options.client ?? client).post<CommentsPrivateReplyResponses, CommentsPrivateReplyErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/comments/{postId}/{commentId}/private-reply',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Reopen an archived comment
- *
- * Reopens a previously archived comment in the workspace inbox. Needs `inbox:reply`.
- */
-export const commentsReopen = <ThrowOnError extends boolean = false>(options: Options<CommentsReopenData, ThrowOnError>): RequestResult<CommentsReopenResponses, CommentsReopenErrors, ThrowOnError> => (options.client ?? client).delete<CommentsReopenResponses, CommentsReopenErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/comments/{postId}/{commentId}/archive',
-    ...options
-});
-
-/**
- * Archive a comment
- *
- * Marks a comment as archived in the workspace inbox. Needs `inbox:reply`.
- */
-export const commentsArchive = <ThrowOnError extends boolean = false>(options: Options<CommentsArchiveData, ThrowOnError>): RequestResult<CommentsArchiveResponses, CommentsArchiveErrors, ThrowOnError> => (options.client ?? client).post<CommentsArchiveResponses, CommentsArchiveErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/comments/{postId}/{commentId}/archive',
-    ...options
-});
-
-/**
- * Confirm an unconfirmed reply
- *
- * Settles a public or private reply left in `unconfirmed` state after an ambiguous platform response. Set `found: true` if the reply landed on the platform, or `found: false` to mark it failed and refund its allowance. Pass `commentId: "post"` to confirm an unconfirmed top-level post comment. Needs `inbox:reply` (or `messages:send` when `private: true`).
- */
-export const commentsConfirm = <ThrowOnError extends boolean = false>(options: Options<CommentsConfirmData, ThrowOnError>): RequestResult<CommentsConfirmResponses, CommentsConfirmErrors, ThrowOnError> => (options.client ?? client).post<CommentsConfirmResponses, CommentsConfirmErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/comments/{postId}/{commentId}/confirm',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List comment automations
- *
- * Lists active and paused comment automations in the workspace, oldest first, with optional filters by `socialAccountId`, `postId`, or `status`. Needs inbox:read.
- */
-export const commentAutomationsList = <ThrowOnError extends boolean = false>(options?: Options<CommentAutomationsListData, ThrowOnError>): RequestResult<CommentAutomationsListResponses, CommentAutomationsListErrors, ThrowOnError> => (options?.client ?? client).get<CommentAutomationsListResponses, CommentAutomationsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/comment-automations',
-    ...options
-});
-
-/**
- * Create a comment automation
- *
- * Creates and activates a keyword-driven comment automation that sends automated DMs (Instagram and Facebook) and/or public comment replies (Instagram, Facebook, TikTok, Threads, LinkedIn, YouTube, Mastodon). Supports Instagram `comment`, `story_reply`, `story_mention`, and `live_comment` triggers. Only events written after creation may fire. Refuses DM fields on reply-only platforms with `400`. Needs inbox:reply.
- */
-export const commentAutomationsCreate = <ThrowOnError extends boolean = false>(options: Options<CommentAutomationsCreateData, ThrowOnError>): RequestResult<CommentAutomationsCreateResponses, CommentAutomationsCreateErrors, ThrowOnError> => (options.client ?? client).post<CommentAutomationsCreateResponses, CommentAutomationsCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/comment-automations',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete a comment automation
- *
- * Permanently stops a comment automation and frees its slot toward the workspace limit. Existing execution logs remain readable. Needs inbox:reply.
- */
-export const commentAutomationsDelete = <ThrowOnError extends boolean = false>(options: Options<CommentAutomationsDeleteData, ThrowOnError>): RequestResult<CommentAutomationsDeleteResponses, CommentAutomationsDeleteErrors, ThrowOnError> => (options.client ?? client).delete<CommentAutomationsDeleteResponses, CommentAutomationsDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/comment-automations/{automationId}',
-    ...options
-});
-
-/**
- * Get a comment automation
- *
- * Returns one comment automation's configuration, runtime status, daily reply count, and short-link click summary. Needs inbox:read.
- */
-export const commentAutomationsGet = <ThrowOnError extends boolean = false>(options: Options<CommentAutomationsGetData, ThrowOnError>): RequestResult<CommentAutomationsGetResponses, CommentAutomationsGetErrors, ThrowOnError> => (options.client ?? client).get<CommentAutomationsGetResponses, CommentAutomationsGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/comment-automations/{automationId}',
-    ...options
-});
-
-/**
- * Update a comment automation
- *
- * Updates a live or paused comment automation's keywords, match mode, DM payload, comment reply variations, `publicReplyPolicy`, or `repeatPolicy`. Omitted fields remain unchanged. Needs inbox:reply.
- */
-export const commentAutomationsUpdate = <ThrowOnError extends boolean = false>(options: Options<CommentAutomationsUpdateData, ThrowOnError>): RequestResult<CommentAutomationsUpdateResponses, CommentAutomationsUpdateErrors, ThrowOnError> => (options.client ?? client).patch<CommentAutomationsUpdateResponses, CommentAutomationsUpdateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/comment-automations/{automationId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Pause a comment automation
- *
- * Pauses a live comment automation. Comments written while paused will never fire, even after the automation is resumed. Needs inbox:reply.
- */
-export const commentAutomationsPause = <ThrowOnError extends boolean = false>(options: Options<CommentAutomationsPauseData, ThrowOnError>): RequestResult<CommentAutomationsPauseResponses, CommentAutomationsPauseErrors, ThrowOnError> => (options.client ?? client).post<CommentAutomationsPauseResponses, CommentAutomationsPauseErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/comment-automations/{automationId}/pause',
-    ...options
-});
-
-/**
- * Resume a comment automation
- *
- * Resumes a paused comment automation, advancing `answersFrom` to now so comments posted during the pause never trigger. Needs inbox:reply.
- */
-export const commentAutomationsResume = <ThrowOnError extends boolean = false>(options: Options<CommentAutomationsResumeData, ThrowOnError>): RequestResult<CommentAutomationsResumeResponses, CommentAutomationsResumeErrors, ThrowOnError> => (options.client ?? client).post<CommentAutomationsResumeResponses, CommentAutomationsResumeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/comment-automations/{automationId}/resume',
-    ...options
-});
-
-/**
- * List comment automation logs and misses
- *
- * Returns matched execution entries (filterable by `status`: `pending`, `sent`, `failed`, `skipped`, `gated`) alongside recent non-matching comment samples (`misses`, zero author PII) and short-link click counts. Needs inbox:read.
- */
-export const commentAutomationsLogs = <ThrowOnError extends boolean = false>(options: Options<CommentAutomationsLogsData, ThrowOnError>): RequestResult<CommentAutomationsLogsResponses, CommentAutomationsLogsErrors, ThrowOnError> => (options.client ?? client).get<CommentAutomationsLogsResponses, CommentAutomationsLogsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/comment-automations/{automationId}/logs',
-    ...options
-});
-
-/**
- * Unlike a post
- *
- * Removes the connected social account's like from a post. Idempotent if not liked. Needs `inbox:reply`.
- */
-export const inboxPostsUnlike = <ThrowOnError extends boolean = false>(options: Options<InboxPostsUnlikeData, ThrowOnError>): RequestResult<InboxPostsUnlikeResponses, InboxPostsUnlikeErrors, ThrowOnError> => (options.client ?? client).delete<InboxPostsUnlikeResponses, InboxPostsUnlikeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/posts/{postId}/like',
-    ...options
-});
-
-/**
- * Like a post
- *
- * Likes a post on platforms that support post likes (Instagram via Facebook Login, Facebook, X, LinkedIn, Bluesky). Accepts a thread id, Peal post id, or external post (`platformPostId` + `socialAccountId`). Needs `inbox:reply`.
- */
-export const inboxPostsLike = <ThrowOnError extends boolean = false>(options: Options<InboxPostsLikeData, ThrowOnError>): RequestResult<InboxPostsLikeResponses, InboxPostsLikeErrors, ThrowOnError> => (options.client ?? client).post<InboxPostsLikeResponses, InboxPostsLikeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/posts/{postId}/like',
-    ...options
-});
-
-/**
- * List comments on an ad
- *
- * Lists comments and nested replies on a paid ad creative (such as a Meta ad). Resolves and attaches the ad creative's underlying post on demand when an ad account is connected. Needs `inbox:read`.
- */
-export const adCommentsList = <ThrowOnError extends boolean = false>(options: Options<AdCommentsListData, ThrowOnError>): RequestResult<AdCommentsListResponses, AdCommentsListErrors, ThrowOnError> => (options.client ?? client).get<AdCommentsListResponses, AdCommentsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/{adId}/comments',
-    ...options
-});
-
-/**
- * Reply to an ad comment or comment on an ad
- *
- * Replies to a comment on a paid ad when `commentId` is provided, or posts a top-level comment on the ad creative when omitted. Uses at-most-once delivery with `Idempotency-Key` support. Needs `inbox:reply`.
- */
-export const adCommentsReply = <ThrowOnError extends boolean = false>(options: Options<AdCommentsReplyData, ThrowOnError>): RequestResult<AdCommentsReplyResponses, AdCommentsReplyErrors, ThrowOnError> => (options.client ?? client).post<AdCommentsReplyResponses, AdCommentsReplyErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/{adId}/comments',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete an ad comment
- *
- * Deletes a comment on a paid ad creative where supported by the platform. Needs `inbox:reply`.
- */
-export const adCommentsDelete = <ThrowOnError extends boolean = false>(options: Options<AdCommentsDeleteData, ThrowOnError>): RequestResult<AdCommentsDeleteResponses, AdCommentsDeleteErrors, ThrowOnError> => (options.client ?? client).delete<AdCommentsDeleteResponses, AdCommentsDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/{adId}/comments/{commentId}',
-    ...options
-});
-
-/**
- * List direct conversations
- *
- * Lists the workspace's direct message conversations, most recently active first, 30 a page unless `limit` says otherwise. Filter by `socialAccountId`, `platform`, `status`, `unread`, `updatedSince`, or `folder` (`inbox`/`requests`). Includes `partialFailures` for accounts needing reconnect. Needs `messages:read`.
- */
-export const messagesList = <ThrowOnError extends boolean = false>(options?: Options<MessagesListData, ThrowOnError>): RequestResult<MessagesListResponses, MessagesListErrors, ThrowOnError> => (options?.client ?? client).get<MessagesListResponses, MessagesListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/conversations',
-    ...options
-});
-
-/**
- * Start an outbound conversation
- *
- * Starts a new direct conversation with a recipient (`participantId` or `participantUsername`) and sends the opening message on platforms that allow initiating conversations (or via an approved template on WhatsApp Business). Strictly refuses cold starts on Meta (Instagram/Facebook) with `WindowClosed`. Meters `outboundMessages` and supports `Idempotency-Key`. Needs `messages:send`.
- */
-export const messagesCreate = <ThrowOnError extends boolean = false>(options: Options<MessagesCreateData, ThrowOnError>): RequestResult<MessagesCreateResponses, MessagesCreateErrors, ThrowOnError> => (options.client ?? client).post<MessagesCreateResponses, MessagesCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/conversations',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Search direct conversations
- *
- * Searches the workspace's direct conversations by participant handle, display name, or stored message text, with all list filters and cursor pagination. Needs `messages:read`.
- */
-export const messagesSearch = <ThrowOnError extends boolean = false>(options: Options<MessagesSearchData, ThrowOnError>): RequestResult<MessagesSearchResponses, MessagesSearchErrors, ThrowOnError> => (options.client ?? client).get<MessagesSearchResponses, MessagesSearchErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/conversations/search',
-    ...options
-});
-
-/**
- * Get unread conversation count
- *
- * Returns the total number of unread direct conversations in the workspace and a breakdown per social account, optionally filtered by `socialAccountId` or `platform`. Needs `messages:read`.
- */
-export const messagesUnreadCount = <ThrowOnError extends boolean = false>(options?: Options<MessagesUnreadCountData, ThrowOnError>): RequestResult<MessagesUnreadCountResponses, MessagesUnreadCountErrors, ThrowOnError> => (options?.client ?? client).get<MessagesUnreadCountResponses, MessagesUnreadCountErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/unread-count',
-    ...options
-});
-
-/**
- * Delete a direct conversation
- *
- * Deletes a direct conversation and its stored messages from Peal's inbox. Needs `messages:send`.
- */
-export const messagesDelete = <ThrowOnError extends boolean = false>(options: Options<MessagesDeleteData, ThrowOnError>): RequestResult<MessagesDeleteResponses, MessagesDeleteErrors, ThrowOnError> => (options.client ?? client).delete<MessagesDeleteResponses, MessagesDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/conversations/{conversationId}',
-    ...options
-});
-
-/**
- * Get a direct conversation
- *
- * Returns one direct conversation's participants, unread state, reply window, capabilities, and Peal outgoing message statuses. Needs `messages:read`.
- */
-export const messagesGet = <ThrowOnError extends boolean = false>(options: Options<MessagesGetData, ThrowOnError>): RequestResult<MessagesGetResponses, MessagesGetErrors, ThrowOnError> => (options.client ?? client).get<MessagesGetResponses, MessagesGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/conversations/{conversationId}',
-    ...options
-});
-
-/**
- * Update a conversation's status
- *
- * Archives (`archived`) or reopens (`active`) a direct conversation in Peal's inbox. Needs `messages:send`.
- */
-export const messagesUpdate = <ThrowOnError extends boolean = false>(options: Options<MessagesUpdateData, ThrowOnError>): RequestResult<MessagesUpdateResponses, MessagesUpdateErrors, ThrowOnError> => (options.client ?? client).put<MessagesUpdateResponses, MessagesUpdateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/conversations/{conversationId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Accept a message request
- *
- * Accepts a direct message request conversation, moving it from `requests` to `inbox` (and notifying the platform where supported). Needs `messages:send`.
- */
-export const messagesAccept = <ThrowOnError extends boolean = false>(options: Options<MessagesAcceptData, ThrowOnError>): RequestResult<MessagesAcceptResponses, MessagesAcceptErrors, ThrowOnError> => (options.client ?? client).post<MessagesAcceptResponses, MessagesAcceptErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/conversations/{conversationId}/accept',
-    ...options
-});
-
-/**
- * Send a typing indicator
- *
- * Sends a live typing indicator (`active: true` or `false`) in a direct conversation where the platform supports it (for example, Instagram and Facebook Send API). Needs `messages:send`.
- */
-export const messagesTyping = <ThrowOnError extends boolean = false>(options: Options<MessagesTypingData, ThrowOnError>): RequestResult<MessagesTypingResponses, MessagesTypingErrors, ThrowOnError> => (options.client ?? client).post<MessagesTypingResponses, MessagesTypingErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/conversations/{conversationId}/typing',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Pass or take Meta thread control
- *
- * Invokes Meta's Handover Protocol (`pass` or `take` thread control) for an Instagram or Facebook Messenger conversation. Needs `messages:send`.
- */
-export const messagesThreadControl = <ThrowOnError extends boolean = false>(options: Options<MessagesThreadControlData, ThrowOnError>): RequestResult<MessagesThreadControlResponses, MessagesThreadControlErrors, ThrowOnError> => (options.client ?? client).post<MessagesThreadControlResponses, MessagesThreadControlErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/conversations/{conversationId}/thread-control',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List messages in a conversation
- *
- * Lists messages in one direct conversation, newest first, 30 a page unless `limit` says otherwise, along with conversation metadata and Peal outgoing delivery statuses. Needs `messages:read`.
- */
-export const messagesListMessages = <ThrowOnError extends boolean = false>(options: Options<MessagesListMessagesData, ThrowOnError>): RequestResult<MessagesListMessagesResponses, MessagesListMessagesErrors, ThrowOnError> => (options.client ?? client).get<MessagesListMessagesResponses, MessagesListMessagesErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/conversations/{conversationId}/messages',
-    ...options
-});
-
-/**
- * Send a direct message
- *
- * Sends a text, media attachment, or interactive direct message (buttons, quick replies, or generic template cards on Instagram and Facebook) in an existing conversation with at-most-once delivery, `Idempotency-Key` deduplication, strict per-platform payload validation, and reply window enforcement. Meters one `outboundMessages` unit when sent. Needs `messages:send`.
- */
-export const messagesSend = <ThrowOnError extends boolean = false>(options: Options<MessagesSendData, ThrowOnError>): RequestResult<MessagesSendResponses, MessagesSendErrors, ThrowOnError> => (options.client ?? client).post<MessagesSendResponses, MessagesSendErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/conversations/{conversationId}/messages',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Resolve a message attachment
- *
- * Resolves metadata and a download URL for an inbound or outbound message attachment at `{index}`. Never exposes attachments in webhooks; requires authenticated `messages:read` access.
- */
-export const messagesGetAttachment = <ThrowOnError extends boolean = false>(options: Options<MessagesGetAttachmentData, ThrowOnError>): RequestResult<MessagesGetAttachmentResponses, MessagesGetAttachmentErrors, ThrowOnError> => (options.client ?? client).get<MessagesGetAttachmentResponses, MessagesGetAttachmentErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/conversations/{conversationId}/messages/{messageId}/attachments/{index}',
-    ...options
-});
-
-/**
- * Confirm an unconfirmed direct message
- *
- * Settles a direct message whose network delivery outcome was `unconfirmed`. Pass `found: true` if the message appeared on the platform, or `found: false` if it never went out (returning its `outboundMessages` unit). Needs `messages:send`.
- */
-export const messagesConfirm = <ThrowOnError extends boolean = false>(options: Options<MessagesConfirmData, ThrowOnError>): RequestResult<MessagesConfirmResponses, MessagesConfirmErrors, ThrowOnError> => (options.client ?? client).post<MessagesConfirmResponses, MessagesConfirmErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/conversations/{conversationId}/messages/{messageId}/confirm',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Mark a conversation read
- *
- * Marks a direct conversation read in Peal until another participant sends a new message. Idempotent when already read. Needs `messages:read`.
- */
-export const messagesMarkRead = <ThrowOnError extends boolean = false>(options: Options<MessagesMarkReadData, ThrowOnError>): RequestResult<MessagesMarkReadResponses, MessagesMarkReadErrors, ThrowOnError> => (options.client ?? client).post<MessagesMarkReadResponses, MessagesMarkReadErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/conversations/{conversationId}/read',
-    ...options
-});
-
-/**
- * Remove a reaction from a message
- *
- * Removes a previously added emoji reaction from a direct message where supported. Needs `messages:send`.
- */
-export const messagesRemoveReaction = <ThrowOnError extends boolean = false>(options: Options<MessagesRemoveReactionData, ThrowOnError>): RequestResult<MessagesRemoveReactionResponses, MessagesRemoveReactionErrors, ThrowOnError> => (options.client ?? client).delete<MessagesRemoveReactionResponses, MessagesRemoveReactionErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/conversations/{conversationId}/messages/{messageId}/reactions',
-    ...options
-});
-
-/**
- * Add a reaction to a message
- *
- * Adds an emoji reaction to a direct message where the platform supports live reactions (Instagram, Facebook, Telegram, Slack). Needs `messages:send`.
- */
-export const messagesAddReaction = <ThrowOnError extends boolean = false>(options: Options<MessagesAddReactionData, ThrowOnError>): RequestResult<MessagesAddReactionResponses, MessagesAddReactionErrors, ThrowOnError> => (options.client ?? client).post<MessagesAddReactionResponses, MessagesAddReactionErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/conversations/{conversationId}/messages/{messageId}/reactions',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete a direct message
- *
- * Deletes or unsends a direct message on the platform where supported and removes it from Peal's store. Needs `messages:send`.
- */
-export const messagesDeleteMessage = <ThrowOnError extends boolean = false>(options: Options<MessagesDeleteMessageData, ThrowOnError>): RequestResult<MessagesDeleteMessageResponses, MessagesDeleteMessageErrors, ThrowOnError> => (options.client ?? client).delete<MessagesDeleteMessageResponses, MessagesDeleteMessageErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/conversations/{conversationId}/messages/{messageId}',
-    ...options
-});
-
-/**
- * Edit a direct message
- *
- * Edits a sent direct message's text in place where the platform supports message editing (for example, Mastodon, Telegram, Slack). Needs `messages:send`.
- */
-export const messagesEditMessage = <ThrowOnError extends boolean = false>(options: Options<MessagesEditMessageData, ThrowOnError>): RequestResult<MessagesEditMessageResponses, MessagesEditMessageErrors, ThrowOnError> => (options.client ?? client).patch<MessagesEditMessageResponses, MessagesEditMessageErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/conversations/{conversationId}/messages/{messageId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List reviews
- *
- * Lists the workspace's reviews and recommendations across Google Business Profile locations and Facebook Pages, most recently updated first, 30 a page unless `limit` says otherwise. Filter by `minRating`, `maxRating`, `hasReply`, `platform`, `socialAccountId`, or `status` (`active`/`archived`). Needs `inbox:read`.
- */
-export const reviewsList = <ThrowOnError extends boolean = false>(options?: Options<ReviewsListData, ThrowOnError>): RequestResult<ReviewsListResponses, ReviewsListErrors, ThrowOnError> => (options?.client ?? client).get<ReviewsListResponses, ReviewsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/reviews',
-    ...options
-});
-
-/**
- * Get a review
- *
- * Returns one review or recommendation with its rating/polarity, current platform reply, Peal delivery history, and archive state. Needs `inbox:read`.
- */
-export const reviewsGet = <ThrowOnError extends boolean = false>(options: Options<ReviewsGetData, ThrowOnError>): RequestResult<ReviewsGetResponses, ReviewsGetErrors, ThrowOnError> => (options.client ?? client).get<ReviewsGetResponses, ReviewsGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/reviews/{reviewId}',
-    ...options
-});
-
-/**
- * Delete a review reply
- *
- * Deletes the business's current reply from a review on the platform. Requires an in-person member session with `inbox:reply`. Supports `Idempotency-Key`.
- */
-export const reviewsDeleteReply = <ThrowOnError extends boolean = false>(options: Options<ReviewsDeleteReplyData, ThrowOnError>): RequestResult<ReviewsDeleteReplyResponses, ReviewsDeleteReplyErrors, ThrowOnError> => (options.client ?? client).delete<ReviewsDeleteReplyResponses, ReviewsDeleteReplyErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/reviews/{reviewId}/reply',
-    ...options
-});
-
-/**
- * Reply to a review
- *
- * Posts or replaces the business's reply to a review. Requires an in-person member session with `inbox:reply` (Google Business Profile policy forbids automated/API-key review replies). Supports `Idempotency-Key`.
- */
-export const reviewsReply = <ThrowOnError extends boolean = false>(options: Options<ReviewsReplyData, ThrowOnError>): RequestResult<ReviewsReplyResponses, ReviewsReplyErrors, ThrowOnError> => (options.client ?? client).post<ReviewsReplyResponses, ReviewsReplyErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/reviews/{reviewId}/reply',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Archive a review
- *
- * Marks a review as archived so it no longer appears among active waiting reviews. Idempotent. Needs `inbox:reply`.
- */
-export const reviewsArchive = <ThrowOnError extends boolean = false>(options: Options<ReviewsArchiveData, ThrowOnError>): RequestResult<ReviewsArchiveResponses, ReviewsArchiveErrors, ThrowOnError> => (options.client ?? client).post<ReviewsArchiveResponses, ReviewsArchiveErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/reviews/{reviewId}/archive',
-    ...options
-});
-
-/**
- * Reopen a review
- *
- * Brings an archived review back to `active` status. Idempotent. Needs `inbox:reply`.
- */
-export const reviewsReopen = <ThrowOnError extends boolean = false>(options: Options<ReviewsReopenData, ThrowOnError>): RequestResult<ReviewsReopenResponses, ReviewsReopenErrors, ThrowOnError> => (options.client ?? client).post<ReviewsReopenResponses, ReviewsReopenErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/reviews/{reviewId}/reopen',
-    ...options
-});
-
-/**
- * List inbox mentions
- *
- * Returns a cursor-paginated list of public brand mentions and tags across connected Instagram, Facebook Page, and LinkedIn Organization Page accounts. Pass `refresh=true` to pull fresh mentions from the platforms first. Reading mentions never meters outbound messages.
- */
-export const mentionsList = <ThrowOnError extends boolean = false>(options?: Options<MentionsListData, ThrowOnError>): RequestResult<MentionsListResponses, MentionsListErrors, ThrowOnError> => (options?.client ?? client).get<MentionsListResponses, MentionsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/mentions',
-    ...options
-});
-
-/**
- * Reply to an inbox mention
- *
- * Publishes a public reply to a brand mention on Instagram, Facebook Pages, or LinkedIn Organization Pages. Supply either a stored `mentionId` or an explicit `socialAccountId` with `mediaId`/`commentId`. Returns `400 PlatformNotSupported` on unsupported platforms.
- */
-export const mentionsReply = <ThrowOnError extends boolean = false>(options: Options<MentionsReplyData, ThrowOnError>): RequestResult<MentionsReplyResponses, MentionsReplyErrors, ThrowOnError> => (options.client ?? client).post<MentionsReplyResponses, MentionsReplyErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/mentions/reply',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List Messenger Page labels
- *
- * Lists all custom Messenger labels configured on a connected Facebook Page. Returns `400 PlatformNotSupported` (`platformNotSupported`) on all other platforms. Needs `messages:read`.
- */
-export const labelsList = <ThrowOnError extends boolean = false>(options: Options<LabelsListData, ThrowOnError>): RequestResult<LabelsListResponses, LabelsListErrors, ThrowOnError> => (options.client ?? client).get<LabelsListResponses, LabelsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/labels',
-    ...options
-});
-
-/**
- * Create a Messenger Page label
- *
- * Creates a new custom label on a connected Facebook Page. Returns `400 PlatformNotSupported` (`platformNotSupported`) on all other platforms. Needs `messages:send`.
- */
-export const labelsCreate = <ThrowOnError extends boolean = false>(options: Options<LabelsCreateData, ThrowOnError>): RequestResult<LabelsCreateResponses, LabelsCreateErrors, ThrowOnError> => (options.client ?? client).post<LabelsCreateResponses, LabelsCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/labels',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete a Messenger Page label
- *
- * Deletes a custom label from a connected Facebook Page. Returns `400 PlatformNotSupported` (`platformNotSupported`) on all other platforms. Needs `messages:send`.
- */
-export const labelsDelete = <ThrowOnError extends boolean = false>(options: Options<LabelsDeleteData, ThrowOnError>): RequestResult<LabelsDeleteResponses, LabelsDeleteErrors, ThrowOnError> => (options.client ?? client).delete<LabelsDeleteResponses, LabelsDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/labels/{labelId}',
-    ...options
-});
-
-/**
- * List labels on a Messenger conversation
- *
- * Returns all Messenger custom labels attached to a Facebook Messenger conversation's participant. Returns `400 PlatformNotSupported` (`platformNotSupported`) on non-Facebook conversations. Needs `messages:read`.
- */
-export const labelsListForConversation = <ThrowOnError extends boolean = false>(options: Options<LabelsListForConversationData, ThrowOnError>): RequestResult<LabelsListForConversationResponses, LabelsListForConversationErrors, ThrowOnError> => (options.client ?? client).get<LabelsListForConversationResponses, LabelsListForConversationErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/conversations/{conversationId}/labels',
-    ...options
-});
-
-/**
- * Assign a label to a Messenger conversation
- *
- * Attaches a Facebook Page custom label to a Facebook Messenger conversation's participant. Returns `400 PlatformNotSupported` (`platformNotSupported`) on non-Facebook conversations. Needs `messages:send`.
- */
-export const labelsAssignToConversation = <ThrowOnError extends boolean = false>(options: Options<LabelsAssignToConversationData, ThrowOnError>): RequestResult<LabelsAssignToConversationResponses, LabelsAssignToConversationErrors, ThrowOnError> => (options.client ?? client).post<LabelsAssignToConversationResponses, LabelsAssignToConversationErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/conversations/{conversationId}/labels',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Remove a label from a Messenger conversation
- *
- * Detaches a Facebook Page custom label from a Facebook Messenger conversation's participant. Returns `400 PlatformNotSupported` (`platformNotSupported`) on non-Facebook conversations. Needs `messages:send`.
- */
-export const labelsRemoveFromConversation = <ThrowOnError extends boolean = false>(options: Options<LabelsRemoveFromConversationData, ThrowOnError>): RequestResult<LabelsRemoveFromConversationResponses, LabelsRemoveFromConversationErrors, ThrowOnError> => (options.client ?? client).delete<LabelsRemoveFromConversationResponses, LabelsRemoveFromConversationErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/inbox/conversations/{conversationId}/labels/{labelId}',
-    ...options
-});
-
-/**
- * List contacts
- *
- * Lists workspace contacts with cross-channel identities, tags, consent state (`isSubscribed`), custom fields, and search/tag/platform filtering. Needs `inbox:read`.
- */
-export const contactsList = <ThrowOnError extends boolean = false>(options?: Options<ContactsListData, ThrowOnError>): RequestResult<ContactsListResponses, ContactsListErrors, ThrowOnError> => (options?.client ?? client).get<ContactsListResponses, ContactsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/contacts',
-    ...options
-});
-
-/**
- * Create a contact
- *
- * Creates a new CRM contact with optional tags, opt-in state, linked channel identities, and custom field values. Needs `inbox:reply`.
- */
-export const contactsCreate = <ThrowOnError extends boolean = false>(options: Options<ContactsCreateData, ThrowOnError>): RequestResult<ContactsCreateResponses, ContactsCreateErrors, ThrowOnError> => (options.client ?? client).post<ContactsCreateResponses, ContactsCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/contacts',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Autocomplete contacts
- *
- * Fast typeahead search over workspace contacts by display name, email, phone, tags, or channel handles. Needs `inbox:read`.
- */
-export const contactsAutocomplete = <ThrowOnError extends boolean = false>(options: Options<ContactsAutocompleteData, ThrowOnError>): RequestResult<ContactsAutocompleteResponses, ContactsAutocompleteErrors, ThrowOnError> => (options.client ?? client).get<ContactsAutocompleteResponses, ContactsAutocompleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/contacts/autocomplete',
-    ...options
-});
-
-/**
- * Bulk update or delete contacts
- *
- * Applies a bulk operation (`addTags`, `removeTags`, `setSubscribed`, or `delete`) to up to 200 workspace contacts at once. Needs `inbox:reply`.
- */
-export const contactsBulk = <ThrowOnError extends boolean = false>(options: Options<ContactsBulkData, ThrowOnError>): RequestResult<ContactsBulkResponses, ContactsBulkErrors, ThrowOnError> => (options.client ?? client).post<ContactsBulkResponses, ContactsBulkErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/contacts/bulk',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete a contact
- *
- * Deletes a contact, its linked channel references, and its custom field values from the workspace. Needs `inbox:reply`.
- */
-export const contactsDelete = <ThrowOnError extends boolean = false>(options: Options<ContactsDeleteData, ThrowOnError>): RequestResult<ContactsDeleteResponses, ContactsDeleteErrors, ThrowOnError> => (options.client ?? client).delete<ContactsDeleteResponses, ContactsDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/contacts/{contactId}',
-    ...options
-});
-
-/**
- * Get a contact
- *
- * Returns one workspace contact with its cross-channel identities, tags, consent state, and custom field values. Needs `inbox:read`.
- */
-export const contactsGet = <ThrowOnError extends boolean = false>(options: Options<ContactsGetData, ThrowOnError>): RequestResult<ContactsGetResponses, ContactsGetErrors, ThrowOnError> => (options.client ?? client).get<ContactsGetResponses, ContactsGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/contacts/{contactId}',
-    ...options
-});
-
-/**
- * Update a contact
- *
- * Updates a contact's profile fields, tags, notes, or `isSubscribed` consent state. Needs `inbox:reply`.
- */
-export const contactsUpdate = <ThrowOnError extends boolean = false>(options: Options<ContactsUpdateData, ThrowOnError>): RequestResult<ContactsUpdateResponses, ContactsUpdateErrors, ThrowOnError> => (options.client ?? client).patch<ContactsUpdateResponses, ContactsUpdateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/contacts/{contactId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List a contact's linked channels
- *
- * Returns all cross-channel platform identities linked to this contact. Needs `inbox:read`.
- */
-export const contactsChannels = <ThrowOnError extends boolean = false>(options: Options<ContactsChannelsData, ThrowOnError>): RequestResult<ContactsChannelsResponses, ContactsChannelsErrors, ThrowOnError> => (options.client ?? client).get<ContactsChannelsResponses, ContactsChannelsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/contacts/{contactId}/channels',
-    ...options
-});
-
-/**
- * Delete a contact custom field value
- *
- * Removes a custom field value from a contact. Needs `inbox:reply`.
- */
-export const contactsDeleteField = <ThrowOnError extends boolean = false>(options: Options<ContactsDeleteFieldData, ThrowOnError>): RequestResult<ContactsDeleteFieldResponses, ContactsDeleteFieldErrors, ThrowOnError> => (options.client ?? client).delete<ContactsDeleteFieldResponses, ContactsDeleteFieldErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/contacts/{contactId}/fields/{slug}',
-    ...options
-});
-
-/**
- * Set a contact custom field value
- *
- * Sets a typed custom field value on a contact, validating against the workspace's field definition. Needs `inbox:reply`.
- */
-export const contactsSetField = <ThrowOnError extends boolean = false>(options: Options<ContactsSetFieldData, ThrowOnError>): RequestResult<ContactsSetFieldResponses, ContactsSetFieldErrors, ThrowOnError> => (options.client ?? client).put<ContactsSetFieldResponses, ContactsSetFieldErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/contacts/{contactId}/fields/{slug}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List custom field definitions
- *
- * Lists all CRM custom field definitions configured in the workspace. Needs `inbox:read`.
- */
-export const customFieldsList = <ThrowOnError extends boolean = false>(options?: Options<CustomFieldsListData, ThrowOnError>): RequestResult<CustomFieldsListResponses, CustomFieldsListErrors, ThrowOnError> => (options?.client ?? client).get<CustomFieldsListResponses, CustomFieldsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/custom-fields',
-    ...options
-});
-
-/**
- * Create a custom field definition
- *
- * Creates a workspace custom field definition (`text`, `number`, `boolean`, `date`, or `select`). Slugs must be unique per workspace. Needs `inbox:reply`.
- */
-export const customFieldsCreate = <ThrowOnError extends boolean = false>(options: Options<CustomFieldsCreateData, ThrowOnError>): RequestResult<CustomFieldsCreateResponses, CustomFieldsCreateErrors, ThrowOnError> => (options.client ?? client).post<CustomFieldsCreateResponses, CustomFieldsCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/custom-fields',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete a custom field definition
- *
- * Deletes a custom field definition and clears all stored values for that field across the workspace's contacts. Needs `inbox:reply`.
- */
-export const customFieldsDelete = <ThrowOnError extends boolean = false>(options: Options<CustomFieldsDeleteData, ThrowOnError>): RequestResult<CustomFieldsDeleteResponses, CustomFieldsDeleteErrors, ThrowOnError> => (options.client ?? client).delete<CustomFieldsDeleteResponses, CustomFieldsDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/custom-fields/{fieldId}',
-    ...options
-});
-
-/**
- * Update a custom field definition
- *
- * Updates a workspace custom field definition's label, description, or select options. Needs `inbox:reply`.
- */
-export const customFieldsUpdate = <ThrowOnError extends boolean = false>(options: Options<CustomFieldsUpdateData, ThrowOnError>): RequestResult<CustomFieldsUpdateResponses, CustomFieldsUpdateErrors, ThrowOnError> => (options.client ?? client).patch<CustomFieldsUpdateResponses, CustomFieldsUpdateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/custom-fields/{fieldId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List broadcasts
- *
- * Lists messaging broadcasts in the workspace with per-status recipient counts. Reading broadcasts never meters outbound messages. Needs `messages:read`.
- */
-export const broadcastsList = <ThrowOnError extends boolean = false>(options?: Options<BroadcastsListData, ThrowOnError>): RequestResult<BroadcastsListResponses, BroadcastsListErrors, ThrowOnError> => (options?.client ?? client).get<BroadcastsListResponses, BroadcastsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/broadcasts',
-    ...options
-});
-
-/**
- * Create a broadcast
- *
- * Creates a new draft messaging broadcast bound to one connected messaging social account. Needs `messages:send`.
- */
-export const broadcastsCreate = <ThrowOnError extends boolean = false>(options: Options<BroadcastsCreateData, ThrowOnError>): RequestResult<BroadcastsCreateResponses, BroadcastsCreateErrors, ThrowOnError> => (options.client ?? client).post<BroadcastsCreateResponses, BroadcastsCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/broadcasts',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete a broadcast
- *
- * Deletes a broadcast and its recipient records (cannot delete while actively sending). Needs `messages:send`.
- */
-export const broadcastsDelete = <ThrowOnError extends boolean = false>(options: Options<BroadcastsDeleteData, ThrowOnError>): RequestResult<BroadcastsDeleteResponses, BroadcastsDeleteErrors, ThrowOnError> => (options.client ?? client).delete<BroadcastsDeleteResponses, BroadcastsDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/broadcasts/{broadcastId}',
-    ...options
-});
-
-/**
- * Get a broadcast
- *
- * Returns one broadcast campaign and its current recipient counts. Needs `messages:read`.
- */
-export const broadcastsGet = <ThrowOnError extends boolean = false>(options: Options<BroadcastsGetData, ThrowOnError>): RequestResult<BroadcastsGetResponses, BroadcastsGetErrors, ThrowOnError> => (options.client ?? client).get<BroadcastsGetResponses, BroadcastsGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/broadcasts/{broadcastId}',
-    ...options
-});
-
-/**
- * Update a broadcast
- *
- * Updates a draft or scheduled broadcast's name, text, template, or tags. Needs `messages:send`.
- */
-export const broadcastsUpdate = <ThrowOnError extends boolean = false>(options: Options<BroadcastsUpdateData, ThrowOnError>): RequestResult<BroadcastsUpdateResponses, BroadcastsUpdateErrors, ThrowOnError> => (options.client ?? client).patch<BroadcastsUpdateResponses, BroadcastsUpdateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/broadcasts/{broadcastId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List broadcast recipients
- *
- * Lists a broadcast's recipients and per-recipient delivery statuses (`pending`, `sending`, `sent`, `failed`, `skipped`). Never meters outbound messages. Needs `messages:read`.
- */
-export const broadcastsListRecipients = <ThrowOnError extends boolean = false>(options: Options<BroadcastsListRecipientsData, ThrowOnError>): RequestResult<BroadcastsListRecipientsResponses, BroadcastsListRecipientsErrors, ThrowOnError> => (options.client ?? client).get<BroadcastsListRecipientsResponses, BroadcastsListRecipientsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/broadcasts/{broadcastId}/recipients',
-    ...options
-});
-
-/**
- * Add broadcast recipients
- *
- * Adds contacts (by `contactIds` and/or `tags`) as deduplicated pending recipients. Automatically excludes contacts with `isSubscribed: false` or without a channel on the broadcast's platform. Needs `messages:send`.
- */
-export const broadcastsAddRecipients = <ThrowOnError extends boolean = false>(options: Options<BroadcastsAddRecipientsData, ThrowOnError>): RequestResult<BroadcastsAddRecipientsResponses, BroadcastsAddRecipientsErrors, ThrowOnError> => (options.client ?? client).post<BroadcastsAddRecipientsResponses, BroadcastsAddRecipientsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/broadcasts/{broadcastId}/recipients',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Send a broadcast now
- *
- * Executes idempotent, rate-limited fanout delivery across pending recipients. Re-verifies `isSubscribed`, enforces platform compliance rules (WhatsApp templates outside 24h, Meta 24h window), and meters 1 `outboundMessages` unit per sent recipient. Re-calling never double-messages already claimed or delivered contacts. Needs `messages:send`.
- */
-export const broadcastsSend = <ThrowOnError extends boolean = false>(options: Options<BroadcastsSendData, ThrowOnError>): RequestResult<BroadcastsSendResponses, BroadcastsSendErrors, ThrowOnError> => (options.client ?? client).post<BroadcastsSendResponses, BroadcastsSendErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/broadcasts/{broadcastId}/send',
-    ...options
-});
-
-/**
- * Schedule a broadcast
- *
- * Schedules a draft broadcast for automated delivery at `scheduledAt`. Needs `messages:send`.
- */
-export const broadcastsSchedule = <ThrowOnError extends boolean = false>(options: Options<BroadcastsScheduleData, ThrowOnError>): RequestResult<BroadcastsScheduleResponses, BroadcastsScheduleErrors, ThrowOnError> => (options.client ?? client).post<BroadcastsScheduleResponses, BroadcastsScheduleErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/broadcasts/{broadcastId}/schedule',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Cancel a broadcast
- *
- * Cancels a draft or scheduled broadcast so it will not send. Needs `messages:send`.
- */
-export const broadcastsCancel = <ThrowOnError extends boolean = false>(options: Options<BroadcastsCancelData, ThrowOnError>): RequestResult<BroadcastsCancelResponses, BroadcastsCancelErrors, ThrowOnError> => (options.client ?? client).post<BroadcastsCancelResponses, BroadcastsCancelErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/broadcasts/{broadcastId}/cancel',
-    ...options
-});
-
-/**
- * List automation templates
- *
- * Lists reusable automation templates (both workspace-owned and built-in Peal templates). Filterable by `kind` and `category`. Needs automations:read.
- */
-export const automationsListTemplates = <ThrowOnError extends boolean = false>(options?: Options<AutomationsListTemplatesData, ThrowOnError>): RequestResult<AutomationsListTemplatesResponses, AutomationsListTemplatesErrors, ThrowOnError> => (options?.client ?? client).get<AutomationsListTemplatesResponses, AutomationsListTemplatesErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/templates',
-    ...options
-});
-
-/**
- * Create a reusable automation template
- *
- * Saves a parameterized workspace automation template supporting `{{key}}` overrides on install. Needs automations:manage.
- */
-export const automationsCreateTemplate = <ThrowOnError extends boolean = false>(options: Options<AutomationsCreateTemplateData, ThrowOnError>): RequestResult<AutomationsCreateTemplateResponses, AutomationsCreateTemplateErrors, ThrowOnError> => (options.client ?? client).post<AutomationsCreateTemplateResponses, AutomationsCreateTemplateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/templates',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete a workspace automation template
- *
- * Deletes a custom workspace automation template. Returns `409 BuiltInTemplateImmutable` for built-in templates. Needs automations:manage.
- */
-export const automationsRemoveTemplate = <ThrowOnError extends boolean = false>(options: Options<AutomationsRemoveTemplateData, ThrowOnError>): RequestResult<AutomationsRemoveTemplateResponses, AutomationsRemoveTemplateErrors, ThrowOnError> => (options.client ?? client).delete<AutomationsRemoveTemplateResponses, AutomationsRemoveTemplateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/templates/{templateId}',
-    ...options
-});
-
-/**
- * Get an automation template
- *
- * Returns a single built-in or workspace-owned automation template. Needs automations:read.
- */
-export const automationsGetTemplate = <ThrowOnError extends boolean = false>(options: Options<AutomationsGetTemplateData, ThrowOnError>): RequestResult<AutomationsGetTemplateResponses, AutomationsGetTemplateErrors, ThrowOnError> => (options.client ?? client).get<AutomationsGetTemplateResponses, AutomationsGetTemplateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/templates/{templateId}',
-    ...options
-});
-
-/**
- * Update a workspace automation template
- *
- * Updates a custom workspace automation template. Returns `409 BuiltInTemplateImmutable` for built-in Peal templates. Needs automations:manage.
- */
-export const automationsUpdateTemplate = <ThrowOnError extends boolean = false>(options: Options<AutomationsUpdateTemplateData, ThrowOnError>): RequestResult<AutomationsUpdateTemplateResponses, AutomationsUpdateTemplateErrors, ThrowOnError> => (options.client ?? client).patch<AutomationsUpdateTemplateResponses, AutomationsUpdateTemplateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/templates/{templateId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Install a template across one or more targets
- *
- * Instantiates a built-in or workspace template across 1–25 targets with per-target `overrides`. Returns `201 Created` when all targets succeed or `207 Multi-Status` when one or more targets fail validation. Needs automations:manage.
- */
-export const automationsInstallTemplate = <ThrowOnError extends boolean = false>(options: Options<AutomationsInstallTemplateData, ThrowOnError>): RequestResult<AutomationsInstallTemplateResponses, AutomationsInstallTemplateErrors, ThrowOnError> => (options.client ?? client).post<AutomationsInstallTemplateResponses, AutomationsInstallTemplateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/templates/{templateId}/install',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Get automation safety controls
- *
- * Returns workspace global kill switch (`paused`), billing allowance pause status, default daily budget raise limit, and per-ad-account kill switches and raise caps. Needs automations:read.
- */
-export const automationsControls = <ThrowOnError extends boolean = false>(options?: Options<AutomationsControlsData, ThrowOnError>): RequestResult<AutomationsControlsResponses, AutomationsControlsErrors, ThrowOnError> => (options?.client ?? client).get<AutomationsControlsResponses, AutomationsControlsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/controls',
-    ...options
-});
-
-/**
- * Update global automation safety controls
- *
- * Toggles the workspace-wide automation kill switch (`paused`) or updates `defaultDailyRaiseLimitPercent`. Needs automations:controls.
- */
-export const automationsUpdateControls = <ThrowOnError extends boolean = false>(options: Options<AutomationsUpdateControlsData, ThrowOnError>): RequestResult<AutomationsUpdateControlsResponses, AutomationsUpdateControlsErrors, ThrowOnError> => (options.client ?? client).patch<AutomationsUpdateControlsResponses, AutomationsUpdateControlsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/controls',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Update per-ad-account automation controls
- *
- * Toggles an ad account's automation kill switch (`paused`) or sets its `dailyRaiseLimitPercent` / `dailyRaiseLimitAmount`. Needs automations:controls.
- */
-export const automationsUpdateAdAccountControls = <ThrowOnError extends boolean = false>(options: Options<AutomationsUpdateAdAccountControlsData, ThrowOnError>): RequestResult<AutomationsUpdateAdAccountControlsResponses, AutomationsUpdateAdAccountControlsErrors, ThrowOnError> => (options.client ?? client).patch<AutomationsUpdateAdAccountControlsResponses, AutomationsUpdateAdAccountControlsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/controls/ad-accounts',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Backtest an ad rule specification
- *
- * Dry-runs an ad rule definition over 30–90 days of historical insights without mutating any ad account. Needs automations:read.
- */
-export const automationsBacktestSpec = <ThrowOnError extends boolean = false>(options: Options<AutomationsBacktestSpecData, ThrowOnError>): RequestResult<AutomationsBacktestSpecResponses, AutomationsBacktestSpecErrors, ThrowOnError> => (options.client ?? client).post<AutomationsBacktestSpecResponses, AutomationsBacktestSpecErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/backtest',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Get the automations catalog
- *
- * Lists every supported trigger, schedule interval, notification channel, condition operator, fact path, and step schema. Needs automations:read.
- */
-export const automationsCatalog = <ThrowOnError extends boolean = false>(options?: Options<AutomationsCatalogData, ThrowOnError>): RequestResult<AutomationsCatalogResponses, AutomationsCatalogErrors, ThrowOnError> => (options?.client ?? client).get<AutomationsCatalogResponses, AutomationsCatalogErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/catalog',
-    ...options
-});
-
-/**
- * List automation actions
- *
- * Lists executed automation step actions across the workspace, optionally filtered by `automationId`. Needs automations:read.
- */
-export const automationsActions = <ThrowOnError extends boolean = false>(options?: Options<AutomationsActionsData, ThrowOnError>): RequestResult<AutomationsActionsResponses, AutomationsActionsErrors, ThrowOnError> => (options?.client ?? client).get<AutomationsActionsResponses, AutomationsActionsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/actions',
-    ...options
-});
-
-/**
- * Preview an automation definition
- *
- * Validates and dry-runs an automation specification against provided or synthetic facts without mutating external state. Needs automations:read.
- */
-export const automationsPreviewSpec = <ThrowOnError extends boolean = false>(options: Options<AutomationsPreviewSpecData, ThrowOnError>): RequestResult<AutomationsPreviewSpecResponses, AutomationsPreviewSpecErrors, ThrowOnError> => (options.client ?? client).post<AutomationsPreviewSpecResponses, AutomationsPreviewSpecErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/preview',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List automations
- *
- * Lists all automations in the workspace (filterable by `kind` and `status`), newest first. Needs automations:read.
- */
-export const automationsList = <ThrowOnError extends boolean = false>(options?: Options<AutomationsListData, ThrowOnError>): RequestResult<AutomationsListResponses, AutomationsListErrors, ThrowOnError> => (options?.client ?? client).get<AutomationsListResponses, AutomationsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations',
-    ...options
-});
-
-/**
- * Create an automation
- *
- * Creates an event or scheduled automation rule in the workspace. Starts as draft unless `activate: true`. Needs automations:manage.
- */
-export const automationsCreate = <ThrowOnError extends boolean = false>(options: Options<AutomationsCreateData, ThrowOnError>): RequestResult<AutomationsCreateResponses, AutomationsCreateErrors, ThrowOnError> => (options.client ?? client).post<AutomationsCreateResponses, AutomationsCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete an automation
- *
- * Permanently deletes an automation rule from the workspace. Needs automations:manage.
- */
-export const automationsRemove = <ThrowOnError extends boolean = false>(options: Options<AutomationsRemoveData, ThrowOnError>): RequestResult<AutomationsRemoveResponses, AutomationsRemoveErrors, ThrowOnError> => (options.client ?? client).delete<AutomationsRemoveResponses, AutomationsRemoveErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/{automationId}',
-    ...options
-});
-
-/**
- * Get an automation
- *
- * Returns one automation rule, its current `version`, lifecycle status, and specification. Needs automations:read.
- */
-export const automationsGet = <ThrowOnError extends boolean = false>(options: Options<AutomationsGetData, ThrowOnError>): RequestResult<AutomationsGetResponses, AutomationsGetErrors, ThrowOnError> => (options.client ?? client).get<AutomationsGetResponses, AutomationsGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/{automationId}',
-    ...options
-});
-
-/**
- * Update an automation
- *
- * Updates an automation's configuration, enforcing optimistic concurrency when `If-Match` is sent. Needs automations:manage.
- */
-export const automationsUpdate = <ThrowOnError extends boolean = false>(options: Options<AutomationsUpdateData, ThrowOnError>): RequestResult<AutomationsUpdateResponses, AutomationsUpdateErrors, ThrowOnError> => (options.client ?? client).patch<AutomationsUpdateResponses, AutomationsUpdateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/{automationId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Activate an automation
- *
- * Activates a draft or paused automation rule. Needs automations:manage.
- */
-export const automationsActivate = <ThrowOnError extends boolean = false>(options: Options<AutomationsActivateData, ThrowOnError>): RequestResult<AutomationsActivateResponses, AutomationsActivateErrors, ThrowOnError> => (options.client ?? client).post<AutomationsActivateResponses, AutomationsActivateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/{automationId}/activate',
-    ...options
-});
-
-/**
- * Pause an automation
- *
- * Pauses an active automation rule without deleting it. Needs automations:manage.
- */
-export const automationsPause = <ThrowOnError extends boolean = false>(options: Options<AutomationsPauseData, ThrowOnError>): RequestResult<AutomationsPauseResponses, AutomationsPauseErrors, ThrowOnError> => (options.client ?? client).post<AutomationsPauseResponses, AutomationsPauseErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/{automationId}/pause',
-    ...options
-});
-
-/**
- * List automation runs
- *
- * Lists execution runs of one automation rule, newest first. Needs automations:read.
- */
-export const automationsListRuns = <ThrowOnError extends boolean = false>(options: Options<AutomationsListRunsData, ThrowOnError>): RequestResult<AutomationsListRunsResponses, AutomationsListRunsErrors, ThrowOnError> => (options.client ?? client).get<AutomationsListRunsResponses, AutomationsListRunsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/{automationId}/runs',
-    ...options
-});
-
-/**
- * Get an automation run
- *
- * Returns details and step outcomes for a single automation run (zero PII). Needs automations:read.
- */
-export const automationsGetRun = <ThrowOnError extends boolean = false>(options: Options<AutomationsGetRunData, ThrowOnError>): RequestResult<AutomationsGetRunResponses, AutomationsGetRunErrors, ThrowOnError> => (options.client ?? client).get<AutomationsGetRunResponses, AutomationsGetRunErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/{automationId}/runs/{runId}',
-    ...options
-});
-
-/**
- * List automation checks
- *
- * Lists condition and schedule check evaluations for one automation rule, newest first. Needs automations:read.
- */
-export const automationsListChecks = <ThrowOnError extends boolean = false>(options: Options<AutomationsListChecksData, ThrowOnError>): RequestResult<AutomationsListChecksResponses, AutomationsListChecksErrors, ThrowOnError> => (options.client ?? client).get<AutomationsListChecksResponses, AutomationsListChecksErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/{automationId}/checks',
-    ...options
-});
-
-/**
- * Get a test sample payload
- *
- * Returns a recent anonymized or synthetic sample fact payload matching the automation's trigger. Needs automations:read.
- */
-export const automationsTestSample = <ThrowOnError extends boolean = false>(options: Options<AutomationsTestSampleData, ThrowOnError>): RequestResult<AutomationsTestSampleResponses, AutomationsTestSampleErrors, ThrowOnError> => (options.client ?? client).get<AutomationsTestSampleResponses, AutomationsTestSampleErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/{automationId}/test/sample',
-    ...options
-});
-
-/**
- * Test an automation
- *
- * Dry-runs an existing automation against a supplied or sample payload without executing external mutations. Needs automations:read.
- */
-export const automationsTest = <ThrowOnError extends boolean = false>(options: Options<AutomationsTestData, ThrowOnError>): RequestResult<AutomationsTestResponses, AutomationsTestErrors, ThrowOnError> => (options.client ?? client).post<AutomationsTestResponses, AutomationsTestErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/{automationId}/test',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Preview an existing automation
- *
- * Simulates what steps an existing automation would execute against provided or sample facts. Needs automations:read.
- */
-export const automationsPreview = <ThrowOnError extends boolean = false>(options: Options<AutomationsPreviewData, ThrowOnError>): RequestResult<AutomationsPreviewResponses, AutomationsPreviewErrors, ThrowOnError> => (options.client ?? client).post<AutomationsPreviewResponses, AutomationsPreviewErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/{automationId}/preview',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Backtest an existing ad rule
- *
- * Replays a saved automated ad rule over 30–90 days of historical insights without mutating any ad account. Needs automations:read.
- */
-export const automationsBacktest = <ThrowOnError extends boolean = false>(options: Options<AutomationsBacktestData, ThrowOnError>): RequestResult<AutomationsBacktestResponses, AutomationsBacktestErrors, ThrowOnError> => (options.client ?? client).post<AutomationsBacktestResponses, AutomationsBacktestErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/{automationId}/backtest',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List automation approval requests
- *
- * Lists human-in-the-loop approval requests created by `approval.request` steps on this automation, newest first. Needs automations:read.
- */
-export const automationsListApprovals = <ThrowOnError extends boolean = false>(options: Options<AutomationsListApprovalsData, ThrowOnError>): RequestResult<AutomationsListApprovalsResponses, AutomationsListApprovalsErrors, ThrowOnError> => (options.client ?? client).get<AutomationsListApprovalsResponses, AutomationsListApprovalsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/{automationId}/approvals',
-    ...options
-});
-
-/**
- * Get an automation approval request
- *
- * Returns a single human-in-the-loop approval request. Needs automations:read.
- */
-export const automationsGetApproval = <ThrowOnError extends boolean = false>(options: Options<AutomationsGetApprovalData, ThrowOnError>): RequestResult<AutomationsGetApprovalResponses, AutomationsGetApprovalErrors, ThrowOnError> => (options.client ?? client).get<AutomationsGetApprovalResponses, AutomationsGetApprovalErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/{automationId}/approvals/{approvalId}',
-    ...options
-});
-
-/**
- * Approve a pending automation request
- *
- * Approves a pending `approval.request` step and immediately resumes execution of the run's remaining steps. Needs automations:approve.
- */
-export const automationsApproveRequest = <ThrowOnError extends boolean = false>(options: Options<AutomationsApproveRequestData, ThrowOnError>): RequestResult<AutomationsApproveRequestResponses, AutomationsApproveRequestErrors, ThrowOnError> => (options.client ?? client).post<AutomationsApproveRequestResponses, AutomationsApproveRequestErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/{automationId}/approvals/{approvalId}/approve',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Reject a pending automation request
- *
- * Rejects a pending `approval.request` step and marks the paused run as skipped (`approval_rejected`). Needs automations:approve.
- */
-export const automationsRejectRequest = <ThrowOnError extends boolean = false>(options: Options<AutomationsRejectRequestData, ThrowOnError>): RequestResult<AutomationsRejectRequestResponses, AutomationsRejectRequestErrors, ThrowOnError> => (options.client ?? client).post<AutomationsRejectRequestResponses, AutomationsRejectRequestErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/automations/{automationId}/approvals/{approvalId}/reject',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List drip sequences
- *
- * Returns timed contact drip sequences in the workspace, newest first. Also surfaced under `GET /api/v1/automations?kind=sequence`. Needs automations:read.
- */
-export const sequencesList = <ThrowOnError extends boolean = false>(options?: Options<SequencesListData, ThrowOnError>): RequestResult<SequencesListResponses, SequencesListErrors, ThrowOnError> => (options?.client ?? client).get<SequencesListResponses, SequencesListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/sequences',
-    ...options
-});
-
-/**
- * Create a drip sequence
- *
- * Creates a timed contact drip sequence with `after` offsets (`0m`, `1d`, ...), stop conditions (`reply`), and optional WhatsApp approved templates. Always rejects `HUMAN_AGENT` tags. Needs automations:manage.
- */
-export const sequencesCreate = <ThrowOnError extends boolean = false>(options: Options<SequencesCreateData, ThrowOnError>): RequestResult<SequencesCreateResponses, SequencesCreateErrors, ThrowOnError> => (options.client ?? client).post<SequencesCreateResponses, SequencesCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/sequences',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete a drip sequence
- *
- * Deletes a drip sequence from the workspace. Needs automations:manage.
- */
-export const sequencesRemove = <ThrowOnError extends boolean = false>(options: Options<SequencesRemoveData, ThrowOnError>): RequestResult<SequencesRemoveResponses, SequencesRemoveErrors, ThrowOnError> => (options.client ?? client).delete<SequencesRemoveResponses, SequencesRemoveErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/sequences/{sequenceId}',
-    ...options
-});
-
-/**
- * Get a drip sequence
- *
- * Returns a single drip sequence's steps, stop conditions, status, and version. Needs automations:read.
- */
-export const sequencesGet = <ThrowOnError extends boolean = false>(options: Options<SequencesGetData, ThrowOnError>): RequestResult<SequencesGetResponses, SequencesGetErrors, ThrowOnError> => (options.client ?? client).get<SequencesGetResponses, SequencesGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/sequences/{sequenceId}',
-    ...options
-});
-
-/**
- * Update a drip sequence
- *
- * Updates a drip sequence's timed steps and stop conditions. Supports optimistic concurrency via `If-Match`. Needs automations:manage.
- */
-export const sequencesUpdate = <ThrowOnError extends boolean = false>(options: Options<SequencesUpdateData, ThrowOnError>): RequestResult<SequencesUpdateResponses, SequencesUpdateErrors, ThrowOnError> => (options.client ?? client).patch<SequencesUpdateResponses, SequencesUpdateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/sequences/{sequenceId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Activate a drip sequence
- *
- * Activates a draft or paused drip sequence so contacts can be enrolled and timed steps execute. Needs automations:manage.
- */
-export const sequencesActivate = <ThrowOnError extends boolean = false>(options: Options<SequencesActivateData, ThrowOnError>): RequestResult<SequencesActivateResponses, SequencesActivateErrors, ThrowOnError> => (options.client ?? client).post<SequencesActivateResponses, SequencesActivateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/sequences/{sequenceId}/activate',
-    ...options
-});
-
-/**
- * Pause a drip sequence
- *
- * Pauses an active drip sequence without deleting existing enrollments. Needs automations:manage.
- */
-export const sequencesPause = <ThrowOnError extends boolean = false>(options: Options<SequencesPauseData, ThrowOnError>): RequestResult<SequencesPauseResponses, SequencesPauseErrors, ThrowOnError> => (options.client ?? client).post<SequencesPauseResponses, SequencesPauseErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/sequences/{sequenceId}/pause',
-    ...options
-});
-
-/**
- * Enroll a contact in a drip sequence
- *
- * Enrolls a contact into an active drip sequence (idempotent if already actively enrolled). Schedules step 0 according to its `after` offset. Needs automations:manage.
- */
-export const sequencesEnroll = <ThrowOnError extends boolean = false>(options: Options<SequencesEnrollData, ThrowOnError>): RequestResult<SequencesEnrollResponses, SequencesEnrollErrors, ThrowOnError> => (options.client ?? client).post<SequencesEnrollResponses, SequencesEnrollErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/sequences/{sequenceId}/enroll',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Unenroll a contact from a drip sequence
- *
- * Stops an active contact enrollment so no further timed steps are sent. Needs automations:manage.
- */
-export const sequencesUnenroll = <ThrowOnError extends boolean = false>(options: Options<SequencesUnenrollData, ThrowOnError>): RequestResult<SequencesUnenrollResponses, SequencesUnenrollErrors, ThrowOnError> => (options.client ?? client).delete<SequencesUnenrollResponses, SequencesUnenrollErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/sequences/{sequenceId}/enroll/{contactId}',
-    ...options
-});
-
-/**
- * List sequence enrollments
- *
- * Returns contacts enrolled in this drip sequence, filterable by enrollment status. Needs automations:read.
- */
-export const sequencesListEnrollments = <ThrowOnError extends boolean = false>(options: Options<SequencesListEnrollmentsData, ThrowOnError>): RequestResult<SequencesListEnrollmentsResponses, SequencesListEnrollmentsErrors, ThrowOnError> => (options.client ?? client).get<SequencesListEnrollmentsResponses, SequencesListEnrollmentsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/sequences/{sequenceId}/enrollments',
-    ...options
-});
-
-/**
- * List chat workflows
- *
- * Returns chat workflow graphs in the workspace, newest first. Also surfaced under `GET /api/v1/automations?kind=workflow`. Needs automations:read.
- */
-export const workflowsList = <ThrowOnError extends boolean = false>(options?: Options<WorkflowsListData, ThrowOnError>): RequestResult<WorkflowsListResponses, WorkflowsListErrors, ThrowOnError> => (options?.client ?? client).get<WorkflowsListResponses, WorkflowsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/workflows',
-    ...options
-});
-
-/**
- * Create a chat workflow
- *
- * Creates a statically validated directed chat workflow graph (unique node/edge IDs, single trigger, full reachability, and platform-specific compliance guards). Needs automations:manage.
- */
-export const workflowsCreate = <ThrowOnError extends boolean = false>(options: Options<WorkflowsCreateData, ThrowOnError>): RequestResult<WorkflowsCreateResponses, WorkflowsCreateErrors, ThrowOnError> => (options.client ?? client).post<WorkflowsCreateResponses, WorkflowsCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/workflows',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete a chat workflow
- *
- * Deletes a chat workflow from the workspace. Needs automations:manage.
- */
-export const workflowsRemove = <ThrowOnError extends boolean = false>(options: Options<WorkflowsRemoveData, ThrowOnError>): RequestResult<WorkflowsRemoveResponses, WorkflowsRemoveErrors, ThrowOnError> => (options.client ?? client).delete<WorkflowsRemoveResponses, WorkflowsRemoveErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/workflows/{workflowId}',
-    ...options
-});
-
-/**
- * Get a chat workflow
- *
- * Returns a single chat workflow's graph, trigger config, lifecycle status, and current version. Needs automations:read.
- */
-export const workflowsGet = <ThrowOnError extends boolean = false>(options: Options<WorkflowsGetData, ThrowOnError>): RequestResult<WorkflowsGetResponses, WorkflowsGetErrors, ThrowOnError> => (options.client ?? client).get<WorkflowsGetResponses, WorkflowsGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/workflows/{workflowId}',
-    ...options
-});
-
-/**
- * Update a chat workflow graph
- *
- * Updates a `draft` or `paused` chat workflow graph, snapshots a new immutable version, and supports `If-Match` concurrency. Returns `409 WorkflowActiveEditRefused` while active. Needs automations:manage.
- */
-export const workflowsUpdate = <ThrowOnError extends boolean = false>(options: Options<WorkflowsUpdateData, ThrowOnError>): RequestResult<WorkflowsUpdateResponses, WorkflowsUpdateErrors, ThrowOnError> => (options.client ?? client).patch<WorkflowsUpdateResponses, WorkflowsUpdateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/workflows/{workflowId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Activate a chat workflow
- *
- * Activates a draft or paused chat workflow so matching triggers execute its graph. Needs automations:manage.
- */
-export const workflowsActivate = <ThrowOnError extends boolean = false>(options: Options<WorkflowsActivateData, ThrowOnError>): RequestResult<WorkflowsActivateResponses, WorkflowsActivateErrors, ThrowOnError> => (options.client ?? client).post<WorkflowsActivateResponses, WorkflowsActivateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/workflows/{workflowId}/activate',
-    ...options
-});
-
-/**
- * Pause a chat workflow
- *
- * Pauses an active chat workflow (required before editing its graph or restoring an earlier version). Needs automations:manage.
- */
-export const workflowsPause = <ThrowOnError extends boolean = false>(options: Options<WorkflowsPauseData, ThrowOnError>): RequestResult<WorkflowsPauseResponses, WorkflowsPauseErrors, ThrowOnError> => (options.client ?? client).post<WorkflowsPauseResponses, WorkflowsPauseErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/workflows/{workflowId}/pause',
-    ...options
-});
-
-/**
- * Duplicate a chat workflow
- *
- * Creates a new `draft` copy of an existing chat workflow graph with version 1. Needs automations:manage.
- */
-export const workflowsDuplicate = <ThrowOnError extends boolean = false>(options: Options<WorkflowsDuplicateData, ThrowOnError>): RequestResult<WorkflowsDuplicateResponses, WorkflowsDuplicateErrors, ThrowOnError> => (options.client ?? client).post<WorkflowsDuplicateResponses, WorkflowsDuplicateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/workflows/{workflowId}/duplicate',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List workflow versions
- *
- * Returns all immutable version snapshots recorded for this chat workflow. Needs automations:read.
- */
-export const workflowsListVersions = <ThrowOnError extends boolean = false>(options: Options<WorkflowsListVersionsData, ThrowOnError>): RequestResult<WorkflowsListVersionsResponses, WorkflowsListVersionsErrors, ThrowOnError> => (options.client ?? client).get<WorkflowsListVersionsResponses, WorkflowsListVersionsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/workflows/{workflowId}/versions',
-    ...options
-});
-
-/**
- * Get a specific workflow version
- *
- * Returns a single historical version snapshot of this chat workflow. Needs automations:read.
- */
-export const workflowsGetVersion = <ThrowOnError extends boolean = false>(options: Options<WorkflowsGetVersionData, ThrowOnError>): RequestResult<WorkflowsGetVersionResponses, WorkflowsGetVersionErrors, ThrowOnError> => (options.client ?? client).get<WorkflowsGetVersionResponses, WorkflowsGetVersionErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/workflows/{workflowId}/versions/{version}',
-    ...options
-});
-
-/**
- * Restore a historical workflow version
- *
- * Restores a `draft` or `paused` chat workflow to an earlier version snapshot, creating a new latest version. Needs automations:manage.
- */
-export const workflowsRestoreVersion = <ThrowOnError extends boolean = false>(options: Options<WorkflowsRestoreVersionData, ThrowOnError>): RequestResult<WorkflowsRestoreVersionResponses, WorkflowsRestoreVersionErrors, ThrowOnError> => (options.client ?? client).post<WorkflowsRestoreVersionResponses, WorkflowsRestoreVersionErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/workflows/{workflowId}/versions/{version}/restore',
-    ...options
-});
-
-/**
- * List workflow executions
- *
- * Lists executions (live and test runs) of a chat workflow, newest first. Needs automations:read.
- */
-export const workflowsListExecutions = <ThrowOnError extends boolean = false>(options: Options<WorkflowsListExecutionsData, ThrowOnError>): RequestResult<WorkflowsListExecutionsResponses, WorkflowsListExecutionsErrors, ThrowOnError> => (options.client ?? client).get<WorkflowsListExecutionsResponses, WorkflowsListExecutionsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/workflows/{workflowId}/executions',
-    ...options
-});
-
-/**
- * Run a manual test execution
- *
- * Dry-runs a chat workflow graph with supplied sample variables without sending external messages or mutating CRM records, recording a full node event timeline. Needs automations:manage.
- */
-export const workflowsRunTest = <ThrowOnError extends boolean = false>(options: Options<WorkflowsRunTestData, ThrowOnError>): RequestResult<WorkflowsRunTestResponses, WorkflowsRunTestErrors, ThrowOnError> => (options.client ?? client).post<WorkflowsRunTestResponses, WorkflowsRunTestErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/workflows/{workflowId}/executions',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Trigger a workflow via API
- *
- * Starts a live execution of a chat workflow (intended for `api_call` workflows), metering under `automationRuns` and emitting `workflow.run.*` webhooks. Needs automations:manage.
- */
-export const workflowsTrigger = <ThrowOnError extends boolean = false>(options: Options<WorkflowsTriggerData, ThrowOnError>): RequestResult<WorkflowsTriggerResponses, WorkflowsTriggerErrors, ThrowOnError> => (options.client ?? client).post<WorkflowsTriggerResponses, WorkflowsTriggerErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/workflows/{workflowId}/trigger',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Get workflow execution event timeline
- *
- * Returns the chronological node-by-node execution timeline for a workflow run. Needs automations:read.
- */
-export const workflowsListExecutionEvents = <ThrowOnError extends boolean = false>(options: Options<WorkflowsListExecutionEventsData, ThrowOnError>): RequestResult<WorkflowsListExecutionEventsResponses, WorkflowsListExecutionEventsErrors, ThrowOnError> => (options.client ?? client).get<WorkflowsListExecutionEventsResponses, WorkflowsListExecutionEventsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/workflows/{workflowId}/executions/{executionId}/events',
-    ...options
-});
-
-/**
- * List automated ad rules
- *
- * Lists scheduled automated ad rules in the workspace, newest first. Also surfaced under `GET /api/v1/automations?kind=ad_rule`. Needs automations:read.
- */
-export const adRulesList = <ThrowOnError extends boolean = false>(options?: Options<AdRulesListData, ThrowOnError>): RequestResult<AdRulesListResponses, AdRulesListErrors, ThrowOnError> => (options?.client ?? client).get<AdRulesListResponses, AdRulesListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/rules',
-    ...options
-});
-
-/**
- * Create an automated ad rule
- *
- * Creates a scheduled automated ad rule targeting campaigns, ad sets, or ads over a lookback window (`1d`–`30d`). Honors ad spend ceilings, kill switches, and `dailyRaiseLimit`. Needs automations:manage.
- */
-export const adRulesCreate = <ThrowOnError extends boolean = false>(options: Options<AdRulesCreateData, ThrowOnError>): RequestResult<AdRulesCreateResponses, AdRulesCreateErrors, ThrowOnError> => (options.client ?? client).post<AdRulesCreateResponses, AdRulesCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/rules',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List automated ad rule activity
- *
- * Returns applied, blocked, failed, and undone actions taken by automated ad rules, including `previousState` snapshots for undo. Needs automations:read.
- */
-export const adRulesListActivity = <ThrowOnError extends boolean = false>(options?: Options<AdRulesListActivityData, ThrowOnError>): RequestResult<AdRulesListActivityResponses, AdRulesListActivityErrors, ThrowOnError> => (options?.client ?? client).get<AdRulesListActivityResponses, AdRulesListActivityErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/rules/activity',
-    ...options
-});
-
-/**
- * Undo an automated ad rule action
- *
- * Reverts a prior automated `pause`, `resume`, or `rebudget` action back to its recorded `previousState`. Needs automations:manage.
- */
-export const adRulesUndoActivity = <ThrowOnError extends boolean = false>(options: Options<AdRulesUndoActivityData, ThrowOnError>): RequestResult<AdRulesUndoActivityResponses, AdRulesUndoActivityErrors, ThrowOnError> => (options.client ?? client).post<AdRulesUndoActivityResponses, AdRulesUndoActivityErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/rules/activity/{activityId}/undo',
-    ...options
-});
-
-/**
- * Delete an automated ad rule
- *
- * Deletes an automated ad rule from the workspace. Needs automations:manage.
- */
-export const adRulesRemove = <ThrowOnError extends boolean = false>(options: Options<AdRulesRemoveData, ThrowOnError>): RequestResult<AdRulesRemoveResponses, AdRulesRemoveErrors, ThrowOnError> => (options.client ?? client).delete<AdRulesRemoveResponses, AdRulesRemoveErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/rules/{ruleId}',
-    ...options
-});
-
-/**
- * Get an automated ad rule
- *
- * Returns a single automated ad rule's configuration and status. Needs automations:read.
- */
-export const adRulesGet = <ThrowOnError extends boolean = false>(options: Options<AdRulesGetData, ThrowOnError>): RequestResult<AdRulesGetResponses, AdRulesGetErrors, ThrowOnError> => (options.client ?? client).get<AdRulesGetResponses, AdRulesGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/rules/{ruleId}',
-    ...options
-});
-
-/**
- * Update an automated ad rule
- *
- * Updates an automated ad rule with optional `If-Match` optimistic concurrency. Needs automations:manage.
- */
-export const adRulesUpdate = <ThrowOnError extends boolean = false>(options: Options<AdRulesUpdateData, ThrowOnError>): RequestResult<AdRulesUpdateResponses, AdRulesUpdateErrors, ThrowOnError> => (options.client ?? client).patch<AdRulesUpdateResponses, AdRulesUpdateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/rules/{ruleId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Activate an automated ad rule
- *
- * Activates a draft or paused automated ad rule. Needs automations:manage.
- */
-export const adRulesActivate = <ThrowOnError extends boolean = false>(options: Options<AdRulesActivateData, ThrowOnError>): RequestResult<AdRulesActivateResponses, AdRulesActivateErrors, ThrowOnError> => (options.client ?? client).post<AdRulesActivateResponses, AdRulesActivateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/rules/{ruleId}/activate',
-    ...options
-});
-
-/**
- * Pause an automated ad rule
- *
- * Pauses an active automated ad rule. Needs automations:manage.
- */
-export const adRulesPause = <ThrowOnError extends boolean = false>(options: Options<AdRulesPauseData, ThrowOnError>): RequestResult<AdRulesPauseResponses, AdRulesPauseErrors, ThrowOnError> => (options.client ?? client).post<AdRulesPauseResponses, AdRulesPauseErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/ads/rules/{ruleId}/pause',
-    ...options
-});
-
-/**
- * List the workspace's audit logs
- *
- * Lists the workspace's audit logs, newest first, 30 a page unless `limit` (at most 100) says otherwise: every command a member sent through the public API, the command line or MCP, who sent it, through which surface, the action, what it acted on and how it ended. Reads are not kept. `action` keeps one action (`shortLinks.chooseDefault`), `actor` what one member or one API key did. Pass the page's `nextCursor` as `cursor` for the next one. An audit log is kept 90 days. Needs audit-logs:read, which owners hold.
- */
-export const auditLogsList = <ThrowOnError extends boolean = false>(options?: Options<AuditLogsListData, ThrowOnError>): RequestResult<AuditLogsListResponses, AuditLogsListErrors, ThrowOnError> => (options?.client ?? client).get<AuditLogsListResponses, AuditLogsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/audit-logs',
-    ...options
-});
-
-/**
- * List the event types
- *
- * Lists every event type an endpoint can subscribe to, each with when Peal sends it, in one page. New types are added over time; none is renamed or removed. Needs a credential of the workspace, and no permission.
- */
-export const webhooksEventTypes = <ThrowOnError extends boolean = false>(options?: Options<WebhooksEventTypesData, ThrowOnError>): RequestResult<WebhooksEventTypesResponses, WebhooksEventTypesErrors, ThrowOnError> => (options?.client ?? client).get<WebhooksEventTypesResponses, WebhooksEventTypesErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/webhooks/event-types',
-    ...options
-});
-
-/**
- * List the webhook endpoints
- *
- * Lists the workspace's webhook endpoints (10 at most), by id, 50 a page unless `limit` says otherwise. Never a secret or a header's value. Needs webhooks:read.
- */
-export const webhooksList = <ThrowOnError extends boolean = false>(options?: Options<WebhooksListData, ThrowOnError>): RequestResult<WebhooksListResponses, WebhooksListErrors, ThrowOnError> => (options?.client ?? client).get<WebhooksListResponses, WebhooksListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/webhooks',
-    ...options
-});
-
-/**
- * Create a webhook endpoint
- *
- * Registers an endpoint that Peal sends the workspace's events of the types named, and answers it with its signing secret, shown this once. Peal checks that the address's host resolves to public addresses, now and before every delivery. A workspace has 10 endpoints at most. Under an `Idempotency-Key`, the endpoint's id is drawn from the key, which never expires for this route: sent again, the request makes nothing and is refused with `WebhookAlreadyCreated`, which names the endpoint, since its secret is never shown twice; once that endpoint is deleted, with `IdempotencyKeyReused`. Each delivery is a POST of a JSON body with three headers: `webhook-id` (the event's id), `webhook-timestamp` (the attempt's time, in seconds since the epoch) and `webhook-signature`, `v1,` and the base64 HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<raw body>`, keyed with the bytes the secret holds in base64 after `whsec_`; after a rotation, one such signature per secret still signing, separated by spaces. Needs webhooks:manage.
- */
-export const webhooksCreate = <ThrowOnError extends boolean = false>(options: Options<WebhooksCreateData, ThrowOnError>): RequestResult<WebhooksCreateResponses, WebhooksCreateErrors, ThrowOnError> => (options.client ?? client).post<WebhooksCreateResponses, WebhooksCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/webhooks',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Delete a webhook endpoint
- *
- * Deletes an endpoint and its signing secrets: nothing more is sent to it, and a delivery on its way is dropped. Its delivery log stays until it expires. Needs webhooks:manage.
- */
-export const webhooksDelete = <ThrowOnError extends boolean = false>(options: Options<WebhooksDeleteData, ThrowOnError>): RequestResult<WebhooksDeleteResponses, WebhooksDeleteErrors, ThrowOnError> => (options.client ?? client).delete<WebhooksDeleteResponses, WebhooksDeleteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/webhooks/{webhookId}',
-    ...options
-});
-
-/**
- * Get a webhook endpoint
- *
- * Answers one endpoint: its address, event types, social accounts, header names and whether it is enabled. Never its secret or a header's value. Needs webhooks:read.
- */
-export const webhooksGet = <ThrowOnError extends boolean = false>(options: Options<WebhooksGetData, ThrowOnError>): RequestResult<WebhooksGetResponses, WebhooksGetErrors, ThrowOnError> => (options.client ?? client).get<WebhooksGetResponses, WebhooksGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/webhooks/{webhookId}',
-    ...options
-});
-
-/**
- * Change a webhook endpoint
- *
- * Changes the fields sent; what is left out stays, so sending the same change again changes nothing more. A body with no field is refused (`InvalidRequest`). `enabled: true` turns a disabled endpoint back on. A new `url` on another origin, on an endpoint with headers, needs every header's value again, or `headers: []`. Needs webhooks:manage.
- */
-export const webhooksUpdate = <ThrowOnError extends boolean = false>(options: Options<WebhooksUpdateData, ThrowOnError>): RequestResult<WebhooksUpdateResponses, WebhooksUpdateErrors, ThrowOnError> => (options.client ?? client).patch<WebhooksUpdateResponses, WebhooksUpdateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/webhooks/{webhookId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Send a test event
- *
- * Sends one endpoint a test event, whatever it subscribes to or filters: `webhook.test`, or with the `type` query parameter a made-up event of that type marked `sample: true`. It is delivered and signed as any other, and shows in the delivery log. The endpoint must be enabled; the request has no body. 30 tests and resends an hour per workspace. Needs webhooks:manage.
- */
-export const webhooksTest = <ThrowOnError extends boolean = false>(options: Options<WebhooksTestData, ThrowOnError>): RequestResult<WebhooksTestResponses, WebhooksTestErrors, ThrowOnError> => (options.client ?? client).post<WebhooksTestResponses, WebhooksTestErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/webhooks/{webhookId}/test',
-    ...options
-});
-
-/**
- * Rotate a webhook endpoint's secret
- *
- * Gives an endpoint a new signing secret, shown in this answer only. The previous one still signs beside it for 24 hours, and so does each one before it still inside its own 24 hours, up to 10 secrets: each delivery carries one signature per secret until then. Each call rotates again, `Idempotency-Key` or not. Each delivery is a POST of a JSON body with three headers: `webhook-id` (the event's id), `webhook-timestamp` (the attempt's time, in seconds since the epoch) and `webhook-signature`, `v1,` and the base64 HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<raw body>`, keyed with the bytes the secret holds in base64 after `whsec_`; after a rotation, one such signature per secret still signing, separated by spaces. Needs webhooks:manage.
- */
-export const webhooksRotateSecret = <ThrowOnError extends boolean = false>(options: Options<WebhooksRotateSecretData, ThrowOnError>): RequestResult<WebhooksRotateSecretResponses, WebhooksRotateSecretErrors, ThrowOnError> => (options.client ?? client).post<WebhooksRotateSecretResponses, WebhooksRotateSecretErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/webhooks/{webhookId}/rotate-secret',
-    ...options
-});
+class HeyApiClient {
+    protected client: Client;
+    
+    constructor(args?: {
+        client?: Client;
+    }) {
+        this.client = args?.client ?? client;
+    }
+}
+
+class HeyApiRegistry<T> {
+    private readonly defaultKey = 'default';
+    
+    private readonly instances: Map<string, T> = new Map();
+    
+    get(key?: string): T {
+        const instance = this.instances.get(key ?? this.defaultKey);
+        if (!instance) {
+            throw new Error(`No SDK client found. Create one with "new Peal()" to fix this error.`);
+        }
+        return instance;
+    }
+    
+    set(value: T, key?: string): void {
+        this.instances.set(key ?? this.defaultKey, value);
+    }
+}
+
+export class Workspace extends HeyApiClient {
+    /**
+     * Get the workspace
+     *
+     * Answers the workspace the request acts in: the one its `Peal-Workspace` header names, else the API key's own. Needs member:read, which every role holds.
+     */
+    public get<ThrowOnError extends boolean = false>(options?: Options<WorkspaceGetData, ThrowOnError>): RequestResult<WorkspaceGetResponses, WorkspaceGetErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<WorkspaceGetResponses, WorkspaceGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/workspace',
+            ...options
+        });
+    }
+    
+    /**
+     * List the members
+     *
+     * Lists the workspace's members, each user id with their role. Needs member:read, which every role holds.
+     */
+    public members<ThrowOnError extends boolean = false>(options?: Options<WorkspaceMembersData, ThrowOnError>): RequestResult<WorkspaceMembersResponses, WorkspaceMembersErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<WorkspaceMembersResponses, WorkspaceMembersErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/members',
+            ...options
+        });
+    }
+}
+
+export class SocialAccounts extends HeyApiClient {
+    /**
+     * List the social accounts
+     *
+     * Lists the workspace's social accounts, by id, 50 a page unless `limit` says otherwise. Needs social-accounts:read.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<SocialAccountsListData, ThrowOnError>): RequestResult<SocialAccountsListResponses, SocialAccountsListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<SocialAccountsListResponses, SocialAccountsListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts',
+            ...options
+        });
+    }
+    
+    /**
+     * Get health of all social accounts
+     *
+     * Reports token validity, expiry, automatic renewal status, granted and missing publishing scopes, and reconnect reasons for every social account in the workspace without exposing any tokens or secrets. Needs social-accounts:read.
+     */
+    public healthSummary<ThrowOnError extends boolean = false>(options?: Options<SocialAccountsHealthSummaryData, ThrowOnError>): RequestResult<SocialAccountsHealthSummaryResponses, SocialAccountsHealthSummaryErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<SocialAccountsHealthSummaryResponses, SocialAccountsHealthSummaryErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/health',
+            ...options
+        });
+    }
+    
+    /**
+     * Disconnect a social account
+     *
+     * Disconnects a social account from the workspace: its token is deleted and it leaves the plan. Connecting the same account later makes a new social account. Needs social-accounts:connect.
+     */
+    public disconnect<ThrowOnError extends boolean = false>(options: Options<SocialAccountsDisconnectData, ThrowOnError>): RequestResult<SocialAccountsDisconnectResponses, SocialAccountsDisconnectErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<SocialAccountsDisconnectResponses, SocialAccountsDisconnectErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a social account
+     *
+     * Answers one social account: its platform, handle and picture, the name the workspace gave it, where it stands, the permissions the platform granted and when its token runs out. Never a token. Needs social-accounts:read.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<SocialAccountsGetData, ThrowOnError>): RequestResult<SocialAccountsGetResponses, SocialAccountsGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<SocialAccountsGetResponses, SocialAccountsGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Rename a social account
+     *
+     * Gives a social account the name the workspace calls it by, shown beside the platform's handle and never sent anywhere; null takes it back. Needs social-accounts:connect.
+     */
+    public rename<ThrowOnError extends boolean = false>(options: Options<SocialAccountsRenameData, ThrowOnError>): RequestResult<SocialAccountsRenameResponses, SocialAccountsRenameErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<SocialAccountsRenameResponses, SocialAccountsRenameErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Turn a social account off
+     *
+     * Turns a social account off: nothing is posted, read or warned about through it until it is turned back on, and it still counts in the plan. One already off changes nothing. Needs social-accounts:connect.
+     */
+    public disable<ThrowOnError extends boolean = false>(options: Options<SocialAccountsDisableData, ThrowOnError>): RequestResult<SocialAccountsDisableResponses, SocialAccountsDisableErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<SocialAccountsDisableResponses, SocialAccountsDisableErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}/disable',
+            ...options
+        });
+    }
+    
+    /**
+     * Turn a social account back on
+     *
+     * Turns a social account that was turned off back on. One whose token stopped working meanwhile then asks to be reconnected. Needs social-accounts:connect.
+     */
+    public enable<ThrowOnError extends boolean = false>(options: Options<SocialAccountsEnableData, ThrowOnError>): RequestResult<SocialAccountsEnableResponses, SocialAccountsEnableErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<SocialAccountsEnableResponses, SocialAccountsEnableErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}/enable',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a social account's health
+     *
+     * Reports token validity, expiry, automatic renewal status, granted and missing publishing scopes, and reconnect reason for one social account without exposing any tokens or secrets. Needs social-accounts:read.
+     */
+    public health<ThrowOnError extends boolean = false>(options: Options<SocialAccountsHealthData, ThrowOnError>): RequestResult<SocialAccountsHealthResponses, SocialAccountsHealthErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<SocialAccountsHealthResponses, SocialAccountsHealthErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}/health',
+            ...options
+        });
+    }
+    
+    /**
+     * List recent posts published on the platform
+     *
+     * Reads recent posts published directly on the connected platform account (whether published through Peal or directly on the platform), for external-post commenting, analytics, and boosting. Supported on Mastodon, Bluesky, Instagram, Facebook, Threads, YouTube, and Pinterest. Needs social-accounts:read.
+     */
+    public listPosts<ThrowOnError extends boolean = false>(options: Options<SocialAccountsListPostsData, ThrowOnError>): RequestResult<SocialAccountsListPostsResponses, SocialAccountsListPostsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<SocialAccountsListPostsResponses, SocialAccountsListPostsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}/posts',
+            ...options
+        });
+    }
+    
+    /**
+     * Clear a social account's default options
+     *
+     * Removes any default platform options saved for this social account. Clearing an account that has no saved defaults succeeds without changes. Needs post:update.
+     */
+    public clearDefaults<ThrowOnError extends boolean = false>(options: Options<SocialAccountsClearDefaultsData, ThrowOnError>): RequestResult<SocialAccountsClearDefaultsResponses, SocialAccountsClearDefaultsErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<SocialAccountsClearDefaultsResponses, SocialAccountsClearDefaultsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}/defaults',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a social account's default options
+     *
+     * Answers the default platform options saved for new posts on this social account, or `options: null` when none are saved. Needs post:read.
+     */
+    public getDefaults<ThrowOnError extends boolean = false>(options: Options<SocialAccountsGetDefaultsData, ThrowOnError>): RequestResult<SocialAccountsGetDefaultsResponses, SocialAccountsGetDefaultsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<SocialAccountsGetDefaultsResponses, SocialAccountsGetDefaultsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}/defaults',
+            ...options
+        });
+    }
+    
+    /**
+     * Set a social account's default options
+     *
+     * Saves platform-specific default options for new posts on this social account, replacing any previously saved defaults. Options must belong to the account's platform and may not reference media library files. Needs post:update.
+     */
+    public setDefaults<ThrowOnError extends boolean = false>(options: Options<SocialAccountsSetDefaultsData, ThrowOnError>): RequestResult<SocialAccountsSetDefaultsResponses, SocialAccountsSetDefaultsErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<SocialAccountsSetDefaultsResponses, SocialAccountsSetDefaultsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}/defaults',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Turn direct messages on or off for a social account
+     *
+     * Turns direct message reading and sending on (`enabled: true`) or off (`enabled: false`, immediately forgetting stored conversations) for a connected social account. Requires a human session (`messages:manage`).
+     */
+    public setMessages<ThrowOnError extends boolean = false>(options: Options<SocialAccountsSetMessagesData, ThrowOnError>): RequestResult<SocialAccountsSetMessagesResponses, SocialAccountsSetMessagesErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<SocialAccountsSetMessagesResponses, SocialAccountsSetMessagesErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}/messages',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class Lookups extends HeyApiClient {
+    /**
+     * List a social account's lookups
+     *
+     * Lists the lookups a social account has: what its platform tells about the account that a post's options refer to, such as the boards a Pinterest Pin is saved to or the categories a YouTube video is filed under. Each says the input it takes and the options it fills. Empty for a platform without lookups. Needs social-accounts:read.
+     */
+    public list<ThrowOnError extends boolean = false>(options: Options<LookupsListData, ThrowOnError>): RequestResult<LookupsListResponses, LookupsListErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<LookupsListResponses, LookupsListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}/lookups',
+            ...options
+        });
+    }
+    
+    /**
+     * Run a social account's lookup
+     *
+     * Runs one of a social account's lookups: asks the platform now, with the account's token, and answers a page of items tagged by the lookup's name. It changes nothing, on Peal or on the platform. A paged lookup names the next page in `nextCursor`, to send back as `cursor`. A name the account's platform does not have is LookupNotFound; an input the lookup does not take, LookupInputInvalid; an account turned off or to reconnect, SocialAccountCannotPost; a platform that did not answer, PlatformUnreachable, and one that asked to slow down, PlatformRateLimited. Needs post:create.
+     */
+    public run<ThrowOnError extends boolean = false>(options: Options<LookupsRunData, ThrowOnError>): RequestResult<LookupsRunResponses, LookupsRunErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<LookupsRunResponses, LookupsRunErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}/lookups/{name}',
+            ...options
+        });
+    }
+    
+    /**
+     * Read a TikTok creator's settings
+     *
+     * Reads a TikTok social account's creator from TikTok: their nickname, the audiences the account offers, the interactions they turned off and the longest video they may post, or why they cannot post now. TikTok asks a client to show them before a post. A social account that is not TikTok's is SocialAccountNotFound. Needs post:create.
+     */
+    public tiktokCreator<ThrowOnError extends boolean = false>(options: Options<LookupsTiktokCreatorData, ThrowOnError>): RequestResult<LookupsTiktokCreatorResponses, LookupsTiktokCreatorErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<LookupsTiktokCreatorResponses, LookupsTiktokCreatorErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}/tiktok-creator',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a YouTube playlist
+     *
+     * Creates a new playlist on a connected YouTube channel so videos can be filed under it. A social account that is not YouTube's is SocialAccountNotFound. Requires a YouTube token with playlist write permission (`youtube.force-ssl` or `youtube`). Needs post:create.
+     */
+    public createYouTubePlaylist<ThrowOnError extends boolean = false>(options: Options<LookupsCreateYouTubePlaylistData, ThrowOnError>): RequestResult<LookupsCreateYouTubePlaylistResponses, LookupsCreateYouTubePlaylistErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<LookupsCreateYouTubePlaylistResponses, LookupsCreateYouTubePlaylistErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}/youtube-playlists',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Create a Pinterest board
+     *
+     * Creates a new board on a connected Pinterest account so Pins can be saved to it. A social account that is not Pinterest's is SocialAccountNotFound. Needs post:create.
+     */
+    public createPinterestBoard<ThrowOnError extends boolean = false>(options: Options<LookupsCreatePinterestBoardData, ThrowOnError>): RequestResult<LookupsCreatePinterestBoardResponses, LookupsCreatePinterestBoardErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<LookupsCreatePinterestBoardResponses, LookupsCreatePinterestBoardErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}/pinterest-boards',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class Connect extends HeyApiClient {
+    /**
+     * List connectable platforms and capabilities
+     *
+     * Lists every platform configured on this server, how it signs in (`oauth` or `secret`), its login modes, and which publishing and live-change capabilities it supports. Needs social-accounts:read.
+     */
+    public platforms<ThrowOnError extends boolean = false>(options?: Options<ConnectPlatformsData, ThrowOnError>): RequestResult<ConnectPlatformsResponses, ConnectPlatformsErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<ConnectPlatformsResponses, ConnectPlatformsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connect/platforms',
+            ...options
+        });
+    }
+    
+    /**
+     * Start a programmatic OAuth connection
+     *
+     * Starts an OAuth sign-in for a platform and returns the platform authorization URL and exact `redirectUri` without requiring the Peal dashboard. Supports custom `redirectUrl`, custom `scopes`, reconnecting an existing account via `reconnectAccountId`, and bring-your-own OAuth app credentials via `oauthAppId`. Needs social-accounts:connect.
+     */
+    public start<ThrowOnError extends boolean = false>(options: Options<ConnectStartData, ThrowOnError>): RequestResult<ConnectStartResponses, ConnectStartErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<ConnectStartResponses, ConnectStartErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connect/{platform}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Complete a programmatic OAuth callback
+     *
+     * Exchanges the `state` and `code` received at your OAuth callback URL and connects the account(s) to the workspace, or returns a `choose` list when multiple pages/accounts were authorized. Needs social-accounts:connect.
+     */
+    public callback<ThrowOnError extends boolean = false>(options: Options<ConnectCallbackData, ThrowOnError>): RequestResult<ConnectCallbackResponses, ConnectCallbackErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<ConnectCallbackResponses, ConnectCallbackErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connect/{platform}/callback',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Select accounts from a multi-account OAuth sign-in
+     *
+     * Connects the platform account ids chosen from a `choose` outcome returned by `POST /api/v1/connect/{platform}/callback`. Needs social-accounts:connect.
+     */
+    public choose<ThrowOnError extends boolean = false>(options: Options<ConnectChooseData, ThrowOnError>): RequestResult<ConnectChooseResponses, ConnectChooseErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<ConnectChooseResponses, ConnectChooseErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connect/{platform}/accounts',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Connect a secret-based platform account
+     *
+     * Connects a platform that authenticates with a secret (such as a Bluesky app password, Telegram bot token, or Discord webhook URL) directly through the API. Rate-limited per workspace per hour. Needs social-accounts:connect.
+     */
+    public secret<ThrowOnError extends boolean = false>(options: Options<ConnectSecretData, ThrowOnError>): RequestResult<ConnectSecretResponses, ConnectSecretErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<ConnectSecretResponses, ConnectSecretErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connect/{platform}/secret',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class OauthApps extends HeyApiClient {
+    /**
+     * List custom OAuth applications
+     *
+     * Lists the workspace's bring-your-own OAuth applications (metadata only; client secrets are encrypted at rest and never returned). Needs social-accounts:connect.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<OauthAppsListData, ThrowOnError>): RequestResult<OauthAppsListResponses, OauthAppsListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<OauthAppsListResponses, OauthAppsListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/oauth-apps',
+            ...options
+        });
+    }
+    
+    /**
+     * Register a custom OAuth application
+     *
+     * Registers bring-your-own OAuth app credentials for multi-tenant white-label connections. The client secret is encrypted with workspace-scoped authenticated encryption and never returned. Pass the returned `id` as `oauthAppId` to `POST /api/v1/connect/{platform}`. Needs social-accounts:connect.
+     */
+    public create<ThrowOnError extends boolean = false>(options: Options<OauthAppsCreateData, ThrowOnError>): RequestResult<OauthAppsCreateResponses, OauthAppsCreateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<OauthAppsCreateResponses, OauthAppsCreateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/oauth-apps',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete a custom OAuth application
+     *
+     * Removes a custom OAuth application from the workspace. Already-connected accounts keep their current access tokens until renewal. Needs social-accounts:connect.
+     */
+    public remove<ThrowOnError extends boolean = false>(options: Options<OauthAppsRemoveData, ThrowOnError>): RequestResult<OauthAppsRemoveResponses, OauthAppsRemoveErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<OauthAppsRemoveResponses, OauthAppsRemoveErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/oauth-apps/{oauthAppId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a custom OAuth application
+     *
+     * Returns metadata for one custom OAuth application in the workspace without exposing its client secret. Needs social-accounts:connect.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<OauthAppsGetData, ThrowOnError>): RequestResult<OauthAppsGetResponses, OauthAppsGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<OauthAppsGetResponses, OauthAppsGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/oauth-apps/{oauthAppId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update a custom OAuth application
+     *
+     * Updates a custom OAuth application's name, client ID, rotated client secret, default redirect URI, or default scopes. Needs social-accounts:connect.
+     */
+    public update<ThrowOnError extends boolean = false>(options: Options<OauthAppsUpdateData, ThrowOnError>): RequestResult<OauthAppsUpdateResponses, OauthAppsUpdateErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<OauthAppsUpdateResponses, OauthAppsUpdateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/oauth-apps/{oauthAppId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class ConnectLinks extends HeyApiClient {
+    /**
+     * List the connect links
+     *
+     * Lists the workspace's connect links waiting to be used, oldest first: 100 at most, in one page. Never their address. Needs social-accounts:connect.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<ConnectLinksListData, ThrowOnError>): RequestResult<ConnectLinksListResponses, ConnectLinksListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<ConnectLinksListResponses, ConnectLinksListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connect-links',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a connect link
+     *
+     * Makes a connect link: whoever holds its address connects an account of each platform named to the workspace, or connects one social account again, without a Peal account of their own. The address is answered once. A workspace has 100 links waiting at most. Needs social-accounts:connect.
+     */
+    public create<ThrowOnError extends boolean = false>(options: Options<ConnectLinksCreateData, ThrowOnError>): RequestResult<ConnectLinksCreateResponses, ConnectLinksCreateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<ConnectLinksCreateResponses, ConnectLinksCreateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connect-links',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Revoke a connect link
+     *
+     * Takes a connect link back, so its address connects nothing more. One used up, run out or revoked already changes nothing. Needs social-accounts:connect.
+     */
+    public revoke<ThrowOnError extends boolean = false>(options: Options<ConnectLinksRevokeData, ThrowOnError>): RequestResult<ConnectLinksRevokeResponses, ConnectLinksRevokeErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<ConnectLinksRevokeResponses, ConnectLinksRevokeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connect-links/{connectLinkId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a connect link
+     *
+     * Answers where a connect link stands, the platforms it waits on and those done, and the social accounts it connected. Never its token. Needs social-accounts:connect.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<ConnectLinksGetData, ThrowOnError>): RequestResult<ConnectLinksGetResponses, ConnectLinksGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<ConnectLinksGetResponses, ConnectLinksGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connect-links/{connectLinkId}',
+            ...options
+        });
+    }
+}
+
+export class Media extends HeyApiClient {
+    /**
+     * List the media
+     *
+     * Lists the workspace's files, newest first, 30 a page unless `limit` says otherwise, of one `status` or all. A file that expired or was deleted is not listed. Needs media:read.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<MediaListData, ThrowOnError>): RequestResult<MediaListResponses, MediaListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<MediaListResponses, MediaListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/media',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a file
+     *
+     * Declares a file before sending it: its content type, its exact size, its name and its description. Answers the file, `pending`, and the signed requests that send its bytes straight to the bucket: send each as it is, then complete the upload. Needs media:upload.
+     */
+    public create<ThrowOnError extends boolean = false>(options: Options<MediaCreateData, ThrowOnError>): RequestResult<MediaCreateResponses, MediaCreateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<MediaCreateResponses, MediaCreateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/media',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Import a file from an address
+     *
+     * Fetches a file from its public HTTPS address and stores it as the workspace's, as an upload would: answers the file, `uploaded` while it is probed, then `ready`. The type is the one the address answers with; a file larger than its kind takes is refused before it is stored. Needs media:upload.
+     */
+    public import<ThrowOnError extends boolean = false>(options: Options<MediaImportData, ThrowOnError>): RequestResult<MediaImportResponses, MediaImportErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<MediaImportResponses, MediaImportErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/media/import',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete a file
+     *
+     * Deletes a file and its bytes. Refused while a post scheduled or publishing shows it; drafts that show it lose it. Needs media:delete.
+     */
+    public delete<ThrowOnError extends boolean = false>(options: Options<MediaDeleteData, ThrowOnError>): RequestResult<MediaDeleteResponses, MediaDeleteErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<MediaDeleteResponses, MediaDeleteErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/media/{mediaId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a file
+     *
+     * Answers one file: its status, type, size, name, description, what the probe read, and the posts on their way with it. Read it again after completing an upload until it is `ready`. Needs media:read.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<MediaGetData, ThrowOnError>): RequestResult<MediaGetResponses, MediaGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<MediaGetResponses, MediaGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/media/{mediaId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Describe a file
+     *
+     * Sets the text platforms attach to a file for people who cannot see it, at most 2000 characters. Empty text clears it. Needs media:upload.
+     */
+    public describe<ThrowOnError extends boolean = false>(options: Options<MediaDescribeData, ThrowOnError>): RequestResult<MediaDescribeResponses, MediaDescribeErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<MediaDescribeResponses, MediaDescribeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/media/{mediaId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Sign a file's upload again
+     *
+     * Signs fresh requests that send a pending file's bytes to the bucket, when those answered at its creation ran out. Needs media:upload.
+     */
+    public upload<ThrowOnError extends boolean = false>(options: Options<MediaUploadData, ThrowOnError>): RequestResult<MediaUploadResponses, MediaUploadErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<MediaUploadResponses, MediaUploadErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/media/{mediaId}/upload',
+            ...options
+        });
+    }
+    
+    /**
+     * Complete an upload
+     *
+     * Says the file's bytes are sent. Peal checks the bucket holds the declared size and type, then probes the file: read it until it is `ready`. Safe to send again. Needs media:upload.
+     */
+    public complete<ThrowOnError extends boolean = false>(options: Options<MediaCompleteData, ThrowOnError>): RequestResult<MediaCompleteResponses, MediaCompleteErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<MediaCompleteResponses, MediaCompleteErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/media/{mediaId}/complete',
+            ...options
+        });
+    }
+    
+    /**
+     * Prepare a file for target platforms
+     *
+     * Checks whether an uploaded file is probed and compatible with each requested platform's format, size, resolution, aspect-ratio, and duration rules, optionally waiting for in-flight probing to finish. Reports per-platform readiness and whether transcoding or resizing is required. Needs media:read.
+     */
+    public prepare<ThrowOnError extends boolean = false>(options: Options<MediaPrepareData, ThrowOnError>): RequestResult<MediaPrepareResponses, MediaPrepareErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<MediaPrepareResponses, MediaPrepareErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/media/{mediaId}/prepare',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class Posts extends HeyApiClient {
+    /**
+     * List the posts
+     *
+     * Lists the workspace's posts, newest first, 30 a page unless `limit` says otherwise, of one `status` or all. Read a post for its content and targets. Needs post:read.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<PostsListData, ThrowOnError>): RequestResult<PostsListResponses, PostsListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<PostsListResponses, PostsListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a post
+     *
+     * Writes a post for some of the workspace's social accounts, one target each. Parts may reference uploaded `media` ids or inline public HTTPS URLs (in `media` or `mediaUrls`), which Peal imports and probes transparently. With a `schedule` it gets its time at once (`now` sends it), or waits for an approval where the workspace holds posts; without, it is a draft. Pass `recycling` alongside `schedule` to start an evergreen recycling rule in the same request. Send an `Idempotency-Key`: a retry then makes one post. Needs post:create, post:schedule to give it a time or recycle, and media:upload when importing inline URLs.
+     */
+    public create<ThrowOnError extends boolean = false>(options: Options<PostsCreateData, ThrowOnError>): RequestResult<PostsCreateResponses, PostsCreateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<PostsCreateResponses, PostsCreateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Bulk import posts from CSV
+     *
+     * Imports up to 100 posts from a CSV file under an idempotency key (from `importKey` or `Idempotency-Key`). Set `dryRun: true` to validate every row and detect intra-file duplicates without creating anything. Otherwise, every row is scheduled in order and its outcome is reported at `GET /api/v1/posts/bulk-import/{importId}`. Needs post:create.
+     */
+    public bulkImport<ThrowOnError extends boolean = false>(options: Options<PostsBulkImportData, ThrowOnError>): RequestResult<PostsBulkImportResponses, PostsBulkImportErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<PostsBulkImportResponses, PostsBulkImportErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/bulk-import',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Get bulk import progress
+     *
+     * Returns the status of a CSV bulk import and the per-row outcomes recorded so far (`sent` with `postId`, or `refused` with structured rejection details). `done` is true once every row has settled. Needs post:read.
+     */
+    public getBulkImport<ThrowOnError extends boolean = false>(options: Options<PostsGetBulkImportData, ThrowOnError>): RequestResult<PostsGetBulkImportResponses, PostsGetBulkImportErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<PostsGetBulkImportResponses, PostsGetBulkImportErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/bulk-import/{importId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Delete a post
+     *
+     * Deletes a post from Peal only: what is live stays on the platforms. A post with a time is cancelled first. Needs post:delete.
+     */
+    public delete<ThrowOnError extends boolean = false>(options: Options<PostsDeleteData, ThrowOnError>): RequestResult<PostsDeleteResponses, PostsDeleteErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<PostsDeleteResponses, PostsDeleteErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a post
+     *
+     * Answers a post: what it says, its time, where it stands on each social account and what went live, and the approval it waits for. Needs post:read.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<PostsGetData, ThrowOnError>): RequestResult<PostsGetResponses, PostsGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<PostsGetResponses, PostsGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Edit a post
+     *
+     * Replaces what a draft, scheduled, or pending-approval post says and the social accounts (and optional per-target schedules) it goes to. Provide `schedule` to reschedule atomically (pass `queueId: null` to detach from a queue), `schedule: null` to unschedule back to draft, or omit `schedule` to keep the current schedule. Posts already publishing, finished, or cancelled are refused. Needs post:update, plus post:schedule when changing or keeping a schedule, and media:upload when importing inline URLs.
+     */
+    public edit<ThrowOnError extends boolean = false>(options: Options<PostsEditData, ThrowOnError>): RequestResult<PostsEditResponses, PostsEditErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<PostsEditResponses, PostsEditErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Copy a post
+     *
+     * Makes a new draft from an existing post of the workspace, keeping its content, overrides, poll, and non-dropped social accounts with their options, without its schedule, approval, or tags. Send an `Idempotency-Key` so a retry makes one copy. Needs post:read and post:create.
+     */
+    public copy<ThrowOnError extends boolean = false>(options: Options<PostsCopyData, ThrowOnError>): RequestResult<PostsCopyResponses, PostsCopyErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<PostsCopyResponses, PostsCopyErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}/copy',
+            ...options
+        });
+    }
+    
+    /**
+     * Schedule a post
+     *
+     * Gives a draft its time, or moves a post waiting for its time or for an approval: an instant, a wall-clock time, or a queue's next free time. Where the workspace holds posts, it waits for an approval instead. Needs post:schedule.
+     */
+    public schedule<ThrowOnError extends boolean = false>(options: Options<PostsScheduleData, ThrowOnError>): RequestResult<PostsScheduleResponses, PostsScheduleErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<PostsScheduleResponses, PostsScheduleErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}/schedule',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Send a post now
+     *
+     * Sends a draft, or a post waiting for its time, now. Needs post:schedule.
+     */
+    public send<ThrowOnError extends boolean = false>(options: Options<PostsSendData, ThrowOnError>): RequestResult<PostsSendResponses, PostsSendErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<PostsSendResponses, PostsSendErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}/send',
+            ...options
+        });
+    }
+    
+    /**
+     * Unschedule a post
+     *
+     * Takes a post that waits for its time, or for an approval, back to draft: nothing sends it. Needs post:schedule.
+     */
+    public unschedule<ThrowOnError extends boolean = false>(options: Options<PostsUnscheduleData, ThrowOnError>): RequestResult<PostsUnscheduleResponses, PostsUnscheduleErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<PostsUnscheduleResponses, PostsUnscheduleErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}/unschedule',
+            ...options
+        });
+    }
+    
+    /**
+     * Cancel a post
+     *
+     * Cancels a draft, a post waiting for its time or an approval, or what of a publishing post has not gone out. A call already made to a platform still ends. Needs post:schedule.
+     */
+    public cancel<ThrowOnError extends boolean = false>(options: Options<PostsCancelData, ThrowOnError>): RequestResult<PostsCancelResponses, PostsCancelErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<PostsCancelResponses, PostsCancelErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}/cancel',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a post's tags
+     *
+     * Answers a post's tags, by id. Needs post:read.
+     */
+    public tags<ThrowOnError extends boolean = false>(options: Options<PostsTagsData, ThrowOnError>): RequestResult<PostsTagsResponses, PostsTagsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<PostsTagsResponses, PostsTagsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}/tags',
+            ...options
+        });
+    }
+    
+    /**
+     * Tag a post
+     *
+     * Gives a post its tags, in place of those it had: 10 at most. An empty list takes them all off. Needs post:update.
+     */
+    public tag<ThrowOnError extends boolean = false>(options: Options<PostsTagData, ThrowOnError>): RequestResult<PostsTagResponses, PostsTagErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<PostsTagResponses, PostsTagErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}/tags',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Retry all retryable failed targets
+     *
+     * Sends every retryable failed target of a post again in one call, each in a new round from the part after its last live part. Unconfirmed targets are never retried blindly: inspect them on the platform and confirm or retry each target individually. Refuses with InvalidTransition when no target is a retryable failure. Needs post:schedule.
+     */
+    public retry<ThrowOnError extends boolean = false>(options: Options<PostsRetryData, ThrowOnError>): RequestResult<PostsRetryResponses, PostsRetryErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<PostsRetryResponses, PostsRetryErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}/retry',
+            ...options
+        });
+    }
+    
+    /**
+     * Retry a target
+     *
+     * Sends a failed or unconfirmed target again, now, from the part after the last one live. Check an unconfirmed one on the platform first: it may be live. Needs post:schedule.
+     */
+    public retryTarget<ThrowOnError extends boolean = false>(options: Options<PostsRetryTargetData, ThrowOnError>): RequestResult<PostsRetryTargetResponses, PostsRetryTargetErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<PostsRetryTargetResponses, PostsRetryTargetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}/targets/{targetId}/retry',
+            ...options
+        });
+    }
+    
+    /**
+     * Confirm a target
+     *
+     * Records what you found on the platform for an unconfirmed target: live, or not there. The post's result is revised. Needs post:schedule.
+     */
+    public confirmTarget<ThrowOnError extends boolean = false>(options: Options<PostsConfirmTargetData, ThrowOnError>): RequestResult<PostsConfirmTargetResponses, PostsConfirmTargetErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<PostsConfirmTargetResponses, PostsConfirmTargetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}/targets/{targetId}/confirm',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Take a social account off a post
+     *
+     * Takes one target off a post that waits for its time or an approval: it goes out on the others. The last one is refused: cancel the post instead. Needs post:schedule.
+     */
+    public dropTarget<ThrowOnError extends boolean = false>(options: Options<PostsDropTargetData, ThrowOnError>): RequestResult<PostsDropTargetResponses, PostsDropTargetErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<PostsDropTargetResponses, PostsDropTargetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}/targets/{targetId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Edit a live post
+     *
+     * Replaces the text of one part of a published post on one social account's platform, checked as scheduling checks it. The change goes out in the background: read the post to follow it. Needs post:publish.
+     */
+    public editLive<ThrowOnError extends boolean = false>(options: Options<PostsEditLiveData, ThrowOnError>): RequestResult<PostsEditLiveResponses, PostsEditLiveErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<PostsEditLiveResponses, PostsEditLiveErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}/targets/{targetId}/edit',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete a live post from a platform
+     *
+     * Deletes a published post from one social account's platform, every part of it, the last first. A failed removal may be asked again. Needs post:publish.
+     */
+    public unpublish<ThrowOnError extends boolean = false>(options: Options<PostsUnpublishData, ThrowOnError>): RequestResult<PostsUnpublishResponses, PostsUnpublishErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<PostsUnpublishResponses, PostsUnpublishErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}/targets/{targetId}/unpublish',
+            ...options
+        });
+    }
+    
+    /**
+     * Unpin a live post
+     *
+     * Unpins a published post on one social account's platform where supported (Mastodon, Bluesky, Telegram, Slack). Runs through the durable change journal in the background: read the post to follow it. Needs post:publish.
+     */
+    public unpinTarget<ThrowOnError extends boolean = false>(options: Options<PostsUnpinTargetData, ThrowOnError>): RequestResult<PostsUnpinTargetResponses, PostsUnpinTargetErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<PostsUnpinTargetResponses, PostsUnpinTargetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}/targets/{targetId}/pin',
+            ...options
+        });
+    }
+    
+    /**
+     * Pin a live post
+     *
+     * Pins a published post on one social account's platform where supported (Mastodon, Bluesky, Telegram, Slack). Runs through the durable change journal in the background: read the post to follow it. Platforms without pinning end the change with `notSupported`. Needs post:publish.
+     */
+    public pinTarget<ThrowOnError extends boolean = false>(options: Options<PostsPinTargetData, ThrowOnError>): RequestResult<PostsPinTargetResponses, PostsPinTargetErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<PostsPinTargetResponses, PostsPinTargetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}/targets/{targetId}/pin',
+            ...options
+        });
+    }
+    
+    /**
+     * Toggle comments on a live post
+     *
+     * Enables or disables comments on a published post where supported (Instagram, Bluesky). Runs through the durable change journal in the background: read the post to follow it. Platforms without comment toggling end the change with `notSupported`. Needs post:publish.
+     */
+    public setCommentsEnabled<ThrowOnError extends boolean = false>(options: Options<PostsSetCommentsEnabledData, ThrowOnError>): RequestResult<PostsSetCommentsEnabledResponses, PostsSetCommentsEnabledErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<PostsSetCommentsEnabledResponses, PostsSetCommentsEnabledErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}/targets/{targetId}/comments-enabled',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Update live post metadata
+     *
+     * Updates platform metadata on a published post where supported (YouTube title, description, tags, category, visibility, playlist, made-for-kids, embeddable, language; Pinterest title, description, board, board section, link). Runs through the durable change journal in the background. Needs post:publish.
+     */
+    public updateTargetMetadata<ThrowOnError extends boolean = false>(options: Options<PostsUpdateTargetMetadataData, ThrowOnError>): RequestResult<PostsUpdateTargetMetadataResponses, PostsUpdateTargetMetadataErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<PostsUpdateTargetMetadataResponses, PostsUpdateTargetMetadataErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}/targets/{targetId}/metadata',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Approve a post
+     *
+     * Approves a post that waits for an approval, naming the request and the subject hash its `approval` gave. It gets its time, or goes back to draft if its time passed meanwhile. An API key approves only what a member asked for in person. Needs post:approve.
+     */
+    public approve<ThrowOnError extends boolean = false>(options: Options<PostsApproveData, ThrowOnError>): RequestResult<PostsApproveResponses, PostsApproveErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<PostsApproveResponses, PostsApproveErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}/approve',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Send a post back for changes
+     *
+     * Sends a post that waits for an approval back to draft, naming the request and the subject hash its `approval` gave. Needs post:approve.
+     */
+    public reject<ThrowOnError extends boolean = false>(options: Options<PostsRejectData, ThrowOnError>): RequestResult<PostsRejectResponses, PostsRejectErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<PostsRejectResponses, PostsRejectErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/posts/{postId}/reject',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class Validate extends HeyApiClient {
+    /**
+     * Validate a post
+     *
+     * Checks a post with the same payload as creating a post, without creating, scheduling or claiming anything. Returns every problem at once: empty parts, unknown social accounts or media, per-target platform rule violations, schedule and queue slot status, duplicates within 23 hours, and whether it would await approval. Needs post:create.
+     */
+    public post<ThrowOnError extends boolean = false>(options: Options<ValidatePostData, ThrowOnError>): RequestResult<ValidatePostResponses, ValidatePostErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<ValidatePostResponses, ValidatePostErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/validate/post',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Measure post length per platform
+     *
+     * Computes each platform's exact character count (including X weighted length, Threads emoji-byte count, Slack escaping, graphemes, code points, and UTF-16/UTF-8 units), remaining room, forbidden characters, and hashtag/mention/link counts. Needs post:read or post:create.
+     */
+    public postLength<ThrowOnError extends boolean = false>(options: Options<ValidatePostLengthData, ThrowOnError>): RequestResult<ValidatePostLengthResponses, ValidatePostLengthErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<ValidatePostLengthResponses, ValidatePostLengthErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/validate/post-length',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Validate media fit per platform
+     *
+     * Checks whether a media file fits each platform's format, size, resolution, aspect-ratio, duration, and alt-text rules without storing anything. Provide `mediaId` (an uploaded workspace asset), `url` (a public HTTPS file to fetch and inspect), or inline `contentType` and `byteSize` with optional dimensions and duration. Needs post:read or post:create (and media:read when checking a `mediaId`).
+     */
+    public media<ThrowOnError extends boolean = false>(options: Options<ValidateMediaData, ThrowOnError>): RequestResult<ValidateMediaResponses, ValidateMediaErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<ValidateMediaResponses, ValidateMediaErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/validate/media',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class Approvals extends HeyApiClient {
+    /**
+     * Get the approval settings
+     *
+     * Answers which of the workspace's posts wait for an approval. Needs post:read.
+     */
+    public get<ThrowOnError extends boolean = false>(options?: Options<ApprovalsGetData, ThrowOnError>): RequestResult<ApprovalsGetResponses, ApprovalsGetErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<ApprovalsGetResponses, ApprovalsGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/approval-settings',
+            ...options
+        });
+    }
+    
+    /**
+     * Set the approval settings
+     *
+     * Sets which of the workspace's posts wait for an approval before they get their time: `never`, those of contributors and applications, or `always`. Posts already waiting keep waiting. Needs organization:update.
+     */
+    public set<ThrowOnError extends boolean = false>(options: Options<ApprovalsSetData, ThrowOnError>): RequestResult<ApprovalsSetResponses, ApprovalsSetErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<ApprovalsSetResponses, ApprovalsSetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/approval-settings',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class PendingApprovals extends HeyApiClient {
+    /**
+     * List the posts waiting for an approval
+     *
+     * Lists the workspace's posts waiting for an approval, newest first, 30 a page unless `limit` says otherwise: the same as listing the posts with `status=pendingApproval`. Approve or reject each. Needs post:read.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<PendingApprovalsListData, ThrowOnError>): RequestResult<PendingApprovalsListResponses, PendingApprovalsListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<PendingApprovalsListResponses, PendingApprovalsListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/approvals',
+            ...options
+        });
+    }
+}
+
+export class Queues extends HeyApiClient {
+    /**
+     * List the queues
+     *
+     * Lists the workspace's queues, oldest first: all of them, in one page. Needs post:read.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<QueuesListData, ThrowOnError>): RequestResult<QueuesListResponses, QueuesListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<QueuesListResponses, QueuesListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/queues',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a queue
+     *
+     * Saves a queue: the times of the week its posts go out at, in a time zone, for some social accounts. A post scheduled at its `nextSlot` takes its next free time. A workspace keeps 20. Needs post:update.
+     */
+    public create<ThrowOnError extends boolean = false>(options: Options<QueuesCreateData, ThrowOnError>): RequestResult<QueuesCreateResponses, QueuesCreateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<QueuesCreateResponses, QueuesCreateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/queues',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Remove a queue
+     *
+     * Removes a queue. Posts it already served keep what they took. Needs post:update.
+     */
+    public remove<ThrowOnError extends boolean = false>(options: Options<QueuesRemoveData, ThrowOnError>): RequestResult<QueuesRemoveResponses, QueuesRemoveErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<QueuesRemoveResponses, QueuesRemoveErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/queues/{queueId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a queue
+     *
+     * Answers one queue. Needs post:read.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<QueuesGetData, ThrowOnError>): RequestResult<QueuesGetResponses, QueuesGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<QueuesGetResponses, QueuesGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/queues/{queueId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Replace a queue
+     *
+     * Replaces what a queue holds. Posts it already served keep what they took. Needs post:update.
+     */
+    public replace<ThrowOnError extends boolean = false>(options: Options<QueuesReplaceData, ThrowOnError>): RequestResult<QueuesReplaceResponses, QueuesReplaceErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<QueuesReplaceResponses, QueuesReplaceErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/queues/{queueId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Get a queue's next available slot
+     *
+     * Answers the next free UTC instant and wall-clock date/time in the queue's time zone without locking the slot. Fails with `queue_has_no_room` if the queue has no weekly times or every slot within a year is held. Needs post:read.
+     */
+    public nextSlot<ThrowOnError extends boolean = false>(options: Options<QueuesNextSlotData, ThrowOnError>): RequestResult<QueuesNextSlotResponses, QueuesNextSlotErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<QueuesNextSlotResponses, QueuesNextSlotErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/queues/{queueId}/next-slot',
+            ...options
+        });
+    }
+    
+    /**
+     * Preview upcoming queue slots
+     *
+     * Lists the next `count` free slots (default 10, up to 100) and currently occupied future slots from the queue's timetable in its time zone, without locking any slot. Needs post:read.
+     */
+    public preview<ThrowOnError extends boolean = false>(options: Options<QueuesPreviewData, ThrowOnError>): RequestResult<QueuesPreviewResponses, QueuesPreviewErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<QueuesPreviewResponses, QueuesPreviewErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/queues/{queueId}/preview',
+            ...options
+        });
+    }
+    
+    /**
+     * Reshuffle a queue
+     *
+     * Moves the queue's waiting posts (scheduled or pending approval) onto its current weekly timetable from now on, preserving their order; posts already on their target slot stay put. Answers how many posts moved and the updated queue. Needs post:schedule.
+     */
+    public reshuffle<ThrowOnError extends boolean = false>(options: Options<QueuesReshuffleData, ThrowOnError>): RequestResult<QueuesReshuffleResponses, QueuesReshuffleErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<QueuesReshuffleResponses, QueuesReshuffleErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/queues/{queueId}/reshuffle',
+            ...options
+        });
+    }
+}
+
+export class Recycling extends HeyApiClient {
+    /**
+     * List recycling rules
+     *
+     * Lists the workspace's evergreen recycling rules. Omit `status` to list active and paused rules; pass `status=ended` or `status=all` to include ended rules. Needs post:read.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<RecyclingListData, ThrowOnError>): RequestResult<RecyclingListResponses, RecyclingListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<RecyclingListResponses, RecyclingListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/recycling',
+            ...options
+        });
+    }
+    
+    /**
+     * Start evergreen recycling
+     *
+     * Starts an evergreen recycling rule for a scheduled, publishing, or published post. Each occurrence repeats at the same wall-clock time in the post's time zone (DST-safe), optionally routed through a queue and rotating through up to 10 text variants. Posts targeting excluded platforms (YouTube, TikTok) are rejected with `recycling_platform_not_supported`. Needs post:schedule.
+     */
+    public create<ThrowOnError extends boolean = false>(options: Options<RecyclingCreateData, ThrowOnError>): RequestResult<RecyclingCreateResponses, RecyclingCreateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<RecyclingCreateResponses, RecyclingCreateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/recycling',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Get a recycling rule
+     *
+     * Reads one evergreen recycling rule, including its cadence, variants, occurrence count, next due instant, and current status. Needs post:read.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<RecyclingGetData, ThrowOnError>): RequestResult<RecyclingGetResponses, RecyclingGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<RecyclingGetResponses, RecyclingGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/recycling/{ruleId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update a recycling rule
+     *
+     * Replaces a recycling rule's ending and/or text variants. Refused if the rule has ended or if the new ending excludes the next planned occurrence. Needs post:schedule, or to be the rule's starter.
+     */
+    public update<ThrowOnError extends boolean = false>(options: Options<RecyclingUpdateData, ThrowOnError>): RequestResult<RecyclingUpdateResponses, RecyclingUpdateErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<RecyclingUpdateResponses, RecyclingUpdateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/recycling/{ruleId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Pause a recycling rule
+     *
+     * Pauses an active recycling rule so no further occurrences are generated until resumed. Needs post:schedule, or to be the rule's starter.
+     */
+    public pause<ThrowOnError extends boolean = false>(options: Options<RecyclingPauseData, ThrowOnError>): RequestResult<RecyclingPauseResponses, RecyclingPauseErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<RecyclingPauseResponses, RecyclingPauseErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/recycling/{ruleId}/pause',
+            ...options
+        });
+    }
+    
+    /**
+     * Resume a recycling rule
+     *
+     * Resumes a paused recycling rule, or one that ended for a recoverable reason (`contentRejected`, `noSocialAccounts`, `planLimit`, `queueFull`, `sourceWithdrawn`), optionally replacing its text variants. Needs post:schedule, or to be the rule's starter.
+     */
+    public resume<ThrowOnError extends boolean = false>(options: Options<RecyclingResumeData, ThrowOnError>): RequestResult<RecyclingResumeResponses, RecyclingResumeErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<RecyclingResumeResponses, RecyclingResumeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/recycling/{ruleId}/resume',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Stop a recycling rule
+     *
+     * Permanently stops a recycling rule (`status: ended`, `endReason: stopped`). Occurrences already created keep their scheduled times. Needs post:schedule, or to be the rule's starter.
+     */
+    public stop<ThrowOnError extends boolean = false>(options: Options<RecyclingStopData, ThrowOnError>): RequestResult<RecyclingStopResponses, RecyclingStopErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<RecyclingStopResponses, RecyclingStopErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/recycling/{ruleId}/stop',
+            ...options
+        });
+    }
+}
+
+export class Feeds extends HeyApiClient {
+    /**
+     * List feeds
+     *
+     * Lists all automated RSS, Atom, and JSON feeds followed by the workspace. Needs post:read.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<FeedsListData, ThrowOnError>): RequestResult<FeedsListResponses, FeedsListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<FeedsListResponses, FeedsListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/feeds',
+            ...options
+        });
+    }
+    
+    /**
+     * Follow a feed
+     *
+     * Follows an RSS 2.0, Atom 1.0, or JSON Feed 1.1 at a public HTTPS address. The first read establishes a baseline without creating posts; subsequent hourly reads turn newly appearing items into drafts or queued posts (up to 3 per read and 12 per UTC day). Needs post:create, and post:schedule when mode is `queue`.
+     */
+    public create<ThrowOnError extends boolean = false>(options: Options<FeedsCreateData, ThrowOnError>): RequestResult<FeedsCreateResponses, FeedsCreateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<FeedsCreateResponses, FeedsCreateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/feeds',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Preview a feed
+     *
+     * Fetches a feed address once and renders its 5 newest items using the given template (or the default `{title}\n\n{link}` template) without following the feed or creating posts. Needs post:create.
+     */
+    public preview<ThrowOnError extends boolean = false>(options: Options<FeedsPreviewData, ThrowOnError>): RequestResult<FeedsPreviewResponses, FeedsPreviewErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<FeedsPreviewResponses, FeedsPreviewErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/feeds/preview',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Remove a feed
+     *
+     * Stops following a feed and removes it from the workspace. Posts already created from it stay intact. Needs post:create.
+     */
+    public delete<ThrowOnError extends boolean = false>(options: Options<FeedsDeleteData, ThrowOnError>): RequestResult<FeedsDeleteResponses, FeedsDeleteErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<FeedsDeleteResponses, FeedsDeleteErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/feeds/{feedId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a feed
+     *
+     * Reads one feed's configuration, polling status, failure state, and next scheduled read time. Needs post:read.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<FeedsGetData, ThrowOnError>): RequestResult<FeedsGetResponses, FeedsGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<FeedsGetResponses, FeedsGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/feeds/{feedId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update a feed
+     *
+     * Updates a feed's mode (`draft` or `queue`), target social accounts, and template from the next read onward. Already created posts are unchanged. Needs post:create, and post:schedule when mode is `queue`.
+     */
+    public update<ThrowOnError extends boolean = false>(options: Options<FeedsUpdateData, ThrowOnError>): RequestResult<FeedsUpdateResponses, FeedsUpdateErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<FeedsUpdateResponses, FeedsUpdateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/feeds/{feedId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Move a feed to a new address
+     *
+     * Changes the HTTPS address a feed is polled from and runs a fresh baseline read so existing items at the new address are not turned into posts. Needs post:create.
+     */
+    public move<ThrowOnError extends boolean = false>(options: Options<FeedsMoveData, ThrowOnError>): RequestResult<FeedsMoveResponses, FeedsMoveErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<FeedsMoveResponses, FeedsMoveErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/feeds/{feedId}/move',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Pause a feed
+     *
+     * Pauses polling for a feed until resumed. Needs post:create.
+     */
+    public pause<ThrowOnError extends boolean = false>(options: Options<FeedsPauseData, ThrowOnError>): RequestResult<FeedsPauseResponses, FeedsPauseErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<FeedsPauseResponses, FeedsPauseErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/feeds/{feedId}/pause',
+            ...options
+        });
+    }
+    
+    /**
+     * Resume a feed
+     *
+     * Resumes a paused or stopped feed with a fresh baseline read. If the original starter left the workspace, the caller takes over as starter. Needs post:create.
+     */
+    public resume<ThrowOnError extends boolean = false>(options: Options<FeedsResumeData, ThrowOnError>): RequestResult<FeedsResumeResponses, FeedsResumeErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<FeedsResumeResponses, FeedsResumeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/feeds/{feedId}/resume',
+            ...options
+        });
+    }
+    
+    /**
+     * List a feed's recent items
+     *
+     * Returns up to 50 newest items encountered by the feed and what became of each (`made`, `heldBack`, `skipped`, `claimed`, or `abandoned`), with reason and created `postId`. Needs post:read.
+     */
+    public items<ThrowOnError extends boolean = false>(options: Options<FeedsItemsData, ThrowOnError>): RequestResult<FeedsItemsResponses, FeedsItemsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<FeedsItemsResponses, FeedsItemsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/feeds/{feedId}/items',
+            ...options
+        });
+    }
+}
+
+export class Tags extends HeyApiClient {
+    /**
+     * List the tags
+     *
+     * Lists the workspace's tags, oldest first: all of them, in one page. Needs post:read.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<TagsListData, ThrowOnError>): RequestResult<TagsListResponses, TagsListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<TagsListResponses, TagsListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/tags',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a tag
+     *
+     * Saves a tag: a name and a colour to label posts with. A workspace keeps 100. Needs post:update.
+     */
+    public create<ThrowOnError extends boolean = false>(options: Options<TagsCreateData, ThrowOnError>): RequestResult<TagsCreateResponses, TagsCreateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<TagsCreateResponses, TagsCreateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/tags',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Remove a tag
+     *
+     * Removes a tag. Posts it already served keep what they took. Needs post:update.
+     */
+    public remove<ThrowOnError extends boolean = false>(options: Options<TagsRemoveData, ThrowOnError>): RequestResult<TagsRemoveResponses, TagsRemoveErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<TagsRemoveResponses, TagsRemoveErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/tags/{tagId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a tag
+     *
+     * Answers one tag. Needs post:read.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<TagsGetData, ThrowOnError>): RequestResult<TagsGetResponses, TagsGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<TagsGetResponses, TagsGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/tags/{tagId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Replace a tag
+     *
+     * Replaces what a tag holds. Posts it already served keep what they took. Needs post:update.
+     */
+    public replace<ThrowOnError extends boolean = false>(options: Options<TagsReplaceData, ThrowOnError>): RequestResult<TagsReplaceResponses, TagsReplaceErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<TagsReplaceResponses, TagsReplaceErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/tags/{tagId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class Signatures extends HeyApiClient {
+    /**
+     * List the signatures
+     *
+     * Lists the workspace's signatures, oldest first: all of them, in one page. Needs post:read.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<SignaturesListData, ThrowOnError>): RequestResult<SignaturesListResponses, SignaturesListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<SignaturesListResponses, SignaturesListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/signatures',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a signature
+     *
+     * Saves a signature: text to end posts with, for the whole workspace, one platform or one social account. A workspace keeps 50. Needs post:update.
+     */
+    public create<ThrowOnError extends boolean = false>(options: Options<SignaturesCreateData, ThrowOnError>): RequestResult<SignaturesCreateResponses, SignaturesCreateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<SignaturesCreateResponses, SignaturesCreateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/signatures',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Remove a signature
+     *
+     * Removes a signature. Posts it already served keep what they took. Needs post:update.
+     */
+    public remove<ThrowOnError extends boolean = false>(options: Options<SignaturesRemoveData, ThrowOnError>): RequestResult<SignaturesRemoveResponses, SignaturesRemoveErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<SignaturesRemoveResponses, SignaturesRemoveErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/signatures/{signatureId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a signature
+     *
+     * Answers one signature. Needs post:read.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<SignaturesGetData, ThrowOnError>): RequestResult<SignaturesGetResponses, SignaturesGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<SignaturesGetResponses, SignaturesGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/signatures/{signatureId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Replace a signature
+     *
+     * Replaces what a signature holds. Posts it already served keep what they took. Needs post:update.
+     */
+    public replace<ThrowOnError extends boolean = false>(options: Options<SignaturesReplaceData, ThrowOnError>): RequestResult<SignaturesReplaceResponses, SignaturesReplaceErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<SignaturesReplaceResponses, SignaturesReplaceErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/signatures/{signatureId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class SocialAccountSets extends HeyApiClient {
+    /**
+     * List the social account sets
+     *
+     * Lists the workspace's social account sets, oldest first: all of them, in one page. Needs post:read.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<SocialAccountSetsListData, ThrowOnError>): RequestResult<SocialAccountSetsListResponses, SocialAccountSetsListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<SocialAccountSetsListResponses, SocialAccountSetsListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-account-sets',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a social account set
+     *
+     * Saves a social account set: 1 to 50 of the workspace's social accounts under a name, with the options posts take on some of them. A workspace keeps 50. Needs post:update.
+     */
+    public create<ThrowOnError extends boolean = false>(options: Options<SocialAccountSetsCreateData, ThrowOnError>): RequestResult<SocialAccountSetsCreateResponses, SocialAccountSetsCreateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<SocialAccountSetsCreateResponses, SocialAccountSetsCreateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-account-sets',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Remove a social account set
+     *
+     * Removes a social account set. Posts it already served keep what they took. Needs post:update.
+     */
+    public remove<ThrowOnError extends boolean = false>(options: Options<SocialAccountSetsRemoveData, ThrowOnError>): RequestResult<SocialAccountSetsRemoveResponses, SocialAccountSetsRemoveErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<SocialAccountSetsRemoveResponses, SocialAccountSetsRemoveErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-account-sets/{socialAccountSetId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a social account set
+     *
+     * Answers one social account set. Needs post:read.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<SocialAccountSetsGetData, ThrowOnError>): RequestResult<SocialAccountSetsGetResponses, SocialAccountSetsGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<SocialAccountSetsGetResponses, SocialAccountSetsGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-account-sets/{socialAccountSetId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Replace a social account set
+     *
+     * Replaces what a social account set holds. Posts it already served keep what they took. Needs post:update.
+     */
+    public replace<ThrowOnError extends boolean = false>(options: Options<SocialAccountSetsReplaceData, ThrowOnError>): RequestResult<SocialAccountSetsReplaceResponses, SocialAccountSetsReplaceErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<SocialAccountSetsReplaceResponses, SocialAccountSetsReplaceErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-account-sets/{socialAccountSetId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class Usage extends HeyApiClient {
+    /**
+     * Get the usage and limits
+     *
+     * Answers a month's usage of the customer that pays for the workspace, meter by meter, what it costs past what is included, the bytes the workspace's files count, and the plan's limits. Needs billing:read in the workspace that pays.
+     */
+    public get<ThrowOnError extends boolean = false>(options?: Options<UsageGetData, ThrowOnError>): RequestResult<UsageGetResponses, UsageGetErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<UsageGetResponses, UsageGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/usage',
+            ...options
+        });
+    }
+}
+
+export class Links extends HeyApiClient {
+    /**
+     * Get the short links' status
+     *
+     * Answers whether this server shortens links, what a short address starts with and how long it is, and whether the workspace's new posts ask for short links by default. Needs post:read.
+     */
+    public status<ThrowOnError extends boolean = false>(options?: Options<LinksStatusData, ThrowOnError>): RequestResult<LinksStatusResponses, LinksStatusErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<LinksStatusResponses, LinksStatusErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/links/status',
+            ...options
+        });
+    }
+    
+    /**
+     * Set the short links' default
+     *
+     * Sets whether the workspace's new posts ask for short links unless they say otherwise. Needs organization:update.
+     */
+    public setDefault<ThrowOnError extends boolean = false>(options: Options<LinksSetDefaultData, ThrowOnError>): RequestResult<LinksSetDefaultResponses, LinksSetDefaultErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<LinksSetDefaultResponses, LinksSetDefaultErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/links/settings',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * List the short links
+     *
+     * Lists the workspace's short links, newest first, 50 a page unless `limit` says otherwise, each with its clicks from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today). Pass the page's opaque `nextCursor` as `cursor` for the next one. A link is identified by its code. Needs analytics:read.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<LinksListData, ThrowOnError>): RequestResult<LinksListResponses, LinksListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<LinksListResponses, LinksListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/links',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a short link
+     *
+     * Answers one short link with its clicks each day from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today), oldest first. Needs analytics:read.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<LinksGetData, ThrowOnError>): RequestResult<LinksGetResponses, LinksGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<LinksGetResponses, LinksGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/links/{code}',
+            ...options
+        });
+    }
+}
+
+export class Analytics extends HeyApiClient {
+    /**
+     * Export the analytics
+     *
+     * Answers the workspace's analytics from `from` to `to` (UTC days, both included, at most 366) as a file to save: CSV, or one JSON object a line. A cell a spreadsheet would read as a formula is written as text. Needs analytics:read.
+     */
+    public export<ThrowOnError extends boolean = false>(options: Options<AnalyticsExportData, ThrowOnError>): RequestResult<AnalyticsExportResponses, AnalyticsExportErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AnalyticsExportResponses, AnalyticsExportErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/export',
+            ...options
+        });
+    }
+    
+    /**
+     * List post analytics
+     *
+     * Lists tracked posts and their latest synced metrics from Peal's snapshot store (never burns platform API quotas), 50 per page up to 100. Defaults to the last 30 UTC days (at most 366), sorted by `publishedAt` descending. Supports filtering by account, platform, source, and tags, and sorting by metrics or `engagementRate` (null values always sort last). Needs analytics:read.
+     */
+    public posts<ThrowOnError extends boolean = false>(options?: Options<AnalyticsPostsData, ThrowOnError>): RequestResult<AnalyticsPostsResponses, AnalyticsPostsErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<AnalyticsPostsResponses, AnalyticsPostsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/posts',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a post's metric timeline
+     *
+     * Returns a tracked post's latest synced metrics and chronological snapshot history from Peal's snapshot store, oldest first. Accepts either a target id or a publishing post id. Needs analytics:read.
+     */
+    public postTimeline<ThrowOnError extends boolean = false>(options: Options<AnalyticsPostTimelineData, ThrowOnError>): RequestResult<AnalyticsPostTimelineResponses, AnalyticsPostTimelineErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AnalyticsPostTimelineResponses, AnalyticsPostTimelineErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/posts/{postId}/timeline',
+            ...options
+        });
+    }
+    
+    /**
+     * Get the analytics dashboard rollup
+     *
+     * Single-call rollup reading Peal's synced snapshot store: period totals beside the prior period of equal length (with `previousKept` retention indicator), per-account breakdown, daily time series, top posts by engagement, and most recent posts. Defaults to the last 30 UTC days (at most 366). Needs analytics:read.
+     */
+    public dashboard<ThrowOnError extends boolean = false>(options?: Options<AnalyticsDashboardData, ThrowOnError>): RequestResult<AnalyticsDashboardResponses, AnalyticsDashboardErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<AnalyticsDashboardResponses, AnalyticsDashboardErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/dashboard',
+            ...options
+        });
+    }
+    
+    /**
+     * Get daily aggregated metrics
+     *
+     * Returns one aggregated metric row per UTC calendar day across the workspace, optionally filtered by `socialAccountId` or `platform`, combining post metrics and account day snapshots from Peal's store. Defaults to the last 30 UTC days (at most 366). Needs analytics:read.
+     */
+    public dailyMetrics<ThrowOnError extends boolean = false>(options?: Options<AnalyticsDailyMetricsData, ThrowOnError>): RequestResult<AnalyticsDailyMetricsResponses, AnalyticsDailyMetricsErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<AnalyticsDailyMetricsResponses, AnalyticsDailyMetricsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/daily-metrics',
+            ...options
+        });
+    }
+    
+    /**
+     * Get best times to post
+     *
+     * Computes when a social account's settled posts (older than 48 hours) performed best over the last 30, 90, or 180 days by weekday and hour in the requested IANA time zone. Slots with fewer than 3 posts have a null median, and nothing is ranked under 20 posts. Needs analytics:read.
+     */
+    public bestTime<ThrowOnError extends boolean = false>(options: Options<AnalyticsBestTimeData, ThrowOnError>): RequestResult<AnalyticsBestTimeResponses, AnalyticsBestTimeErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AnalyticsBestTimeResponses, AnalyticsBestTimeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/best-time',
+            ...options
+        });
+    }
+    
+    /**
+     * Get follower statistics
+     *
+     * Returns current follower counts, absolute growth, growth percentage, and bucketed time series (`daily`, `weekly`, or `monthly`) from Peal's synced social account snapshots. Defaults to the last 30 UTC days (at most 366) at `daily` granularity. Preserves null where a platform does not report followers or when baseline is 0. Needs analytics:read.
+     */
+    public followerStats<ThrowOnError extends boolean = false>(options?: Options<AnalyticsFollowerStatsData, ThrowOnError>): RequestResult<AnalyticsFollowerStatsResponses, AnalyticsFollowerStatsErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<AnalyticsFollowerStatsResponses, AnalyticsFollowerStatsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/follower-stats',
+            ...options
+        });
+    }
+    
+    /**
+     * List synced external posts
+     *
+     * Lists posts published outside Peal that have been synced into Peal's snapshot store (never burns platform API quotas), 50 per page up to 100. Defaults to the last 30 UTC days (at most 366), sorted by `publishedAt` descending. Equivalent to `GET /api/v1/analytics/posts?source=external`. Needs analytics:read.
+     */
+    public externalPosts<ThrowOnError extends boolean = false>(options?: Options<AnalyticsExternalPostsData, ThrowOnError>): RequestResult<AnalyticsExternalPostsResponses, AnalyticsExternalPostsErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<AnalyticsExternalPostsResponses, AnalyticsExternalPostsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/external-posts',
+            ...options
+        });
+    }
+    
+    /**
+     * Sync external posts from connected platforms (live)
+     *
+     * **Live platform call.** Fetches recent posts published outside Peal from connected accounts (Instagram, Facebook Pages, LinkedIn Pages, TikTok, YouTube, X, Threads, Pinterest, Bluesky, Mastodon) and imports them into Peal's snapshot store, deduplicating against existing Peal and external posts and respecting platform retention. Guarded by per-account rate limiting (1 live sync per account per minute) and `SocialAccountGate` (token serialization and renewal); up to 25 accounts per workspace-wide request. Needs analytics:read.
+     */
+    public syncExternalPosts<ThrowOnError extends boolean = false>(options: Options<AnalyticsSyncExternalPostsData, ThrowOnError>): RequestResult<AnalyticsSyncExternalPostsResponses, AnalyticsSyncExternalPostsErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AnalyticsSyncExternalPostsResponses, AnalyticsSyncExternalPostsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/posts/sync-external',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Incremental analytics delta sync
+     *
+     * Warehouse-friendly incremental sync reading Peal's snapshot store (never burns platform API quotas): returns only tracked posts and active social accounts whose `refreshedAt` advanced strictly past `cursor`, ordered ascending by refresh time. Always store `nextCursor` and poll until `hasMore` is false; subscribe to the `analytics.synced` webhook to be notified whenever fresh metrics land. Needs analytics:read.
+     */
+    public delta<ThrowOnError extends boolean = false>(options?: Options<AnalyticsDeltaData, ThrowOnError>): RequestResult<AnalyticsDeltaResponses, AnalyticsDeltaErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<AnalyticsDeltaResponses, AnalyticsDeltaErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/delta',
+            ...options
+        });
+    }
+    
+    /**
+     * Get content performance decay curve
+     *
+     * Computes average engagement, percentage of final engagement reached, impressions, views, and engagement rate across elapsed-time buckets (`1h` through `30d` since publish) from Peal's synced snapshot history (never burns platform API quotas). Defaults to the last 30 UTC days (at most 366). Empty buckets and unreported metrics stay null. Needs analytics:read.
+     */
+    public contentDecay<ThrowOnError extends boolean = false>(options?: Options<AnalyticsContentDecayData, ThrowOnError>): RequestResult<AnalyticsContentDecayResponses, AnalyticsContentDecayErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<AnalyticsContentDecayResponses, AnalyticsContentDecayErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/content-decay',
+            ...options
+        });
+    }
+    
+    /**
+     * Get posting frequency vs engagement correlation
+     *
+     * Groups posts into ISO weeks (Monday UTC) and cadence tiers (`1-2/wk`, `3-5/wk`, `6-10/wk`, `11+/wk`) from Peal's synced snapshot store (never burns platform API quotas), returning the Pearson correlation between weekly post volume and average per-post engagement (null under 3 active weeks or zero variance). Defaults to the last 30 UTC days (at most 366). Needs analytics:read.
+     */
+    public postingFrequency<ThrowOnError extends boolean = false>(options?: Options<AnalyticsPostingFrequencyData, ThrowOnError>): RequestResult<AnalyticsPostingFrequencyResponses, AnalyticsPostingFrequencyErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<AnalyticsPostingFrequencyResponses, AnalyticsPostingFrequencyErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/posting-frequency',
+            ...options
+        });
+    }
+    
+    /**
+     * Get Instagram account insights (live)
+     *
+     * **Live platform call.** Queries Instagram Graph API account insights (reach, views, accounts engaged, interactions, profile views, website clicks, likes, comments, shares, saves, and daily reach/follower deltas). Guarded by per-account rate limiting (10 live insight calls per account per minute) and `SocialAccountGate`. Defaults to the last 30 UTC days (Meta serves up to 30 days for daily follower counts). Needs analytics:read.
+     */
+    public instagramAccountInsights<ThrowOnError extends boolean = false>(options: Options<AnalyticsInstagramAccountInsightsData, ThrowOnError>): RequestResult<AnalyticsInstagramAccountInsightsResponses, AnalyticsInstagramAccountInsightsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AnalyticsInstagramAccountInsightsResponses, AnalyticsInstagramAccountInsightsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/platforms/instagram/{socialAccountId}/insights',
+            ...options
+        });
+    }
+    
+    /**
+     * Get Instagram audience demographics (live)
+     *
+     * **Live platform call.** Queries Instagram Graph API audience demographics (age/gender, top cities, top countries). Instagram requires at least 100 followers to return demographic breakdowns. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
+     */
+    public instagramDemographics<ThrowOnError extends boolean = false>(options: Options<AnalyticsInstagramDemographicsData, ThrowOnError>): RequestResult<AnalyticsInstagramDemographicsResponses, AnalyticsInstagramDemographicsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AnalyticsInstagramDemographicsResponses, AnalyticsInstagramDemographicsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/platforms/instagram/{socialAccountId}/demographics',
+            ...options
+        });
+    }
+    
+    /**
+     * Get Instagram follower history (live)
+     *
+     * **Live platform call.** Queries Instagram Graph API daily `follower_count` deltas (up to 30 days) alongside current follower count. For longer historical follower trends from Peal's snapshot store without calling Meta, use `GET /api/v1/analytics/follower-stats`. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
+     */
+    public instagramFollowerHistory<ThrowOnError extends boolean = false>(options: Options<AnalyticsInstagramFollowerHistoryData, ThrowOnError>): RequestResult<AnalyticsInstagramFollowerHistoryResponses, AnalyticsInstagramFollowerHistoryErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AnalyticsInstagramFollowerHistoryResponses, AnalyticsInstagramFollowerHistoryErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/platforms/instagram/{socialAccountId}/follower-history',
+            ...options
+        });
+    }
+    
+    /**
+     * Get Instagram online followers by hour (live)
+     *
+     * **Live platform call.** Queries Instagram Graph API `online_followers` hourly activity distribution (hours 0–23). Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
+     */
+    public instagramOnlineFollowers<ThrowOnError extends boolean = false>(options: Options<AnalyticsInstagramOnlineFollowersData, ThrowOnError>): RequestResult<AnalyticsInstagramOnlineFollowersResponses, AnalyticsInstagramOnlineFollowersErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AnalyticsInstagramOnlineFollowersResponses, AnalyticsInstagramOnlineFollowersErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/platforms/instagram/{socialAccountId}/online-followers',
+            ...options
+        });
+    }
+    
+    /**
+     * Get Facebook Page insights (live)
+     *
+     * **Live platform call.** Queries Facebook Graph API daily Page insights (impressions, reach, post engagements, page views, fans, fan adds/removes, video views) plus current followers/fans. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
+     */
+    public facebookPageInsights<ThrowOnError extends boolean = false>(options: Options<AnalyticsFacebookPageInsightsData, ThrowOnError>): RequestResult<AnalyticsFacebookPageInsightsResponses, AnalyticsFacebookPageInsightsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AnalyticsFacebookPageInsightsResponses, AnalyticsFacebookPageInsightsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/platforms/facebook/{socialAccountId}/insights',
+            ...options
+        });
+    }
+    
+    /**
+     * Get Facebook Page audience demographics (live)
+     *
+     * **Live platform call.** Queries Facebook Graph API Page audience demographics (age/gender, top cities, top countries). Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
+     */
+    public facebookPageDemographics<ThrowOnError extends boolean = false>(options: Options<AnalyticsFacebookPageDemographicsData, ThrowOnError>): RequestResult<AnalyticsFacebookPageDemographicsResponses, AnalyticsFacebookPageDemographicsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AnalyticsFacebookPageDemographicsResponses, AnalyticsFacebookPageDemographicsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/platforms/facebook/{socialAccountId}/demographics',
+            ...options
+        });
+    }
+    
+    /**
+     * Get Facebook post reactions breakdown (live)
+     *
+     * **Live platform call.** Queries Facebook Graph API `post_reactions_by_type_total` breakdown (`like`, `love`, `wow`, `haha`, `sad`, `angry`) for one Page post. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
+     */
+    public facebookPostReactions<ThrowOnError extends boolean = false>(options: Options<AnalyticsFacebookPostReactionsData, ThrowOnError>): RequestResult<AnalyticsFacebookPostReactionsResponses, AnalyticsFacebookPostReactionsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AnalyticsFacebookPostReactionsResponses, AnalyticsFacebookPostReactionsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/platforms/facebook/{socialAccountId}/posts/{postId}/reactions',
+            ...options
+        });
+    }
+    
+    /**
+     * Get YouTube channel insights (live)
+     *
+     * **Live platform call.** Queries YouTube Analytics API v2 channel summary metrics (views, watch time, average view duration/percentage, likes, dislikes, comments, shares, subscribers gained/lost). Requires the `yt-analytics.readonly` OAuth scope on the connected Google token. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
+     */
+    public youtubeChannelInsights<ThrowOnError extends boolean = false>(options: Options<AnalyticsYoutubeChannelInsightsData, ThrowOnError>): RequestResult<AnalyticsYoutubeChannelInsightsResponses, AnalyticsYoutubeChannelInsightsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AnalyticsYoutubeChannelInsightsResponses, AnalyticsYoutubeChannelInsightsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/platforms/youtube/{socialAccountId}/insights',
+            ...options
+        });
+    }
+    
+    /**
+     * Get YouTube daily views series (live)
+     *
+     * **Live platform call.** Queries YouTube Analytics API v2 daily views, watch time, engagement, and subscriber deltas over the requested date range. Requires the `yt-analytics.readonly` scope. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
+     */
+    public youtubeDailyViews<ThrowOnError extends boolean = false>(options: Options<AnalyticsYoutubeDailyViewsData, ThrowOnError>): RequestResult<AnalyticsYoutubeDailyViewsResponses, AnalyticsYoutubeDailyViewsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AnalyticsYoutubeDailyViewsResponses, AnalyticsYoutubeDailyViewsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/platforms/youtube/{socialAccountId}/daily-views',
+            ...options
+        });
+    }
+    
+    /**
+     * Get YouTube video audience retention curve (live)
+     *
+     * **Live platform call.** Queries YouTube Analytics API v2 `elapsedVideoTimeRatio` audience watch ratio and relative retention performance for one video. Requires the `yt-analytics.readonly` scope. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
+     */
+    public youtubeVideoRetention<ThrowOnError extends boolean = false>(options: Options<AnalyticsYoutubeVideoRetentionData, ThrowOnError>): RequestResult<AnalyticsYoutubeVideoRetentionResponses, AnalyticsYoutubeVideoRetentionErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AnalyticsYoutubeVideoRetentionResponses, AnalyticsYoutubeVideoRetentionErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/platforms/youtube/{socialAccountId}/videos/{videoId}/retention',
+            ...options
+        });
+    }
+    
+    /**
+     * Get YouTube audience demographics (live)
+     *
+     * **Live platform call.** Queries YouTube Analytics API v2 viewer percentage by age group & gender and top countries by views and watch time. Requires the `yt-analytics.readonly` scope. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
+     */
+    public youtubeDemographics<ThrowOnError extends boolean = false>(options: Options<AnalyticsYoutubeDemographicsData, ThrowOnError>): RequestResult<AnalyticsYoutubeDemographicsResponses, AnalyticsYoutubeDemographicsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AnalyticsYoutubeDemographicsResponses, AnalyticsYoutubeDemographicsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/platforms/youtube/{socialAccountId}/demographics',
+            ...options
+        });
+    }
+    
+    /**
+     * Get Google Business Profile performance metrics (live)
+     *
+     * **Live platform call.** Queries Google Business Profile Performance API for daily and summary Search/Maps impressions (desktop & mobile), website clicks, call clicks, direction requests, and customer conversations. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
+     */
+    public googleBusinessPerformance<ThrowOnError extends boolean = false>(options: Options<AnalyticsGoogleBusinessPerformanceData, ThrowOnError>): RequestResult<AnalyticsGoogleBusinessPerformanceResponses, AnalyticsGoogleBusinessPerformanceErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AnalyticsGoogleBusinessPerformanceResponses, AnalyticsGoogleBusinessPerformanceErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/platforms/google-business/{socialAccountId}/performance',
+            ...options
+        });
+    }
+    
+    /**
+     * Get Google Business Profile search keywords (live)
+     *
+     * **Live platform call.** Queries Google Business Profile Performance API monthly search keywords impressions for the location, preserving Google's privacy `threshold` vs exact `impressions` semantics. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
+     */
+    public googleBusinessSearchKeywords<ThrowOnError extends boolean = false>(options: Options<AnalyticsGoogleBusinessSearchKeywordsData, ThrowOnError>): RequestResult<AnalyticsGoogleBusinessSearchKeywordsResponses, AnalyticsGoogleBusinessSearchKeywordsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AnalyticsGoogleBusinessSearchKeywordsResponses, AnalyticsGoogleBusinessSearchKeywordsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/platforms/google-business/{socialAccountId}/search-keywords',
+            ...options
+        });
+    }
+    
+    /**
+     * Get TikTok account insights (live)
+     *
+     * **Live platform call.** Queries TikTok Display API account stats (`followers`, `following`, `totalLikes`, `videoCount`) plus a rollup of recent videos published inside the requested date range when `video.list` is granted. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
+     */
+    public tiktokAccountInsights<ThrowOnError extends boolean = false>(options: Options<AnalyticsTiktokAccountInsightsData, ThrowOnError>): RequestResult<AnalyticsTiktokAccountInsightsResponses, AnalyticsTiktokAccountInsightsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AnalyticsTiktokAccountInsightsResponses, AnalyticsTiktokAccountInsightsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/platforms/tiktok/{socialAccountId}/insights',
+            ...options
+        });
+    }
+    
+    /**
+     * Get TikTok follower demographics (live)
+     *
+     * **Live platform call.** Queries TikTok Business Account API follower demographics (gender, country, age range). Requires the TikTok Business Account API `business.account.insights` scope; standard Display API accounts answer 409. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
+     */
+    public tiktokDemographics<ThrowOnError extends boolean = false>(options: Options<AnalyticsTiktokDemographicsData, ThrowOnError>): RequestResult<AnalyticsTiktokDemographicsResponses, AnalyticsTiktokDemographicsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AnalyticsTiktokDemographicsResponses, AnalyticsTiktokDemographicsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/platforms/tiktok/{socialAccountId}/demographics',
+            ...options
+        });
+    }
+    
+    /**
+     * Get LinkedIn organization analytics (live)
+     *
+     * **Live platform call.** Queries LinkedIn Community Management API for aggregate Organization Page share statistics (impressions, unique impressions, clicks, likes, comments, shares, engagement rate) and page views over the requested date range. Company pages with `rw_organization_admin` only. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
+     */
+    public linkedinOrganizationInsights<ThrowOnError extends boolean = false>(options: Options<AnalyticsLinkedinOrganizationInsightsData, ThrowOnError>): RequestResult<AnalyticsLinkedinOrganizationInsightsResponses, AnalyticsLinkedinOrganizationInsightsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AnalyticsLinkedinOrganizationInsightsResponses, AnalyticsLinkedinOrganizationInsightsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/platforms/linkedin/{socialAccountId}/insights',
+            ...options
+        });
+    }
+    
+    /**
+     * Get LinkedIn follower demographics (live)
+     *
+     * **Live platform call.** Queries LinkedIn Community Management API lifetime Organization Page follower statistics segmented by seniority, industry, job function, country, and company size (organic vs paid). Company pages with `rw_organization_admin` only. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
+     */
+    public linkedinFollowerDemographics<ThrowOnError extends boolean = false>(options: Options<AnalyticsLinkedinFollowerDemographicsData, ThrowOnError>): RequestResult<AnalyticsLinkedinFollowerDemographicsResponses, AnalyticsLinkedinFollowerDemographicsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AnalyticsLinkedinFollowerDemographicsResponses, AnalyticsLinkedinFollowerDemographicsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/platforms/linkedin/{socialAccountId}/demographics',
+            ...options
+        });
+    }
+    
+    /**
+     * Get LinkedIn post reactions breakdown (live)
+     *
+     * **Live platform call.** Queries LinkedIn social metadata for one Organization post's reaction counts by type (`like`, `celebrate`, `love`, `insightful`, `support`, `funny`) and comment total. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.
+     */
+    public linkedinPostReactions<ThrowOnError extends boolean = false>(options: Options<AnalyticsLinkedinPostReactionsData, ThrowOnError>): RequestResult<AnalyticsLinkedinPostReactionsResponses, AnalyticsLinkedinPostReactionsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AnalyticsLinkedinPostReactionsResponses, AnalyticsLinkedinPostReactionsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/platforms/linkedin/{socialAccountId}/posts/{postId}/reactions',
+            ...options
+        });
+    }
+}
+
+export class InboxAnalytics extends HeyApiClient {
+    /**
+     * Daily inbox volume across DMs, comments, reviews, and mentions
+     *
+     * Returns daily counts and period totals of inbound DMs, outbound DMs, comments, reviews, and mentions bucketed in the requested IANA time zone.
+     */
+    public volume<ThrowOnError extends boolean = false>(options?: Options<InboxAnalyticsVolumeData, ThrowOnError>): RequestResult<InboxAnalyticsVolumeResponses, InboxAnalyticsVolumeErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<InboxAnalyticsVolumeResponses, InboxAnalyticsVolumeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/inbox/volume',
+            ...options
+        });
+    }
+    
+    /**
+     * 7 × 24 day-of-week by hour inbox activity heatmap
+     *
+     * Returns all 168 day-of-week (`0` = Sunday .. `6` = Saturday) by hour (`0`..`23`) inbox activity cells in the requested IANA time zone.
+     */
+    public heatmap<ThrowOnError extends boolean = false>(options?: Options<InboxAnalyticsHeatmapData, ThrowOnError>): RequestResult<InboxAnalyticsHeatmapResponses, InboxAnalyticsHeatmapErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<InboxAnalyticsHeatmapResponses, InboxAnalyticsHeatmapErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/inbox/heatmap',
+            ...options
+        });
+    }
+    
+    /**
+     * Inbox volume breakdown by channel kind and platform
+     *
+     * Returns inbox volume totals and relative shares split by channel kind (`dm`, `comment`, `review`, `mention`) and by connected platform.
+     */
+    public sourceBreakdown<ThrowOnError extends boolean = false>(options?: Options<InboxAnalyticsSourceBreakdownData, ThrowOnError>): RequestResult<InboxAnalyticsSourceBreakdownResponses, InboxAnalyticsSourceBreakdownErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<InboxAnalyticsSourceBreakdownResponses, InboxAnalyticsSourceBreakdownErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/inbox/source-breakdown',
+            ...options
+        });
+    }
+    
+    /**
+     * Median, p95, and average first-response and resolution times
+     *
+     * Returns first-response time (first inbound message to first outbound reply) and resolution time (first inbound message to resolution for archived conversations) percentiles across workspace conversations.
+     */
+    public responseTime<ThrowOnError extends boolean = false>(options?: Options<InboxAnalyticsResponseTimeData, ThrowOnError>): RequestResult<InboxAnalyticsResponseTimeResponses, InboxAnalyticsResponseTimeErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<InboxAnalyticsResponseTimeResponses, InboxAnalyticsResponseTimeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/inbox/response-time',
+            ...options
+        });
+    }
+    
+    /**
+     * Social accounts ranked by total inbox activity volume
+     *
+     * Returns connected social accounts ordered by combined inbox volume (DMs, comments, reviews, mentions) along with per-account median first-response seconds.
+     */
+    public topAccounts<ThrowOnError extends boolean = false>(options?: Options<InboxAnalyticsTopAccountsData, ThrowOnError>): RequestResult<InboxAnalyticsTopAccountsResponses, InboxAnalyticsTopAccountsErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<InboxAnalyticsTopAccountsResponses, InboxAnalyticsTopAccountsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/inbox/top-accounts',
+            ...options
+        });
+    }
+    
+    /**
+     * Paginated per-conversation inbox performance metrics
+     *
+     * Returns cursor-paginated non-PII volume, first-response, and resolution metrics for workspace conversations active within the requested date range.
+     */
+    public conversations<ThrowOnError extends boolean = false>(options?: Options<InboxAnalyticsConversationsData, ThrowOnError>): RequestResult<InboxAnalyticsConversationsResponses, InboxAnalyticsConversationsErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<InboxAnalyticsConversationsResponses, InboxAnalyticsConversationsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/inbox/conversations',
+            ...options
+        });
+    }
+    
+    /**
+     * Detailed performance metrics for one conversation
+     *
+     * Returns non-PII message counts, first-response time, resolution time, turn count, and average reply gap for a single conversation.
+     */
+    public conversation<ThrowOnError extends boolean = false>(options: Options<InboxAnalyticsConversationData, ThrowOnError>): RequestResult<InboxAnalyticsConversationResponses, InboxAnalyticsConversationErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<InboxAnalyticsConversationResponses, InboxAnalyticsConversationErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/analytics/inbox/conversations/{conversationId}',
+            ...options
+        });
+    }
+}
+
+export class Ads extends HeyApiClient {
+    /**
+     * List the ad networks
+     *
+     * Lists every ad network Peal supports and what this server offers of each: `off`, `read` (accounts connect and numbers are read) or `spend` (boosts too), and whether the network can ever spend. Needs ads:read.
+     */
+    public listNetworks<ThrowOnError extends boolean = false>(options?: Options<AdsListNetworksData, ThrowOnError>): RequestResult<AdsListNetworksResponses, AdsListNetworksErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<AdsListNetworksResponses, AdsListNetworksErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/networks',
+            ...options
+        });
+    }
+    
+    /**
+     * List the ad accounts
+     *
+     * Lists the workspace's connected ad accounts, by id, 50 a page unless `limit` says otherwise, with each account's network, currency, time zone, status and last read spend cap. Needs ads:read.
+     */
+    public listAccounts<ThrowOnError extends boolean = false>(options?: Options<AdsListAccountsData, ThrowOnError>): RequestResult<AdsListAccountsResponses, AdsListAccountsErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<AdsListAccountsResponses, AdsListAccountsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/accounts',
+            ...options
+        });
+    }
+    
+    /**
+     * Disconnect an ad account
+     *
+     * Disconnects an ad account from the workspace. Refused while any boost of the workspace on it is requested, active, unconfirmed or paused. Stops spending if this workspace held it; records of money committed stay. Needs ads:manage.
+     */
+    public disconnectAccount<ThrowOnError extends boolean = false>(options: Options<AdsDisconnectAccountData, ThrowOnError>): RequestResult<AdsDisconnectAccountResponses, AdsDisconnectAccountErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<AdsDisconnectAccountResponses, AdsDisconnectAccountErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/accounts/{adAccountId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get an ad account
+     *
+     * Answers one connected ad account: its network, name, currency, time zone, status and its monthly spending ceiling and commitments when this workspace holds its spending. Needs ads:read.
+     */
+    public getAccount<ThrowOnError extends boolean = false>(options: Options<AdsGetAccountData, ThrowOnError>): RequestResult<AdsGetAccountResponses, AdsGetAccountErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsGetAccountResponses, AdsGetAccountErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/accounts/{adAccountId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Stop spending on an ad account
+     *
+     * Stops an ad account spending through Peal. Refused while a boost on it is requested, active or unconfirmed. Stopping what is already stopped changes nothing. Owners only (ads:authorize), in their own session.
+     */
+    public stopSpending<ThrowOnError extends boolean = false>(options: Options<AdsStopSpendingData, ThrowOnError>): RequestResult<AdsStopSpendingResponses, AdsStopSpendingErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<AdsStopSpendingResponses, AdsStopSpendingErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/accounts/{adAccountId}/spending',
+            ...options
+        });
+    }
+    
+    /**
+     * Allow spending or change the monthly ceiling
+     *
+     * Allows an ad account to spend through Peal up to a monthly ceiling in integer minor units of its own currency, or changes that ceiling (lowering is always allowed). Owners only (ads:authorize), in their own session.
+     */
+    public allowSpending<ThrowOnError extends boolean = false>(options: Options<AdsAllowSpendingData, ThrowOnError>): RequestResult<AdsAllowSpendingResponses, AdsAllowSpendingErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<AdsAllowSpendingResponses, AdsAllowSpendingErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/accounts/{adAccountId}/spending',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Boost a published post
+     *
+     * Boosts a published Facebook or Instagram feed post on a connected ad account, committing its budget atomically against the account's monthly spending ceiling before creating objects paused and activating innermost-out. Send `Idempotency-Key` so retries never place a boost twice. Send `validateOnly: true` to run a dry-run checking plan rules, billing `managedAds` allowance, account/network standing, monthly ceiling, and post eligibility without committing spend. Needs ads:spend.
+     */
+    public boost<ThrowOnError extends boolean = false>(options: Options<AdsBoostData, ThrowOnError>): RequestResult<AdsBoostResponses, AdsBoostErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsBoostResponses, AdsBoostErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/boost',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * List the boosts
+     *
+     * Lists the workspace's boosts, newest first, 30 a page unless `limit` says otherwise, optionally filtered by `adAccountId` or `postId`. Needs ads:read.
+     */
+    public listBoosts<ThrowOnError extends boolean = false>(options?: Options<AdsListBoostsData, ThrowOnError>): RequestResult<AdsListBoostsResponses, AdsListBoostsErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<AdsListBoostsResponses, AdsListBoostsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/boosts',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a boost
+     *
+     * Answers one boost's full details: its order, ceiling commitment, status, created network objects, pending pause/resume/stop flags, and coded failure reason if failed. Needs ads:read.
+     */
+    public getBoost<ThrowOnError extends boolean = false>(options: Options<AdsGetBoostData, ThrowOnError>): RequestResult<AdsGetBoostResponses, AdsGetBoostErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsGetBoostResponses, AdsGetBoostErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/boosts/{boostId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Pause a running boost
+     *
+     * Asks the ad network to pause a running boost. Its ceiling commitment stays counted whole so a later resume always fits. Idempotent when already pausing or not active. Needs ads:spend or ads:manage.
+     */
+    public pauseBoost<ThrowOnError extends boolean = false>(options: Options<AdsPauseBoostData, ThrowOnError>): RequestResult<AdsPauseBoostResponses, AdsPauseBoostErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsPauseBoostResponses, AdsPauseBoostErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/boosts/{boostId}/pause',
+            ...options
+        });
+    }
+    
+    /**
+     * Resume a paused boost
+     *
+     * Resumes a paused boost after re-checking the monthly spending ceiling, owner authorization, operator mode, and run end time, then activating the campaign at the network. Needs ads:spend.
+     */
+    public resumeBoost<ThrowOnError extends boolean = false>(options: Options<AdsResumeBoostData, ThrowOnError>): RequestResult<AdsResumeBoostResponses, AdsResumeBoostErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsResumeBoostResponses, AdsResumeBoostErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/boosts/{boostId}/resume',
+            ...options
+        });
+    }
+    
+    /**
+     * Stop a boost for good
+     *
+     * Stops a boost permanently: immediately if nothing has run yet, otherwise once the ad network confirms its campaign is paused. Idempotent when already stopping or ended. Needs ads:spend or ads:manage.
+     */
+    public stopBoost<ThrowOnError extends boolean = false>(options: Options<AdsStopBoostData, ThrowOnError>): RequestResult<AdsStopBoostResponses, AdsStopBoostErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsStopBoostResponses, AdsStopBoostErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/boosts/{boostId}/stop',
+            ...options
+        });
+    }
+    
+    /**
+     * List an ad account's campaigns
+     *
+     * Lists the campaigns of one connected ad account, as last read from its ad network, 50 a page unless `limit` says otherwise. Needs ads:read.
+     */
+    public listCampaigns<ThrowOnError extends boolean = false>(options: Options<AdsListCampaignsData, ThrowOnError>): RequestResult<AdsListCampaignsResponses, AdsListCampaignsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsListCampaignsResponses, AdsListCampaignsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/campaigns',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a campaign
+     *
+     * Creates a campaign on a connected ad account (defaults to `paused`). Budgeted or active campaigns atomically reserve spend against the monthly ceiling and check `managedAds` allowance. Needs ads:spend.
+     */
+    public createCampaign<ThrowOnError extends boolean = false>(options: Options<AdsCreateCampaignData, ThrowOnError>): RequestResult<AdsCreateCampaignResponses, AdsCreateCampaignErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsCreateCampaignResponses, AdsCreateCampaignErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/campaigns',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Get account ad insights
+     *
+     * Returns daily spend (in minor units of the account's currency), impressions, clicks and results for a connected ad account from `since` to `until` (both included, at most 396 days), with totals over the range. Days with no read data are omitted. Needs ads:read.
+     */
+    public getAccountInsights<ThrowOnError extends boolean = false>(options: Options<AdsGetAccountInsightsData, ThrowOnError>): RequestResult<AdsGetAccountInsightsResponses, AdsGetAccountInsightsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsGetAccountInsightsResponses, AdsGetAccountInsightsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/insights/accounts',
+            ...options
+        });
+    }
+    
+    /**
+     * Get campaign ad insights
+     *
+     * Returns per-campaign spend (in minor units of the account's currency), impressions, clicks and results for a connected ad account from `since` to `until` (both included, at most 396 days), highest spend first (500 at most). Needs ads:read.
+     */
+    public getCampaignInsights<ThrowOnError extends boolean = false>(options: Options<AdsGetCampaignInsightsData, ThrowOnError>): RequestResult<AdsGetCampaignInsightsResponses, AdsGetCampaignInsightsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsGetCampaignInsightsResponses, AdsGetCampaignInsightsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/insights/campaigns',
+            ...options
+        });
+    }
+    
+    /**
+     * Get paid insights for a post
+     *
+     * Returns every boost of a post in the workspace, newest first (100 at most), with its status and lifetime campaign spend (in minor units of its ad account's currency), impressions, clicks and results as last read from the ad network. Needs ads:read.
+     */
+    public getPostInsights<ThrowOnError extends boolean = false>(options: Options<AdsGetPostInsightsData, ThrowOnError>): RequestResult<AdsGetPostInsightsResponses, AdsGetPostInsightsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsGetPostInsightsResponses, AdsGetPostInsightsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/insights/posts',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a standalone ad
+     *
+     * Atomically reserves budget against the ad account's monthly ceiling, creates a campaign, ad set, and ad paused (default `PAUSED`), and when `activate: true` activates innermost-out (ad -> ad set -> campaign). Supports `validateOnly: true` dry-run and `Idempotency-Key`. Needs ads:spend.
+     */
+    public createStandaloneAd<ThrowOnError extends boolean = false>(options: Options<AdsCreateStandaloneAdData, ThrowOnError>): RequestResult<AdsCreateStandaloneAdResponses, AdsCreateStandaloneAdErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsCreateStandaloneAdResponses, AdsCreateStandaloneAdErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/create',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Bulk update campaign statuses
+     *
+     * Transitions up to 50 campaigns on one ad account through its serial gate. Turning campaigns `active` checks spending authorization, monthly ceiling standing, and `managedAds` allowance. Needs ads:spend (or ads:manage when pausing/archiving).
+     */
+    public bulkSetCampaignStatus<ThrowOnError extends boolean = false>(options: Options<AdsBulkSetCampaignStatusData, ThrowOnError>): RequestResult<AdsBulkSetCampaignStatusResponses, AdsBulkSetCampaignStatusErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsBulkSetCampaignStatusResponses, AdsBulkSetCampaignStatusErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/campaigns/bulk-status',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete a campaign
+     *
+     * Deletes a campaign at its ad network. Needs ads:spend or ads:manage.
+     */
+    public deleteCampaign<ThrowOnError extends boolean = false>(options: Options<AdsDeleteCampaignData, ThrowOnError>): RequestResult<AdsDeleteCampaignResponses, AdsDeleteCampaignErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<AdsDeleteCampaignResponses, AdsDeleteCampaignErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/campaigns/{campaignId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a campaign
+     *
+     * Reads one campaign's full details from its ad network. Needs ads:read.
+     */
+    public getCampaign<ThrowOnError extends boolean = false>(options: Options<AdsGetCampaignData, ThrowOnError>): RequestResult<AdsGetCampaignResponses, AdsGetCampaignErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsGetCampaignResponses, AdsGetCampaignErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/campaigns/{campaignId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update a campaign
+     *
+     * Updates mutable fields of a campaign. Budget changes validate currency, rules, `managedAds` allowance, and reserve additional commitment against the monthly ceiling. Needs ads:spend.
+     */
+    public updateCampaign<ThrowOnError extends boolean = false>(options: Options<AdsUpdateCampaignData, ThrowOnError>): RequestResult<AdsUpdateCampaignResponses, AdsUpdateCampaignErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<AdsUpdateCampaignResponses, AdsUpdateCampaignErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/campaigns/{campaignId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Change a campaign's status
+     *
+     * Transitions a campaign to `active`, `paused`, or `archived`. Activating requires `ads:spend`, owner spending authorization, and `managedAds` allowance; a lost activation answer returns `unconfirmed`. Needs ads:spend (or ads:manage when pausing/archiving).
+     */
+    public setCampaignStatus<ThrowOnError extends boolean = false>(options: Options<AdsSetCampaignStatusData, ThrowOnError>): RequestResult<AdsSetCampaignStatusResponses, AdsSetCampaignStatusErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<AdsSetCampaignStatusResponses, AdsSetCampaignStatusErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/campaigns/{campaignId}/status',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Duplicate a campaign
+     *
+     * Duplicates a campaign at its ad network (defaults to `paused`). Activating the copy requires spending authorization and `managedAds` allowance. Needs ads:spend.
+     */
+    public duplicateCampaign<ThrowOnError extends boolean = false>(options: Options<AdsDuplicateCampaignData, ThrowOnError>): RequestResult<AdsDuplicateCampaignResponses, AdsDuplicateCampaignErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsDuplicateCampaignResponses, AdsDuplicateCampaignErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/campaigns/{campaignId}/duplicate',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Get unified campaign -> ad set -> ad tree
+     *
+     * Returns the ad account's full campaign -> ad set -> ad hierarchy with aggregated spend/impression/click/result metrics and optional period-over-period comparison. Needs ads:read.
+     */
+    public getAdsTree<ThrowOnError extends boolean = false>(options: Options<AdsGetAdsTreeData, ThrowOnError>): RequestResult<AdsGetAdsTreeResponses, AdsGetAdsTreeErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsGetAdsTreeResponses, AdsGetAdsTreeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/tree',
+            ...options
+        });
+    }
+    
+    /**
+     * List ad sets
+     *
+     * Lists ad sets / ad groups on a connected ad account, optionally filtered by `campaignId`, 50 a page unless `limit` says otherwise. Needs ads:read.
+     */
+    public listAdSets<ThrowOnError extends boolean = false>(options: Options<AdsListAdSetsData, ThrowOnError>): RequestResult<AdsListAdSetsResponses, AdsListAdSetsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsListAdSetsResponses, AdsListAdSetsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/ad-sets',
+            ...options
+        });
+    }
+    
+    /**
+     * Create an ad set
+     *
+     * Creates an ad set under a campaign (defaults to `paused`) after reserving its budget atomically against the monthly ceiling and checking `managedAds` allowance. Needs ads:spend.
+     */
+    public createAdSet<ThrowOnError extends boolean = false>(options: Options<AdsCreateAdSetData, ThrowOnError>): RequestResult<AdsCreateAdSetResponses, AdsCreateAdSetErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsCreateAdSetResponses, AdsCreateAdSetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/ad-sets',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete an ad set
+     *
+     * Deletes an ad set at its ad network. Needs ads:spend or ads:manage.
+     */
+    public deleteAdSet<ThrowOnError extends boolean = false>(options: Options<AdsDeleteAdSetData, ThrowOnError>): RequestResult<AdsDeleteAdSetResponses, AdsDeleteAdSetErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<AdsDeleteAdSetResponses, AdsDeleteAdSetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/ad-sets/{adSetId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get an ad set
+     *
+     * Reads one ad set's full details from its ad network. Needs ads:read.
+     */
+    public getAdSet<ThrowOnError extends boolean = false>(options: Options<AdsGetAdSetData, ThrowOnError>): RequestResult<AdsGetAdSetResponses, AdsGetAdSetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsGetAdSetResponses, AdsGetAdSetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/ad-sets/{adSetId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update an ad set
+     *
+     * Updates mutable fields of an ad set. Budget increases reserve commitment against the monthly ceiling and check `managedAds` allowance. Needs ads:spend.
+     */
+    public updateAdSet<ThrowOnError extends boolean = false>(options: Options<AdsUpdateAdSetData, ThrowOnError>): RequestResult<AdsUpdateAdSetResponses, AdsUpdateAdSetErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<AdsUpdateAdSetResponses, AdsUpdateAdSetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/ad-sets/{adSetId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Change an ad set's status
+     *
+     * Transitions an ad set to `active`, `paused`, or `archived`. Activating requires `ads:spend`, owner spending authorization, and `managedAds` allowance. Needs ads:spend (or ads:manage when pausing/archiving).
+     */
+    public setAdSetStatus<ThrowOnError extends boolean = false>(options: Options<AdsSetAdSetStatusData, ThrowOnError>): RequestResult<AdsSetAdSetStatusResponses, AdsSetAdSetStatusErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<AdsSetAdSetStatusResponses, AdsSetAdSetStatusErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/ad-sets/{adSetId}/status',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Duplicate an ad set
+     *
+     * Duplicates an ad set at its ad network (defaults to `paused`). Needs ads:spend.
+     */
+    public duplicateAdSet<ThrowOnError extends boolean = false>(options: Options<AdsDuplicateAdSetData, ThrowOnError>): RequestResult<AdsDuplicateAdSetResponses, AdsDuplicateAdSetErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsDuplicateAdSetResponses, AdsDuplicateAdSetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/ad-sets/{adSetId}/duplicate',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * List ads alerts
+     *
+     * Lists actionable ads alerts across the workspace's connected ad accounts (disapproved ads, unusable accounts, unconfirmed boosts, spending cap alerts). Needs ads:read.
+     */
+    public listAlerts<ThrowOnError extends boolean = false>(options?: Options<AdsListAlertsData, ThrowOnError>): RequestResult<AdsListAlertsResponses, AdsListAlertsErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<AdsListAlertsResponses, AdsListAlertsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/alerts',
+            ...options
+        });
+    }
+    
+    /**
+     * Dismiss an ads alert
+     *
+     * Marks an ads alert as dismissed for this workspace. Needs ads:manage or ads:spend.
+     */
+    public dismissAlert<ThrowOnError extends boolean = false>(options: Options<AdsDismissAlertData, ThrowOnError>): RequestResult<AdsDismissAlertResponses, AdsDismissAlertErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsDismissAlertResponses, AdsDismissAlertErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/alerts/{alertId}/dismiss',
+            ...options
+        });
+    }
+    
+    /**
+     * List ads
+     *
+     * Lists ads on a connected ad account, optionally filtered by `campaignId` or `adSetId`, 50 a page unless `limit` says otherwise. Needs ads:read.
+     */
+    public listAds<ThrowOnError extends boolean = false>(options: Options<AdsListAdsData, ThrowOnError>): RequestResult<AdsListAdsResponses, AdsListAdsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsListAdsResponses, AdsListAdsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads',
+            ...options
+        });
+    }
+    
+    /**
+     * Delete an ad
+     *
+     * Deletes an ad at its ad network. Needs ads:spend or ads:manage.
+     */
+    public deleteAd<ThrowOnError extends boolean = false>(options: Options<AdsDeleteAdData, ThrowOnError>): RequestResult<AdsDeleteAdResponses, AdsDeleteAdErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<AdsDeleteAdResponses, AdsDeleteAdErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/{adId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get an ad
+     *
+     * Reads one ad's full details from its ad network. Needs ads:read.
+     */
+    public getAd<ThrowOnError extends boolean = false>(options: Options<AdsGetAdData, ThrowOnError>): RequestResult<AdsGetAdResponses, AdsGetAdErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsGetAdResponses, AdsGetAdErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/{adId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update an ad
+     *
+     * Updates mutable fields (name or creative) of an existing ad. Needs ads:spend.
+     */
+    public updateAd<ThrowOnError extends boolean = false>(options: Options<AdsUpdateAdData, ThrowOnError>): RequestResult<AdsUpdateAdResponses, AdsUpdateAdErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<AdsUpdateAdResponses, AdsUpdateAdErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/{adId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Change an ad's status
+     *
+     * Transitions an ad to `active`, `paused`, or `archived`. Activating requires `ads:spend`, owner spending authorization, and `managedAds` allowance. Needs ads:spend (or ads:manage when pausing/archiving).
+     */
+    public setAdStatus<ThrowOnError extends boolean = false>(options: Options<AdsSetAdStatusData, ThrowOnError>): RequestResult<AdsSetAdStatusResponses, AdsSetAdStatusErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<AdsSetAdStatusResponses, AdsSetAdStatusErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/{adId}/status',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Duplicate an ad
+     *
+     * Duplicates an ad at its ad network (defaults to `paused`). Needs ads:spend.
+     */
+    public duplicateAd<ThrowOnError extends boolean = false>(options: Options<AdsDuplicateAdData, ThrowOnError>): RequestResult<AdsDuplicateAdResponses, AdsDuplicateAdErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsDuplicateAdResponses, AdsDuplicateAdErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/{adId}/duplicate',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Get an ad's review verdict
+     *
+     * Returns the ad network's review status and coded policy/delivery issues for one ad (never raw network error messages). Needs ads:read.
+     */
+    public getAdReview<ThrowOnError extends boolean = false>(options: Options<AdsGetAdReviewData, ThrowOnError>): RequestResult<AdsGetAdReviewResponses, AdsGetAdReviewErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsGetAdReviewResponses, AdsGetAdReviewErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/{adId}/review',
+            ...options
+        });
+    }
+}
+
+export class AdsCreatives extends HeyApiClient {
+    /**
+     * Get campaign granular analytics
+     *
+     * Returns campaign performance metrics with optional demographic and placement breakdowns (`age`, `gender`, `country`, `publisher_platform`, `device_platform`, `region`). Needs ads:read.
+     */
+    public getCampaignAnalytics<ThrowOnError extends boolean = false>(options: Options<AdsCreativesGetCampaignAnalyticsData, ThrowOnError>): RequestResult<AdsCreativesGetCampaignAnalyticsResponses, AdsCreativesGetCampaignAnalyticsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsCreativesGetCampaignAnalyticsResponses, AdsCreativesGetCampaignAnalyticsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/campaigns/{campaignId}/analytics',
+            ...options
+        });
+    }
+    
+    /**
+     * List ad creatives
+     *
+     * Lists creatives on a connected ad account, 50 a page unless `limit` says otherwise. Needs ads:read.
+     */
+    public listCreatives<ThrowOnError extends boolean = false>(options: Options<AdsCreativesListCreativesData, ThrowOnError>): RequestResult<AdsCreativesListCreativesResponses, AdsCreativesListCreativesErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsCreativesListCreativesResponses, AdsCreativesListCreativesErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/creatives',
+            ...options
+        });
+    }
+    
+    /**
+     * Create an ad creative
+     *
+     * Creates a reusable ad creative on a connected ad account. Needs ads:spend or ads:manage.
+     */
+    public createCreative<ThrowOnError extends boolean = false>(options: Options<AdsCreativesCreateCreativeData, ThrowOnError>): RequestResult<AdsCreativesCreateCreativeResponses, AdsCreativesCreateCreativeErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsCreativesCreateCreativeResponses, AdsCreativesCreateCreativeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/creatives',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete an ad creative
+     *
+     * Deletes an ad creative at its ad network. Needs ads:spend or ads:manage.
+     */
+    public deleteCreative<ThrowOnError extends boolean = false>(options: Options<AdsCreativesDeleteCreativeData, ThrowOnError>): RequestResult<AdsCreativesDeleteCreativeResponses, AdsCreativesDeleteCreativeErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<AdsCreativesDeleteCreativeResponses, AdsCreativesDeleteCreativeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/creatives/{creativeId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get an ad creative
+     *
+     * Reads one ad creative's details from its ad network. Needs ads:read.
+     */
+    public getCreative<ThrowOnError extends boolean = false>(options: Options<AdsCreativesGetCreativeData, ThrowOnError>): RequestResult<AdsCreativesGetCreativeResponses, AdsCreativesGetCreativeErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsCreativesGetCreativeResponses, AdsCreativesGetCreativeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/creatives/{creativeId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update an ad creative
+     *
+     * Updates mutable fields of an ad creative. Needs ads:spend or ads:manage.
+     */
+    public updateCreative<ThrowOnError extends boolean = false>(options: Options<AdsCreativesUpdateCreativeData, ThrowOnError>): RequestResult<AdsCreativesUpdateCreativeResponses, AdsCreativesUpdateCreativeErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<AdsCreativesUpdateCreativeResponses, AdsCreativesUpdateCreativeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/creatives/{creativeId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * List ad images
+     *
+     * Lists uploaded image assets in the ad account's library. Needs ads:read.
+     */
+    public listAdImages<ThrowOnError extends boolean = false>(options: Options<AdsCreativesListAdImagesData, ThrowOnError>): RequestResult<AdsCreativesListAdImagesResponses, AdsCreativesListAdImagesErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsCreativesListAdImagesResponses, AdsCreativesListAdImagesErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/images',
+            ...options
+        });
+    }
+    
+    /**
+     * Upload an ad image
+     *
+     * Uploads an image asset to the ad account's media library and returns its image hash. Needs ads:spend or ads:manage.
+     */
+    public uploadAdImage<ThrowOnError extends boolean = false>(options: Options<AdsCreativesUploadAdImageData, ThrowOnError>): RequestResult<AdsCreativesUploadAdImageResponses, AdsCreativesUploadAdImageErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsCreativesUploadAdImageResponses, AdsCreativesUploadAdImageErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/images',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * List ad videos
+     *
+     * Lists uploaded video assets in the ad account's library. Needs ads:read.
+     */
+    public listAdVideos<ThrowOnError extends boolean = false>(options: Options<AdsCreativesListAdVideosData, ThrowOnError>): RequestResult<AdsCreativesListAdVideosResponses, AdsCreativesListAdVideosErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsCreativesListAdVideosResponses, AdsCreativesListAdVideosErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/videos',
+            ...options
+        });
+    }
+    
+    /**
+     * Upload an ad video
+     *
+     * Uploads a video asset from a media URL to the ad account's library. Needs ads:spend or ads:manage.
+     */
+    public uploadAdVideo<ThrowOnError extends boolean = false>(options: Options<AdsCreativesUploadAdVideoData, ThrowOnError>): RequestResult<AdsCreativesUploadAdVideoResponses, AdsCreativesUploadAdVideoErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsCreativesUploadAdVideoResponses, AdsCreativesUploadAdVideoErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/videos',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete an ad video
+     *
+     * Deletes a video asset from the ad account's library. Needs ads:spend or ads:manage.
+     */
+    public deleteAdVideo<ThrowOnError extends boolean = false>(options: Options<AdsCreativesDeleteAdVideoData, ThrowOnError>): RequestResult<AdsCreativesDeleteAdVideoResponses, AdsCreativesDeleteAdVideoErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<AdsCreativesDeleteAdVideoResponses, AdsCreativesDeleteAdVideoErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/videos/{videoId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Generate an ad preview
+     *
+     * Generates a placement preview for a creative specification before launching an ad. Needs ads:read.
+     */
+    public generateAdPreview<ThrowOnError extends boolean = false>(options: Options<AdsCreativesGenerateAdPreviewData, ThrowOnError>): RequestResult<AdsCreativesGenerateAdPreviewResponses, AdsCreativesGenerateAdPreviewErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsCreativesGenerateAdPreviewResponses, AdsCreativesGenerateAdPreviewErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/preview',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Get ad account performance summary
+     *
+     * Returns account-wide KPI totals, top campaigns by spend, and optional period comparison. Needs ads:read.
+     */
+    public getAdsPerformance<ThrowOnError extends boolean = false>(options: Options<AdsCreativesGetAdsPerformanceData, ThrowOnError>): RequestResult<AdsCreativesGetAdsPerformanceResponses, AdsCreativesGetAdsPerformanceErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsCreativesGetAdsPerformanceResponses, AdsCreativesGetAdsPerformanceErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/performance',
+            ...options
+        });
+    }
+    
+    /**
+     * Get ad performance timeline
+     *
+     * Returns chronological spend, impressions, clicks, results, CTR, CPC, and CPM bucketed by day, week, or month. Needs ads:read.
+     */
+    public getAdsTimeline<ThrowOnError extends boolean = false>(options: Options<AdsCreativesGetAdsTimelineData, ThrowOnError>): RequestResult<AdsCreativesGetAdsTimelineResponses, AdsCreativesGetAdsTimelineErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsCreativesGetAdsTimelineResponses, AdsCreativesGetAdsTimelineErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/timeline',
+            ...options
+        });
+    }
+    
+    /**
+     * Run a live ads insights query
+     *
+     * Queries the ad network live for granular insights at account, campaign, ad set, or ad level with optional breakdowns. Needs ads:read.
+     */
+    public queryAdsInsights<ThrowOnError extends boolean = false>(options: Options<AdsCreativesQueryAdsInsightsData, ThrowOnError>): RequestResult<AdsCreativesQueryAdsInsightsResponses, AdsCreativesQueryAdsInsightsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsCreativesQueryAdsInsightsResponses, AdsCreativesQueryAdsInsightsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/insights',
+            ...options
+        });
+    }
+    
+    /**
+     * Create an asynchronous ads report
+     *
+     * Starts an asynchronous insights report job at the ad network for large date ranges or multi-dimensional breakdowns. Needs ads:read.
+     */
+    public createAdsReport<ThrowOnError extends boolean = false>(options: Options<AdsCreativesCreateAdsReportData, ThrowOnError>): RequestResult<AdsCreativesCreateAdsReportResponses, AdsCreativesCreateAdsReportErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsCreativesCreateAdsReportResponses, AdsCreativesCreateAdsReportErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/reports',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Poll an asynchronous ads report
+     *
+     * Reads the status and (once completed) rows of an asynchronous ads report job. Needs ads:read.
+     */
+    public getAdsReport<ThrowOnError extends boolean = false>(options: Options<AdsCreativesGetAdsReportData, ThrowOnError>): RequestResult<AdsCreativesGetAdsReportResponses, AdsCreativesGetAdsReportErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsCreativesGetAdsReportResponses, AdsCreativesGetAdsReportErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/reports/{reportId}',
+            ...options
+        });
+    }
+    
+    /**
+     * List staged ad changes
+     *
+     * Lists proposed ad mutations staged for human-in-the-loop review before committing spend. Needs ads:read.
+     */
+    public listStagedChanges<ThrowOnError extends boolean = false>(options?: Options<AdsCreativesListStagedChangesData, ThrowOnError>): RequestResult<AdsCreativesListStagedChangesResponses, AdsCreativesListStagedChangesErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<AdsCreativesListStagedChangesResponses, AdsCreativesListStagedChangesErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/changes',
+            ...options
+        });
+    }
+    
+    /**
+     * Stage an ad change for review
+     *
+     * Stages a proposed ad creation or mutation for human review without committing spend or calling the ad network. Needs ads:read or ads:spend.
+     */
+    public createStagedChange<ThrowOnError extends boolean = false>(options: Options<AdsCreativesCreateStagedChangeData, ThrowOnError>): RequestResult<AdsCreativesCreateStagedChangeResponses, AdsCreativesCreateStagedChangeErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsCreativesCreateStagedChangeResponses, AdsCreativesCreateStagedChangeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/changes',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete a staged ad change
+     *
+     * Discards and removes a staged ad change. Needs ads:manage or ads:spend.
+     */
+    public deleteStagedChange<ThrowOnError extends boolean = false>(options: Options<AdsCreativesDeleteStagedChangeData, ThrowOnError>): RequestResult<AdsCreativesDeleteStagedChangeResponses, AdsCreativesDeleteStagedChangeErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<AdsCreativesDeleteStagedChangeResponses, AdsCreativesDeleteStagedChangeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/changes/{changeId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a staged ad change
+     *
+     * Reads one staged ad change awaiting review or already confirmed. Needs ads:read.
+     */
+    public getStagedChange<ThrowOnError extends boolean = false>(options: Options<AdsCreativesGetStagedChangeData, ThrowOnError>): RequestResult<AdsCreativesGetStagedChangeResponses, AdsCreativesGetStagedChangeErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsCreativesGetStagedChangeResponses, AdsCreativesGetStagedChangeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/changes/{changeId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Edit a staged ad change
+     *
+     * Updates a pending staged change's summary, payload, or spend estimate before confirmation. Needs ads:manage or ads:spend.
+     */
+    public updateStagedChange<ThrowOnError extends boolean = false>(options: Options<AdsCreativesUpdateStagedChangeData, ThrowOnError>): RequestResult<AdsCreativesUpdateStagedChangeResponses, AdsCreativesUpdateStagedChangeErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<AdsCreativesUpdateStagedChangeResponses, AdsCreativesUpdateStagedChangeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/changes/{changeId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Confirm and execute a staged ad change
+     *
+     * Executes a pending staged ad change under full money invariants (atomic ceiling reservation, `managedAds` allowance, serial gate, and innermost-out activation). Needs ads:spend.
+     */
+    public confirmStagedChange<ThrowOnError extends boolean = false>(options: Options<AdsCreativesConfirmStagedChangeData, ThrowOnError>): RequestResult<AdsCreativesConfirmStagedChangeResponses, AdsCreativesConfirmStagedChangeErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsCreativesConfirmStagedChangeResponses, AdsCreativesConfirmStagedChangeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/changes/{changeId}/confirm',
+            ...options
+        });
+    }
+    
+    /**
+     * Restage an ad change
+     *
+     * Clones an existing staged change (e.g. failed or confirmed) into a fresh `pending` staged change for re-review. Needs ads:manage or ads:spend.
+     */
+    public restageChange<ThrowOnError extends boolean = false>(options: Options<AdsCreativesRestageChangeData, ThrowOnError>): RequestResult<AdsCreativesRestageChangeResponses, AdsCreativesRestageChangeErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsCreativesRestageChangeResponses, AdsCreativesRestageChangeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/changes/{changeId}/restage',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a preview of an existing ad
+     *
+     * Renders a placement preview for an existing ad at its ad network. Needs ads:read.
+     */
+    public getAdPreview<ThrowOnError extends boolean = false>(options: Options<AdsCreativesGetAdPreviewData, ThrowOnError>): RequestResult<AdsCreativesGetAdPreviewResponses, AdsCreativesGetAdPreviewErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsCreativesGetAdPreviewResponses, AdsCreativesGetAdPreviewErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/{adId}/preview',
+            ...options
+        });
+    }
+    
+    /**
+     * Get ad granular analytics
+     *
+     * Returns ad-level performance metrics with optional demographic and placement breakdowns (`age`, `gender`, `country`, `publisher_platform`, `device_platform`, `region`). Needs ads:read.
+     */
+    public getAdAnalytics<ThrowOnError extends boolean = false>(options: Options<AdsCreativesGetAdAnalyticsData, ThrowOnError>): RequestResult<AdsCreativesGetAdAnalyticsResponses, AdsCreativesGetAdAnalyticsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsCreativesGetAdAnalyticsResponses, AdsCreativesGetAdAnalyticsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/{adId}/analytics',
+            ...options
+        });
+    }
+}
+
+export class AdsTargeting extends HeyApiClient {
+    /**
+     * Search targeting interests
+     *
+     * Searches available interest targeting options for a connected ad account. Needs ads:read.
+     */
+    public searchInterests<ThrowOnError extends boolean = false>(options: Options<AdsTargetingSearchInterestsData, ThrowOnError>): RequestResult<AdsTargetingSearchInterestsResponses, AdsTargetingSearchInterestsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsTargetingSearchInterestsResponses, AdsTargetingSearchInterestsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/interests',
+            ...options
+        });
+    }
+    
+    /**
+     * Search targeting options
+     *
+     * Searches interests, behaviors, demographics, employers, job titles, locations, or keywords on a connected ad account. Needs ads:read.
+     */
+    public searchTargeting<ThrowOnError extends boolean = false>(options: Options<AdsTargetingSearchTargetingData, ThrowOnError>): RequestResult<AdsTargetingSearchTargetingResponses, AdsTargetingSearchTargetingErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsTargetingSearchTargetingResponses, AdsTargetingSearchTargetingErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/targeting/search',
+            ...options
+        });
+    }
+    
+    /**
+     * Browse targeting taxonomy
+     *
+     * Browses the ad network's hierarchical targeting categories for a connected ad account. Needs ads:read.
+     */
+    public browseTargeting<ThrowOnError extends boolean = false>(options: Options<AdsTargetingBrowseTargetingData, ThrowOnError>): RequestResult<AdsTargetingBrowseTargetingResponses, AdsTargetingBrowseTargetingErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsTargetingBrowseTargetingResponses, AdsTargetingBrowseTargetingErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/targeting/browse',
+            ...options
+        });
+    }
+    
+    /**
+     * Estimate audience reach
+     *
+     * Estimates the reachable audience size for a targeting specification before spending. Needs ads:read.
+     */
+    public estimateReach<ThrowOnError extends boolean = false>(options: Options<AdsTargetingEstimateReachData, ThrowOnError>): RequestResult<AdsTargetingEstimateReachResponses, AdsTargetingEstimateReachErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsTargetingEstimateReachResponses, AdsTargetingEstimateReachErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/targeting/reach-estimate',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Estimate suggested bid pricing
+     *
+     * Estimates suggested bid ranges (in integer minor units) and daily reach bounds for a targeting spec and optimization goal. Needs ads:read.
+     */
+    public estimateBidPricing<ThrowOnError extends boolean = false>(options: Options<AdsTargetingEstimateBidPricingData, ThrowOnError>): RequestResult<AdsTargetingEstimateBidPricingResponses, AdsTargetingEstimateBidPricingErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsTargetingEstimateBidPricingResponses, AdsTargetingEstimateBidPricingErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/targeting/bid-pricing',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * List custom audiences
+     *
+     * Lists custom and lookalike audiences on a connected ad account, 50 a page unless `limit` says otherwise. Needs ads:read.
+     */
+    public listAudiences<ThrowOnError extends boolean = false>(options: Options<AdsTargetingListAudiencesData, ThrowOnError>): RequestResult<AdsTargetingListAudiencesResponses, AdsTargetingListAudiencesErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsTargetingListAudiencesResponses, AdsTargetingListAudiencesErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/audiences',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a custom audience
+     *
+     * Creates a custom or lookalike audience. Customer-list audiences require explicit `customerFileSource` and `consentConfirmed: true`. Needs ads:manage or ads:spend.
+     */
+    public createAudience<ThrowOnError extends boolean = false>(options: Options<AdsTargetingCreateAudienceData, ThrowOnError>): RequestResult<AdsTargetingCreateAudienceResponses, AdsTargetingCreateAudienceErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsTargetingCreateAudienceResponses, AdsTargetingCreateAudienceErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/audiences',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete a custom audience
+     *
+     * Deletes a custom audience at its ad network. Needs ads:manage or ads:spend.
+     */
+    public deleteAudience<ThrowOnError extends boolean = false>(options: Options<AdsTargetingDeleteAudienceData, ThrowOnError>): RequestResult<AdsTargetingDeleteAudienceResponses, AdsTargetingDeleteAudienceErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<AdsTargetingDeleteAudienceResponses, AdsTargetingDeleteAudienceErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/audiences/{audienceId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a custom audience
+     *
+     * Reads one custom audience from its ad network. Needs ads:read.
+     */
+    public getAudience<ThrowOnError extends boolean = false>(options: Options<AdsTargetingGetAudienceData, ThrowOnError>): RequestResult<AdsTargetingGetAudienceResponses, AdsTargetingGetAudienceErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsTargetingGetAudienceResponses, AdsTargetingGetAudienceErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/audiences/{audienceId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update a custom audience
+     *
+     * Updates a custom audience's name or description. Needs ads:manage or ads:spend.
+     */
+    public updateAudience<ThrowOnError extends boolean = false>(options: Options<AdsTargetingUpdateAudienceData, ThrowOnError>): RequestResult<AdsTargetingUpdateAudienceResponses, AdsTargetingUpdateAudienceErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<AdsTargetingUpdateAudienceResponses, AdsTargetingUpdateAudienceErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/audiences/{audienceId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Remove users from a custom audience
+     *
+     * Normalizes and SHA-256 hashes user identifiers server-side and removes matching members from the custom audience. Raw PII is never stored or logged. Needs ads:manage or ads:spend.
+     */
+    public removeAudienceUsers<ThrowOnError extends boolean = false>(options: Options<AdsTargetingRemoveAudienceUsersData, ThrowOnError>): RequestResult<AdsTargetingRemoveAudienceUsersResponses, AdsTargetingRemoveAudienceUsersErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<AdsTargetingRemoveAudienceUsersResponses, AdsTargetingRemoveAudienceUsersErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/audiences/{audienceId}/users',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Add users to a custom audience
+     *
+     * Normalizes and SHA-256 hashes user identifiers server-side before forwarding to the ad network. Raw PII is never stored or logged. Requires `consentConfirmed: true` and `customerFileSource`. Needs ads:manage or ads:spend.
+     */
+    public addAudienceUsers<ThrowOnError extends boolean = false>(options: Options<AdsTargetingAddAudienceUsersData, ThrowOnError>): RequestResult<AdsTargetingAddAudienceUsersResponses, AdsTargetingAddAudienceUsersErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsTargetingAddAudienceUsersResponses, AdsTargetingAddAudienceUsersErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/audiences/{audienceId}/users',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Upload companies to a matched company audience
+     *
+     * Uploads B2B company identifiers (name, domain, LinkedIn org URN, stock symbol, country) into a matched company audience. Needs ads:manage or ads:spend.
+     */
+    public addAudienceCompanies<ThrowOnError extends boolean = false>(options: Options<AdsTargetingAddAudienceCompaniesData, ThrowOnError>): RequestResult<AdsTargetingAddAudienceCompaniesResponses, AdsTargetingAddAudienceCompaniesErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsTargetingAddAudienceCompaniesResponses, AdsTargetingAddAudienceCompaniesErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/audiences/{audienceId}/companies',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * List saved audiences
+     *
+     * Lists reusable saved targeting audiences on a connected ad account. Needs ads:read.
+     */
+    public listSavedAudiences<ThrowOnError extends boolean = false>(options: Options<AdsTargetingListSavedAudiencesData, ThrowOnError>): RequestResult<AdsTargetingListSavedAudiencesResponses, AdsTargetingListSavedAudiencesErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsTargetingListSavedAudiencesResponses, AdsTargetingListSavedAudiencesErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/saved-audiences',
+            ...options
+        });
+    }
+}
+
+export class AdsLeads extends HeyApiClient {
+    /**
+     * List lead generation forms
+     *
+     * Lists native lead forms on a connected ad account or page, 50 a page unless `limit` says otherwise. Needs ads:read.
+     */
+    public listLeadForms<ThrowOnError extends boolean = false>(options: Options<AdsLeadsListLeadFormsData, ThrowOnError>): RequestResult<AdsLeadsListLeadFormsResponses, AdsLeadsListLeadFormsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsLeadsListLeadFormsResponses, AdsLeadsListLeadFormsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/lead-forms',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a lead generation form
+     *
+     * Creates a native lead generation form on a page or organization. Needs ads:manage or ads:spend.
+     */
+    public createLeadForm<ThrowOnError extends boolean = false>(options: Options<AdsLeadsCreateLeadFormData, ThrowOnError>): RequestResult<AdsLeadsCreateLeadFormResponses, AdsLeadsCreateLeadFormErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsLeadsCreateLeadFormResponses, AdsLeadsCreateLeadFormErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/lead-forms',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete or archive a lead generation form
+     *
+     * Archives or deletes a lead generation form at its ad network. Needs ads:manage or ads:spend.
+     */
+    public deleteLeadForm<ThrowOnError extends boolean = false>(options: Options<AdsLeadsDeleteLeadFormData, ThrowOnError>): RequestResult<AdsLeadsDeleteLeadFormResponses, AdsLeadsDeleteLeadFormErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<AdsLeadsDeleteLeadFormResponses, AdsLeadsDeleteLeadFormErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/lead-forms/{formId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a lead generation form
+     *
+     * Reads one lead generation form from its ad network. Needs ads:read.
+     */
+    public getLeadForm<ThrowOnError extends boolean = false>(options: Options<AdsLeadsGetLeadFormData, ThrowOnError>): RequestResult<AdsLeadsGetLeadFormResponses, AdsLeadsGetLeadFormErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsLeadsGetLeadFormResponses, AdsLeadsGetLeadFormErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/lead-forms/{formId}',
+            ...options
+        });
+    }
+    
+    /**
+     * List leads for a form
+     *
+     * Reads submitted leads for one lead generation form live from the ad network, overlaid with workspace CRM status metadata. Needs ads:read.
+     */
+    public listFormLeads<ThrowOnError extends boolean = false>(options: Options<AdsLeadsListFormLeadsData, ThrowOnError>): RequestResult<AdsLeadsListFormLeadsResponses, AdsLeadsListFormLeadsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsLeadsListFormLeadsResponses, AdsLeadsListFormLeadsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/lead-forms/{formId}/leads',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a synthetic test lead
+     *
+     * Creates a test lead on a lead generation form and emits a PII-free `lead.received` webhook event. Needs ads:manage or ads:spend.
+     */
+    public createTestLead<ThrowOnError extends boolean = false>(options: Options<AdsLeadsCreateTestLeadData, ThrowOnError>): RequestResult<AdsLeadsCreateTestLeadResponses, AdsLeadsCreateTestLeadErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsLeadsCreateTestLeadResponses, AdsLeadsCreateTestLeadErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/lead-forms/{formId}/test-leads',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete a test lead
+     *
+     * Deletes a test lead from its ad network. Needs ads:manage or ads:spend.
+     */
+    public deleteTestLead<ThrowOnError extends boolean = false>(options: Options<AdsLeadsDeleteTestLeadData, ThrowOnError>): RequestResult<AdsLeadsDeleteTestLeadResponses, AdsLeadsDeleteTestLeadErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<AdsLeadsDeleteTestLeadResponses, AdsLeadsDeleteTestLeadErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/lead-forms/{formId}/test-leads/{leadId}',
+            ...options
+        });
+    }
+    
+    /**
+     * List leads
+     *
+     * Lists leads across a form or ad on a connected ad account, overlaid with workspace CRM status metadata. Needs ads:read.
+     */
+    public listLeads<ThrowOnError extends boolean = false>(options: Options<AdsLeadsListLeadsData, ThrowOnError>): RequestResult<AdsLeadsListLeadsResponses, AdsLeadsListLeadsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsLeadsListLeadsResponses, AdsLeadsListLeadsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/leads',
+            ...options
+        });
+    }
+    
+    /**
+     * Delete a lead
+     *
+     * Deletes a lead at the ad network and removes its workspace CRM metadata. Needs ads:manage or ads:spend.
+     */
+    public deleteLead<ThrowOnError extends boolean = false>(options: Options<AdsLeadsDeleteLeadData, ThrowOnError>): RequestResult<AdsLeadsDeleteLeadResponses, AdsLeadsDeleteLeadErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<AdsLeadsDeleteLeadResponses, AdsLeadsDeleteLeadErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/leads/{leadId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update lead CRM metadata
+     *
+     * Updates a lead's workspace CRM status or notes without storing lead PII in Peal event history. Needs ads:manage or ads:spend.
+     */
+    public updateLead<ThrowOnError extends boolean = false>(options: Options<AdsLeadsUpdateLeadData, ThrowOnError>): RequestResult<AdsLeadsUpdateLeadResponses, AdsLeadsUpdateLeadErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<AdsLeadsUpdateLeadResponses, AdsLeadsUpdateLeadErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/leads/{leadId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Create a Click-to-Message ad
+     *
+     * Creates a Click-to-WhatsApp, Click-to-Messenger, or Click-to-Instagram-Direct campaign, ad set, and ad atomically under the account's spending ceiling (created PAUSED by default). Needs ads:spend.
+     */
+    public createMessagingAd<ThrowOnError extends boolean = false>(options: Options<AdsLeadsCreateMessagingAdData, ThrowOnError>): RequestResult<AdsLeadsCreateMessagingAdResponses, AdsLeadsCreateMessagingAdErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsLeadsCreateMessagingAdResponses, AdsLeadsCreateMessagingAdErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/messaging',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Create a Click-to-Call ad
+     *
+     * Creates a Click-to-Call campaign, ad set, and ad atomically under the account's spending ceiling (created PAUSED by default). Needs ads:spend.
+     */
+    public createCallAd<ThrowOnError extends boolean = false>(options: Options<AdsLeadsCreateCallAdData, ThrowOnError>): RequestResult<AdsLeadsCreateCallAdResponses, AdsLeadsCreateCallAdErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdsLeadsCreateCallAdResponses, AdsLeadsCreateCallAdErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/call',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Get tracking tags assigned to an ad
+     *
+     * Reads the conversion pixels / tracking tag ids assigned to an ad. Needs ads:read.
+     */
+    public getAdTrackingTags<ThrowOnError extends boolean = false>(options: Options<AdsLeadsGetAdTrackingTagsData, ThrowOnError>): RequestResult<AdsLeadsGetAdTrackingTagsResponses, AdsLeadsGetAdTrackingTagsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdsLeadsGetAdTrackingTagsResponses, AdsLeadsGetAdTrackingTagsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/{adId}/tracking-tags',
+            ...options
+        });
+    }
+    
+    /**
+     * Assign tracking tags to an ad
+     *
+     * Sets the conversion pixels / tracking tags attached to an ad. Needs ads:manage or ads:spend.
+     */
+    public updateAdTrackingTags<ThrowOnError extends boolean = false>(options: Options<AdsLeadsUpdateAdTrackingTagsData, ThrowOnError>): RequestResult<AdsLeadsUpdateAdTrackingTagsResponses, AdsLeadsUpdateAdTrackingTagsErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<AdsLeadsUpdateAdTrackingTagsResponses, AdsLeadsUpdateAdTrackingTagsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/{adId}/tracking-tags',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class TrackingTags extends HeyApiClient {
+    /**
+     * List tracking tags for a social account
+     *
+     * Lists pixels / conversion tracking tags available on the ad account tied to a social account. Needs ads:read.
+     */
+    public listTrackingTags<ThrowOnError extends boolean = false>(options: Options<TrackingTagsListTrackingTagsData, ThrowOnError>): RequestResult<TrackingTagsListTrackingTagsResponses, TrackingTagsListTrackingTagsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<TrackingTagsListTrackingTagsResponses, TrackingTagsListTrackingTagsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}/tracking-tags',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a tracking tag
+     *
+     * Creates a new pixel or conversion tracking tag on the connected ad account. Needs ads:manage or ads:spend.
+     */
+    public createTrackingTag<ThrowOnError extends boolean = false>(options: Options<TrackingTagsCreateTrackingTagData, ThrowOnError>): RequestResult<TrackingTagsCreateTrackingTagResponses, TrackingTagsCreateTrackingTagErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<TrackingTagsCreateTrackingTagResponses, TrackingTagsCreateTrackingTagErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}/tracking-tags',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Update a tracking tag
+     *
+     * Updates a pixel / tracking tag's name or automatic matching settings. Needs ads:manage or ads:spend.
+     */
+    public updateTrackingTag<ThrowOnError extends boolean = false>(options: Options<TrackingTagsUpdateTrackingTagData, ThrowOnError>): RequestResult<TrackingTagsUpdateTrackingTagResponses, TrackingTagsUpdateTrackingTagErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<TrackingTagsUpdateTrackingTagResponses, TrackingTagsUpdateTrackingTagErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}/tracking-tags/{tagId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Get tracking tag diagnostics
+     *
+     * Reads health checks and delivery diagnostics for a tracking tag / pixel. Needs ads:read.
+     */
+    public getTrackingTagDiagnostics<ThrowOnError extends boolean = false>(options: Options<TrackingTagsGetTrackingTagDiagnosticsData, ThrowOnError>): RequestResult<TrackingTagsGetTrackingTagDiagnosticsResponses, TrackingTagsGetTrackingTagDiagnosticsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<TrackingTagsGetTrackingTagDiagnosticsResponses, TrackingTagsGetTrackingTagDiagnosticsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}/tracking-tags/{tagId}/diagnostics',
+            ...options
+        });
+    }
+    
+    /**
+     * Get tracking tag stats
+     *
+     * Reads aggregated conversion event counts for a tracking tag. Needs ads:read.
+     */
+    public getTrackingTagStats<ThrowOnError extends boolean = false>(options: Options<TrackingTagsGetTrackingTagStatsData, ThrowOnError>): RequestResult<TrackingTagsGetTrackingTagStatsResponses, TrackingTagsGetTrackingTagStatsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<TrackingTagsGetTrackingTagStatsResponses, TrackingTagsGetTrackingTagStatsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}/tracking-tags/{tagId}/stats',
+            ...options
+        });
+    }
+    
+    /**
+     * Get recent events on a tracking tag
+     *
+     * Lists distinct conversion events recently observed on a tracking tag. Needs ads:read.
+     */
+    public getTrackingTagEvents<ThrowOnError extends boolean = false>(options: Options<TrackingTagsGetTrackingTagEventsData, ThrowOnError>): RequestResult<TrackingTagsGetTrackingTagEventsResponses, TrackingTagsGetTrackingTagEventsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<TrackingTagsGetTrackingTagEventsResponses, TrackingTagsGetTrackingTagEventsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/social-accounts/{socialAccountId}/tracking-tags/{tagId}/events',
+            ...options
+        });
+    }
+}
+
+export class ConversionEvents extends HeyApiClient {
+    /**
+     * Send server-side conversion events
+     *
+     * Deduplicates conversion events by `eventId`, normalizes and SHA-256 hashes all customer PII server-side before leaving Peal, forwards to Meta/Google/LinkedIn/TikTok/etc. (supporting `testEventCode`), and returns Event Match Quality feedback. Needs ads:manage or ads:spend.
+     */
+    public sendConversionEvents<ThrowOnError extends boolean = false>(options: Options<ConversionEventsSendConversionEventsData, ThrowOnError>): RequestResult<ConversionEventsSendConversionEventsResponses, ConversionEventsSendConversionEventsErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<ConversionEventsSendConversionEventsResponses, ConversionEventsSendConversionEventsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/events',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class Comments extends HeyApiClient {
+    /**
+     * List commented posts
+     *
+     * Lists the workspace's commented posts and threads, newest first, 30 a page unless `limit` says otherwise. Filter by `socialAccountId`, `platform`, `minComments`, `since`, or `status` (`open`/`archived`). Includes `partialFailures` when any matching account needs reconnect. Needs `inbox:read`.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<CommentsListData, ThrowOnError>): RequestResult<CommentsListResponses, CommentsListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<CommentsListResponses, CommentsListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/comments',
+            ...options
+        });
+    }
+    
+    /**
+     * List comments on a post
+     *
+     * Lists comments and nested replies under one post, with author info, moderation state, outgoing reply statuses, and per-comment capabilities (`canReply`, `canHide`, `canDelete`, `canPrivateReply`). Needs `inbox:read`.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<CommentsGetData, ThrowOnError>): RequestResult<CommentsGetResponses, CommentsGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<CommentsGetResponses, CommentsGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/comments/{postId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Reply to a comment or post a top-level comment
+     *
+     * Replies to a comment when `commentId` is provided, or posts a top-level comment on the post when omitted. Uses at-most-once delivery with `Idempotency-Key` support and optional Facebook photo attachments (`attachmentUrl`). Needs `inbox:reply`.
+     */
+    public reply<ThrowOnError extends boolean = false>(options: Options<CommentsReplyData, ThrowOnError>): RequestResult<CommentsReplyResponses, CommentsReplyErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<CommentsReplyResponses, CommentsReplyErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/comments/{postId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Unhide a comment
+     *
+     * Shows a previously hidden comment again on platforms that support hiding. Needs `inbox:reply`.
+     */
+    public unhide<ThrowOnError extends boolean = false>(options: Options<CommentsUnhideData, ThrowOnError>): RequestResult<CommentsUnhideResponses, CommentsUnhideErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<CommentsUnhideResponses, CommentsUnhideErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/comments/{postId}/{commentId}/hide',
+            ...options
+        });
+    }
+    
+    /**
+     * Hide a comment
+     *
+     * Hides a comment on platforms that support hiding. Idempotent if the comment is already hidden. Needs `inbox:reply`.
+     */
+    public hide<ThrowOnError extends boolean = false>(options: Options<CommentsHideData, ThrowOnError>): RequestResult<CommentsHideResponses, CommentsHideErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<CommentsHideResponses, CommentsHideErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/comments/{postId}/{commentId}/hide',
+            ...options
+        });
+    }
+    
+    /**
+     * Delete a comment
+     *
+     * Deletes a comment on platforms that permit apps to delete it (any comment on Instagram, Facebook, LinkedIn organization pages, and TikTok; own comments on X, Threads, YouTube, Bluesky, and Mastodon). Needs `inbox:reply`.
+     */
+    public remove<ThrowOnError extends boolean = false>(options: Options<CommentsRemoveData, ThrowOnError>): RequestResult<CommentsRemoveResponses, CommentsRemoveErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<CommentsRemoveResponses, CommentsRemoveErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/comments/{postId}/{commentId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Unlike a comment
+     *
+     * Removes the connected social account's like from a comment. Idempotent if not liked. Needs `inbox:reply`.
+     */
+    public unlike<ThrowOnError extends boolean = false>(options: Options<CommentsUnlikeData, ThrowOnError>): RequestResult<CommentsUnlikeResponses, CommentsUnlikeErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<CommentsUnlikeResponses, CommentsUnlikeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/comments/{postId}/{commentId}/like',
+            ...options
+        });
+    }
+    
+    /**
+     * Like a comment
+     *
+     * Likes a comment on platforms that support comment likes (Instagram via Facebook Login, Facebook, X, LinkedIn, Bluesky, TikTok). Idempotent if already liked. Needs `inbox:reply`.
+     */
+    public like<ThrowOnError extends boolean = false>(options: Options<CommentsLikeData, ThrowOnError>): RequestResult<CommentsLikeResponses, CommentsLikeErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<CommentsLikeResponses, CommentsLikeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/comments/{postId}/{commentId}/like',
+            ...options
+        });
+    }
+    
+    /**
+     * Unpin a comment
+     *
+     * Unpins a previously pinned comment on TikTok Business. Idempotent if not pinned. Needs `inbox:reply`.
+     */
+    public unpin<ThrowOnError extends boolean = false>(options: Options<CommentsUnpinData, ThrowOnError>): RequestResult<CommentsUnpinResponses, CommentsUnpinErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<CommentsUnpinResponses, CommentsUnpinErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/comments/{postId}/{commentId}/pin',
+            ...options
+        });
+    }
+    
+    /**
+     * Pin a comment
+     *
+     * Pins a top-level comment to the top of a post on TikTok Business. Idempotent if already pinned. Returns `pin_unavailable` (409) on platforms without a pin API. Needs `inbox:reply`.
+     */
+    public pin<ThrowOnError extends boolean = false>(options: Options<CommentsPinData, ThrowOnError>): RequestResult<CommentsPinResponses, CommentsPinErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<CommentsPinResponses, CommentsPinErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/comments/{postId}/{commentId}/pin',
+            ...options
+        });
+    }
+    
+    /**
+     * Set YouTube comment moderation status
+     *
+     * Sets a YouTube comment's explicit moderation status (`published`, `heldForReview`, or `rejected`). Returns `moderation_unavailable` (409) on non-YouTube platforms. Needs `inbox:reply`.
+     */
+    public setModerationStatus<ThrowOnError extends boolean = false>(options: Options<CommentsSetModerationStatusData, ThrowOnError>): RequestResult<CommentsSetModerationStatusResponses, CommentsSetModerationStatusErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<CommentsSetModerationStatusResponses, CommentsSetModerationStatusErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/comments/{postId}/{commentId}/moderation',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Send a private reply to a comment author
+     *
+     * Sends a one-time private message to a comment's author on Instagram or Facebook Pages within the 7-day window. Returns deterministic 409 errors (`private_reply_exists`, `private_reply_not_possible`, `messages_off`) when already sent, outside the window, or messaging is off. Needs `messages:send`.
+     */
+    public privateReply<ThrowOnError extends boolean = false>(options: Options<CommentsPrivateReplyData, ThrowOnError>): RequestResult<CommentsPrivateReplyResponses, CommentsPrivateReplyErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<CommentsPrivateReplyResponses, CommentsPrivateReplyErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/comments/{postId}/{commentId}/private-reply',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Reopen an archived comment
+     *
+     * Reopens a previously archived comment in the workspace inbox. Needs `inbox:reply`.
+     */
+    public reopen<ThrowOnError extends boolean = false>(options: Options<CommentsReopenData, ThrowOnError>): RequestResult<CommentsReopenResponses, CommentsReopenErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<CommentsReopenResponses, CommentsReopenErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/comments/{postId}/{commentId}/archive',
+            ...options
+        });
+    }
+    
+    /**
+     * Archive a comment
+     *
+     * Marks a comment as archived in the workspace inbox. Needs `inbox:reply`.
+     */
+    public archive<ThrowOnError extends boolean = false>(options: Options<CommentsArchiveData, ThrowOnError>): RequestResult<CommentsArchiveResponses, CommentsArchiveErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<CommentsArchiveResponses, CommentsArchiveErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/comments/{postId}/{commentId}/archive',
+            ...options
+        });
+    }
+    
+    /**
+     * Confirm an unconfirmed reply
+     *
+     * Settles a public or private reply left in `unconfirmed` state after an ambiguous platform response. Set `found: true` if the reply landed on the platform, or `found: false` to mark it failed and refund its allowance. Pass `commentId: "post"` to confirm an unconfirmed top-level post comment. Needs `inbox:reply` (or `messages:send` when `private: true`).
+     */
+    public confirm<ThrowOnError extends boolean = false>(options: Options<CommentsConfirmData, ThrowOnError>): RequestResult<CommentsConfirmResponses, CommentsConfirmErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<CommentsConfirmResponses, CommentsConfirmErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/comments/{postId}/{commentId}/confirm',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class CommentAutomations extends HeyApiClient {
+    /**
+     * List comment automations
+     *
+     * Lists active and paused comment automations in the workspace, oldest first, with optional filters by `socialAccountId`, `postId`, or `status`. Needs inbox:read.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<CommentAutomationsListData, ThrowOnError>): RequestResult<CommentAutomationsListResponses, CommentAutomationsListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<CommentAutomationsListResponses, CommentAutomationsListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/comment-automations',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a comment automation
+     *
+     * Creates and activates a keyword-driven comment automation that sends automated DMs (Instagram and Facebook) and/or public comment replies (Instagram, Facebook, TikTok, Threads, LinkedIn, YouTube, Mastodon). Supports Instagram `comment`, `story_reply`, `story_mention`, and `live_comment` triggers. Only events written after creation may fire. Refuses DM fields on reply-only platforms with `400`. Needs inbox:reply.
+     */
+    public create<ThrowOnError extends boolean = false>(options: Options<CommentAutomationsCreateData, ThrowOnError>): RequestResult<CommentAutomationsCreateResponses, CommentAutomationsCreateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<CommentAutomationsCreateResponses, CommentAutomationsCreateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/comment-automations',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete a comment automation
+     *
+     * Permanently stops a comment automation and frees its slot toward the workspace limit. Existing execution logs remain readable. Needs inbox:reply.
+     */
+    public delete<ThrowOnError extends boolean = false>(options: Options<CommentAutomationsDeleteData, ThrowOnError>): RequestResult<CommentAutomationsDeleteResponses, CommentAutomationsDeleteErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<CommentAutomationsDeleteResponses, CommentAutomationsDeleteErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/comment-automations/{automationId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a comment automation
+     *
+     * Returns one comment automation's configuration, runtime status, daily reply count, and short-link click summary. Needs inbox:read.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<CommentAutomationsGetData, ThrowOnError>): RequestResult<CommentAutomationsGetResponses, CommentAutomationsGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<CommentAutomationsGetResponses, CommentAutomationsGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/comment-automations/{automationId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update a comment automation
+     *
+     * Updates a live or paused comment automation's keywords, match mode, DM payload, comment reply variations, `publicReplyPolicy`, or `repeatPolicy`. Omitted fields remain unchanged. Needs inbox:reply.
+     */
+    public update<ThrowOnError extends boolean = false>(options: Options<CommentAutomationsUpdateData, ThrowOnError>): RequestResult<CommentAutomationsUpdateResponses, CommentAutomationsUpdateErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<CommentAutomationsUpdateResponses, CommentAutomationsUpdateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/comment-automations/{automationId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Pause a comment automation
+     *
+     * Pauses a live comment automation. Comments written while paused will never fire, even after the automation is resumed. Needs inbox:reply.
+     */
+    public pause<ThrowOnError extends boolean = false>(options: Options<CommentAutomationsPauseData, ThrowOnError>): RequestResult<CommentAutomationsPauseResponses, CommentAutomationsPauseErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<CommentAutomationsPauseResponses, CommentAutomationsPauseErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/comment-automations/{automationId}/pause',
+            ...options
+        });
+    }
+    
+    /**
+     * Resume a comment automation
+     *
+     * Resumes a paused comment automation, advancing `answersFrom` to now so comments posted during the pause never trigger. Needs inbox:reply.
+     */
+    public resume<ThrowOnError extends boolean = false>(options: Options<CommentAutomationsResumeData, ThrowOnError>): RequestResult<CommentAutomationsResumeResponses, CommentAutomationsResumeErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<CommentAutomationsResumeResponses, CommentAutomationsResumeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/comment-automations/{automationId}/resume',
+            ...options
+        });
+    }
+    
+    /**
+     * List comment automation logs and misses
+     *
+     * Returns matched execution entries (filterable by `status`: `pending`, `sent`, `failed`, `skipped`, `gated`) alongside recent non-matching comment samples (`misses`, zero author PII) and short-link click counts. Needs inbox:read.
+     */
+    public logs<ThrowOnError extends boolean = false>(options: Options<CommentAutomationsLogsData, ThrowOnError>): RequestResult<CommentAutomationsLogsResponses, CommentAutomationsLogsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<CommentAutomationsLogsResponses, CommentAutomationsLogsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/comment-automations/{automationId}/logs',
+            ...options
+        });
+    }
+}
+
+export class InboxPosts extends HeyApiClient {
+    /**
+     * Unlike a post
+     *
+     * Removes the connected social account's like from a post. Idempotent if not liked. Needs `inbox:reply`.
+     */
+    public unlike<ThrowOnError extends boolean = false>(options: Options<InboxPostsUnlikeData, ThrowOnError>): RequestResult<InboxPostsUnlikeResponses, InboxPostsUnlikeErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<InboxPostsUnlikeResponses, InboxPostsUnlikeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/posts/{postId}/like',
+            ...options
+        });
+    }
+    
+    /**
+     * Like a post
+     *
+     * Likes a post on platforms that support post likes (Instagram via Facebook Login, Facebook, X, LinkedIn, Bluesky). Accepts a thread id, Peal post id, or external post (`platformPostId` + `socialAccountId`). Needs `inbox:reply`.
+     */
+    public like<ThrowOnError extends boolean = false>(options: Options<InboxPostsLikeData, ThrowOnError>): RequestResult<InboxPostsLikeResponses, InboxPostsLikeErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<InboxPostsLikeResponses, InboxPostsLikeErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/posts/{postId}/like',
+            ...options
+        });
+    }
+}
+
+export class AdComments extends HeyApiClient {
+    /**
+     * List comments on an ad
+     *
+     * Lists comments and nested replies on a paid ad creative (such as a Meta ad). Resolves and attaches the ad creative's underlying post on demand when an ad account is connected. Needs `inbox:read`.
+     */
+    public list<ThrowOnError extends boolean = false>(options: Options<AdCommentsListData, ThrowOnError>): RequestResult<AdCommentsListResponses, AdCommentsListErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdCommentsListResponses, AdCommentsListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/{adId}/comments',
+            ...options
+        });
+    }
+    
+    /**
+     * Reply to an ad comment or comment on an ad
+     *
+     * Replies to a comment on a paid ad when `commentId` is provided, or posts a top-level comment on the ad creative when omitted. Uses at-most-once delivery with `Idempotency-Key` support. Needs `inbox:reply`.
+     */
+    public reply<ThrowOnError extends boolean = false>(options: Options<AdCommentsReplyData, ThrowOnError>): RequestResult<AdCommentsReplyResponses, AdCommentsReplyErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdCommentsReplyResponses, AdCommentsReplyErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/{adId}/comments',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete an ad comment
+     *
+     * Deletes a comment on a paid ad creative where supported by the platform. Needs `inbox:reply`.
+     */
+    public delete<ThrowOnError extends boolean = false>(options: Options<AdCommentsDeleteData, ThrowOnError>): RequestResult<AdCommentsDeleteResponses, AdCommentsDeleteErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<AdCommentsDeleteResponses, AdCommentsDeleteErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/{adId}/comments/{commentId}',
+            ...options
+        });
+    }
+}
+
+export class Messages extends HeyApiClient {
+    /**
+     * List direct conversations
+     *
+     * Lists the workspace's direct message conversations, most recently active first, 30 a page unless `limit` says otherwise. Filter by `socialAccountId`, `platform`, `status`, `unread`, `updatedSince`, or `folder` (`inbox`/`requests`). Includes `partialFailures` for accounts needing reconnect. Needs `messages:read`.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<MessagesListData, ThrowOnError>): RequestResult<MessagesListResponses, MessagesListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<MessagesListResponses, MessagesListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/conversations',
+            ...options
+        });
+    }
+    
+    /**
+     * Start an outbound conversation
+     *
+     * Starts a new direct conversation with a recipient (`participantId` or `participantUsername`) and sends the opening message on platforms that allow initiating conversations (or via an approved template on WhatsApp Business). Strictly refuses cold starts on Meta (Instagram/Facebook) with `WindowClosed`. Meters `outboundMessages` and supports `Idempotency-Key`. Needs `messages:send`.
+     */
+    public create<ThrowOnError extends boolean = false>(options: Options<MessagesCreateData, ThrowOnError>): RequestResult<MessagesCreateResponses, MessagesCreateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<MessagesCreateResponses, MessagesCreateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/conversations',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Search direct conversations
+     *
+     * Searches the workspace's direct conversations by participant handle, display name, or stored message text, with all list filters and cursor pagination. Needs `messages:read`.
+     */
+    public search<ThrowOnError extends boolean = false>(options: Options<MessagesSearchData, ThrowOnError>): RequestResult<MessagesSearchResponses, MessagesSearchErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<MessagesSearchResponses, MessagesSearchErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/conversations/search',
+            ...options
+        });
+    }
+    
+    /**
+     * Get unread conversation count
+     *
+     * Returns the total number of unread direct conversations in the workspace and a breakdown per social account, optionally filtered by `socialAccountId` or `platform`. Needs `messages:read`.
+     */
+    public unreadCount<ThrowOnError extends boolean = false>(options?: Options<MessagesUnreadCountData, ThrowOnError>): RequestResult<MessagesUnreadCountResponses, MessagesUnreadCountErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<MessagesUnreadCountResponses, MessagesUnreadCountErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/unread-count',
+            ...options
+        });
+    }
+    
+    /**
+     * Delete a direct conversation
+     *
+     * Deletes a direct conversation and its stored messages from Peal's inbox. Needs `messages:send`.
+     */
+    public delete<ThrowOnError extends boolean = false>(options: Options<MessagesDeleteData, ThrowOnError>): RequestResult<MessagesDeleteResponses, MessagesDeleteErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<MessagesDeleteResponses, MessagesDeleteErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/conversations/{conversationId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a direct conversation
+     *
+     * Returns one direct conversation's participants, unread state, reply window, capabilities, and Peal outgoing message statuses. Needs `messages:read`.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<MessagesGetData, ThrowOnError>): RequestResult<MessagesGetResponses, MessagesGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<MessagesGetResponses, MessagesGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/conversations/{conversationId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update a conversation's status
+     *
+     * Archives (`archived`) or reopens (`active`) a direct conversation in Peal's inbox. Needs `messages:send`.
+     */
+    public update<ThrowOnError extends boolean = false>(options: Options<MessagesUpdateData, ThrowOnError>): RequestResult<MessagesUpdateResponses, MessagesUpdateErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<MessagesUpdateResponses, MessagesUpdateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/conversations/{conversationId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Accept a message request
+     *
+     * Accepts a direct message request conversation, moving it from `requests` to `inbox` (and notifying the platform where supported). Needs `messages:send`.
+     */
+    public accept<ThrowOnError extends boolean = false>(options: Options<MessagesAcceptData, ThrowOnError>): RequestResult<MessagesAcceptResponses, MessagesAcceptErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<MessagesAcceptResponses, MessagesAcceptErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/conversations/{conversationId}/accept',
+            ...options
+        });
+    }
+    
+    /**
+     * Send a typing indicator
+     *
+     * Sends a live typing indicator (`active: true` or `false`) in a direct conversation where the platform supports it (for example, Instagram and Facebook Send API). Needs `messages:send`.
+     */
+    public typing<ThrowOnError extends boolean = false>(options: Options<MessagesTypingData, ThrowOnError>): RequestResult<MessagesTypingResponses, MessagesTypingErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<MessagesTypingResponses, MessagesTypingErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/conversations/{conversationId}/typing',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Pass or take Meta thread control
+     *
+     * Invokes Meta's Handover Protocol (`pass` or `take` thread control) for an Instagram or Facebook Messenger conversation. Needs `messages:send`.
+     */
+    public threadControl<ThrowOnError extends boolean = false>(options: Options<MessagesThreadControlData, ThrowOnError>): RequestResult<MessagesThreadControlResponses, MessagesThreadControlErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<MessagesThreadControlResponses, MessagesThreadControlErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/conversations/{conversationId}/thread-control',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * List messages in a conversation
+     *
+     * Lists messages in one direct conversation, newest first, 30 a page unless `limit` says otherwise, along with conversation metadata and Peal outgoing delivery statuses. Needs `messages:read`.
+     */
+    public listMessages<ThrowOnError extends boolean = false>(options: Options<MessagesListMessagesData, ThrowOnError>): RequestResult<MessagesListMessagesResponses, MessagesListMessagesErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<MessagesListMessagesResponses, MessagesListMessagesErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/conversations/{conversationId}/messages',
+            ...options
+        });
+    }
+    
+    /**
+     * Send a direct message
+     *
+     * Sends a text, media attachment, or interactive direct message (buttons, quick replies, or generic template cards on Instagram and Facebook) in an existing conversation with at-most-once delivery, `Idempotency-Key` deduplication, strict per-platform payload validation, and reply window enforcement. Meters one `outboundMessages` unit when sent. Needs `messages:send`.
+     */
+    public send<ThrowOnError extends boolean = false>(options: Options<MessagesSendData, ThrowOnError>): RequestResult<MessagesSendResponses, MessagesSendErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<MessagesSendResponses, MessagesSendErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/conversations/{conversationId}/messages',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Resolve a message attachment
+     *
+     * Resolves metadata and a download URL for an inbound or outbound message attachment at `{index}`. Never exposes attachments in webhooks; requires authenticated `messages:read` access.
+     */
+    public getAttachment<ThrowOnError extends boolean = false>(options: Options<MessagesGetAttachmentData, ThrowOnError>): RequestResult<MessagesGetAttachmentResponses, MessagesGetAttachmentErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<MessagesGetAttachmentResponses, MessagesGetAttachmentErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/conversations/{conversationId}/messages/{messageId}/attachments/{index}',
+            ...options
+        });
+    }
+    
+    /**
+     * Confirm an unconfirmed direct message
+     *
+     * Settles a direct message whose network delivery outcome was `unconfirmed`. Pass `found: true` if the message appeared on the platform, or `found: false` if it never went out (returning its `outboundMessages` unit). Needs `messages:send`.
+     */
+    public confirm<ThrowOnError extends boolean = false>(options: Options<MessagesConfirmData, ThrowOnError>): RequestResult<MessagesConfirmResponses, MessagesConfirmErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<MessagesConfirmResponses, MessagesConfirmErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/conversations/{conversationId}/messages/{messageId}/confirm',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Mark a conversation read
+     *
+     * Marks a direct conversation read in Peal until another participant sends a new message. Idempotent when already read. Needs `messages:read`.
+     */
+    public markRead<ThrowOnError extends boolean = false>(options: Options<MessagesMarkReadData, ThrowOnError>): RequestResult<MessagesMarkReadResponses, MessagesMarkReadErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<MessagesMarkReadResponses, MessagesMarkReadErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/conversations/{conversationId}/read',
+            ...options
+        });
+    }
+    
+    /**
+     * Remove a reaction from a message
+     *
+     * Removes a previously added emoji reaction from a direct message where supported. Needs `messages:send`.
+     */
+    public removeReaction<ThrowOnError extends boolean = false>(options: Options<MessagesRemoveReactionData, ThrowOnError>): RequestResult<MessagesRemoveReactionResponses, MessagesRemoveReactionErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<MessagesRemoveReactionResponses, MessagesRemoveReactionErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/conversations/{conversationId}/messages/{messageId}/reactions',
+            ...options
+        });
+    }
+    
+    /**
+     * Add a reaction to a message
+     *
+     * Adds an emoji reaction to a direct message where the platform supports live reactions (Instagram, Facebook, Telegram, Slack). Needs `messages:send`.
+     */
+    public addReaction<ThrowOnError extends boolean = false>(options: Options<MessagesAddReactionData, ThrowOnError>): RequestResult<MessagesAddReactionResponses, MessagesAddReactionErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<MessagesAddReactionResponses, MessagesAddReactionErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/conversations/{conversationId}/messages/{messageId}/reactions',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete a direct message
+     *
+     * Deletes or unsends a direct message on the platform where supported and removes it from Peal's store. Needs `messages:send`.
+     */
+    public deleteMessage<ThrowOnError extends boolean = false>(options: Options<MessagesDeleteMessageData, ThrowOnError>): RequestResult<MessagesDeleteMessageResponses, MessagesDeleteMessageErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<MessagesDeleteMessageResponses, MessagesDeleteMessageErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/conversations/{conversationId}/messages/{messageId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Edit a direct message
+     *
+     * Edits a sent direct message's text in place where the platform supports message editing (for example, Mastodon, Telegram, Slack). Needs `messages:send`.
+     */
+    public editMessage<ThrowOnError extends boolean = false>(options: Options<MessagesEditMessageData, ThrowOnError>): RequestResult<MessagesEditMessageResponses, MessagesEditMessageErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<MessagesEditMessageResponses, MessagesEditMessageErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/conversations/{conversationId}/messages/{messageId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class Reviews extends HeyApiClient {
+    /**
+     * List reviews
+     *
+     * Lists the workspace's reviews and recommendations across Google Business Profile locations and Facebook Pages, most recently updated first, 30 a page unless `limit` says otherwise. Filter by `minRating`, `maxRating`, `hasReply`, `platform`, `socialAccountId`, or `status` (`active`/`archived`). Needs `inbox:read`.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<ReviewsListData, ThrowOnError>): RequestResult<ReviewsListResponses, ReviewsListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<ReviewsListResponses, ReviewsListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/reviews',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a review
+     *
+     * Returns one review or recommendation with its rating/polarity, current platform reply, Peal delivery history, and archive state. Needs `inbox:read`.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<ReviewsGetData, ThrowOnError>): RequestResult<ReviewsGetResponses, ReviewsGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<ReviewsGetResponses, ReviewsGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/reviews/{reviewId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Delete a review reply
+     *
+     * Deletes the business's current reply from a review on the platform. Requires an in-person member session with `inbox:reply`. Supports `Idempotency-Key`.
+     */
+    public deleteReply<ThrowOnError extends boolean = false>(options: Options<ReviewsDeleteReplyData, ThrowOnError>): RequestResult<ReviewsDeleteReplyResponses, ReviewsDeleteReplyErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<ReviewsDeleteReplyResponses, ReviewsDeleteReplyErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/reviews/{reviewId}/reply',
+            ...options
+        });
+    }
+    
+    /**
+     * Reply to a review
+     *
+     * Posts or replaces the business's reply to a review. Requires an in-person member session with `inbox:reply` (Google Business Profile policy forbids automated/API-key review replies). Supports `Idempotency-Key`.
+     */
+    public reply<ThrowOnError extends boolean = false>(options: Options<ReviewsReplyData, ThrowOnError>): RequestResult<ReviewsReplyResponses, ReviewsReplyErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<ReviewsReplyResponses, ReviewsReplyErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/reviews/{reviewId}/reply',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Archive a review
+     *
+     * Marks a review as archived so it no longer appears among active waiting reviews. Idempotent. Needs `inbox:reply`.
+     */
+    public archive<ThrowOnError extends boolean = false>(options: Options<ReviewsArchiveData, ThrowOnError>): RequestResult<ReviewsArchiveResponses, ReviewsArchiveErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<ReviewsArchiveResponses, ReviewsArchiveErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/reviews/{reviewId}/archive',
+            ...options
+        });
+    }
+    
+    /**
+     * Reopen a review
+     *
+     * Brings an archived review back to `active` status. Idempotent. Needs `inbox:reply`.
+     */
+    public reopen<ThrowOnError extends boolean = false>(options: Options<ReviewsReopenData, ThrowOnError>): RequestResult<ReviewsReopenResponses, ReviewsReopenErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<ReviewsReopenResponses, ReviewsReopenErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/reviews/{reviewId}/reopen',
+            ...options
+        });
+    }
+}
+
+export class Mentions extends HeyApiClient {
+    /**
+     * List inbox mentions
+     *
+     * Returns a cursor-paginated list of public brand mentions and tags across connected Instagram, Facebook Page, and LinkedIn Organization Page accounts. Pass `refresh=true` to pull fresh mentions from the platforms first. Reading mentions never meters outbound messages.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<MentionsListData, ThrowOnError>): RequestResult<MentionsListResponses, MentionsListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<MentionsListResponses, MentionsListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/mentions',
+            ...options
+        });
+    }
+    
+    /**
+     * Reply to an inbox mention
+     *
+     * Publishes a public reply to a brand mention on Instagram, Facebook Pages, or LinkedIn Organization Pages. Supply either a stored `mentionId` or an explicit `socialAccountId` with `mediaId`/`commentId`. Returns `400 PlatformNotSupported` on unsupported platforms.
+     */
+    public reply<ThrowOnError extends boolean = false>(options: Options<MentionsReplyData, ThrowOnError>): RequestResult<MentionsReplyResponses, MentionsReplyErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<MentionsReplyResponses, MentionsReplyErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/mentions/reply',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class Labels extends HeyApiClient {
+    /**
+     * List Messenger Page labels
+     *
+     * Lists all custom Messenger labels configured on a connected Facebook Page. Returns `400 PlatformNotSupported` (`platformNotSupported`) on all other platforms. Needs `messages:read`.
+     */
+    public list<ThrowOnError extends boolean = false>(options: Options<LabelsListData, ThrowOnError>): RequestResult<LabelsListResponses, LabelsListErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<LabelsListResponses, LabelsListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/labels',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a Messenger Page label
+     *
+     * Creates a new custom label on a connected Facebook Page. Returns `400 PlatformNotSupported` (`platformNotSupported`) on all other platforms. Needs `messages:send`.
+     */
+    public create<ThrowOnError extends boolean = false>(options: Options<LabelsCreateData, ThrowOnError>): RequestResult<LabelsCreateResponses, LabelsCreateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<LabelsCreateResponses, LabelsCreateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/labels',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete a Messenger Page label
+     *
+     * Deletes a custom label from a connected Facebook Page. Returns `400 PlatformNotSupported` (`platformNotSupported`) on all other platforms. Needs `messages:send`.
+     */
+    public delete<ThrowOnError extends boolean = false>(options: Options<LabelsDeleteData, ThrowOnError>): RequestResult<LabelsDeleteResponses, LabelsDeleteErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<LabelsDeleteResponses, LabelsDeleteErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/labels/{labelId}',
+            ...options
+        });
+    }
+    
+    /**
+     * List labels on a Messenger conversation
+     *
+     * Returns all Messenger custom labels attached to a Facebook Messenger conversation's participant. Returns `400 PlatformNotSupported` (`platformNotSupported`) on non-Facebook conversations. Needs `messages:read`.
+     */
+    public listForConversation<ThrowOnError extends boolean = false>(options: Options<LabelsListForConversationData, ThrowOnError>): RequestResult<LabelsListForConversationResponses, LabelsListForConversationErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<LabelsListForConversationResponses, LabelsListForConversationErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/conversations/{conversationId}/labels',
+            ...options
+        });
+    }
+    
+    /**
+     * Assign a label to a Messenger conversation
+     *
+     * Attaches a Facebook Page custom label to a Facebook Messenger conversation's participant. Returns `400 PlatformNotSupported` (`platformNotSupported`) on non-Facebook conversations. Needs `messages:send`.
+     */
+    public assignToConversation<ThrowOnError extends boolean = false>(options: Options<LabelsAssignToConversationData, ThrowOnError>): RequestResult<LabelsAssignToConversationResponses, LabelsAssignToConversationErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<LabelsAssignToConversationResponses, LabelsAssignToConversationErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/conversations/{conversationId}/labels',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Remove a label from a Messenger conversation
+     *
+     * Detaches a Facebook Page custom label from a Facebook Messenger conversation's participant. Returns `400 PlatformNotSupported` (`platformNotSupported`) on non-Facebook conversations. Needs `messages:send`.
+     */
+    public removeFromConversation<ThrowOnError extends boolean = false>(options: Options<LabelsRemoveFromConversationData, ThrowOnError>): RequestResult<LabelsRemoveFromConversationResponses, LabelsRemoveFromConversationErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<LabelsRemoveFromConversationResponses, LabelsRemoveFromConversationErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/inbox/conversations/{conversationId}/labels/{labelId}',
+            ...options
+        });
+    }
+}
+
+export class Contacts extends HeyApiClient {
+    /**
+     * List contacts
+     *
+     * Lists workspace contacts with cross-channel identities, tags, consent state (`isSubscribed`), custom fields, and search/tag/platform filtering. Needs `inbox:read`.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<ContactsListData, ThrowOnError>): RequestResult<ContactsListResponses, ContactsListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<ContactsListResponses, ContactsListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/contacts',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a contact
+     *
+     * Creates a new CRM contact with optional tags, opt-in state, linked channel identities, and custom field values. Needs `inbox:reply`.
+     */
+    public create<ThrowOnError extends boolean = false>(options: Options<ContactsCreateData, ThrowOnError>): RequestResult<ContactsCreateResponses, ContactsCreateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<ContactsCreateResponses, ContactsCreateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/contacts',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Autocomplete contacts
+     *
+     * Fast typeahead search over workspace contacts by display name, email, phone, tags, or channel handles. Needs `inbox:read`.
+     */
+    public autocomplete<ThrowOnError extends boolean = false>(options: Options<ContactsAutocompleteData, ThrowOnError>): RequestResult<ContactsAutocompleteResponses, ContactsAutocompleteErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<ContactsAutocompleteResponses, ContactsAutocompleteErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/contacts/autocomplete',
+            ...options
+        });
+    }
+    
+    /**
+     * Bulk update or delete contacts
+     *
+     * Applies a bulk operation (`addTags`, `removeTags`, `setSubscribed`, or `delete`) to up to 200 workspace contacts at once. Needs `inbox:reply`.
+     */
+    public bulk<ThrowOnError extends boolean = false>(options: Options<ContactsBulkData, ThrowOnError>): RequestResult<ContactsBulkResponses, ContactsBulkErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<ContactsBulkResponses, ContactsBulkErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/contacts/bulk',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete a contact
+     *
+     * Deletes a contact, its linked channel references, and its custom field values from the workspace. Needs `inbox:reply`.
+     */
+    public delete<ThrowOnError extends boolean = false>(options: Options<ContactsDeleteData, ThrowOnError>): RequestResult<ContactsDeleteResponses, ContactsDeleteErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<ContactsDeleteResponses, ContactsDeleteErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/contacts/{contactId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a contact
+     *
+     * Returns one workspace contact with its cross-channel identities, tags, consent state, and custom field values. Needs `inbox:read`.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<ContactsGetData, ThrowOnError>): RequestResult<ContactsGetResponses, ContactsGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<ContactsGetResponses, ContactsGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/contacts/{contactId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update a contact
+     *
+     * Updates a contact's profile fields, tags, notes, or `isSubscribed` consent state. Needs `inbox:reply`.
+     */
+    public update<ThrowOnError extends boolean = false>(options: Options<ContactsUpdateData, ThrowOnError>): RequestResult<ContactsUpdateResponses, ContactsUpdateErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<ContactsUpdateResponses, ContactsUpdateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/contacts/{contactId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * List a contact's linked channels
+     *
+     * Returns all cross-channel platform identities linked to this contact. Needs `inbox:read`.
+     */
+    public channels<ThrowOnError extends boolean = false>(options: Options<ContactsChannelsData, ThrowOnError>): RequestResult<ContactsChannelsResponses, ContactsChannelsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<ContactsChannelsResponses, ContactsChannelsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/contacts/{contactId}/channels',
+            ...options
+        });
+    }
+    
+    /**
+     * Delete a contact custom field value
+     *
+     * Removes a custom field value from a contact. Needs `inbox:reply`.
+     */
+    public deleteField<ThrowOnError extends boolean = false>(options: Options<ContactsDeleteFieldData, ThrowOnError>): RequestResult<ContactsDeleteFieldResponses, ContactsDeleteFieldErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<ContactsDeleteFieldResponses, ContactsDeleteFieldErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/contacts/{contactId}/fields/{slug}',
+            ...options
+        });
+    }
+    
+    /**
+     * Set a contact custom field value
+     *
+     * Sets a typed custom field value on a contact, validating against the workspace's field definition. Needs `inbox:reply`.
+     */
+    public setField<ThrowOnError extends boolean = false>(options: Options<ContactsSetFieldData, ThrowOnError>): RequestResult<ContactsSetFieldResponses, ContactsSetFieldErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<ContactsSetFieldResponses, ContactsSetFieldErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/contacts/{contactId}/fields/{slug}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class CustomFields extends HeyApiClient {
+    /**
+     * List custom field definitions
+     *
+     * Lists all CRM custom field definitions configured in the workspace. Needs `inbox:read`.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<CustomFieldsListData, ThrowOnError>): RequestResult<CustomFieldsListResponses, CustomFieldsListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<CustomFieldsListResponses, CustomFieldsListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/custom-fields',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a custom field definition
+     *
+     * Creates a workspace custom field definition (`text`, `number`, `boolean`, `date`, or `select`). Slugs must be unique per workspace. Needs `inbox:reply`.
+     */
+    public create<ThrowOnError extends boolean = false>(options: Options<CustomFieldsCreateData, ThrowOnError>): RequestResult<CustomFieldsCreateResponses, CustomFieldsCreateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<CustomFieldsCreateResponses, CustomFieldsCreateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/custom-fields',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete a custom field definition
+     *
+     * Deletes a custom field definition and clears all stored values for that field across the workspace's contacts. Needs `inbox:reply`.
+     */
+    public delete<ThrowOnError extends boolean = false>(options: Options<CustomFieldsDeleteData, ThrowOnError>): RequestResult<CustomFieldsDeleteResponses, CustomFieldsDeleteErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<CustomFieldsDeleteResponses, CustomFieldsDeleteErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/custom-fields/{fieldId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update a custom field definition
+     *
+     * Updates a workspace custom field definition's label, description, or select options. Needs `inbox:reply`.
+     */
+    public update<ThrowOnError extends boolean = false>(options: Options<CustomFieldsUpdateData, ThrowOnError>): RequestResult<CustomFieldsUpdateResponses, CustomFieldsUpdateErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<CustomFieldsUpdateResponses, CustomFieldsUpdateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/custom-fields/{fieldId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class Broadcasts extends HeyApiClient {
+    /**
+     * List broadcasts
+     *
+     * Lists messaging broadcasts in the workspace with per-status recipient counts. Reading broadcasts never meters outbound messages. Needs `messages:read`.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<BroadcastsListData, ThrowOnError>): RequestResult<BroadcastsListResponses, BroadcastsListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<BroadcastsListResponses, BroadcastsListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/broadcasts',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a broadcast
+     *
+     * Creates a new draft messaging broadcast bound to one connected messaging social account. Needs `messages:send`.
+     */
+    public create<ThrowOnError extends boolean = false>(options: Options<BroadcastsCreateData, ThrowOnError>): RequestResult<BroadcastsCreateResponses, BroadcastsCreateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<BroadcastsCreateResponses, BroadcastsCreateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/broadcasts',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete a broadcast
+     *
+     * Deletes a broadcast and its recipient records (cannot delete while actively sending). Needs `messages:send`.
+     */
+    public delete<ThrowOnError extends boolean = false>(options: Options<BroadcastsDeleteData, ThrowOnError>): RequestResult<BroadcastsDeleteResponses, BroadcastsDeleteErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<BroadcastsDeleteResponses, BroadcastsDeleteErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/broadcasts/{broadcastId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a broadcast
+     *
+     * Returns one broadcast campaign and its current recipient counts. Needs `messages:read`.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<BroadcastsGetData, ThrowOnError>): RequestResult<BroadcastsGetResponses, BroadcastsGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<BroadcastsGetResponses, BroadcastsGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/broadcasts/{broadcastId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update a broadcast
+     *
+     * Updates a draft or scheduled broadcast's name, text, template, or tags. Needs `messages:send`.
+     */
+    public update<ThrowOnError extends boolean = false>(options: Options<BroadcastsUpdateData, ThrowOnError>): RequestResult<BroadcastsUpdateResponses, BroadcastsUpdateErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<BroadcastsUpdateResponses, BroadcastsUpdateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/broadcasts/{broadcastId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * List broadcast recipients
+     *
+     * Lists a broadcast's recipients and per-recipient delivery statuses (`pending`, `sending`, `sent`, `failed`, `skipped`). Never meters outbound messages. Needs `messages:read`.
+     */
+    public listRecipients<ThrowOnError extends boolean = false>(options: Options<BroadcastsListRecipientsData, ThrowOnError>): RequestResult<BroadcastsListRecipientsResponses, BroadcastsListRecipientsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<BroadcastsListRecipientsResponses, BroadcastsListRecipientsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/broadcasts/{broadcastId}/recipients',
+            ...options
+        });
+    }
+    
+    /**
+     * Add broadcast recipients
+     *
+     * Adds contacts (by `contactIds` and/or `tags`) as deduplicated pending recipients. Automatically excludes contacts with `isSubscribed: false` or without a channel on the broadcast's platform. Needs `messages:send`.
+     */
+    public addRecipients<ThrowOnError extends boolean = false>(options: Options<BroadcastsAddRecipientsData, ThrowOnError>): RequestResult<BroadcastsAddRecipientsResponses, BroadcastsAddRecipientsErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<BroadcastsAddRecipientsResponses, BroadcastsAddRecipientsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/broadcasts/{broadcastId}/recipients',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Send a broadcast now
+     *
+     * Executes idempotent, rate-limited fanout delivery across pending recipients. Re-verifies `isSubscribed`, enforces platform compliance rules (WhatsApp templates outside 24h, Meta 24h window), and meters 1 `outboundMessages` unit per sent recipient. Re-calling never double-messages already claimed or delivered contacts. Needs `messages:send`.
+     */
+    public send<ThrowOnError extends boolean = false>(options: Options<BroadcastsSendData, ThrowOnError>): RequestResult<BroadcastsSendResponses, BroadcastsSendErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<BroadcastsSendResponses, BroadcastsSendErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/broadcasts/{broadcastId}/send',
+            ...options
+        });
+    }
+    
+    /**
+     * Schedule a broadcast
+     *
+     * Schedules a draft broadcast for automated delivery at `scheduledAt`. Needs `messages:send`.
+     */
+    public schedule<ThrowOnError extends boolean = false>(options: Options<BroadcastsScheduleData, ThrowOnError>): RequestResult<BroadcastsScheduleResponses, BroadcastsScheduleErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<BroadcastsScheduleResponses, BroadcastsScheduleErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/broadcasts/{broadcastId}/schedule',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Cancel a broadcast
+     *
+     * Cancels a draft or scheduled broadcast so it will not send. Needs `messages:send`.
+     */
+    public cancel<ThrowOnError extends boolean = false>(options: Options<BroadcastsCancelData, ThrowOnError>): RequestResult<BroadcastsCancelResponses, BroadcastsCancelErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<BroadcastsCancelResponses, BroadcastsCancelErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/broadcasts/{broadcastId}/cancel',
+            ...options
+        });
+    }
+}
+
+export class Automations extends HeyApiClient {
+    /**
+     * List automation templates
+     *
+     * Lists reusable automation templates (both workspace-owned and built-in Peal templates). Filterable by `kind` and `category`. Needs automations:read.
+     */
+    public listTemplates<ThrowOnError extends boolean = false>(options?: Options<AutomationsListTemplatesData, ThrowOnError>): RequestResult<AutomationsListTemplatesResponses, AutomationsListTemplatesErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<AutomationsListTemplatesResponses, AutomationsListTemplatesErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/templates',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a reusable automation template
+     *
+     * Saves a parameterized workspace automation template supporting `{{key}}` overrides on install. Needs automations:manage.
+     */
+    public createTemplate<ThrowOnError extends boolean = false>(options: Options<AutomationsCreateTemplateData, ThrowOnError>): RequestResult<AutomationsCreateTemplateResponses, AutomationsCreateTemplateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AutomationsCreateTemplateResponses, AutomationsCreateTemplateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/templates',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete a workspace automation template
+     *
+     * Deletes a custom workspace automation template. Returns `409 BuiltInTemplateImmutable` for built-in templates. Needs automations:manage.
+     */
+    public removeTemplate<ThrowOnError extends boolean = false>(options: Options<AutomationsRemoveTemplateData, ThrowOnError>): RequestResult<AutomationsRemoveTemplateResponses, AutomationsRemoveTemplateErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<AutomationsRemoveTemplateResponses, AutomationsRemoveTemplateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/templates/{templateId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get an automation template
+     *
+     * Returns a single built-in or workspace-owned automation template. Needs automations:read.
+     */
+    public getTemplate<ThrowOnError extends boolean = false>(options: Options<AutomationsGetTemplateData, ThrowOnError>): RequestResult<AutomationsGetTemplateResponses, AutomationsGetTemplateErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AutomationsGetTemplateResponses, AutomationsGetTemplateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/templates/{templateId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update a workspace automation template
+     *
+     * Updates a custom workspace automation template. Returns `409 BuiltInTemplateImmutable` for built-in Peal templates. Needs automations:manage.
+     */
+    public updateTemplate<ThrowOnError extends boolean = false>(options: Options<AutomationsUpdateTemplateData, ThrowOnError>): RequestResult<AutomationsUpdateTemplateResponses, AutomationsUpdateTemplateErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<AutomationsUpdateTemplateResponses, AutomationsUpdateTemplateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/templates/{templateId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Install a template across one or more targets
+     *
+     * Instantiates a built-in or workspace template across 1–25 targets with per-target `overrides`. Returns `201 Created` when all targets succeed or `207 Multi-Status` when one or more targets fail validation. Needs automations:manage.
+     */
+    public installTemplate<ThrowOnError extends boolean = false>(options: Options<AutomationsInstallTemplateData, ThrowOnError>): RequestResult<AutomationsInstallTemplateResponses, AutomationsInstallTemplateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AutomationsInstallTemplateResponses, AutomationsInstallTemplateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/templates/{templateId}/install',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Get automation safety controls
+     *
+     * Returns workspace global kill switch (`paused`), billing allowance pause status, default daily budget raise limit, and per-ad-account kill switches and raise caps. Needs automations:read.
+     */
+    public controls<ThrowOnError extends boolean = false>(options?: Options<AutomationsControlsData, ThrowOnError>): RequestResult<AutomationsControlsResponses, AutomationsControlsErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<AutomationsControlsResponses, AutomationsControlsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/controls',
+            ...options
+        });
+    }
+    
+    /**
+     * Update global automation safety controls
+     *
+     * Toggles the workspace-wide automation kill switch (`paused`) or updates `defaultDailyRaiseLimitPercent`. Needs automations:controls.
+     */
+    public updateControls<ThrowOnError extends boolean = false>(options: Options<AutomationsUpdateControlsData, ThrowOnError>): RequestResult<AutomationsUpdateControlsResponses, AutomationsUpdateControlsErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<AutomationsUpdateControlsResponses, AutomationsUpdateControlsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/controls',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Update per-ad-account automation controls
+     *
+     * Toggles an ad account's automation kill switch (`paused`) or sets its `dailyRaiseLimitPercent` / `dailyRaiseLimitAmount`. Needs automations:controls.
+     */
+    public updateAdAccountControls<ThrowOnError extends boolean = false>(options: Options<AutomationsUpdateAdAccountControlsData, ThrowOnError>): RequestResult<AutomationsUpdateAdAccountControlsResponses, AutomationsUpdateAdAccountControlsErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<AutomationsUpdateAdAccountControlsResponses, AutomationsUpdateAdAccountControlsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/controls/ad-accounts',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Backtest an ad rule specification
+     *
+     * Dry-runs an ad rule definition over 30–90 days of historical insights without mutating any ad account. Needs automations:read.
+     */
+    public backtestSpec<ThrowOnError extends boolean = false>(options: Options<AutomationsBacktestSpecData, ThrowOnError>): RequestResult<AutomationsBacktestSpecResponses, AutomationsBacktestSpecErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AutomationsBacktestSpecResponses, AutomationsBacktestSpecErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/backtest',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Get the automations catalog
+     *
+     * Lists every supported trigger, schedule interval, notification channel, condition operator, fact path, and step schema. Needs automations:read.
+     */
+    public catalog<ThrowOnError extends boolean = false>(options?: Options<AutomationsCatalogData, ThrowOnError>): RequestResult<AutomationsCatalogResponses, AutomationsCatalogErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<AutomationsCatalogResponses, AutomationsCatalogErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/catalog',
+            ...options
+        });
+    }
+    
+    /**
+     * List automation actions
+     *
+     * Lists executed automation step actions across the workspace, optionally filtered by `automationId`. Needs automations:read.
+     */
+    public actions<ThrowOnError extends boolean = false>(options?: Options<AutomationsActionsData, ThrowOnError>): RequestResult<AutomationsActionsResponses, AutomationsActionsErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<AutomationsActionsResponses, AutomationsActionsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/actions',
+            ...options
+        });
+    }
+    
+    /**
+     * Preview an automation definition
+     *
+     * Validates and dry-runs an automation specification against provided or synthetic facts without mutating external state. Needs automations:read.
+     */
+    public previewSpec<ThrowOnError extends boolean = false>(options: Options<AutomationsPreviewSpecData, ThrowOnError>): RequestResult<AutomationsPreviewSpecResponses, AutomationsPreviewSpecErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AutomationsPreviewSpecResponses, AutomationsPreviewSpecErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/preview',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * List automations
+     *
+     * Lists all automations in the workspace (filterable by `kind` and `status`), newest first. Needs automations:read.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<AutomationsListData, ThrowOnError>): RequestResult<AutomationsListResponses, AutomationsListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<AutomationsListResponses, AutomationsListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations',
+            ...options
+        });
+    }
+    
+    /**
+     * Create an automation
+     *
+     * Creates an event or scheduled automation rule in the workspace. Starts as draft unless `activate: true`. Needs automations:manage.
+     */
+    public create<ThrowOnError extends boolean = false>(options: Options<AutomationsCreateData, ThrowOnError>): RequestResult<AutomationsCreateResponses, AutomationsCreateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AutomationsCreateResponses, AutomationsCreateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete an automation
+     *
+     * Permanently deletes an automation rule from the workspace. Needs automations:manage.
+     */
+    public remove<ThrowOnError extends boolean = false>(options: Options<AutomationsRemoveData, ThrowOnError>): RequestResult<AutomationsRemoveResponses, AutomationsRemoveErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<AutomationsRemoveResponses, AutomationsRemoveErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/{automationId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get an automation
+     *
+     * Returns one automation rule, its current `version`, lifecycle status, and specification. Needs automations:read.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<AutomationsGetData, ThrowOnError>): RequestResult<AutomationsGetResponses, AutomationsGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AutomationsGetResponses, AutomationsGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/{automationId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update an automation
+     *
+     * Updates an automation's configuration, enforcing optimistic concurrency when `If-Match` is sent. Needs automations:manage.
+     */
+    public update<ThrowOnError extends boolean = false>(options: Options<AutomationsUpdateData, ThrowOnError>): RequestResult<AutomationsUpdateResponses, AutomationsUpdateErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<AutomationsUpdateResponses, AutomationsUpdateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/{automationId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Activate an automation
+     *
+     * Activates a draft or paused automation rule. Needs automations:manage.
+     */
+    public activate<ThrowOnError extends boolean = false>(options: Options<AutomationsActivateData, ThrowOnError>): RequestResult<AutomationsActivateResponses, AutomationsActivateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AutomationsActivateResponses, AutomationsActivateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/{automationId}/activate',
+            ...options
+        });
+    }
+    
+    /**
+     * Pause an automation
+     *
+     * Pauses an active automation rule without deleting it. Needs automations:manage.
+     */
+    public pause<ThrowOnError extends boolean = false>(options: Options<AutomationsPauseData, ThrowOnError>): RequestResult<AutomationsPauseResponses, AutomationsPauseErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AutomationsPauseResponses, AutomationsPauseErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/{automationId}/pause',
+            ...options
+        });
+    }
+    
+    /**
+     * List automation runs
+     *
+     * Lists execution runs of one automation rule, newest first. Needs automations:read.
+     */
+    public listRuns<ThrowOnError extends boolean = false>(options: Options<AutomationsListRunsData, ThrowOnError>): RequestResult<AutomationsListRunsResponses, AutomationsListRunsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AutomationsListRunsResponses, AutomationsListRunsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/{automationId}/runs',
+            ...options
+        });
+    }
+    
+    /**
+     * Get an automation run
+     *
+     * Returns details and step outcomes for a single automation run (zero PII). Needs automations:read.
+     */
+    public getRun<ThrowOnError extends boolean = false>(options: Options<AutomationsGetRunData, ThrowOnError>): RequestResult<AutomationsGetRunResponses, AutomationsGetRunErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AutomationsGetRunResponses, AutomationsGetRunErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/{automationId}/runs/{runId}',
+            ...options
+        });
+    }
+    
+    /**
+     * List automation checks
+     *
+     * Lists condition and schedule check evaluations for one automation rule, newest first. Needs automations:read.
+     */
+    public listChecks<ThrowOnError extends boolean = false>(options: Options<AutomationsListChecksData, ThrowOnError>): RequestResult<AutomationsListChecksResponses, AutomationsListChecksErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AutomationsListChecksResponses, AutomationsListChecksErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/{automationId}/checks',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a test sample payload
+     *
+     * Returns a recent anonymized or synthetic sample fact payload matching the automation's trigger. Needs automations:read.
+     */
+    public testSample<ThrowOnError extends boolean = false>(options: Options<AutomationsTestSampleData, ThrowOnError>): RequestResult<AutomationsTestSampleResponses, AutomationsTestSampleErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AutomationsTestSampleResponses, AutomationsTestSampleErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/{automationId}/test/sample',
+            ...options
+        });
+    }
+    
+    /**
+     * Test an automation
+     *
+     * Dry-runs an existing automation against a supplied or sample payload without executing external mutations. Needs automations:read.
+     */
+    public test<ThrowOnError extends boolean = false>(options: Options<AutomationsTestData, ThrowOnError>): RequestResult<AutomationsTestResponses, AutomationsTestErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AutomationsTestResponses, AutomationsTestErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/{automationId}/test',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Preview an existing automation
+     *
+     * Simulates what steps an existing automation would execute against provided or sample facts. Needs automations:read.
+     */
+    public preview<ThrowOnError extends boolean = false>(options: Options<AutomationsPreviewData, ThrowOnError>): RequestResult<AutomationsPreviewResponses, AutomationsPreviewErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AutomationsPreviewResponses, AutomationsPreviewErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/{automationId}/preview',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Backtest an existing ad rule
+     *
+     * Replays a saved automated ad rule over 30–90 days of historical insights without mutating any ad account. Needs automations:read.
+     */
+    public backtest<ThrowOnError extends boolean = false>(options: Options<AutomationsBacktestData, ThrowOnError>): RequestResult<AutomationsBacktestResponses, AutomationsBacktestErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AutomationsBacktestResponses, AutomationsBacktestErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/{automationId}/backtest',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * List automation approval requests
+     *
+     * Lists human-in-the-loop approval requests created by `approval.request` steps on this automation, newest first. Needs automations:read.
+     */
+    public listApprovals<ThrowOnError extends boolean = false>(options: Options<AutomationsListApprovalsData, ThrowOnError>): RequestResult<AutomationsListApprovalsResponses, AutomationsListApprovalsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AutomationsListApprovalsResponses, AutomationsListApprovalsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/{automationId}/approvals',
+            ...options
+        });
+    }
+    
+    /**
+     * Get an automation approval request
+     *
+     * Returns a single human-in-the-loop approval request. Needs automations:read.
+     */
+    public getApproval<ThrowOnError extends boolean = false>(options: Options<AutomationsGetApprovalData, ThrowOnError>): RequestResult<AutomationsGetApprovalResponses, AutomationsGetApprovalErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AutomationsGetApprovalResponses, AutomationsGetApprovalErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/{automationId}/approvals/{approvalId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Approve a pending automation request
+     *
+     * Approves a pending `approval.request` step and immediately resumes execution of the run's remaining steps. Needs automations:approve.
+     */
+    public approveRequest<ThrowOnError extends boolean = false>(options: Options<AutomationsApproveRequestData, ThrowOnError>): RequestResult<AutomationsApproveRequestResponses, AutomationsApproveRequestErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AutomationsApproveRequestResponses, AutomationsApproveRequestErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/{automationId}/approvals/{approvalId}/approve',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Reject a pending automation request
+     *
+     * Rejects a pending `approval.request` step and marks the paused run as skipped (`approval_rejected`). Needs automations:approve.
+     */
+    public rejectRequest<ThrowOnError extends boolean = false>(options: Options<AutomationsRejectRequestData, ThrowOnError>): RequestResult<AutomationsRejectRequestResponses, AutomationsRejectRequestErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AutomationsRejectRequestResponses, AutomationsRejectRequestErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/automations/{automationId}/approvals/{approvalId}/reject',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class Sequences extends HeyApiClient {
+    /**
+     * List drip sequences
+     *
+     * Returns timed contact drip sequences in the workspace, newest first. Also surfaced under `GET /api/v1/automations?kind=sequence`. Needs automations:read.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<SequencesListData, ThrowOnError>): RequestResult<SequencesListResponses, SequencesListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<SequencesListResponses, SequencesListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/sequences',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a drip sequence
+     *
+     * Creates a timed contact drip sequence with `after` offsets (`0m`, `1d`, ...), stop conditions (`reply`), and optional WhatsApp approved templates. Always rejects `HUMAN_AGENT` tags. Needs automations:manage.
+     */
+    public create<ThrowOnError extends boolean = false>(options: Options<SequencesCreateData, ThrowOnError>): RequestResult<SequencesCreateResponses, SequencesCreateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<SequencesCreateResponses, SequencesCreateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/sequences',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete a drip sequence
+     *
+     * Deletes a drip sequence from the workspace. Needs automations:manage.
+     */
+    public remove<ThrowOnError extends boolean = false>(options: Options<SequencesRemoveData, ThrowOnError>): RequestResult<SequencesRemoveResponses, SequencesRemoveErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<SequencesRemoveResponses, SequencesRemoveErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/sequences/{sequenceId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a drip sequence
+     *
+     * Returns a single drip sequence's steps, stop conditions, status, and version. Needs automations:read.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<SequencesGetData, ThrowOnError>): RequestResult<SequencesGetResponses, SequencesGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<SequencesGetResponses, SequencesGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/sequences/{sequenceId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update a drip sequence
+     *
+     * Updates a drip sequence's timed steps and stop conditions. Supports optimistic concurrency via `If-Match`. Needs automations:manage.
+     */
+    public update<ThrowOnError extends boolean = false>(options: Options<SequencesUpdateData, ThrowOnError>): RequestResult<SequencesUpdateResponses, SequencesUpdateErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<SequencesUpdateResponses, SequencesUpdateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/sequences/{sequenceId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Activate a drip sequence
+     *
+     * Activates a draft or paused drip sequence so contacts can be enrolled and timed steps execute. Needs automations:manage.
+     */
+    public activate<ThrowOnError extends boolean = false>(options: Options<SequencesActivateData, ThrowOnError>): RequestResult<SequencesActivateResponses, SequencesActivateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<SequencesActivateResponses, SequencesActivateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/sequences/{sequenceId}/activate',
+            ...options
+        });
+    }
+    
+    /**
+     * Pause a drip sequence
+     *
+     * Pauses an active drip sequence without deleting existing enrollments. Needs automations:manage.
+     */
+    public pause<ThrowOnError extends boolean = false>(options: Options<SequencesPauseData, ThrowOnError>): RequestResult<SequencesPauseResponses, SequencesPauseErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<SequencesPauseResponses, SequencesPauseErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/sequences/{sequenceId}/pause',
+            ...options
+        });
+    }
+    
+    /**
+     * Enroll a contact in a drip sequence
+     *
+     * Enrolls a contact into an active drip sequence (idempotent if already actively enrolled). Schedules step 0 according to its `after` offset. Needs automations:manage.
+     */
+    public enroll<ThrowOnError extends boolean = false>(options: Options<SequencesEnrollData, ThrowOnError>): RequestResult<SequencesEnrollResponses, SequencesEnrollErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<SequencesEnrollResponses, SequencesEnrollErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/sequences/{sequenceId}/enroll',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Unenroll a contact from a drip sequence
+     *
+     * Stops an active contact enrollment so no further timed steps are sent. Needs automations:manage.
+     */
+    public unenroll<ThrowOnError extends boolean = false>(options: Options<SequencesUnenrollData, ThrowOnError>): RequestResult<SequencesUnenrollResponses, SequencesUnenrollErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<SequencesUnenrollResponses, SequencesUnenrollErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/sequences/{sequenceId}/enroll/{contactId}',
+            ...options
+        });
+    }
+    
+    /**
+     * List sequence enrollments
+     *
+     * Returns contacts enrolled in this drip sequence, filterable by enrollment status. Needs automations:read.
+     */
+    public listEnrollments<ThrowOnError extends boolean = false>(options: Options<SequencesListEnrollmentsData, ThrowOnError>): RequestResult<SequencesListEnrollmentsResponses, SequencesListEnrollmentsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<SequencesListEnrollmentsResponses, SequencesListEnrollmentsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/sequences/{sequenceId}/enrollments',
+            ...options
+        });
+    }
+}
+
+export class Workflows extends HeyApiClient {
+    /**
+     * List chat workflows
+     *
+     * Returns chat workflow graphs in the workspace, newest first. Also surfaced under `GET /api/v1/automations?kind=workflow`. Needs automations:read.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<WorkflowsListData, ThrowOnError>): RequestResult<WorkflowsListResponses, WorkflowsListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<WorkflowsListResponses, WorkflowsListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/workflows',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a chat workflow
+     *
+     * Creates a statically validated directed chat workflow graph (unique node/edge IDs, single trigger, full reachability, and platform-specific compliance guards). Needs automations:manage.
+     */
+    public create<ThrowOnError extends boolean = false>(options: Options<WorkflowsCreateData, ThrowOnError>): RequestResult<WorkflowsCreateResponses, WorkflowsCreateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<WorkflowsCreateResponses, WorkflowsCreateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/workflows',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete a chat workflow
+     *
+     * Deletes a chat workflow from the workspace. Needs automations:manage.
+     */
+    public remove<ThrowOnError extends boolean = false>(options: Options<WorkflowsRemoveData, ThrowOnError>): RequestResult<WorkflowsRemoveResponses, WorkflowsRemoveErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<WorkflowsRemoveResponses, WorkflowsRemoveErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/workflows/{workflowId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a chat workflow
+     *
+     * Returns a single chat workflow's graph, trigger config, lifecycle status, and current version. Needs automations:read.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<WorkflowsGetData, ThrowOnError>): RequestResult<WorkflowsGetResponses, WorkflowsGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<WorkflowsGetResponses, WorkflowsGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/workflows/{workflowId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update a chat workflow graph
+     *
+     * Updates a `draft` or `paused` chat workflow graph, snapshots a new immutable version, and supports `If-Match` concurrency. Returns `409 WorkflowActiveEditRefused` while active. Needs automations:manage.
+     */
+    public update<ThrowOnError extends boolean = false>(options: Options<WorkflowsUpdateData, ThrowOnError>): RequestResult<WorkflowsUpdateResponses, WorkflowsUpdateErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<WorkflowsUpdateResponses, WorkflowsUpdateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/workflows/{workflowId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Activate a chat workflow
+     *
+     * Activates a draft or paused chat workflow so matching triggers execute its graph. Needs automations:manage.
+     */
+    public activate<ThrowOnError extends boolean = false>(options: Options<WorkflowsActivateData, ThrowOnError>): RequestResult<WorkflowsActivateResponses, WorkflowsActivateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<WorkflowsActivateResponses, WorkflowsActivateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/workflows/{workflowId}/activate',
+            ...options
+        });
+    }
+    
+    /**
+     * Pause a chat workflow
+     *
+     * Pauses an active chat workflow (required before editing its graph or restoring an earlier version). Needs automations:manage.
+     */
+    public pause<ThrowOnError extends boolean = false>(options: Options<WorkflowsPauseData, ThrowOnError>): RequestResult<WorkflowsPauseResponses, WorkflowsPauseErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<WorkflowsPauseResponses, WorkflowsPauseErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/workflows/{workflowId}/pause',
+            ...options
+        });
+    }
+    
+    /**
+     * Duplicate a chat workflow
+     *
+     * Creates a new `draft` copy of an existing chat workflow graph with version 1. Needs automations:manage.
+     */
+    public duplicate<ThrowOnError extends boolean = false>(options: Options<WorkflowsDuplicateData, ThrowOnError>): RequestResult<WorkflowsDuplicateResponses, WorkflowsDuplicateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<WorkflowsDuplicateResponses, WorkflowsDuplicateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/workflows/{workflowId}/duplicate',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * List workflow versions
+     *
+     * Returns all immutable version snapshots recorded for this chat workflow. Needs automations:read.
+     */
+    public listVersions<ThrowOnError extends boolean = false>(options: Options<WorkflowsListVersionsData, ThrowOnError>): RequestResult<WorkflowsListVersionsResponses, WorkflowsListVersionsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<WorkflowsListVersionsResponses, WorkflowsListVersionsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/workflows/{workflowId}/versions',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a specific workflow version
+     *
+     * Returns a single historical version snapshot of this chat workflow. Needs automations:read.
+     */
+    public getVersion<ThrowOnError extends boolean = false>(options: Options<WorkflowsGetVersionData, ThrowOnError>): RequestResult<WorkflowsGetVersionResponses, WorkflowsGetVersionErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<WorkflowsGetVersionResponses, WorkflowsGetVersionErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/workflows/{workflowId}/versions/{version}',
+            ...options
+        });
+    }
+    
+    /**
+     * Restore a historical workflow version
+     *
+     * Restores a `draft` or `paused` chat workflow to an earlier version snapshot, creating a new latest version. Needs automations:manage.
+     */
+    public restoreVersion<ThrowOnError extends boolean = false>(options: Options<WorkflowsRestoreVersionData, ThrowOnError>): RequestResult<WorkflowsRestoreVersionResponses, WorkflowsRestoreVersionErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<WorkflowsRestoreVersionResponses, WorkflowsRestoreVersionErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/workflows/{workflowId}/versions/{version}/restore',
+            ...options
+        });
+    }
+    
+    /**
+     * List workflow executions
+     *
+     * Lists executions (live and test runs) of a chat workflow, newest first. Needs automations:read.
+     */
+    public listExecutions<ThrowOnError extends boolean = false>(options: Options<WorkflowsListExecutionsData, ThrowOnError>): RequestResult<WorkflowsListExecutionsResponses, WorkflowsListExecutionsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<WorkflowsListExecutionsResponses, WorkflowsListExecutionsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/workflows/{workflowId}/executions',
+            ...options
+        });
+    }
+    
+    /**
+     * Run a manual test execution
+     *
+     * Dry-runs a chat workflow graph with supplied sample variables without sending external messages or mutating CRM records, recording a full node event timeline. Needs automations:manage.
+     */
+    public runTest<ThrowOnError extends boolean = false>(options: Options<WorkflowsRunTestData, ThrowOnError>): RequestResult<WorkflowsRunTestResponses, WorkflowsRunTestErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<WorkflowsRunTestResponses, WorkflowsRunTestErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/workflows/{workflowId}/executions',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Trigger a workflow via API
+     *
+     * Starts a live execution of a chat workflow (intended for `api_call` workflows), metering under `automationRuns` and emitting `workflow.run.*` webhooks. Needs automations:manage.
+     */
+    public trigger<ThrowOnError extends boolean = false>(options: Options<WorkflowsTriggerData, ThrowOnError>): RequestResult<WorkflowsTriggerResponses, WorkflowsTriggerErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<WorkflowsTriggerResponses, WorkflowsTriggerErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/workflows/{workflowId}/trigger',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Get workflow execution event timeline
+     *
+     * Returns the chronological node-by-node execution timeline for a workflow run. Needs automations:read.
+     */
+    public listExecutionEvents<ThrowOnError extends boolean = false>(options: Options<WorkflowsListExecutionEventsData, ThrowOnError>): RequestResult<WorkflowsListExecutionEventsResponses, WorkflowsListExecutionEventsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<WorkflowsListExecutionEventsResponses, WorkflowsListExecutionEventsErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/workflows/{workflowId}/executions/{executionId}/events',
+            ...options
+        });
+    }
+}
+
+export class AdRules extends HeyApiClient {
+    /**
+     * List automated ad rules
+     *
+     * Lists scheduled automated ad rules in the workspace, newest first. Also surfaced under `GET /api/v1/automations?kind=ad_rule`. Needs automations:read.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<AdRulesListData, ThrowOnError>): RequestResult<AdRulesListResponses, AdRulesListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<AdRulesListResponses, AdRulesListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/rules',
+            ...options
+        });
+    }
+    
+    /**
+     * Create an automated ad rule
+     *
+     * Creates a scheduled automated ad rule targeting campaigns, ad sets, or ads over a lookback window (`1d`–`30d`). Honors ad spend ceilings, kill switches, and `dailyRaiseLimit`. Needs automations:manage.
+     */
+    public create<ThrowOnError extends boolean = false>(options: Options<AdRulesCreateData, ThrowOnError>): RequestResult<AdRulesCreateResponses, AdRulesCreateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdRulesCreateResponses, AdRulesCreateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/rules',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * List automated ad rule activity
+     *
+     * Returns applied, blocked, failed, and undone actions taken by automated ad rules, including `previousState` snapshots for undo. Needs automations:read.
+     */
+    public listActivity<ThrowOnError extends boolean = false>(options?: Options<AdRulesListActivityData, ThrowOnError>): RequestResult<AdRulesListActivityResponses, AdRulesListActivityErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<AdRulesListActivityResponses, AdRulesListActivityErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/rules/activity',
+            ...options
+        });
+    }
+    
+    /**
+     * Undo an automated ad rule action
+     *
+     * Reverts a prior automated `pause`, `resume`, or `rebudget` action back to its recorded `previousState`. Needs automations:manage.
+     */
+    public undoActivity<ThrowOnError extends boolean = false>(options: Options<AdRulesUndoActivityData, ThrowOnError>): RequestResult<AdRulesUndoActivityResponses, AdRulesUndoActivityErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdRulesUndoActivityResponses, AdRulesUndoActivityErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/rules/activity/{activityId}/undo',
+            ...options
+        });
+    }
+    
+    /**
+     * Delete an automated ad rule
+     *
+     * Deletes an automated ad rule from the workspace. Needs automations:manage.
+     */
+    public remove<ThrowOnError extends boolean = false>(options: Options<AdRulesRemoveData, ThrowOnError>): RequestResult<AdRulesRemoveResponses, AdRulesRemoveErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<AdRulesRemoveResponses, AdRulesRemoveErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/rules/{ruleId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get an automated ad rule
+     *
+     * Returns a single automated ad rule's configuration and status. Needs automations:read.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<AdRulesGetData, ThrowOnError>): RequestResult<AdRulesGetResponses, AdRulesGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<AdRulesGetResponses, AdRulesGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/rules/{ruleId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update an automated ad rule
+     *
+     * Updates an automated ad rule with optional `If-Match` optimistic concurrency. Needs automations:manage.
+     */
+    public update<ThrowOnError extends boolean = false>(options: Options<AdRulesUpdateData, ThrowOnError>): RequestResult<AdRulesUpdateResponses, AdRulesUpdateErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<AdRulesUpdateResponses, AdRulesUpdateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/rules/{ruleId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Activate an automated ad rule
+     *
+     * Activates a draft or paused automated ad rule. Needs automations:manage.
+     */
+    public activate<ThrowOnError extends boolean = false>(options: Options<AdRulesActivateData, ThrowOnError>): RequestResult<AdRulesActivateResponses, AdRulesActivateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdRulesActivateResponses, AdRulesActivateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/rules/{ruleId}/activate',
+            ...options
+        });
+    }
+    
+    /**
+     * Pause an automated ad rule
+     *
+     * Pauses an active automated ad rule. Needs automations:manage.
+     */
+    public pause<ThrowOnError extends boolean = false>(options: Options<AdRulesPauseData, ThrowOnError>): RequestResult<AdRulesPauseResponses, AdRulesPauseErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AdRulesPauseResponses, AdRulesPauseErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/ads/rules/{ruleId}/pause',
+            ...options
+        });
+    }
+}
+
+export class AuditLogs extends HeyApiClient {
+    /**
+     * List the workspace's audit logs
+     *
+     * Lists the workspace's audit logs, newest first, 30 a page unless `limit` (at most 100) says otherwise: every command a member sent through the public API, the command line or MCP, who sent it, through which surface, the action, what it acted on and how it ended. Reads are not kept. `action` keeps one action (`shortLinks.chooseDefault`), `actor` what one member or one API key did. Pass the page's `nextCursor` as `cursor` for the next one. An audit log is kept 90 days. Needs audit-logs:read, which owners hold.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<AuditLogsListData, ThrowOnError>): RequestResult<AuditLogsListResponses, AuditLogsListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<AuditLogsListResponses, AuditLogsListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/audit-logs',
+            ...options
+        });
+    }
+}
+
+export class Webhooks extends HeyApiClient {
+    /**
+     * List the event types
+     *
+     * Lists every event type an endpoint can subscribe to, each with when Peal sends it, in one page. New types are added over time; none is renamed or removed. Needs a credential of the workspace, and no permission.
+     */
+    public eventTypes<ThrowOnError extends boolean = false>(options?: Options<WebhooksEventTypesData, ThrowOnError>): RequestResult<WebhooksEventTypesResponses, WebhooksEventTypesErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<WebhooksEventTypesResponses, WebhooksEventTypesErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/webhooks/event-types',
+            ...options
+        });
+    }
+    
+    /**
+     * List the webhook endpoints
+     *
+     * Lists the workspace's webhook endpoints (10 at most), by id, 50 a page unless `limit` says otherwise. Never a secret or a header's value. Needs webhooks:read.
+     */
+    public list<ThrowOnError extends boolean = false>(options?: Options<WebhooksListData, ThrowOnError>): RequestResult<WebhooksListResponses, WebhooksListErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<WebhooksListResponses, WebhooksListErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/webhooks',
+            ...options
+        });
+    }
+    
+    /**
+     * Create a webhook endpoint
+     *
+     * Registers an endpoint that Peal sends the workspace's events of the types named, and answers it with its signing secret, shown this once. Peal checks that the address's host resolves to public addresses, now and before every delivery. A workspace has 10 endpoints at most. Under an `Idempotency-Key`, the endpoint's id is drawn from the key, which never expires for this route: sent again, the request makes nothing and is refused with `WebhookAlreadyCreated`, which names the endpoint, since its secret is never shown twice; once that endpoint is deleted, with `IdempotencyKeyReused`. Each delivery is a POST of a JSON body with three headers: `webhook-id` (the event's id), `webhook-timestamp` (the attempt's time, in seconds since the epoch) and `webhook-signature`, `v1,` and the base64 HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<raw body>`, keyed with the bytes the secret holds in base64 after `whsec_`; after a rotation, one such signature per secret still signing, separated by spaces. Needs webhooks:manage.
+     */
+    public create<ThrowOnError extends boolean = false>(options: Options<WebhooksCreateData, ThrowOnError>): RequestResult<WebhooksCreateResponses, WebhooksCreateErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<WebhooksCreateResponses, WebhooksCreateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/webhooks',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete a webhook endpoint
+     *
+     * Deletes an endpoint and its signing secrets: nothing more is sent to it, and a delivery on its way is dropped. Its delivery log stays until it expires. Needs webhooks:manage.
+     */
+    public delete<ThrowOnError extends boolean = false>(options: Options<WebhooksDeleteData, ThrowOnError>): RequestResult<WebhooksDeleteResponses, WebhooksDeleteErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<WebhooksDeleteResponses, WebhooksDeleteErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/webhooks/{webhookId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get a webhook endpoint
+     *
+     * Answers one endpoint: its address, event types, social accounts, header names and whether it is enabled. Never its secret or a header's value. Needs webhooks:read.
+     */
+    public get<ThrowOnError extends boolean = false>(options: Options<WebhooksGetData, ThrowOnError>): RequestResult<WebhooksGetResponses, WebhooksGetErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<WebhooksGetResponses, WebhooksGetErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/webhooks/{webhookId}',
+            ...options
+        });
+    }
+    
+    /**
+     * Change a webhook endpoint
+     *
+     * Changes the fields sent; what is left out stays, so sending the same change again changes nothing more. A body with no field is refused (`InvalidRequest`). `enabled: true` turns a disabled endpoint back on. A new `url` on another origin, on an endpoint with headers, needs every header's value again, or `headers: []`. Needs webhooks:manage.
+     */
+    public update<ThrowOnError extends boolean = false>(options: Options<WebhooksUpdateData, ThrowOnError>): RequestResult<WebhooksUpdateResponses, WebhooksUpdateErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<WebhooksUpdateResponses, WebhooksUpdateErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/webhooks/{webhookId}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Send a test event
+     *
+     * Sends one endpoint a test event, whatever it subscribes to or filters: `webhook.test`, or with the `type` query parameter a made-up event of that type marked `sample: true`. It is delivered and signed as any other, and shows in the delivery log. The endpoint must be enabled; the request has no body. 30 tests and resends an hour per workspace. Needs webhooks:manage.
+     */
+    public test<ThrowOnError extends boolean = false>(options: Options<WebhooksTestData, ThrowOnError>): RequestResult<WebhooksTestResponses, WebhooksTestErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<WebhooksTestResponses, WebhooksTestErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/webhooks/{webhookId}/test',
+            ...options
+        });
+    }
+    
+    /**
+     * Rotate a webhook endpoint's secret
+     *
+     * Gives an endpoint a new signing secret, shown in this answer only. The previous one still signs beside it for 24 hours, and so does each one before it still inside its own 24 hours, up to 10 secrets: each delivery carries one signature per secret until then. Each call rotates again, `Idempotency-Key` or not. Each delivery is a POST of a JSON body with three headers: `webhook-id` (the event's id), `webhook-timestamp` (the attempt's time, in seconds since the epoch) and `webhook-signature`, `v1,` and the base64 HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<raw body>`, keyed with the bytes the secret holds in base64 after `whsec_`; after a rotation, one such signature per secret still signing, separated by spaces. Needs webhooks:manage.
+     */
+    public rotateSecret<ThrowOnError extends boolean = false>(options: Options<WebhooksRotateSecretData, ThrowOnError>): RequestResult<WebhooksRotateSecretResponses, WebhooksRotateSecretErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<WebhooksRotateSecretResponses, WebhooksRotateSecretErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/webhooks/{webhookId}/rotate-secret',
+            ...options
+        });
+    }
+}
+
+export class Peal extends HeyApiClient {
+    public static readonly __registry: HeyApiRegistry<Peal> = new HeyApiRegistry<Peal>();
+    
+    constructor(args?: {
+        client?: Client;
+        key?: string;
+    }) {
+        super(args);
+        Peal.__registry.set(this, args?.key);
+    }
+    
+    private _workspace?: Workspace;
+    get workspace(): Workspace {
+        return this._workspace ??= new Workspace({ client: this.client });
+    }
+    
+    private _socialAccounts?: SocialAccounts;
+    get socialAccounts(): SocialAccounts {
+        return this._socialAccounts ??= new SocialAccounts({ client: this.client });
+    }
+    
+    private _lookups?: Lookups;
+    get lookups(): Lookups {
+        return this._lookups ??= new Lookups({ client: this.client });
+    }
+    
+    private _connect?: Connect;
+    get connect(): Connect {
+        return this._connect ??= new Connect({ client: this.client });
+    }
+    
+    private _oauthApps?: OauthApps;
+    get oauthApps(): OauthApps {
+        return this._oauthApps ??= new OauthApps({ client: this.client });
+    }
+    
+    private _connectLinks?: ConnectLinks;
+    get connectLinks(): ConnectLinks {
+        return this._connectLinks ??= new ConnectLinks({ client: this.client });
+    }
+    
+    private _media?: Media;
+    get media(): Media {
+        return this._media ??= new Media({ client: this.client });
+    }
+    
+    private _posts?: Posts;
+    get posts(): Posts {
+        return this._posts ??= new Posts({ client: this.client });
+    }
+    
+    private _validate?: Validate;
+    get validate(): Validate {
+        return this._validate ??= new Validate({ client: this.client });
+    }
+    
+    private _approvals?: Approvals;
+    get approvals(): Approvals {
+        return this._approvals ??= new Approvals({ client: this.client });
+    }
+    
+    private _pendingApprovals?: PendingApprovals;
+    get pendingApprovals(): PendingApprovals {
+        return this._pendingApprovals ??= new PendingApprovals({ client: this.client });
+    }
+    
+    private _queues?: Queues;
+    get queues(): Queues {
+        return this._queues ??= new Queues({ client: this.client });
+    }
+    
+    private _recycling?: Recycling;
+    get recycling(): Recycling {
+        return this._recycling ??= new Recycling({ client: this.client });
+    }
+    
+    private _feeds?: Feeds;
+    get feeds(): Feeds {
+        return this._feeds ??= new Feeds({ client: this.client });
+    }
+    
+    private _tags?: Tags;
+    get tags(): Tags {
+        return this._tags ??= new Tags({ client: this.client });
+    }
+    
+    private _signatures?: Signatures;
+    get signatures(): Signatures {
+        return this._signatures ??= new Signatures({ client: this.client });
+    }
+    
+    private _socialAccountSets?: SocialAccountSets;
+    get socialAccountSets(): SocialAccountSets {
+        return this._socialAccountSets ??= new SocialAccountSets({ client: this.client });
+    }
+    
+    private _usage?: Usage;
+    get usage(): Usage {
+        return this._usage ??= new Usage({ client: this.client });
+    }
+    
+    private _links?: Links;
+    get links(): Links {
+        return this._links ??= new Links({ client: this.client });
+    }
+    
+    private _analytics?: Analytics;
+    get analytics(): Analytics {
+        return this._analytics ??= new Analytics({ client: this.client });
+    }
+    
+    private _inboxAnalytics?: InboxAnalytics;
+    get inboxAnalytics(): InboxAnalytics {
+        return this._inboxAnalytics ??= new InboxAnalytics({ client: this.client });
+    }
+    
+    private _ads?: Ads;
+    get ads(): Ads {
+        return this._ads ??= new Ads({ client: this.client });
+    }
+    
+    private _adsCreatives?: AdsCreatives;
+    get adsCreatives(): AdsCreatives {
+        return this._adsCreatives ??= new AdsCreatives({ client: this.client });
+    }
+    
+    private _adsTargeting?: AdsTargeting;
+    get adsTargeting(): AdsTargeting {
+        return this._adsTargeting ??= new AdsTargeting({ client: this.client });
+    }
+    
+    private _adsLeads?: AdsLeads;
+    get adsLeads(): AdsLeads {
+        return this._adsLeads ??= new AdsLeads({ client: this.client });
+    }
+    
+    private _trackingTags?: TrackingTags;
+    get trackingTags(): TrackingTags {
+        return this._trackingTags ??= new TrackingTags({ client: this.client });
+    }
+    
+    private _conversionEvents?: ConversionEvents;
+    get conversionEvents(): ConversionEvents {
+        return this._conversionEvents ??= new ConversionEvents({ client: this.client });
+    }
+    
+    private _comments?: Comments;
+    get comments(): Comments {
+        return this._comments ??= new Comments({ client: this.client });
+    }
+    
+    private _commentAutomations?: CommentAutomations;
+    get commentAutomations(): CommentAutomations {
+        return this._commentAutomations ??= new CommentAutomations({ client: this.client });
+    }
+    
+    private _inboxPosts?: InboxPosts;
+    get inboxPosts(): InboxPosts {
+        return this._inboxPosts ??= new InboxPosts({ client: this.client });
+    }
+    
+    private _adComments?: AdComments;
+    get adComments(): AdComments {
+        return this._adComments ??= new AdComments({ client: this.client });
+    }
+    
+    private _messages?: Messages;
+    get messages(): Messages {
+        return this._messages ??= new Messages({ client: this.client });
+    }
+    
+    private _reviews?: Reviews;
+    get reviews(): Reviews {
+        return this._reviews ??= new Reviews({ client: this.client });
+    }
+    
+    private _mentions?: Mentions;
+    get mentions(): Mentions {
+        return this._mentions ??= new Mentions({ client: this.client });
+    }
+    
+    private _labels?: Labels;
+    get labels(): Labels {
+        return this._labels ??= new Labels({ client: this.client });
+    }
+    
+    private _contacts?: Contacts;
+    get contacts(): Contacts {
+        return this._contacts ??= new Contacts({ client: this.client });
+    }
+    
+    private _customFields?: CustomFields;
+    get customFields(): CustomFields {
+        return this._customFields ??= new CustomFields({ client: this.client });
+    }
+    
+    private _broadcasts?: Broadcasts;
+    get broadcasts(): Broadcasts {
+        return this._broadcasts ??= new Broadcasts({ client: this.client });
+    }
+    
+    private _automations?: Automations;
+    get automations(): Automations {
+        return this._automations ??= new Automations({ client: this.client });
+    }
+    
+    private _sequences?: Sequences;
+    get sequences(): Sequences {
+        return this._sequences ??= new Sequences({ client: this.client });
+    }
+    
+    private _workflows?: Workflows;
+    get workflows(): Workflows {
+        return this._workflows ??= new Workflows({ client: this.client });
+    }
+    
+    private _adRules?: AdRules;
+    get adRules(): AdRules {
+        return this._adRules ??= new AdRules({ client: this.client });
+    }
+    
+    private _auditLogs?: AuditLogs;
+    get auditLogs(): AuditLogs {
+        return this._auditLogs ??= new AuditLogs({ client: this.client });
+    }
+    
+    private _webhooks?: Webhooks;
+    get webhooks(): Webhooks {
+        return this._webhooks ??= new Webhooks({ client: this.client });
+    }
+}

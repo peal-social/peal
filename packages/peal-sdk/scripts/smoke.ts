@@ -30,12 +30,19 @@ try {
   writeFileSync(
     path.join(project, "smoke.js"),
     [
-      'import { MediaWaitError, createPeal, defaultBaseUrl, postsCreate, waitForMedia } from "@peal-social/sdk";',
-      'const client = createPeal({ apiKey: "peal_synthetic_smoke" });',
-      'if (typeof postsCreate !== "function") throw new Error("postsCreate is missing");',
+      'import { MediaWaitError, createPeal, defaultBaseUrl, paginate, waitForMedia } from "@peal-social/sdk";',
+      "const sent = [];",
+      "const fetch = async (request) => { sent.push(request); return Response.json({}); };",
+      'const peal = createPeal({ apiKey: "peal_synthetic_smoke", fetch, workspace: "synthetic-workspace" });',
+      'await peal.posts.create({ body: { content: { parts: [{ text: "synthetic" }] }, targets: [] } });',
+      "const [request] = sent;",
+      'if (request === undefined || !request.url.startsWith(defaultBaseUrl + "/api/v1/posts")) throw new Error("posts.create was not sent to the default base URL");',
+      'if (request.method !== "POST") throw new Error("method");',
+      'if (request.headers.get("authorization") !== "Bearer peal_synthetic_smoke") throw new Error("authorization");',
+      'if (request.headers.get("peal-workspace") !== "synthetic-workspace") throw new Error("peal-workspace");',
+      'if (typeof paginate !== "function") throw new Error("paginate is missing");',
       'if (typeof waitForMedia !== "function") throw new Error("waitForMedia is missing");',
       'if (typeof MediaWaitError !== "function") throw new Error("MediaWaitError is missing");',
-      'if (client.getConfig().baseUrl !== defaultBaseUrl) throw new Error("baseUrl");',
       'console.log("@peal-social/sdk imports under Node.js", process.version);',
       "",
     ].join("\n")

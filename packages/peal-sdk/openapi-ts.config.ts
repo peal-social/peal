@@ -10,6 +10,16 @@ export default defineConfig({
   plugins: [
     "@hey-api/client-fetch",
     "@hey-api/typescript",
-    { name: "@hey-api/sdk" },
+    {
+      name: "@hey-api/sdk",
+      // One `Peal` class, with a getter per group and a method per
+      // operation: `posts.create` is `peal.posts.create(...)`.
+      operations: {
+        strategy: "single",
+        containerName: "Peal",
+        methods: "instance",
+        nesting: "operationId",
+      },
+    },
   ],
 });

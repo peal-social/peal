@@ -346,7 +346,7 @@ describe("sending a post", () => {
     const waits: number[] = [];
 
     const sender = {
-      client: createPeal({
+      peal: createPeal({
         apiKey: "peal_synthetic_key",
         baseUrl: "https://peal.example",
         fetch: api.fetch,

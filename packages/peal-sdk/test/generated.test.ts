@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
+import { createPeal } from "../src/index.ts";
 import type { PostsCreateError } from "../src/index.ts";
 
 // The SDK is generated from the contract's document and committed: this
@@ -23,6 +24,24 @@ const envelopeOf = (error: PostsCreateError) => {
   return { code, message: error.message, requestId };
 };
 
+// Whether the client has a property of this name, read from the document.
+const isKeyOf = <TValue extends object>(
+  value: TValue,
+  name: string
+): name is Extract<keyof TValue, string> => name in value;
+
+const isCallable = <TValue>(
+  value: TValue
+): value is TValue & ((...args: never[]) => object) =>
+  typeof value === "function";
+
+// Whether the group has a method of this name.
+const hasMethod = <TGroup extends object>(
+  group: TGroup,
+  name: string
+): name is Extract<keyof TGroup, string> =>
+  isKeyOf(group, name) && isCallable(group[name]);
+
 describe("the generated SDK", () => {
   it("was generated from the contract's current document (bun nx run peal-sdk:generate)", () => {
     const document = createHash("sha256")
@@ -34,22 +53,29 @@ describe("the generated SDK", () => {
     );
   });
 
-  it("has a function for every operation of the document", () => {
-    // Every operation of the document names itself once, and the generator
-    // writes one exported function per operation: both texts are counted as
-    // they are, without reading either as a value.
-    const operations =
-      read("../../peal-contract/out/openapi.json")
+  it("has a method on the client for every operation of the document", () => {
+    // Every operation's id is `<group>.<endpoint>`, and the client nests its
+    // methods the same way: `posts.create` is `peal.posts.create`.
+    const operationIds = [
+      ...read("../../peal-contract/out/openapi.json")
         .toString()
-        .match(/"operationId":/gu)?.length ?? 0;
+        .matchAll(/"operationId":\s*"(?<id>[^"]+)"/gu),
+    ].map((match) => match.groups?.id ?? "");
 
-    const functions =
-      read("../src/generated/sdk.gen.ts")
-        .toString()
-        .match(/^export const /gmu)?.length ?? 0;
+    const peal = createPeal({ apiKey: "peal_synthetic_test" });
 
-    expect(operations).toBeGreaterThan(50);
-    expect(functions).toBe(operations);
+    const missing = operationIds.filter((operationId) => {
+      const [group = "", endpoint = "", ...more] = operationId.split(".");
+
+      return (
+        more.length > 0 ||
+        !isKeyOf(peal, group) ||
+        !hasMethod(peal[group], endpoint)
+      );
+    });
+
+    expect(operationIds.length).toBeGreaterThan(50);
+    expect(missing).toStrictEqual([]);
   });
 
   it("types every error with its code, message and request id", () => {

@@ -1,22 +1,5 @@
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  workflowsActivate,
-  workflowsCreate,
-  workflowsDuplicate,
-  workflowsGet,
-  workflowsGetVersion,
-  workflowsList,
-  workflowsListExecutionEvents,
-  workflowsListExecutions,
-  workflowsListVersions,
-  workflowsPause,
-  workflowsRemove,
-  workflowsRestoreVersion,
-  workflowsRunTest,
-  workflowsTrigger,
-  workflowsUpdate,
-} from "@peal-social/sdk";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -71,29 +54,9 @@ const sampleGraph = (greeting: string) => ({
 
 describe("public REST API /api/v1/workflows", () => {
   it.live(
-    "supports graph validation, CRUD, active edit lock, versions/restore, duplicate, dry-run & API trigger with event timeline, unified surfacing, and SDK exports",
+    "supports graph validation, CRUD, active edit lock, versions/restore, duplicate, dry-run & API trigger with event timeline and unified surfacing",
     () =>
       Effect.gen(function* () {
-        for (const fn of [
-          workflowsList,
-          workflowsCreate,
-          workflowsGet,
-          workflowsUpdate,
-          workflowsRemove,
-          workflowsActivate,
-          workflowsPause,
-          workflowsDuplicate,
-          workflowsListVersions,
-          workflowsGetVersion,
-          workflowsRestoreVersion,
-          workflowsRunTest,
-          workflowsTrigger,
-          workflowsListExecutions,
-          workflowsListExecutionEvents,
-        ]) {
-          assert.strictEqual(typeof fn, "function");
-        }
-
         const workspaceId = WorkspaceId.make("ws-pub-workflows");
         const owner = yield* openWorkspace(workspaceId);
         const readOnly = yield* keyOf(owner, workspaceId, ["automations:read"]);
