@@ -31,7 +31,7 @@ try {
     path.join(project, "smoke.js"),
     [
       'import { createHmac, randomBytes } from "node:crypto";',
-      'import { MediaWaitError, WebhookVerificationError, createPeal, defaultBaseUrl, paginate, verifyWebhook, waitForMedia } from "@peal-social/sdk";',
+      'import { MediaWaitError, PealApiError, WebhookVerificationError, createPeal, defaultBaseUrl, paginate, verifyWebhook, waitForMedia } from "@peal-social/sdk";',
       "const sent = [];",
       "const fetch = async (request) => { sent.push(request); return Response.json({}); };",
       'const peal = createPeal({ apiKey: "peal_synthetic_smoke", fetch, workspace: "synthetic-workspace" });',
@@ -42,6 +42,19 @@ try {
       'if (request.headers.get("authorization") !== "Bearer peal_synthetic_smoke") throw new Error("authorization");',
       'if (request.headers.get("peal-workspace") !== "synthetic-workspace") throw new Error("peal-workspace");',
       'if (!/^[0-9a-f-]{36}$/.test(request.headers.get("idempotency-key") ?? "")) throw new Error("idempotency-key");',
+      // A PUT gets no key; HTTP lets it be sent again as it is.
+      'await peal.tags.replace({ body: { colour: "teal", name: "synthetic" }, path: { tagId: "tag_smoke" } });',
+      'if (sent[1]?.method !== "PUT" || sent[1].headers.has("idempotency-key")) throw new Error("a PUT got an idempotency-key");',
+      // A rate limit that says when is waited out and the call sent again.
+      'const answers = [new Response(null, { status: 429, headers: { "retry-after": "0" } }), Response.json({ id: "ws_smoke" })];',
+      "let limitedCalls = 0;",
+      'const limited = createPeal({ apiKey: "peal_synthetic_smoke", fetch: async () => answers[limitedCalls++] ?? Response.json({}) });',
+      "const afterLimit = await limited.workspace.get();",
+      'if (limitedCalls !== 2 || afterLimit.data?.id !== "ws_smoke") throw new Error("a 429 with retry-after was not sent again");',
+      // An error answer is a PealApiError, the class the package exports.
+      'const missing = createPeal({ apiKey: "peal_synthetic_smoke", fetch: async () => Response.json({ _tag: "PostNotFound", code: "post_not_found", message: "No post.", requestId: "req_smoke" }, { status: 404 }) });',
+      'const notFound = await missing.posts.get({ path: { postId: "p_smoke" } });',
+      'if (!(notFound.error instanceof PealApiError) || notFound.error.httpStatus !== 404) throw new Error("a 404 did not give a PealApiError");',
       'if (typeof paginate !== "function") throw new Error("paginate is missing");',
       'if (typeof waitForMedia !== "function") throw new Error("waitForMedia is missing");',
       'if (typeof MediaWaitError !== "function") throw new Error("MediaWaitError is missing");',

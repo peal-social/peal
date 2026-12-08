@@ -1,29 +1,63 @@
 import { Peal } from "./generated/sdk.gen.ts";
 /** Where Peal Cloud answers. A self-hosted server passes its own `baseUrl`. */
 export declare const defaultBaseUrl = "https://app.peal.social";
+/** Attempts after the first one, for a call that fails in a way worth retrying. */
+export declare const defaultMaxRetries = 2;
+/** How long one attempt may take, answer body included, in milliseconds. */
+export declare const defaultTimeoutMs = 60000;
+declare module "./generated/core/types.gen.ts" {
+    /**
+     * Settings one call can override:
+     * `peal.posts.list({ meta: { timeoutMs: 5_000 } })`.
+     */
+    interface ClientMeta {
+        /** Attempts after the first, for this call. */
+        readonly maxRetries?: number;
+        /** How long one attempt of this call may take, in milliseconds. */
+        readonly timeoutMs?: number;
+        /**
+         * Lets the client send this call again after a dropped connection, a
+         * timeout, or a 408 or 5xx answer, whatever its method. Set it only for
+         * an operation you know gives the same result when repeated under the
+         * same idempotency key.
+         */
+        readonly idempotent?: boolean;
+    }
+}
 export interface PealOptions {
     /** An API key, or an OAuth access token, sent as `Authorization: Bearer <apiKey>`. */
     readonly apiKey: string;
     readonly baseUrl?: string;
     /** The workspace to act in, for a credential that is not bound to one (`Peal-Workspace`). */
     readonly workspace?: string;
-    /** The fetch to send requests with: the global one by default. Wrap it to log or retry. */
+    /** The fetch each attempt is sent with: the global one by default. */
     readonly fetch?: typeof globalThis.fetch;
     /** Headers sent with every call, such as a `user-agent`. */
     readonly headers?: Readonly<Record<string, string>>;
+    /** Attempts after the first, for failures worth retrying: `2` by default, `0` to never retry. */
+    readonly maxRetries?: number;
+    /** How long one attempt may take, in milliseconds: `60_000` by default, `Infinity` for no limit. */
+    readonly timeoutMs?: number;
 }
 /**
  * A client with one method per operation, grouped as in the API: the
  * operation `posts.create` is `peal.posts.create({ body })`. Errors come
  * back as `error`, unless the call sets `throwOnError`: a `PealApiError`
  * carrying the fields of the API's envelope (`_tag`, `code`, `message`,
- * `requestId`) and `httpStatus`, or another `PealError` when no answer
- * came.
+ * `requestId`) and `httpStatus`, a `PealConnectionError` when no answer
+ * came, or a `PealTimeoutError` when it did not come in time.
+ *
+ * Each attempt may take `timeoutMs`. A call is sent again, up to
+ * `maxRetries` times, after a 429 that says when to come back (60 seconds
+ * at most). A GET, HEAD, OPTIONS, PUT or DELETE is also sent again after
+ * a dropped connection, a timeout, or a 408, 500, 502, 503 or 504 answer;
+ * a POST or a PATCH only when its `meta` sets `idempotent`. A call's
+ * `meta` overrides `maxRetries` and `timeoutMs`. A call made with its own
+ * `client` or `fetch` gets none of this.
  *
  * A POST sent without an `idempotency-key` gets a random one (a bulk
- * import excepted, whose `importKey` is its key). Pass your own to retry a
- * call safely, or read the one sent from the result's or the error's
- * `request`. The client never retries on its own.
+ * import excepted, whose `importKey` is its key), and every attempt sends
+ * the same key. Read it from the result's or the error's `request`.
  *
  * Give a call's own `headers` as a plain object: a call that sends a body
  * keeps nothing of a `Headers` instance or of an array of pairs.

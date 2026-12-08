@@ -115,6 +115,41 @@ describe("waitForMedia", () => {
     expect(result.status).toBe("ready");
   });
 
+  it("goes on waiting when the client sends a read again after 500s", async () => {
+    const ready = makeMedia({ status: "ready" });
+    let calls = 0;
+
+    const peal = createPeal({
+      apiKey: "peal_synthetic_test",
+      baseUrl: "http://localhost:8787",
+      fetch: mockFetch(() => {
+        calls += 1;
+
+        return calls <= 2
+          ? Response.json(
+              {
+                _tag: "InternalError",
+                code: "internal_error",
+                message: "The server failed to answer.",
+                requestId: "req-synthetic-500",
+              },
+              { headers: { "retry-after": "0" }, status: 500 }
+            )
+          : jsonResponse(ready);
+      }),
+    });
+
+    const result = await waitForMedia({
+      peal,
+      intervalMs: 1,
+      mediaId: ready.id,
+      timeoutMs: 1000,
+    });
+
+    expect(calls).toBe(3);
+    expect(result.status).toBe("ready");
+  });
+
   it("throws MediaWaitError immediately when the media is rejected", async () => {
     const rejected = makeMedia({
       metadata: null,

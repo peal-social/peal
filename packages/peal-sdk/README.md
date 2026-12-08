@@ -20,17 +20,40 @@ const { data, error } = await peal.posts.create({
 });
 ```
 
-An error answer comes back as `error`, a `PealApiError`. It carries each field of the API's envelope (`_tag`, `code`, `message`, `requestId`) and the answer's `httpStatus`. Pass `throwOnError: true` to a call to have the error thrown instead. Each operation's error type lists the codes it declares. An answer of a status it does not declare carries `_tag: "HttpError"` and `code: "http_<status>"`, and a 503 with no body gets `code: "service_unavailable"`, so a `switch` on `code` needs a default branch. An envelope field called `name` is read from `error.body.name`, since `error.name` is the class's name. The error's `request` holds your key, so it is left out when you log the error.
+An error answer comes back as `error`, a `PealApiError`. It carries each field of the API's envelope (`_tag`, `code`, `message`, `requestId`) and the answer's `httpStatus`. Pass `throwOnError: true` to a call to have the error thrown instead. Each operation's error type lists the codes it declares. An answer of a status it does not declare carries `_tag: "HttpError"` and `code: "http_<status>"`, and a 503 with no body gets `code: "service_unavailable"`, so a `switch` on `code` needs a default branch. An envelope field called `name` is read from `error.body.name`, since `error.name` is the class's name. When no answer came, the error is a `PealConnectionError`, and when an attempt ran past its time limit, a `PealTimeoutError`. All three extend `PealError`. The error's `request` holds your key, so it is left out when you log the error.
 
-A self-hosted server passes its own `baseUrl` to `createPeal`, and a credential that is not bound to one workspace passes `workspace`. `headers` are sent with every call. To log or retry, pass your own `fetch`. A call's own `headers` must be a plain object: a call that sends a body keeps nothing of a `Headers` instance or of an array of pairs.
+A self-hosted server passes its own `baseUrl` to `createPeal`, and a credential that is not bound to one workspace passes `workspace`. `headers` are sent with every call, and `fetch` is the fetch each attempt goes through. A call's own `headers` must be a plain object: a call that sends a body keeps nothing of a `Headers` instance or of an array of pairs.
 
 ## Idempotency keys
 
 The client adds a random `idempotency-key` to every POST you send without one. A PUT or a DELETE can be sent again without one, and a PATCH gets none. A bulk import (`peal.posts.bulkImport`) gets none: its body's `importKey` stays its only key, the one you retry under, and the server keeps no idempotency record for it. A key you set yourself is sent unchanged, however the header's name is spelt.
 
-The client never retries. To retry a call safely, send it again under the same key: pass your own, or read the one it sent from the result, `result.request.headers.get("idempotency-key")`. With `throwOnError: true`, read it from the error's `request` the same way.
+To send a call again yourself after the client gave up, send it under the same key: pass your own, or read the one it sent from the result, `result.request.headers.get("idempotency-key")`. With `throwOnError: true`, read it from the error's `request` the same way.
 
 This has a cost on the server: for each keyed request it reads the body and writes a record of the key, kept 30 days per workspace and operation. Sending `peal.webhooks.create` again under a key that already made an endpoint answers `409 webhook_already_created` by design, since the endpoint's secret is shown only once.
+
+## Retries and time limits
+
+Each attempt of a call may take 60 seconds, answer included. After a `429` whose `Retry-After` is a minute or less, the client waits that long and sends the call again, whatever its method, since the rate limiter answered before anything ran. A GET, HEAD, OPTIONS, PUT or DELETE is also sent again after a dropped connection, a timeout, or a `408`, `500`, `502`, `503` or `504` answer, after a short wait. A POST or a PATCH is not, since the server may have acted on it: you get the error. A call is tried three times at most, and every attempt sends the same body and the same idempotency key.
+
+Set `maxRetries` (`0` to never retry) and `timeoutMs` (`Infinity` for no limit) on `createPeal`, or on one call with `meta`:
+
+```ts
+import { createPeal } from "@peal-social/sdk";
+
+const peal = createPeal({
+  apiKey: process.env.PEAL_API_KEY ?? "",
+  maxRetries: 1,
+});
+
+const { data } = await peal.posts.list({
+  meta: { maxRetries: 0, timeoutMs: 5_000 },
+});
+
+console.log(data?.items.length);
+```
+
+`meta: { idempotent: true }` lets the client send a POST or a PATCH again too. Set it only for an operation you know gives the same result when repeated under the same idempotency key. A DELETE sent again after its first answer was lost can answer `404`, because the first attempt deleted the thing. A `PealTimeoutError` means the server may still be working on the request. A signal of your own that fires ends the call with its own reason. A call made with its own `client` or `fetch` is sent once, with no time limit.
 
 ## Read every page of a list
 

@@ -3,14 +3,15 @@ import { describe, expect, it } from "vitest";
 import { createClient, createConfig } from "../src/generated/client/index.ts";
 import { createPeal, defaultBaseUrl } from "../src/index.ts";
 
-// A fetch that records each request it is sent and answers an empty object.
-const recording = () => {
+// A fetch that records each request it is sent and answers an empty
+// object, or what `answer` gives.
+const recording = (answer = () => Response.json({})) => {
   const requests: Request[] = [];
 
   const impl = async (input: RequestInfo | URL, init?: RequestInit) => {
     requests.push(new Request(input, init));
 
-    return await Promise.resolve(Response.json({}));
+    return await Promise.resolve(answer());
   };
 
   // Bun's `typeof fetch` adds `preconnect`: the global one is attached.
@@ -229,9 +230,9 @@ describe("createPeal", () => {
     ).toStrictEqual([false, false]);
   });
 
-  it("sends a call through the client the call names, when it names one", async () => {
+  it("sends a call through the client the call names, when it names one, without retrying it", async () => {
     const own = recording();
-    const other = recording();
+    const other = recording(() => new Response(null, { status: 503 }));
 
     await createPeal({
       apiKey: "peal_synthetic_key",

@@ -27,9 +27,18 @@ updated before it compiles.
   returns the event, with `WebhookEventName` for the event types and
   `WebhookEvent` for a delivery's body. It runs wherever the Web Crypto API
   does.
-- Errors are `Error` objects. An error answer is a `PealApiError`, with
-  every field of its envelope and the answer's `httpStatus`; it extends
-  `PealError`, and carries the `request` it was sent as.
+- Errors are `Error` objects: `PealApiError` for an error answer, with
+  every field of its envelope and the answer's `httpStatus`,
+  `PealConnectionError` when no answer came, and `PealTimeoutError` when it
+  came too late. All three extend `PealError` and carry the `request` they
+  were sent as.
+- The client sends a call again, up to twice, after a `429` whose
+  `Retry-After` is a minute or less. It also sends a `GET`, `HEAD`,
+  `OPTIONS`, `PUT` or `DELETE` again after a dropped connection, a timeout,
+  or a `408` or `5xx` answer. A `POST` or a `PATCH` is sent again only
+  after such a `429`, or when the call sets `meta: { idempotent: true }`.
+  Each attempt has 60 seconds. Change this with `maxRetries` and
+  `timeoutMs`, or per call with `meta`.
 - A POST sent without an `idempotency-key` gets a random one. A bulk
   import does not: its `importKey` stays its only key.
 - `createPeal` takes default `headers`.

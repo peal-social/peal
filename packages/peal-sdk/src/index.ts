@@ -9,7 +9,13 @@ export type { Options } from "./generated/sdk.gen.ts";
 
 export { Peal } from "./generated/sdk.gen.ts";
 
-export { createPeal, defaultBaseUrl, type PealOptions } from "./client.ts";
+export {
+  createPeal,
+  defaultBaseUrl,
+  defaultMaxRetries,
+  defaultTimeoutMs,
+  type PealOptions,
+} from "./client.ts";
 
 export { PealError } from "./peal-error.ts";
 
