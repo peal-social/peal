@@ -1,6 +1,14 @@
+import { once } from "node:events";
+
 import { describe, expect, it } from "vitest";
 
-import { createPeal, MediaWaitError, waitForMedia } from "../src/index.ts";
+import { abortErrorOf } from "../src/abortable.ts";
+import {
+  createPeal,
+  MediaWaitError,
+  PealApiError,
+  waitForMedia,
+} from "../src/index.ts";
 import type { Media } from "../src/index.ts";
 
 interface ApiErrorPayload {
@@ -187,6 +195,47 @@ describe("waitForMedia", () => {
       mediaId: "missing-id",
       requestId: "req-synthetic-404",
     });
+    expect(caught instanceof MediaWaitError && caught.cause).toBeInstanceOf(
+      PealApiError
+    );
+  });
+
+  it("rejects with the abort reason when the signal fires while peal.media.get is in flight", async () => {
+    const controller = new AbortController();
+    let fetchCalls = 0;
+
+    // A fetch that answers only when its request is aborted, as fetch does.
+    const impl = async (
+      input: RequestInfo | URL,
+      init?: RequestInit
+    ): Promise<Response> => {
+      const request = new Request(input, init);
+      fetchCalls += 1;
+
+      await once(request.signal, "abort");
+
+      throw abortErrorOf(request.signal);
+    };
+
+    const peal = createPeal({
+      apiKey: "peal_synthetic_test",
+      baseUrl: "http://localhost:8787",
+      fetch: Object.assign(impl, { preconnect: globalThis.fetch.preconnect }),
+    });
+
+    const promise = waitForMedia({
+      peal,
+      mediaId: "m-abort-in-flight",
+      signal: controller.signal,
+    });
+
+    setTimeout(() => {
+      controller.abort(new Error("aborted-in-flight"));
+    }, 5);
+
+    await expect(promise).rejects.toThrow("aborted-in-flight");
+    await expect(promise).rejects.not.toBeInstanceOf(MediaWaitError);
+    expect(fetchCalls).toBe(1);
   });
 
   it("throws MediaWaitError with code timeout when timeoutMs elapses", async () => {

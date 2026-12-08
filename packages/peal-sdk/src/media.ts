@@ -1,3 +1,4 @@
+import { abortErrorOf, sleepWithSignal } from "./abortable.ts";
 // `waitForMedia`: polls a media file until it is ready to post.
 import type { Peal } from "./generated/sdk.gen.ts";
 import type { Media, MediaGetError } from "./generated/types.gen.ts";
@@ -16,59 +17,7 @@ export interface WaitForMediaOptions {
   readonly signal?: AbortSignal;
 }
 
-const abortErrorOf = (signal: AbortSignal): Error => {
-  if (signal.reason instanceof Error) {
-    return signal.reason;
-  }
-
-  return new DOMException("The operation was aborted.", "AbortError");
-};
-
-const sleepWithSignal = async (
-  ms: number,
-  signal?: AbortSignal
-): Promise<void> => {
-  if (signal !== undefined && signal.aborted) {
-    throw abortErrorOf(signal);
-  }
-
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let onAbort: (() => void) | undefined;
-
-  const cleanup = () => {
-    if (timer !== undefined) {
-      clearTimeout(timer);
-      timer = undefined;
-    }
-
-    if (signal !== undefined && onAbort !== undefined) {
-      signal.removeEventListener("abort", onAbort);
-      onAbort = undefined;
-    }
-  };
-
-  const stream = new ReadableStream<void>({
-    cancel: cleanup,
-    start(controller) {
-      timer = setTimeout(() => {
-        cleanup();
-        controller.close();
-      }, ms);
-
-      if (signal !== undefined) {
-        onAbort = () => {
-          cleanup();
-          controller.error(abortErrorOf(signal));
-        };
-
-        signal.addEventListener("abort", onAbort, { once: true });
-      }
-    },
-  });
-
-  await stream.getReader().read();
-};
-
+/** `cause` is the `PealError` (or other `Error`) `media.get` gave back. */
 const apiErrorOf = (mediaId: string, error?: MediaGetError): MediaWaitError => {
   const detail = error?.message ?? error?.code ?? "unknown error";
 
@@ -119,7 +68,8 @@ const terminalErrorOf = (
  *
  * Throws `MediaWaitError` immediately if the API returns an error, if the file is
  * `"rejected"`, if probing reports a `probeFailure`, or if `timeoutMs`
- * elapses before the file becomes ready. Respects `signal` for cancellation.
+ * elapses before the file becomes ready. An abort of `signal`, between polls
+ * or during one, rejects with the signal's reason.
  */
 export const waitForMedia = async (
   options: WaitForMediaOptions
@@ -148,6 +98,11 @@ export const waitForMedia = async (
     });
 
     if (result.error !== undefined || result.data === undefined) {
+      // A call the caller's signal cut short ends the wait as an abort.
+      if (options.signal !== undefined && options.signal.aborted) {
+        throw abortErrorOf(options.signal);
+      }
+
       throw apiErrorOf(options.mediaId, result.error);
     }
 

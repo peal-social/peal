@@ -1,5 +1,6 @@
 // `createPeal`: the generated `Peal` class, set up with an API key, a base
 // URL, the workspace to act in and the fetch to send requests with.
+import { toPealError } from "./error-mapping.ts";
 import { createClient, createConfig } from "./generated/client/index.ts";
 import { Peal } from "./generated/sdk.gen.ts";
 import { addIdempotencyKey } from "./idempotency.ts";
@@ -22,15 +23,15 @@ export interface PealOptions {
 /**
  * A client with one method per operation, grouped as in the API: the
  * operation `posts.create` is `peal.posts.create({ body })`. Errors come
- * back as `error`, in the API's envelope (`_tag`, `code`, `message`,
- * `requestId`), unless the call sets `throwOnError`.
+ * back as `error`, unless the call sets `throwOnError`: a `PealApiError`
+ * carrying the fields of the API's envelope (`_tag`, `code`, `message`,
+ * `requestId`) and `httpStatus`, or another `PealError` when no answer
+ * came.
  *
  * A POST sent without an `idempotency-key` gets a random one (a bulk
  * import excepted, whose `importKey` is its key). Pass your own to retry a
- * call safely, or read the one sent back from the result's `request`; a
- * call made with `throwOnError` throws the error alone, so pass your own
- * key to any such call you mean to retry. The client never retries on its
- * own.
+ * call safely, or read the one sent from the result's or the error's
+ * `request`. The client never retries on its own.
  *
  * Give a call's own `headers` as a plain object: a call that sends a body
  * keeps nothing of a `Headers` instance or of an array of pairs.
@@ -57,6 +58,7 @@ export const createPeal = (options: PealOptions): Peal => {
   }
 
   client.interceptors.request.use(addIdempotencyKey);
+  client.interceptors.error.use(toPealError);
 
   return new Peal({ client });
 };

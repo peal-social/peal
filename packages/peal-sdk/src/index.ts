@@ -11,6 +11,14 @@ export { Peal } from "./generated/sdk.gen.ts";
 
 export { createPeal, defaultBaseUrl, type PealOptions } from "./client.ts";
 
+export { PealError } from "./peal-error.ts";
+
+export { PealApiError, type PealApiErrorDetails } from "./peal-api-error.ts";
+
+export { PealConnectionError } from "./peal-connection-error.ts";
+
+export { PealTimeoutError } from "./peal-timeout-error.ts";
+
 export { waitForMedia, type WaitForMediaOptions } from "./media.ts";
 
 export {

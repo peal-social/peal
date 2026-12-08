@@ -17,6 +17,7 @@ export interface WaitForMediaOptions {
  *
  * Throws `MediaWaitError` immediately if the API returns an error, if the file is
  * `"rejected"`, if probing reports a `probeFailure`, or if `timeoutMs`
- * elapses before the file becomes ready. Respects `signal` for cancellation.
+ * elapses before the file becomes ready. An abort of `signal`, between polls
+ * or during one, rejects with the signal's reason.
  */
 export declare const waitForMedia: (options: WaitForMediaOptions) => Promise<Media>;

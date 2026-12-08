@@ -27,6 +27,9 @@ updated before it compiles.
   returns the event, with `WebhookEventName` for the event types and
   `WebhookEvent` for a delivery's body. It runs wherever the Web Crypto API
   does.
+- Errors are `Error` objects. An error answer is a `PealApiError`, with
+  every field of its envelope and the answer's `httpStatus`; it extends
+  `PealError`, and carries the `request` it was sent as.
 - A POST sent without an `idempotency-key` gets a random one. A bulk
   import does not: its `importKey` stays its only key.
 - `createPeal` takes default `headers`.

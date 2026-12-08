@@ -2,7 +2,7 @@ import { Memory } from "@alchemy.run/better-auth/Memory";
 import * as Domain from "@alchemy.run/domain";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
-import { createPeal, paginate } from "@peal-social/sdk";
+import { createPeal, paginate, PealApiError } from "@peal-social/sdk";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as HttpServer from "effect/http/HttpServer";
@@ -85,6 +85,7 @@ describe("the TypeScript SDK", () => {
           createPeal({ apiKey: "synthetic-not-a-key", baseUrl }).workspace.get(),
         );
         assert.strictEqual(refused.response?.status, 401);
+        assert.instanceOf(refused.error, PealApiError);
         assert.deepInclude(refused.error, { code: "unauthenticated" });
 
         const empty = yield* Effect.promise(() => peal.posts.list({ query: { limit: 10 } }));
