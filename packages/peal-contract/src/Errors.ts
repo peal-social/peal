@@ -130,7 +130,7 @@ export class IdempotencyKeyReused extends Schema.TaggedError<IdempotencyKeyReuse
 
 /** What the document says of {@link IdempotencyKeyInUse}, where an operation may answer it. */
 export const idempotencyKeyInUseDescription =
-  "A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.";
+  "A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.";
 
 /** A request under this idempotency key is still running. Nothing was done for this one. */
 export class IdempotencyKeyInUse extends Schema.TaggedError<IdempotencyKeyInUse>()(

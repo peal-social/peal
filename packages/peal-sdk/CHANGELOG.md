@@ -63,9 +63,12 @@ updated before it compiles.
   write but those of ad rules and ad comments, the tracking tag writes,
   `peal.conversionEvents.sendConversionEvents`, `peal.mentions.reply`,
   `peal.workflows.trigger`, `peal.lookups.createYouTubePlaylist` and
-  `peal.lookups.createPinterestBoard`. A write that outlasts its attempts
-  can end with `409 idempotency_key_in_use`: wait its `Retry-After` and
-  send it again under the same key. `meta: { idempotent: true }` sends any call again,
+  `peal.lookups.createPinterestBoard`. A write cut off before its answer
+  keeps its key in use for up to a minute, since the server may already
+  have acted, so it can end with `409 idempotency_key_in_use` once its
+  attempts are spent. After that minute, read the resource for an
+  operation that does not read the key, then send it again under the same
+  key. `meta: { idempotent: true }` sends any call again,
   and `meta: { idempotent: false }` stops it. These retries rely on a
   server that answers `Peal-Version: 2026-12-08` or later, which gives the
   first answer back to the same request under the same key: if you host

@@ -11271,7 +11271,7 @@ export type SocialAccountsDisconnectErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -11393,7 +11393,7 @@ export type SocialAccountsRenameErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -11462,7 +11462,7 @@ export type SocialAccountsDisableErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -11527,7 +11527,7 @@ export type SocialAccountsEnableErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -11717,7 +11717,7 @@ export type SocialAccountsClearDefaultsErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -11839,7 +11839,7 @@ export type SocialAccountsSetDefaultsErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -11912,7 +11912,7 @@ export type SocialAccountsSetMessagesErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: MessagesUnavailable | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -12180,7 +12180,7 @@ export type LookupsCreateYouTubePlaylistErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
@@ -12257,7 +12257,7 @@ export type LookupsCreatePinterestBoardErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
@@ -12389,7 +12389,7 @@ export type ConnectStartErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound | OAuthAppNotFound;
     /**
-     * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: ConnectConflict | IdempotencyKeyInUse;
     /**
@@ -12466,7 +12466,7 @@ export type ConnectCallbackErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound | OAuthAppNotFound;
     /**
-     * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: ConnectConflict | IdempotencyKeyInUse;
     /**
@@ -12543,7 +12543,7 @@ export type ConnectChooseErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound | OAuthAppNotFound;
     /**
-     * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: ConnectConflict | IdempotencyKeyInUse;
     /**
@@ -12620,7 +12620,7 @@ export type ConnectSecretErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound | OAuthAppNotFound;
     /**
-     * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: ConnectConflict | IdempotencyKeyInUse;
     /**
@@ -12750,7 +12750,7 @@ export type OauthAppsCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -12819,7 +12819,7 @@ export type OauthAppsRemoveErrors = {
      */
     404: WorkspaceNotFound | OAuthAppNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -12941,7 +12941,7 @@ export type OauthAppsUpdateErrors = {
      */
     404: WorkspaceNotFound | OAuthAppNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -13063,7 +13063,7 @@ export type ConnectLinksCreateErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The workspace has as many connect links waiting as it may: revoke one first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The workspace has as many connect links waiting as it may: revoke one first. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: TooManyConnectLinks | IdempotencyKeyInUse;
     /**
@@ -13132,7 +13132,7 @@ export type ConnectLinksRevokeErrors = {
      */
     404: WorkspaceNotFound | ConnectLinkNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -13321,7 +13321,7 @@ export type MediaCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -13396,7 +13396,7 @@ export type MediaImportErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -13473,7 +13473,7 @@ export type MediaDeleteErrors = {
      */
     404: WorkspaceNotFound | MediaNotFound;
     /**
-     * A post or an article on its way shows this file: it cannot be deleted until it went out or was taken off. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A post or an article on its way shows this file: it cannot be deleted until it went out or was taken off. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: MediaInUse | IdempotencyKeyInUse;
     /**
@@ -13595,7 +13595,7 @@ export type MediaDescribeErrors = {
      */
     404: WorkspaceNotFound | MediaNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -13729,7 +13729,7 @@ export type MediaCompleteErrors = {
      */
     404: WorkspaceNotFound | MediaNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -13802,7 +13802,7 @@ export type MediaPrepareErrors = {
      */
     404: WorkspaceNotFound | MediaNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -13942,7 +13942,7 @@ export type PostsCreateErrors = {
      */
     404: WorkspaceNotFound | QueueNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another post (`postId`) already sends the same content to this social account within 23 hours. Retry with `allowDuplicate: true` in the request body to publish it anyway. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first. | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another post (`postId`) already sends the same content to this social account within 23 hours. Retry with `allowDuplicate: true` in the request body to publish it anyway. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first. | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | DuplicatePost | PostNotRecyclable | TooManyRecyclingRules | SlotTaken | QueueHasNoRoom | IdempotencyKeyInUse;
     /**
@@ -14143,7 +14143,7 @@ export type PostsDeleteErrors = {
      */
     404: WorkspaceNotFound | PostNotFound;
     /**
-     * Where the post stands (`status`) does not allow this (`action`). | A call to a platform is under way for this post. Try again in a moment. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Where the post stands (`status`) does not allow this (`action`). | A call to a platform is under way for this post. Try again in a moment. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: InvalidTransition | CallInFlight | IdempotencyKeyInUse;
     /**
@@ -14269,7 +14269,7 @@ export type PostsEditErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | QueueNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Where the post stands (`status`) does not allow this (`action`). | Another post (`postId`) already sends the same content to this social account within 23 hours. Retry with `allowDuplicate: true` in the request body to publish it anyway. | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Where the post stands (`status`) does not allow this (`action`). | Another post (`postId`) already sends the same content to this social account within 23 hours. Retry with `allowDuplicate: true` in the request body to publish it anyway. | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | InvalidTransition | DuplicatePost | SlotTaken | QueueHasNoRoom | IdempotencyKeyInUse;
     /**
@@ -14346,7 +14346,7 @@ export type PostsCopyErrors = {
      */
     404: WorkspaceNotFound | PostNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -14415,7 +14415,7 @@ export type PostsScheduleErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | QueueNotFound;
     /**
-     * Where the post stands (`status`) does not allow this (`action`). | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Where the post stands (`status`) does not allow this (`action`). | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: InvalidTransition | SlotTaken | QueueHasNoRoom | IdempotencyKeyInUse;
     /**
@@ -14492,7 +14492,7 @@ export type PostsSendErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | QueueNotFound;
     /**
-     * Where the post stands (`status`) does not allow this (`action`). | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Where the post stands (`status`) does not allow this (`action`). | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: InvalidTransition | SlotTaken | QueueHasNoRoom | IdempotencyKeyInUse;
     /**
@@ -14561,7 +14561,7 @@ export type PostsUnscheduleErrors = {
      */
     404: WorkspaceNotFound | PostNotFound;
     /**
-     * Where the post stands (`status`) does not allow this (`action`). | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Where the post stands (`status`) does not allow this (`action`). | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: InvalidTransition | IdempotencyKeyInUse;
     /**
@@ -14626,7 +14626,7 @@ export type PostsCancelErrors = {
      */
     404: WorkspaceNotFound | PostNotFound;
     /**
-     * Where the post stands (`status`) does not allow this (`action`). | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Where the post stands (`status`) does not allow this (`action`). | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: InvalidTransition | IdempotencyKeyInUse;
     /**
@@ -14748,7 +14748,7 @@ export type PostsTagErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | TagNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -14821,7 +14821,7 @@ export type PostsRetryErrors = {
      */
     404: WorkspaceNotFound | PostNotFound;
     /**
-     * Where the post stands (`status`) does not allow this (`action`). | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Where the post stands (`status`) does not allow this (`action`). | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: InvalidTransition | IdempotencyKeyInUse;
     /**
@@ -14887,7 +14887,7 @@ export type PostsRetryTargetErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | TargetNotFound;
     /**
-     * Where the post stands (`status`) does not allow this (`action`). | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Where the post stands (`status`) does not allow this (`action`). | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: InvalidTransition | IdempotencyKeyInUse;
     /**
@@ -14953,7 +14953,7 @@ export type PostsConfirmTargetErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | TargetNotFound;
     /**
-     * Where the post stands (`status`) does not allow this (`action`). | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Where the post stands (`status`) does not allow this (`action`). | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: InvalidTransition | IdempotencyKeyInUse;
     /**
@@ -15023,7 +15023,7 @@ export type PostsDropTargetErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | TargetNotFound;
     /**
-     * Where the post stands (`status`) does not allow this (`action`). | The post would go out nowhere: cancel it instead. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Where the post stands (`status`) does not allow this (`action`). | The post would go out nowhere: cancel it instead. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: InvalidTransition | LastTargetLeft | IdempotencyKeyInUse;
     /**
@@ -15089,7 +15089,7 @@ export type PostsEditLiveErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | TargetNotFound;
     /**
-     * The live post cannot be changed on this social account now: `reason` says why. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The live post cannot be changed on this social account now: `reason` says why. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: NotChangeable | IdempotencyKeyInUse;
     /**
@@ -15163,7 +15163,7 @@ export type PostsUnpublishErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | TargetNotFound;
     /**
-     * The live post cannot be changed on this social account now: `reason` says why. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The live post cannot be changed on this social account now: `reason` says why. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: NotChangeable | IdempotencyKeyInUse;
     /**
@@ -15229,7 +15229,7 @@ export type PostsUnpinTargetErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | TargetNotFound;
     /**
-     * The live post cannot be changed on this social account now: `reason` says why. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The live post cannot be changed on this social account now: `reason` says why. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: NotChangeable | IdempotencyKeyInUse;
     /**
@@ -15295,7 +15295,7 @@ export type PostsPinTargetErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | TargetNotFound;
     /**
-     * The live post cannot be changed on this social account now: `reason` says why. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The live post cannot be changed on this social account now: `reason` says why. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: NotChangeable | IdempotencyKeyInUse;
     /**
@@ -15361,7 +15361,7 @@ export type PostsSetCommentsEnabledErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | TargetNotFound;
     /**
-     * The live post cannot be changed on this social account now: `reason` says why. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The live post cannot be changed on this social account now: `reason` says why. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: NotChangeable | IdempotencyKeyInUse;
     /**
@@ -15431,7 +15431,7 @@ export type PostsUpdateTargetMetadataErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | TargetNotFound;
     /**
-     * The live post cannot be changed on this social account now: `reason` says why. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The live post cannot be changed on this social account now: `reason` says why. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: NotChangeable | IdempotencyKeyInUse;
     /**
@@ -15504,7 +15504,7 @@ export type PostsApproveErrors = {
      */
     404: WorkspaceNotFound | PostNotFound;
     /**
-     * The post or its approval request changed since it was read. Read it again. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The post or its approval request changed since it was read. Read it again. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: ApprovalChanged | IdempotencyKeyInUse;
     /**
@@ -15573,7 +15573,7 @@ export type PostsRejectErrors = {
      */
     404: WorkspaceNotFound | PostNotFound;
     /**
-     * The post or its approval request changed since it was read. Read it again. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The post or its approval request changed since it was read. Read it again. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: ApprovalChanged | IdempotencyKeyInUse;
     /**
@@ -15640,7 +15640,7 @@ export type ValidatePostErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -15707,7 +15707,7 @@ export type ValidatePostLengthErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -15774,7 +15774,7 @@ export type ValidateMediaErrors = {
      */
     404: WorkspaceNotFound | MediaNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -15904,7 +15904,7 @@ export type ApprovalsSetErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -16090,7 +16090,7 @@ export type QueuesCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | NameInUse | LimitReached | IdempotencyKeyInUse;
     /**
@@ -16159,7 +16159,7 @@ export type QueuesRemoveErrors = {
      */
     404: WorkspaceNotFound | QueueNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -16281,7 +16281,7 @@ export type QueuesReplaceErrors = {
      */
     404: WorkspaceNotFound | QueueNotFound;
     /**
-     * Another of the workspace's things of this kind has this name, whatever its case. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Another of the workspace's things of this kind has this name, whatever its case. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: NameInUse | IdempotencyKeyInUse;
     /**
@@ -16470,7 +16470,7 @@ export type QueuesReshuffleErrors = {
      */
     404: WorkspaceNotFound | QueueNotFound;
     /**
-     * The queue has no free time within a year: it has no times, or every one is held. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The queue has no free time within a year: it has no times, or every one is held. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: QueueHasNoRoom | IdempotencyKeyInUse;
     /**
@@ -16590,7 +16590,7 @@ export type RecyclingCreateErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | QueueNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | PostNotRecyclable | TooManyRecyclingRules | IdempotencyKeyInUse;
     /**
@@ -16720,7 +16720,7 @@ export type RecyclingUpdateErrors = {
      */
     404: WorkspaceNotFound | RecyclingRuleNotFound;
     /**
-     * The recycling rule has ended and cannot be changed, paused, or resumed for its end `reason`. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The recycling rule has ended and cannot be changed, paused, or resumed for its end `reason`. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: RecyclingRuleEnded | IdempotencyKeyInUse;
     /**
@@ -16793,7 +16793,7 @@ export type RecyclingPauseErrors = {
      */
     404: WorkspaceNotFound | RecyclingRuleNotFound;
     /**
-     * The recycling rule has ended and cannot be changed, paused, or resumed for its end `reason`. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The recycling rule has ended and cannot be changed, paused, or resumed for its end `reason`. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: RecyclingRuleEnded | IdempotencyKeyInUse;
     /**
@@ -16858,7 +16858,7 @@ export type RecyclingResumeErrors = {
      */
     404: WorkspaceNotFound | RecyclingRuleNotFound;
     /**
-     * The recycling rule has ended and cannot be changed, paused, or resumed for its end `reason`. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The recycling rule has ended and cannot be changed, paused, or resumed for its end `reason`. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: RecyclingRuleEnded | PostNotRecyclable | TooManyRecyclingRules | IdempotencyKeyInUse;
     /**
@@ -16931,7 +16931,7 @@ export type RecyclingStopErrors = {
      */
     404: WorkspaceNotFound | RecyclingRuleNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -17049,7 +17049,7 @@ export type FeedsCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | The workspace follows as many feeds as it may: remove one first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | The workspace follows as many feeds as it may: remove one first. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | TooManyFeeds | IdempotencyKeyInUse;
     /**
@@ -17120,7 +17120,7 @@ export type FeedsPreviewErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -17193,7 +17193,7 @@ export type FeedsDeleteErrors = {
      */
     404: WorkspaceNotFound | FeedNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -17315,7 +17315,7 @@ export type FeedsUpdateErrors = {
      */
     404: WorkspaceNotFound | FeedNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -17388,7 +17388,7 @@ export type FeedsMoveErrors = {
      */
     404: WorkspaceNotFound | FeedNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -17461,7 +17461,7 @@ export type FeedsPauseErrors = {
      */
     404: WorkspaceNotFound | FeedNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -17526,7 +17526,7 @@ export type FeedsResumeErrors = {
      */
     404: WorkspaceNotFound | FeedNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -17701,7 +17701,7 @@ export type TagsCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | NameInUse | LimitReached | IdempotencyKeyInUse;
     /**
@@ -17770,7 +17770,7 @@ export type TagsRemoveErrors = {
      */
     404: WorkspaceNotFound | TagNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -17892,7 +17892,7 @@ export type TagsReplaceErrors = {
      */
     404: WorkspaceNotFound | TagNotFound;
     /**
-     * Another of the workspace's things of this kind has this name, whatever its case. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Another of the workspace's things of this kind has this name, whatever its case. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: NameInUse | IdempotencyKeyInUse;
     /**
@@ -18014,7 +18014,7 @@ export type SignaturesCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | NameInUse | LimitReached | IdempotencyKeyInUse;
     /**
@@ -18083,7 +18083,7 @@ export type SignaturesRemoveErrors = {
      */
     404: WorkspaceNotFound | SignatureNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -18205,7 +18205,7 @@ export type SignaturesReplaceErrors = {
      */
     404: WorkspaceNotFound | SignatureNotFound;
     /**
-     * Another of the workspace's things of this kind has this name, whatever its case. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Another of the workspace's things of this kind has this name, whatever its case. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: NameInUse | IdempotencyKeyInUse;
     /**
@@ -18327,7 +18327,7 @@ export type SocialAccountSetsCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | NameInUse | LimitReached | IdempotencyKeyInUse;
     /**
@@ -18400,7 +18400,7 @@ export type SocialAccountSetsRemoveErrors = {
      */
     404: WorkspaceNotFound | SocialAccountSetNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -18522,7 +18522,7 @@ export type SocialAccountSetsReplaceErrors = {
      */
     404: WorkspaceNotFound | SocialAccountSetNotFound;
     /**
-     * Another of the workspace's things of this kind has this name, whatever its case. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Another of the workspace's things of this kind has this name, whatever its case. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: NameInUse | IdempotencyKeyInUse;
     /**
@@ -18708,7 +18708,7 @@ export type LinksSetDefaultErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -19439,7 +19439,7 @@ export type AnalyticsSyncExternalPostsErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -21600,7 +21600,7 @@ export type AdsDisconnectAccountErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound;
     /**
-     * A boost on this ad account is still running or may run: stop every running (and, for disconnection, paused) boost first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A boost on this ad account is still running or may run: stop every running (and, for disconnection, paused) boost first. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: BoostsRunning | IdempotencyKeyInUse;
     /**
@@ -21728,7 +21728,7 @@ export type AdsStopSpendingErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound;
     /**
-     * A boost on this ad account is still running or may run: stop every running (and, for disconnection, paused) boost first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A boost on this ad account is still running or may run: stop every running (and, for disconnection, paused) boost first. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: BoostsRunning | IdempotencyKeyInUse;
     /**
@@ -21796,7 +21796,7 @@ export type AdsAllowSpendingErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound;
     /**
-     * This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: SpendingUnavailable | HeldElsewhere | IdempotencyKeyInUse;
     /**
@@ -21871,7 +21871,7 @@ export type AdsBoostErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
@@ -22079,7 +22079,7 @@ export type AdsPauseBoostErrors = {
      */
     404: WorkspaceNotFound | BoostNotFound;
     /**
-     * A call to a platform is under way for this post. Try again in a moment. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A call to a platform is under way for this post. Try again in a moment. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: CallInFlight | IdempotencyKeyInUse;
     /**
@@ -22147,7 +22147,7 @@ export type AdsResumeBoostErrors = {
      */
     404: WorkspaceNotFound | BoostNotFound;
     /**
-     * A call to a platform is under way for this post. Try again in a moment. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A call to a platform is under way for this post. Try again in a moment. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: CallInFlight | IdempotencyKeyInUse;
     /**
@@ -22215,7 +22215,7 @@ export type AdsStopBoostErrors = {
      */
     404: WorkspaceNotFound | BoostNotFound;
     /**
-     * A call to a platform is under way for this post. Try again in a moment. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A call to a platform is under way for this post. Try again in a moment. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: CallInFlight | IdempotencyKeyInUse;
     /**
@@ -22350,7 +22350,7 @@ export type AdsCreateCampaignErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
@@ -22621,7 +22621,7 @@ export type AdsCreateStandaloneAdErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
@@ -22696,7 +22696,7 @@ export type AdsBulkSetCampaignStatusErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
@@ -22777,7 +22777,7 @@ export type AdsDeleteCampaignErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -22926,7 +22926,7 @@ export type AdsUpdateCampaignErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
@@ -23006,7 +23006,7 @@ export type AdsSetCampaignStatusErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
@@ -23086,7 +23086,7 @@ export type AdsDuplicateCampaignErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
@@ -23322,7 +23322,7 @@ export type AdsCreateAdSetErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
@@ -23403,7 +23403,7 @@ export type AdsDeleteAdSetErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -23552,7 +23552,7 @@ export type AdsUpdateAdSetErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
@@ -23632,7 +23632,7 @@ export type AdsSetAdSetStatusErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
@@ -23712,7 +23712,7 @@ export type AdsDuplicateAdSetErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
@@ -23849,7 +23849,7 @@ export type AdsDismissAlertErrors = {
      */
     404: WorkspaceNotFound | AdObjectNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -24000,7 +24000,7 @@ export type AdsDeleteAdErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -24149,7 +24149,7 @@ export type AdsUpdateAdErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
@@ -24229,7 +24229,7 @@ export type AdsSetAdStatusErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
@@ -24309,7 +24309,7 @@ export type AdsDuplicateAdErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
@@ -24615,7 +24615,7 @@ export type AdsCreativesCreateCreativeErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -24696,7 +24696,7 @@ export type AdsCreativesDeleteCreativeErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -24841,7 +24841,7 @@ export type AdsCreativesUpdateCreativeErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -24988,7 +24988,7 @@ export type AdsCreativesUploadAdImageErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -25135,7 +25135,7 @@ export type AdsCreativesUploadAdVideoErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -25216,7 +25216,7 @@ export type AdsCreativesDeleteAdVideoErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -25283,7 +25283,7 @@ export type AdsCreativesGenerateAdPreviewErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -25596,7 +25596,7 @@ export type AdsCreativesCreateAdsReportErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -25798,7 +25798,7 @@ export type AdsCreativesCreateStagedChangeErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -25870,7 +25870,7 @@ export type AdsCreativesDeleteStagedChangeErrors = {
      */
     404: WorkspaceNotFound | AdObjectNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -25998,7 +25998,7 @@ export type AdsCreativesUpdateStagedChangeErrors = {
      */
     404: WorkspaceNotFound | AdObjectNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -26074,7 +26074,7 @@ export type AdsCreativesConfirmStagedChangeErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
@@ -26146,7 +26146,7 @@ export type AdsCreativesRestageChangeErrors = {
      */
     404: WorkspaceNotFound | AdObjectNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -26580,7 +26580,7 @@ export type AdsTargetingEstimateReachErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -26651,7 +26651,7 @@ export type AdsTargetingEstimateBidPricingErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -26798,7 +26798,7 @@ export type AdsTargetingCreateAudienceErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -26879,7 +26879,7 @@ export type AdsTargetingDeleteAudienceErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -27024,7 +27024,7 @@ export type AdsTargetingUpdateAudienceErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -27100,7 +27100,7 @@ export type AdsTargetingRemoveAudienceUsersErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -27176,7 +27176,7 @@ export type AdsTargetingAddAudienceUsersErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -27252,7 +27252,7 @@ export type AdsTargetingAddAudienceCompaniesErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -27476,7 +27476,7 @@ export type AdsLeadsCreateLeadFormErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -27557,7 +27557,7 @@ export type AdsLeadsDeleteLeadFormErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -27783,7 +27783,7 @@ export type AdsLeadsCreateTestLeadErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -27868,7 +27868,7 @@ export type AdsLeadsDeleteTestLeadErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -28023,7 +28023,7 @@ export type AdsLeadsDeleteLeadErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -28095,7 +28095,7 @@ export type AdsLeadsUpdateLeadErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -28170,7 +28170,7 @@ export type AdsLeadsCreateMessagingAdErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
@@ -28245,7 +28245,7 @@ export type AdsLeadsCreateCallAdErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
@@ -28394,7 +28394,7 @@ export type AdsLeadsUpdateAdTrackingTagsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -28543,7 +28543,7 @@ export type TrackingTagsCreateTrackingTagErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -28623,7 +28623,7 @@ export type TrackingTagsUpdateTrackingTagErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -28925,7 +28925,7 @@ export type ConversionEventsSendConversionEventsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
@@ -29160,7 +29160,7 @@ export type CommentsReplyErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | A reply to this comment is already on its way or waiting to be confirmed. | The social account cannot reply on this platform now: reconnect it, or this platform is not supported. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The platform no longer shows this comment. | A reply to this comment is already on its way or waiting to be confirmed. | The social account cannot reply on this platform now: reconnect it, or this platform is not supported. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: CommentGone | ReplyPending | ReplyUnavailable | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -29249,7 +29249,7 @@ export type CommentsUnhideErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: CommentGone | ModerationUnavailable | ModerationPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -29330,7 +29330,7 @@ export type CommentsHideErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: CommentGone | ModerationUnavailable | ModerationPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -29411,7 +29411,7 @@ export type CommentsRemoveErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: CommentGone | ModerationUnavailable | ModerationPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -29492,7 +29492,7 @@ export type CommentsUnlikeErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The platform no longer shows this comment. | The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: CommentGone | ReactionUnavailable | ReactionPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -29573,7 +29573,7 @@ export type CommentsLikeErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The platform no longer shows this comment. | The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: CommentGone | ReactionUnavailable | ReactionPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -29654,7 +29654,7 @@ export type CommentsUnpinErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot pin or unpin comments on this platform now (reconnect it, or only TikTok Business supports pinning). | Another pin or unpin action on this comment is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The platform no longer shows this comment. | The social account cannot pin or unpin comments on this platform now (reconnect it, or only TikTok Business supports pinning). | Another pin or unpin action on this comment is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: CommentGone | PinUnavailable | PinPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -29735,7 +29735,7 @@ export type CommentsPinErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot pin or unpin comments on this platform now (reconnect it, or only TikTok Business supports pinning). | Another pin or unpin action on this comment is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The platform no longer shows this comment. | The social account cannot pin or unpin comments on this platform now (reconnect it, or only TikTok Business supports pinning). | Another pin or unpin action on this comment is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: CommentGone | PinUnavailable | PinPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -29807,7 +29807,7 @@ export type CommentsSetModerationStatusErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: CommentGone | ModerationUnavailable | ModerationPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -29883,7 +29883,7 @@ export type CommentsPrivateReplyErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * This comment cannot receive a private reply: it is the account's own comment, gone, or older than the 7-day window. | Direct messages are turned off for this social account: turn them on first. | The social account cannot send a private reply now: reconnect it, or this platform does not support private replies. | A private reply for this comment has already been sent or is on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This comment cannot receive a private reply: it is the account's own comment, gone, or older than the 7-day window. | Direct messages are turned off for this social account: turn them on first. | The social account cannot send a private reply now: reconnect it, or this platform does not support private replies. | A private reply for this comment has already been sent or is on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: PrivateReplyNotPossible | MessagesOff | PrivateReplyUnavailable | PrivateReplyExists | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -29972,7 +29972,7 @@ export type CommentsReopenErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -30053,7 +30053,7 @@ export type CommentsArchiveErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -30125,7 +30125,7 @@ export type CommentsConfirmErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound | ReplyNotFound;
     /**
-     * Only an unconfirmed reply can be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Only an unconfirmed reply can be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: NotUnconfirmed | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -30264,7 +30264,7 @@ export type CommentAutomationsCreateErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * A comment automation with this id already exists with different settings. | This workspace already has the maximum number of active or paused comment automations; delete one first. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A comment automation with this id already exists with different settings. | This workspace already has the maximum number of active or paused comment automations; delete one first. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AutomationExists | TooManyAutomations | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -30340,7 +30340,7 @@ export type CommentAutomationsDeleteErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -30468,7 +30468,7 @@ export type CommentAutomationsUpdateErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
-     * This comment automation has already ended and can no longer be changed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This comment automation has already ended and can no longer be changed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AutomationOver | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -30544,7 +30544,7 @@ export type CommentAutomationsPauseErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
-     * This comment automation has already ended and can no longer be changed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This comment automation has already ended and can no longer be changed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AutomationOver | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -30612,7 +30612,7 @@ export type CommentAutomationsResumeErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
-     * This comment automation has already ended and can no longer be changed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This comment automation has already ended and can no longer be changed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AutomationOver | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -30756,7 +30756,7 @@ export type InboxPostsUnlikeErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound;
     /**
-     * The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: ReactionUnavailable | ReactionPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -30833,7 +30833,7 @@ export type InboxPostsLikeErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound;
     /**
-     * The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: ReactionUnavailable | ReactionPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -30974,7 +30974,7 @@ export type AdCommentsReplyErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | A reply to this comment is already on its way or waiting to be confirmed. | The social account cannot reply on this platform now: reconnect it, or this platform is not supported. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The platform no longer shows this comment. | A reply to this comment is already on its way or waiting to be confirmed. | The social account cannot reply on this platform now: reconnect it, or this platform is not supported. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: CommentGone | ReplyPending | ReplyUnavailable | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -31059,7 +31059,7 @@ export type AdCommentsDeleteErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | Another moderation action on this comment is already on its way. | The social account cannot hide, unhide or delete this comment now. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The platform no longer shows this comment. | Another moderation action on this comment is already on its way. | The social account cannot hide, unhide or delete this comment now. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: CommentGone | ModerationPending | ModerationUnavailable | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -31211,7 +31211,7 @@ export type MessagesCreateErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * Direct messages are turned off for this social account: turn them on first. | Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | The platform's reply window for this conversation is closed, or nobody else has written in it yet. | A message in this conversation is already on its way or waiting to be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Direct messages are turned off for this social account: turn them on first. | Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | The platform's reply window for this conversation is closed, or nobody else has written in it yet. | A message in this conversation is already on its way or waiting to be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: MessagesOff | MessagesUnavailable | WindowClosed | MessagePending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -31444,7 +31444,7 @@ export type MessagesDeleteErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -31572,7 +31572,7 @@ export type MessagesUpdateErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -31644,7 +31644,7 @@ export type MessagesAcceptErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: MessagesUnavailable | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -31712,7 +31712,7 @@ export type MessagesTypingErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: MessagesUnavailable | IdempotencyKeyInUse;
     /**
@@ -31784,7 +31784,7 @@ export type MessagesThreadControlErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: MessagesUnavailable | IdempotencyKeyInUse;
     /**
@@ -31925,7 +31925,7 @@ export type MessagesSendErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * Direct messages are turned off for this social account: turn them on first. | Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | The platform's reply window for this conversation is closed, or nobody else has written in it yet. | A message in this conversation is already on its way or waiting to be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Direct messages are turned off for this social account: turn them on first. | Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | The platform's reply window for this conversation is closed, or nobody else has written in it yet. | A message in this conversation is already on its way or waiting to be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: MessagesOff | MessagesUnavailable | WindowClosed | MessagePending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -32070,7 +32070,7 @@ export type MessagesConfirmErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound | MessageNotFound;
     /**
-     * Only an unconfirmed reply can be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Only an unconfirmed reply can be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: NotUnconfirmed | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -32142,7 +32142,7 @@ export type MessagesMarkReadErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -32219,7 +32219,7 @@ export type MessagesRemoveReactionErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: MessagesUnavailable | IdempotencyKeyInUse;
     /**
@@ -32291,7 +32291,7 @@ export type MessagesAddReactionErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: MessagesUnavailable | IdempotencyKeyInUse;
     /**
@@ -32367,7 +32367,7 @@ export type MessagesDeleteMessageErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: MessagesUnavailable | IdempotencyKeyInUse;
     /**
@@ -32439,7 +32439,7 @@ export type MessagesEditMessageErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: MessagesUnavailable | IdempotencyKeyInUse;
     /**
@@ -32653,7 +32653,7 @@ export type ReviewsDeleteReplyErrors = {
      */
     404: WorkspaceNotFound | ReviewNotFound;
     /**
-     * This social account cannot reply to reviews right now. | A reply to this review is already on its way or being checked. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This social account cannot reply to reviews right now. | A reply to this review is already on its way or being checked. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: ReviewReplyUnavailable | ReviewReplyPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -32721,7 +32721,7 @@ export type ReviewsReplyErrors = {
      */
     404: WorkspaceNotFound | ReviewNotFound;
     /**
-     * The platform no longer shows this review. | This social account cannot reply to reviews right now. | A reply to this review is already on its way or being checked. | A request to remove the reply from this review is already in flight; wait for it to settle first. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The platform no longer shows this review. | This social account cannot reply to reviews right now. | A reply to this review is already on its way or being checked. | A request to remove the reply from this review is already in flight; wait for it to settle first. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: ReviewGone | ReviewReplyUnavailable | ReviewReplyPending | ReviewWithdrawalPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -32797,7 +32797,7 @@ export type ReviewsArchiveErrors = {
      */
     404: WorkspaceNotFound | ReviewNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -32865,7 +32865,7 @@ export type ReviewsReopenErrors = {
      */
     404: WorkspaceNotFound | ReviewNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -33009,7 +33009,7 @@ export type MentionsReplyErrors = {
      */
     404: MentionNotFound | SocialAccountNotFound | WorkspaceNotFound;
     /**
-     * This social account cannot reply to the mention right now. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This social account cannot reply to the mention right now. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: MentionReplyUnavailable | IdempotencyKeyInUse;
     /**
@@ -33144,7 +33144,7 @@ export type LabelsCreateErrors = {
      */
     404: SocialAccountNotFound | WorkspaceNotFound;
     /**
-     * This Facebook Page or conversation cannot manage Messenger labels right now. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This Facebook Page or conversation cannot manage Messenger labels right now. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: LabelUnavailable | IdempotencyKeyInUse;
     /**
@@ -33221,7 +33221,7 @@ export type LabelsDeleteErrors = {
      */
     404: SocialAccountNotFound | WorkspaceNotFound;
     /**
-     * This Facebook Page or conversation cannot manage Messenger labels right now. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This Facebook Page or conversation cannot manage Messenger labels right now. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: LabelUnavailable | IdempotencyKeyInUse;
     /**
@@ -33353,7 +33353,7 @@ export type LabelsAssignToConversationErrors = {
      */
     404: ConversationNotFound | WorkspaceNotFound;
     /**
-     * This Facebook Page or conversation cannot manage Messenger labels right now. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This Facebook Page or conversation cannot manage Messenger labels right now. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: LabelUnavailable | IdempotencyKeyInUse;
     /**
@@ -33429,7 +33429,7 @@ export type LabelsRemoveFromConversationErrors = {
      */
     404: ConversationNotFound | WorkspaceNotFound;
     /**
-     * This Facebook Page or conversation cannot manage Messenger labels right now. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This Facebook Page or conversation cannot manage Messenger labels right now. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: LabelUnavailable | IdempotencyKeyInUse;
     /**
@@ -33567,7 +33567,7 @@ export type ContactsCreateErrors = {
      */
     404: CustomFieldNotFound | WorkspaceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -33692,7 +33692,7 @@ export type ContactsBulkErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -33764,7 +33764,7 @@ export type ContactsDeleteErrors = {
      */
     404: ContactNotFound | WorkspaceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -33892,7 +33892,7 @@ export type ContactsUpdateErrors = {
      */
     404: ContactNotFound | WorkspaceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -34028,7 +34028,7 @@ export type ContactsDeleteFieldErrors = {
      */
     404: ContactNotFound | WorkspaceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -34100,7 +34100,7 @@ export type ContactsSetFieldErrors = {
      */
     404: ContactNotFound | CustomFieldNotFound | WorkspaceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -34222,7 +34222,7 @@ export type CustomFieldsCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * A custom field with this slug already exists in this workspace. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A custom field with this slug already exists in this workspace. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: CustomFieldSlugExists | IdempotencyKeyInUse;
     /**
@@ -34294,7 +34294,7 @@ export type CustomFieldsDeleteErrors = {
      */
     404: CustomFieldNotFound | WorkspaceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -34362,7 +34362,7 @@ export type CustomFieldsUpdateErrors = {
      */
     404: CustomFieldNotFound | WorkspaceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -34502,7 +34502,7 @@ export type BroadcastsCreateErrors = {
      */
     404: SocialAccountNotFound | WorkspaceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -34574,7 +34574,7 @@ export type BroadcastsDeleteErrors = {
      */
     404: BroadcastNotFound | WorkspaceNotFound;
     /**
-     * Only draft or scheduled broadcasts can be modified or have recipients added. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Only draft or scheduled broadcasts can be modified or have recipients added. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: BroadcastNotEditable | IdempotencyKeyInUse;
     /**
@@ -34702,7 +34702,7 @@ export type BroadcastsUpdateErrors = {
      */
     404: BroadcastNotFound | WorkspaceNotFound;
     /**
-     * Only draft or scheduled broadcasts can be modified or have recipients added. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Only draft or scheduled broadcasts can be modified or have recipients added. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: BroadcastNotEditable | IdempotencyKeyInUse;
     /**
@@ -34847,7 +34847,7 @@ export type BroadcastsAddRecipientsErrors = {
      */
     404: BroadcastNotFound | WorkspaceNotFound;
     /**
-     * Only draft or scheduled broadcasts can be modified or have recipients added. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Only draft or scheduled broadcasts can be modified or have recipients added. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: BroadcastNotEditable | IdempotencyKeyInUse;
     /**
@@ -34919,7 +34919,7 @@ export type BroadcastsSendErrors = {
      */
     404: BroadcastNotFound | WorkspaceNotFound;
     /**
-     * This broadcast cannot be sent or scheduled in its current state. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This broadcast cannot be sent or scheduled in its current state. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: BroadcastNotSendable | IdempotencyKeyInUse;
     /**
@@ -34987,7 +34987,7 @@ export type BroadcastsScheduleErrors = {
      */
     404: BroadcastNotFound | WorkspaceNotFound;
     /**
-     * This broadcast cannot be sent or scheduled in its current state. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This broadcast cannot be sent or scheduled in its current state. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: BroadcastNotSendable | IdempotencyKeyInUse;
     /**
@@ -35059,7 +35059,7 @@ export type BroadcastsCancelErrors = {
      */
     404: BroadcastNotFound | WorkspaceNotFound;
     /**
-     * Only draft or scheduled broadcasts can be cancelled. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Only draft or scheduled broadcasts can be cancelled. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: BroadcastNotCancellable | IdempotencyKeyInUse;
     /**
@@ -35189,7 +35189,7 @@ export type AutomationsCreateTemplateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -35258,7 +35258,7 @@ export type AutomationsRemoveTemplateErrors = {
      */
     404: WorkspaceNotFound | AutomationTemplateNotFound;
     /**
-     * Built-in Peal automation templates are read-only and cannot be modified or deleted. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Built-in Peal automation templates are read-only and cannot be modified or deleted. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: BuiltInTemplateImmutable | IdempotencyKeyInUse;
     /**
@@ -35380,7 +35380,7 @@ export type AutomationsUpdateTemplateErrors = {
      */
     404: WorkspaceNotFound | AutomationTemplateNotFound;
     /**
-     * Built-in Peal automation templates are read-only and cannot be modified or deleted. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Built-in Peal automation templates are read-only and cannot be modified or deleted. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: BuiltInTemplateImmutable | IdempotencyKeyInUse;
     /**
@@ -35449,7 +35449,7 @@ export type AutomationsInstallTemplateErrors = {
      */
     404: WorkspaceNotFound | AutomationTemplateNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -35575,7 +35575,7 @@ export type AutomationsUpdateControlsErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -35642,7 +35642,7 @@ export type AutomationsUpdateAdAccountControlsErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -35709,7 +35709,7 @@ export type AutomationsBacktestSpecErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -35900,7 +35900,7 @@ export type AutomationsPreviewSpecErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -36037,7 +36037,7 @@ export type AutomationsCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -36110,7 +36110,7 @@ export type AutomationsRemoveErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -36236,7 +36236,7 @@ export type AutomationsUpdateErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -36313,7 +36313,7 @@ export type AutomationsActivateErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -36378,7 +36378,7 @@ export type AutomationsPauseErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -36690,7 +36690,7 @@ export type AutomationsTestErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -36759,7 +36759,7 @@ export type AutomationsPreviewErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -36828,7 +36828,7 @@ export type AutomationsBacktestErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -37027,7 +37027,7 @@ export type AutomationsApproveRequestErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound | AutomationApprovalNotFound;
     /**
-     * This automation approval request was already approved, rejected, or expired. | This automation approval request has expired and can no longer be approved. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This automation approval request was already approved, rejected, or expired. | This automation approval request has expired and can no longer be approved. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AutomationApprovalAlreadyDecided | AutomationApprovalExpired | IdempotencyKeyInUse;
     /**
@@ -37097,7 +37097,7 @@ export type AutomationsRejectRequestErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound | AutomationApprovalNotFound;
     /**
-     * This automation approval request was already approved, rejected, or expired. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This automation approval request was already approved, rejected, or expired. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AutomationApprovalAlreadyDecided | IdempotencyKeyInUse;
     /**
@@ -37229,7 +37229,7 @@ export type SequencesCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -37302,7 +37302,7 @@ export type SequencesRemoveErrors = {
      */
     404: WorkspaceNotFound | SequenceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -37428,7 +37428,7 @@ export type SequencesUpdateErrors = {
      */
     404: WorkspaceNotFound | SequenceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -37505,7 +37505,7 @@ export type SequencesActivateErrors = {
      */
     404: WorkspaceNotFound | SequenceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -37570,7 +37570,7 @@ export type SequencesPauseErrors = {
      */
     404: WorkspaceNotFound | SequenceNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -37635,7 +37635,7 @@ export type SequencesEnrollErrors = {
      */
     404: WorkspaceNotFound | SequenceNotFound;
     /**
-     * Contacts can only be enrolled while the drip sequence is active. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Contacts can only be enrolled while the drip sequence is active. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: SequenceNotActive | IdempotencyKeyInUse;
     /**
@@ -37705,7 +37705,7 @@ export type SequencesUnenrollErrors = {
      */
     404: WorkspaceNotFound | SequenceNotFound | EnrollmentNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -37901,7 +37901,7 @@ export type WorkflowsCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -37974,7 +37974,7 @@ export type WorkflowsRemoveErrors = {
      */
     404: WorkspaceNotFound | WorkflowNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -38100,7 +38100,7 @@ export type WorkflowsUpdateErrors = {
      */
     404: WorkspaceNotFound | WorkflowNotFound;
     /**
-     * Cannot edit or restore a chat workflow while it is active: pause the workflow first, update it, then reactivate. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Cannot edit or restore a chat workflow while it is active: pause the workflow first, update it, then reactivate. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: WorkflowActiveEditRefused | IdempotencyKeyInUse;
     /**
@@ -38177,7 +38177,7 @@ export type WorkflowsActivateErrors = {
      */
     404: WorkspaceNotFound | WorkflowNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -38246,7 +38246,7 @@ export type WorkflowsPauseErrors = {
      */
     404: WorkspaceNotFound | WorkflowNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -38311,7 +38311,7 @@ export type WorkflowsDuplicateErrors = {
      */
     404: WorkspaceNotFound | WorkflowNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -38496,7 +38496,7 @@ export type WorkflowsRestoreVersionErrors = {
      */
     404: WorkspaceNotFound | WorkflowNotFound | WorkflowVersionNotFound;
     /**
-     * Cannot edit or restore a chat workflow while it is active: pause the workflow first, update it, then reactivate. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * Cannot edit or restore a chat workflow while it is active: pause the workflow first, update it, then reactivate. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: WorkflowActiveEditRefused | IdempotencyKeyInUse;
     /**
@@ -38627,7 +38627,7 @@ export type WorkflowsRunTestErrors = {
      */
     404: WorkspaceNotFound | WorkflowNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -38696,7 +38696,7 @@ export type WorkflowsTriggerErrors = {
      */
     404: WorkspaceNotFound | WorkflowNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -38888,7 +38888,7 @@ export type AdRulesCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -39027,7 +39027,7 @@ export type AdRulesUndoActivityErrors = {
      */
     404: WorkspaceNotFound | AdRuleActivityNotFound;
     /**
-     * This ad rule activity entry cannot be undone (already undone, alert-only, or blocked). | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * This ad rule activity entry cannot be undone (already undone, alert-only, or blocked). | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: AdRuleActivityNotUndoable | IdempotencyKeyInUse;
     /**
@@ -39092,7 +39092,7 @@ export type AdRulesRemoveErrors = {
      */
     404: WorkspaceNotFound | AdRuleNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -39218,7 +39218,7 @@ export type AdRulesUpdateErrors = {
      */
     404: WorkspaceNotFound | AdRuleNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -39295,7 +39295,7 @@ export type AdRulesActivateErrors = {
      */
     404: WorkspaceNotFound | AdRuleNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -39360,7 +39360,7 @@ export type AdRulesPauseErrors = {
      */
     404: WorkspaceNotFound | AdRuleNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -39602,7 +39602,7 @@ export type WebhooksCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * The workspace keeps as many of these as it may (`maximum`): remove one first. | A webhook endpoint was created under this `Idempotency-Key` already (`webhookId`), and nothing was made. Its secret was shown in that first answer only: read the endpoint, and rotate its secret if that answer was lost. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The workspace keeps as many of these as it may (`maximum`): remove one first. | A webhook endpoint was created under this `Idempotency-Key` already (`webhookId`), and nothing was made. Its secret was shown in that first answer only: read the endpoint, and rotate its secret if that answer was lost. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: LimitReached | WebhookAlreadyCreated | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
@@ -39675,7 +39675,7 @@ export type WebhooksDeleteErrors = {
      */
     404: WorkspaceNotFound | WebhookNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -39797,7 +39797,7 @@ export type WebhooksUpdateErrors = {
      */
     404: WorkspaceNotFound | WebhookNotFound;
     /**
-     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: IdempotencyKeyInUse;
     /**
@@ -39875,7 +39875,7 @@ export type WebhooksTestErrors = {
      */
     404: WorkspaceNotFound | WebhookNotFound;
     /**
-     * The webhook endpoint is disabled: enable it first. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     * The webhook endpoint is disabled: enable it first. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
      */
     409: WebhookNotEnabled | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**

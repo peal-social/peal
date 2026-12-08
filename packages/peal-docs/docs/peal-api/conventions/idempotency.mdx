@@ -18,19 +18,19 @@ Send `Idempotency-Key` (1–255 characters, such as a UUID) on every mutating `/
 
 The same request is the same key, workspace, method, path, query and body. Sent again within 24 hours of a success, it does not run again: Peal gives back the first answer, with its status, body and content type, and the header `Peal-Idempotent-Replay: true`. Only the caller who sent it gets that answer: the same member, through the same API key or app, with the same permissions. A request from anyone else runs.
 
-Peal keeps the answer of a request that succeeded (`2xx`) when it is empty, or JSON or text of 256 KiB at most, and sets no cookie. Any other answer keeps nothing, and the key is free again: after a `4xx`, a `5xx`, or a request cut off before it finished, the same request runs as new. After a success, Peal keeps a record of the key for 30 days, so another payload under it is refused for that long. Where the answer was not kept, the same request runs again.
+Peal keeps the answer of a request that succeeded (`2xx`) when it is empty, or JSON or text of 256 KiB at most, and sets no cookie. Any other answer keeps nothing, and the key is free again: after a `4xx` or a `5xx`, the same request runs as new. A request cut off before its answer keeps its key in use for up to a minute, since it may already have acted, and the same request then runs as new. After a success, Peal keeps a record of the key for 30 days, so another payload under it is refused for that long. Where the answer was not kept, the same request runs again.
 
-| Request sent                              | When                                        | API behavior                                                                  |
-| ----------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------- |
-| Same key and same request, same caller    | Within 24 hours of a `2xx`                  | Gives back the first answer with `Peal-Idempotent-Replay: true`; runs nothing |
-| Same key and same request                 | While the first request still runs          | Returns `409 idempotency_key_in_use` with `Retry-After`; runs nothing         |
-| Same key and same request                 | After a `4xx`, a `5xx` or a cut-off request | Runs as new                                                                   |
-| Same key and a different payload          | Within 30 days of a `2xx`                   | Returns `409 idempotency_key_reused`; applies nothing                         |
-| Same key and same request, another caller | Within 24 hours of a `2xx`                  | Runs                                                                          |
-| Same key and same request                 | After 24 hours                              | Runs again; applies once within 30 days where the operation reads the key     |
-| No `Idempotency-Key` header               | Any time                                    | Applies the mutation every time it arrives                                    |
+| Request sent                              | When                                                                       | API behavior                                                                  |
+| ----------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Same key and same request, same caller    | Within 24 hours of a `2xx`                                                 | Gives back the first answer with `Peal-Idempotent-Replay: true`; runs nothing |
+| Same key and same request                 | While the first request still runs, or up to a minute after it was cut off | Returns `409 idempotency_key_in_use` with `Retry-After`; runs nothing         |
+| Same key and same request                 | After a `4xx` or a `5xx`, or a minute after a cut-off request              | Runs as new                                                                   |
+| Same key and a different payload          | Within 30 days of a `2xx`                                                  | Returns `409 idempotency_key_reused`; applies nothing                         |
+| Same key and same request, another caller | Within 24 hours of a `2xx`                                                 | Runs                                                                          |
+| Same key and same request                 | After 24 hours                                                             | Runs again; applies once within 30 days where the operation reads the key     |
+| No `Idempotency-Key` header               | Any time                                                                   | Applies the mutation every time it arrives                                    |
 
-The first request holds the key for 60 seconds and renews that hold every 20 seconds while it runs, however long it takes. If the server stops in the middle of a request, the hold lapses within a minute and the same request then runs as new, so check what the first one did before you send it again.
+The first request holds the key for 60 seconds and renews that hold every 20 seconds while it runs, however long it takes. If the client closes the connection or the server stops in the middle of a request, the hold lasts up to a minute more and then lapses, and the same request then runs as new. For an operation that does not read the key, read the resource to see what the first one did before you send it again.
 
 After 24 hours the key's answer is gone. The operations that read the key, such as `posts.create` or `posts.edit`, still apply the change once within 30 days and answer from the post's current state. Others apply it again: sending `contacts.create` or `labels.create` twice under one key more than 24 hours apart can make two.
 
@@ -81,12 +81,12 @@ console.log(post.id);
 ## When to retry [#retry]
 
 - **Network timeout, `500`, `502`, `503`:** Retry with backoff under the **same** `Idempotency-Key`. If the first request succeeded, you get its answer back. If it failed, the request runs again: for an operation that does not read the key, read the resource first when a failure could have left part of the change applied.
-- **`409 idempotency_key_in_use`:** The first request still runs. Wait `Retry-After`, then send the same request again under the same key.
+- **`409 idempotency_key_in_use`:** The first request still runs, or was cut off less than a minute ago. Wait `Retry-After`, then send the same request again under the same key.
 - **A write that acts outside Peal, after a timeout or a `5xx`:** Do not send it again until you have read what is there, under its key or not: the ad network or the platform may have acted. For an ads write, list the ad account's campaigns first. Each such write's reference page says so.
 - **`429 rate_limited`:** Wait `Retry-After` (`retryAfterSeconds`), then retry under the **same** `Idempotency-Key`.
 - **`400`, `401`, `403`, `404`, `422`:** Fix the request or credentials first; retrying unchanged returns the same error.
 
-The [TypeScript SDK](/peal-api/sdks#idempotency) does part of this for you. It waits out a `429`'s `Retry-After` of 60 seconds or less and sends the call again, whatever its method. It sends a `GET`, `HEAD`, `OPTIONS` or `DELETE`, and a `POST`, `PUT` or `PATCH` that carries a key, again after a timeout, a dropped connection or a `408`, `500`, `502`, `503` or `504` answer, and it sends again a call refused with `409 idempotency_key_in_use` once its `Retry-After` has passed. The operations in [the exceptions](#exceptions) and the writes that act outside Peal are sent once, unless the call sets `meta: { idempotent: true }`. `meta: { idempotent: false }` stops these retries for any call, though the SDK still waits out a `429`.
+The [TypeScript SDK](/peal-api/sdks#idempotency) does part of this for you. It waits out a `429`'s `Retry-After` of 60 seconds or less and sends the call again, whatever its method. It sends a `GET`, `HEAD`, `OPTIONS` or `DELETE`, and a `POST`, `PUT` or `PATCH` that carries a key, again after a timeout, a dropped connection or a `408`, `500`, `502`, `503` or `504` answer, and it sends again a call refused with `409 idempotency_key_in_use` once its `Retry-After` has passed. A write its time limit or a dropped connection cut off keeps its key in use for up to a minute, so its next attempts get that `409`, and the SDK gives it back once they are spent. The operations in [the exceptions](#exceptions) and the writes that act outside Peal are sent once, unless the call sets `meta: { idempotent: true }`. `meta: { idempotent: false }` stops these retries for any call, though the SDK still waits out a `429`.
 
 ## 23-hour duplicate guard [#duplicates]
 
