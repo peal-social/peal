@@ -10,6 +10,7 @@ import {
   forgetAdSignInEffect,
   pendingAdWorkspaceEffect,
   rememberAdSignInEffect,
+  removeAdSignIn,
   signInErrorOf,
   startAdSignIn,
 } from "#ads/sign-in.ts";
@@ -634,6 +635,45 @@ export class SaveAgentPanelCommand extends Command.Service<SaveAgentPanelCommand
   );
 }
 
+/** Removes an ad network sign-in and disconnects its ad accounts. */
+export class RemoveAdSignInCommand extends Command.Service<RemoveAdSignInCommand>()(
+  "peal/Ads/RemoveSignIn",
+  {
+    args: Schema.Struct({
+      locale: LocaleSchema,
+      signInId: Schema.String,
+      workspaceId: Schema.String,
+    }),
+    success: Schema.Union([
+      Schema.TaggedStruct("Removed", { adAccountIds: Schema.Array(Schema.String) }),
+      Schema.TaggedStruct("Failed", { message: Schema.String }),
+    ]),
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(({ locale, signInId, workspaceId }) => {
+      const tr = createTranslator(locale);
+
+      return removeAdSignIn(workspaceId, signInId).pipe(
+        Effect.match({
+          onFailure: (refused) => {
+            const err = signInErrorOf(refused);
+            const msg =
+              err.key === "signInFailed"
+                ? tr.t("Ads.errors.signInFailed", { reason: err.reason })
+                : tr.has(`Ads.errors.${err.key}`)
+                  ? tr.t(`Ads.errors.${err.key}`)
+                  : tr.t("Ads.errors.unknown");
+
+            return { _tag: "Failed" as const, message: msg };
+          },
+          onSuccess: ({ adAccountIds }) => ({ _tag: "Removed" as const, adAccountIds }),
+        }),
+      );
+    }),
+  );
+}
+
 export const BrowserStorageCommandsLayer = Layer.mergeAll(
   LoadAgentPanelCommand.layer,
   SaveAgentPanelCommand.layer,
@@ -642,6 +682,7 @@ export const BrowserStorageCommandsLayer = Layer.mergeAll(
   LoadStudioDraftCommand.layer,
   SaveStudioDraftCommand.layer,
   StartAdSignInCommand.layer,
+  RemoveAdSignInCommand.layer,
   StartChannelConnectCommand.layer,
   CompletePlatformCallbackCommand.layer,
   SubmitPlatformChoiceCommand.layer,
