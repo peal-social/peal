@@ -1,0 +1,2050 @@
+import { DateTime, Effect, Option, Schema } from "effect";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { Command, Router, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { ArrowDown, ArrowUp, ImagePlus, Link2, ListChecks, Plus, Send, Trash2, X } from "lucide";
+import { PlatformName } from "peal-domain-publishing/Rules/PlatformName";
+import { maxFollowUps } from "peal-domain-publishing/Rules/PostText";
+import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
+import { LocalDate, LocalTime } from "peal-domain-publishing/Schedule/WallClock";
+import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { platformMark } from "peal-ui/effect/brand-mark";
+import { icon } from "peal-ui/effect/icon";
+import {
+  uiAlert,
+  uiBadge,
+  uiButton,
+  uiCheckbox,
+  uiFileInput,
+  uiInput,
+  uiNativeSelect,
+  uiTextarea,
+} from "peal-ui/effect/primitives";
+import { PublishingUI, SocialAccountsUI, UploadMediaFileCommand } from "#api/domain-ui.ts";
+import { NewEntitySuffix } from "#api/entity-ids.ts";
+import { commandFailureAlert } from "#api/ui-errors.ts";
+import { ShowToastCommand } from "#app-context.ts";
+import { createTranslator } from "#i18n/translator.ts";
+import {
+  attach,
+  describe,
+  detach,
+  lacksAltText,
+  move as moveAttachment,
+  roomLeft,
+} from "#posts/attachments.ts";
+import {
+  isUnwritten,
+  mediaWaitingForText,
+  overridesFrom,
+  withChannelMedia,
+} from "#posts/channel-media.ts";
+import { suspiciousLinks } from "#posts/link-check.ts";
+import {
+  addPart,
+  delayChoices,
+  followUpsOf,
+  movePart,
+  partsFitOn,
+  partsTaken,
+  partTextOn,
+  removePart,
+  roomForParts,
+  updatePart,
+  withPartOverride,
+} from "#posts/parts.ts";
+import type { PartDraft } from "#posts/parts.ts";
+import { pasteOf } from "#posts/paste.ts";
+import {
+  addChoice,
+  changeChoice,
+  durationChoices,
+  newPoll,
+  pollContentOf,
+  pollFitsOn,
+  pollProblemsOn,
+  removeChoice,
+} from "#posts/poll.ts";
+import type { PollDraft } from "#posts/poll.ts";
+import { contentOfPost } from "#posts/shapes.ts";
+import type { MediaAttachment, PostContent, TextOverride } from "#posts/shapes.ts";
+import { countsOf, nowIn, postableAccounts, whenOf } from "#publishing/draft.ts";
+import type { Draft as PublishingDraft } from "#publishing/draft.ts";
+import { withWrites, writtenOf } from "#publishing/written.ts";
+import type { Write } from "#publishing/written.ts";
+import { AppRoute, localizedRouteOf } from "#routes.ts";
+import { shortenedCount } from "#short-links/count.ts";
+
+// ---------------------------------------------------------------------------
+// Schemas & Pure Helpers
+// ---------------------------------------------------------------------------
+
+const ComposerActionKind = Schema.Literals(["draft", "publishNow", "schedule"]);
+
+const PendingTarget = Schema.Struct({
+  socialAccountId: Schema.String,
+  targetId: Schema.String,
+});
+
+const AttachmentSchema = Schema.Struct({
+  altText: Schema.String,
+  mediaId: Schema.String,
+});
+
+const TextOverrideSchema = Schema.Struct({
+  channelId: Schema.String,
+  media: Schema.Array(AttachmentSchema).pipe(Schema.optionalKey),
+  text: Schema.String,
+});
+
+const PartDraftSchema = Schema.Struct({
+  delaySeconds: Schema.Int,
+  key: Schema.String,
+  media: Schema.Array(AttachmentSchema),
+  overrides: Schema.Array(TextOverrideSchema),
+  text: Schema.String,
+});
+
+const PollDraftSchema = Schema.Struct({
+  choices: Schema.Array(Schema.String),
+  durationMinutes: Schema.Int,
+  multipleChoice: Schema.Boolean,
+});
+
+const ComposerAttachmentSchema = Schema.Struct({
+  altText: Schema.String,
+  assetId: Schema.NullOr(Schema.String),
+  contentType: Schema.String,
+  error: Schema.NullOr(Schema.String),
+  fileName: Schema.String,
+  localId: Schema.String,
+  status: Schema.Literals(["uploading", "ready", "failed"]),
+  target: Schema.Union([
+    Schema.TaggedStruct("Main", {}),
+    Schema.TaggedStruct("Channel", { channelId: Schema.String }),
+    Schema.TaggedStruct("Part", { partKey: Schema.String }),
+  ]),
+});
+
+const WriteSchema = Schema.Struct({
+  stream: Schema.String,
+  version: Schema.Number,
+});
+
+const PendingSubmit = Schema.Struct({
+  action: ComposerActionKind,
+  channelMedia: Schema.Record(Schema.String, Schema.Array(AttachmentSchema)),
+  channelOverrides: Schema.Record(Schema.String, Schema.String),
+  commandId: Schema.NullOr(Schema.String),
+  mainMedia: Schema.Array(AttachmentSchema),
+  parts: Schema.Array(PartDraftSchema),
+  poll: Schema.NullOr(PollDraftSchema),
+  postId: Schema.String,
+  scheduledAt: Schema.String,
+  shortenLinks: Schema.Boolean,
+  targets: Schema.Array(PendingTarget),
+  text: Schema.String,
+  title: Schema.String,
+});
+
+const ComposerFailure = Schema.Union([PublishingUI.CreatePost.error, PublishingUI.SendPost.error]);
+
+const isPlatform = Schema.is(PlatformName);
+
+const browserTimeZone = (): string => {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const decoded = Schema.decodeOption(TimeZone)(tz);
+
+    return Option.isSome(decoded) ? decoded.value : "UTC";
+  } catch {
+    return "UTC";
+  }
+};
+
+const shortAddressesBase = (): string => {
+  if (typeof globalThis.window !== "undefined" && globalThis.window.location?.origin) {
+    return `${globalThis.window.location.origin}/l/`;
+  }
+
+  return "https://peal.social/l/";
+};
+
+const parseWallClockParts = (
+  raw: string,
+): Option.Option<{
+  readonly date: { readonly day: number; readonly month: number; readonly year: number };
+  readonly time: string;
+}> => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/u.exec(raw.trim());
+
+  if (match === null) {
+    return Option.none();
+  }
+
+  const yearStr = match[1];
+  const monthStr = match[2];
+  const dayStr = match[3];
+  const timeStr = match[4];
+
+  if (
+    yearStr === undefined ||
+    monthStr === undefined ||
+    dayStr === undefined ||
+    timeStr === undefined
+  ) {
+    return Option.none();
+  }
+
+  const dateStr = `${yearStr}-${monthStr}-${dayStr}`;
+  const dateDecoded = Schema.decodeUnknownOption(LocalDate)(dateStr);
+  const timeDecoded = Schema.decodeUnknownOption(LocalTime)(timeStr);
+
+  if (Option.isNone(dateDecoded) || Option.isNone(timeDecoded)) {
+    return Option.none();
+  }
+
+  return Option.some({
+    date: {
+      day: Number(dayStr),
+      month: Number(monthStr),
+      year: Number(yearStr),
+    },
+    time: timeStr,
+  });
+};
+
+const parseWallClockWhen = (raw: string) =>
+  Option.flatMap(parseWallClockParts(raw), ({ date, time }) =>
+    whenOf({ date, time, timeZone: browserTimeZone() }),
+  );
+
+const normalizeInitialDate = (raw: string | null | undefined): string => {
+  if (raw === null || raw === undefined) {
+    return "";
+  }
+
+  const trimmed = raw.trim();
+
+  if (/^\d{4}-\d{2}-\d{2}$/u.test(trimmed)) {
+    return `${trimmed}T09:00`;
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/u.test(trimmed)) {
+    return trimmed.slice(0, 16);
+  }
+
+  return "";
+};
+
+const combinedComposerText = (title: string, text: string): string => {
+  const trimmedTitle = title.trim();
+
+  if (trimmedTitle === "") {
+    return text;
+  }
+
+  if (text.trim() === "") {
+    return trimmedTitle;
+  }
+
+  return `${trimmedTitle}\n\n${text}`;
+};
+
+const toPostContent = (snapshot: {
+  readonly channelMedia: Readonly<Record<string, readonly MediaAttachment[]>>;
+  readonly channelOverrides: Readonly<Record<string, string>>;
+  readonly mainMedia: readonly MediaAttachment[];
+  readonly parts: readonly PartDraft[];
+  readonly poll: PollDraft | null;
+  readonly selectedChannels: readonly string[];
+  readonly text: string;
+  readonly title: string;
+}): PostContent => {
+  const text = combinedComposerText(snapshot.title, snapshot.text);
+  const overrides = overridesFrom({
+    channelIds: snapshot.selectedChannels,
+    channelMedia: snapshot.channelMedia,
+    overrides: snapshot.channelOverrides,
+    text,
+  });
+  const followUps = followUpsOf(snapshot.parts, snapshot.selectedChannels);
+  const pollPart = pollContentOf(snapshot.poll ?? undefined);
+
+  return {
+    ...(followUps.length > 0 ? { followUps } : {}),
+    media: snapshot.mainMedia,
+    overrides,
+    ...(pollPart.poll !== undefined ? { poll: pollPart.poll } : {}),
+    text,
+  };
+};
+
+const snapshotFingerprint = (snapshot: {
+  readonly action: typeof ComposerActionKind.Type;
+  readonly channelMedia: Readonly<Record<string, readonly MediaAttachment[]>>;
+  readonly channelOverrides: Readonly<Record<string, string>>;
+  readonly mainMedia: readonly MediaAttachment[];
+  readonly parts: readonly PartDraft[];
+  readonly poll: PollDraft | null;
+  readonly scheduledAt: string;
+  readonly selectedChannels: readonly string[];
+  readonly shortenLinks: boolean;
+  readonly text: string;
+  readonly title: string;
+}): string =>
+  JSON.stringify({
+    action: snapshot.action,
+    content: contentOfPost(toPostContent(snapshot)),
+    scheduledAt: snapshot.action === "schedule" ? snapshot.scheduledAt : "",
+    selectedChannels: snapshot.selectedChannels,
+    shortenLinks: snapshot.shortenLinks,
+  });
+
+const matchesPendingSubmit = (
+  action: typeof ComposerActionKind.Type,
+  model: {
+    readonly channelMedia: Readonly<Record<string, readonly MediaAttachment[]>>;
+    readonly channelOverrides: Readonly<Record<string, string>>;
+    readonly mainMedia: readonly MediaAttachment[];
+    readonly parts: readonly PartDraft[];
+    readonly poll: PollDraft | null;
+    readonly scheduledAt: string;
+    readonly selectedChannels: readonly string[];
+    readonly shortenLinks: boolean;
+    readonly text: string;
+    readonly title: string;
+  },
+  pending: typeof PendingSubmit.Type,
+): boolean =>
+  snapshotFingerprint({ ...model, action }) ===
+  snapshotFingerprint({
+    action: pending.action,
+    channelMedia: pending.channelMedia,
+    channelOverrides: pending.channelOverrides,
+    mainMedia: pending.mainMedia,
+    parts: pending.parts,
+    poll: pending.poll,
+    scheduledAt: pending.scheduledAt,
+    selectedChannels: pending.targets.map((t) => t.socialAccountId),
+    shortenLinks: pending.shortenLinks,
+    text: pending.text,
+    title: pending.title,
+  });
+
+const isUnknownComposerFailure = (failure: typeof ComposerFailure.Type | null): boolean =>
+  failure !== null && failure._tag === "Unknown";
+
+// ---------------------------------------------------------------------------
+// Messages & Commands
+// ---------------------------------------------------------------------------
+
+const ComposerMsg = UiSchema.TaggedEnum({
+  AddedPart: {},
+  AddedPoll: {},
+  AddedPollChoice: {},
+  Allocated: {
+    action: ComposerActionKind,
+    postId: Schema.String,
+    targets: Schema.Array(PendingTarget),
+  },
+  ChangedAttachmentAlt: {
+    channelId: Schema.NullOr(Schema.String),
+    mediaId: Schema.String,
+    partKey: Schema.NullOr(Schema.String),
+    value: Schema.String,
+  },
+  ChangedChannelOverride: { channelId: Schema.String, value: Schema.String },
+  ChangedPartDelay: { delaySeconds: Schema.Int, key: Schema.String },
+  ChangedPartOverride: { channelId: Schema.String, key: Schema.String, value: Schema.String },
+  ChangedPartText: { key: Schema.String, value: Schema.String },
+  ChangedPollChoice: { index: Schema.Int, value: Schema.String },
+  ChangedPollDuration: { durationMinutes: Schema.Int },
+  ChangedScheduledAt: { value: Schema.String },
+  ChangedText: { value: Schema.String },
+  ChangedTitle: { value: Schema.String },
+  ChoseMediaFiles: {
+    channelId: Schema.NullOr(Schema.String),
+    files: Schema.Array(Schema.instanceOf(File)),
+    partKey: Schema.NullOr(Schema.String),
+  },
+  ClickedPublishNow: {},
+  ClickedRemoveAttachment: {
+    channelId: Schema.NullOr(Schema.String),
+    localId: Schema.NullOr(Schema.String),
+    mediaId: Schema.NullOr(Schema.String),
+    partKey: Schema.NullOr(Schema.String),
+  },
+  ClickedRetry: { commandId: Schema.String },
+  ClickedSaveDraft: {},
+  ClickedSchedule: {},
+  DroppedPartOverride: { channelId: Schema.String, key: Schema.String },
+  Failed: { failure: ComposerFailure },
+  MediaUploaded: { assetId: Schema.String, localId: Schema.String },
+  MediaUploadFailed: { localId: Schema.String, message: Schema.String },
+  MovedAttachment: {
+    channelId: Schema.NullOr(Schema.String),
+    mediaId: Schema.String,
+    offset: Schema.Int,
+    partKey: Schema.NullOr(Schema.String),
+  },
+  MovedPart: { key: Schema.String, offset: Schema.Int },
+  RemovedPart: { key: Schema.String },
+  RemovedPoll: {},
+  RemovedPollChoice: { index: Schema.Int },
+  ResetChannelOverride: { channelId: Schema.String },
+  Saved: { postId: Schema.String, writes: Schema.Array(WriteSchema) },
+  ToggledChannel: { accountId: Schema.String, checked: Schema.Boolean },
+  ToggledChannelOwnMedia: { channelId: Schema.String, enabled: Schema.Boolean },
+  ToggledPollMultiple: { multipleChoice: Schema.Boolean },
+  ToggledShortenLinks: { enabled: Schema.Boolean },
+});
+
+const allocatePostIdsCmd = Command.make(
+  "PostComposer/AllocateIds",
+  {
+    args: Schema.Struct({
+      action: ComposerActionKind,
+      channels: Schema.Array(Schema.String),
+    }),
+  },
+  ({ action, channels }) =>
+    Effect.gen(function* allocate() {
+      const next = yield* NewEntitySuffix;
+      const postSuffix = yield* next;
+      const targets: { readonly socialAccountId: string; readonly targetId: string }[] = [];
+
+      for (const socialAccountId of channels) {
+        const suffix = yield* next;
+
+        targets.push({ socialAccountId, targetId: `tgt_${suffix}` });
+      }
+
+      return ComposerMsg.Allocated({
+        action,
+        postId: `post_${postSuffix}`,
+        targets,
+      });
+    }),
+);
+
+const issueComposerCommand = (snapshot: typeof PendingSubmit.Type, workspaceId: string) => {
+  const typedPostId = PostId.make(snapshot.postId);
+  const typedWorkspaceId = WorkspaceId.make(workspaceId);
+  const typedTargets = snapshot.targets.map((t) => ({
+    socialAccountId: SocialAccountId.make(t.socialAccountId),
+    targetId: PostTargetId.make(t.targetId),
+  }));
+  const content = contentOfPost(
+    toPostContent({
+      channelMedia: snapshot.channelMedia,
+      channelOverrides: snapshot.channelOverrides,
+      mainMedia: snapshot.mainMedia,
+      parts: snapshot.parts,
+      poll: snapshot.poll,
+      selectedChannels: snapshot.targets.map((t) => t.socialAccountId),
+      text: snapshot.text,
+      title: snapshot.title,
+    }),
+  );
+  const commandId = snapshot.commandId ?? undefined;
+
+  if (snapshot.action === "draft") {
+    return PublishingUI.CreatePost.make({
+      commandId,
+      input: {
+        content,
+        postId: typedPostId,
+        shortenLinks: snapshot.shortenLinks,
+        targets: typedTargets,
+        workspaceId: typedWorkspaceId,
+      },
+    }).pipe(
+      Command.match({
+        onFailure: (failure) => ComposerMsg.Failed({ failure }),
+        onSuccess: (reply) =>
+          ComposerMsg.Saved({ postId: snapshot.postId, writes: [...writtenOf(reply)] }),
+      }),
+    );
+  }
+
+  const wallClock =
+    snapshot.action === "schedule" ? parseWallClockWhen(snapshot.scheduledAt) : Option.none();
+  const when = Option.getOrElse(wallClock, () =>
+    Option.getOrElse(nowIn(browserTimeZone()), () => ({
+      _tag: "Now" as const,
+      timeZone: TimeZone.make("UTC"),
+    })),
+  );
+
+  return PublishingUI.SendPost.make({
+    commandId,
+    input: {
+      allowDuplicate: false,
+      content,
+      postId: typedPostId,
+      queueId: null,
+      shortenLinks: snapshot.shortenLinks,
+      targets: typedTargets,
+      when,
+      workspaceId: typedWorkspaceId,
+    },
+  }).pipe(
+    Command.match({
+      onFailure: (failure) => ComposerMsg.Failed({ failure }),
+      onSuccess: (reply) =>
+        ComposerMsg.Saved({ postId: snapshot.postId, writes: [...writtenOf(reply)] }),
+    }),
+  );
+};
+
+const finishCommittedPost = (locale: "en" | "fr", workspaceId: string, postId: string) => {
+  const tr = createTranslator(locale);
+
+  return [
+    ShowToastCommand.make({
+      id: `draft-saved-${postId}`,
+      title: tr.t("Posts.Composer.saved"),
+      type: "success",
+    }).pipe(Command.asNoop),
+    Router.push(
+      AppRoute,
+      localizedRouteOf(
+        AppRoute.WorkspacePostDetail({
+          params: { postId, workspaceId },
+        }),
+        locale,
+      ),
+    ).pipe(Command.asNoop),
+  ] as const;
+};
+
+const mediaStubOf = (assetId: string, altText = "") => ({
+  aiGenerated: false,
+  altText: altText === "" ? null : altText,
+  byteSize: 0,
+  contentType: "image/jpeg" as const,
+  createdAt: DateTime.makeUnsafe(0),
+  dimensions: null,
+  durationMs: null,
+  fileName: null,
+  id: assetId,
+  kind: "image" as const,
+  pageCount: null,
+  status: "ready" as const,
+  url: null,
+});
+
+// ---------------------------------------------------------------------------
+// PostComposerPage Component
+// ---------------------------------------------------------------------------
+
+export const PostComposerPage = Html.component({
+  message: ComposerMsg,
+  model: Schema.Struct({
+    channelMedia: Schema.Record(Schema.String, Schema.Array(AttachmentSchema)),
+    channelOverrides: Schema.Record(Schema.String, Schema.String),
+    failure: Schema.NullOr(ComposerFailure),
+    mainMedia: Schema.Array(AttachmentSchema),
+    nextLocalSeq: Schema.Int,
+    parts: Schema.Array(PartDraftSchema),
+    pendingSubmit: Schema.NullOr(PendingSubmit),
+    poll: Schema.NullOr(PollDraftSchema),
+    recentWrites: Schema.Array(WriteSchema),
+    scheduledAt: Schema.String,
+    selectedChannels: Schema.Array(Schema.String),
+    shortenLinks: Schema.Boolean,
+    submitting: Schema.Boolean,
+    text: Schema.String,
+    title: Schema.String,
+    uploads: Schema.Array(ComposerAttachmentSchema),
+  }),
+  name: "PostComposerPage",
+  props: Schema.Struct({
+    initialChannel: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+    initialDate: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+    initialMedia: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+    locale: Schema.Literals(["en", "fr"]),
+    workspaceId: Schema.String,
+  }),
+  queries: {
+    roster: {
+      args: ({ props }) => ({ key: WorkspaceId.make(props.workspaceId) }),
+      query: SocialAccountsUI.Roster,
+    },
+  },
+  restore: (model) => ({
+    ...model,
+    submitting: false,
+    uploads: model.uploads.filter((att) => att.status !== "uploading"),
+  }),
+}).make({
+  init: ($) => {
+    const initChannel = $.props.initialChannel?.trim() ?? "";
+    const initMedia = $.props.initialMedia?.trim() ?? "";
+
+    return {
+      channelMedia: {},
+      channelOverrides: {},
+      failure: null,
+      mainMedia: initMedia !== "" ? [{ altText: "", mediaId: initMedia }] : [],
+      nextLocalSeq: 1,
+      parts: [],
+      pendingSubmit: null,
+      poll: null,
+      recentWrites: [],
+      scheduledAt: normalizeInitialDate($.props.initialDate),
+      selectedChannels: initChannel !== "" ? [initChannel] : [],
+      shortenLinks: false,
+      submitting: false,
+      text: "",
+      title: "",
+      uploads:
+        initMedia !== ""
+          ? [
+              {
+                altText: "",
+                assetId: initMedia,
+                contentType: "image/jpeg",
+                error: null,
+                fileName: initMedia,
+                localId: "att_initial_0",
+                status: "ready" as const,
+                target: { _tag: "Main" as const },
+              },
+            ]
+          : [],
+    };
+  },
+  update: {
+    AddedPart: ($) => {
+      if (roomForParts($.model.parts) === 0) {
+        return $.model;
+      }
+
+      const key = `part_${String($.model.nextLocalSeq)}`;
+
+      return $.evolve({
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+        nextLocalSeq: $.model.nextLocalSeq + 1,
+        parts: [...addPart($.model.parts, key)],
+      });
+    },
+    AddedPoll: ($) =>
+      $.model.poll !== null
+        ? $.model
+        : $.evolve({
+            failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+            poll: newPoll(),
+          }),
+    AddedPollChoice: ($) =>
+      $.model.poll === null
+        ? $.model
+        : $.evolve({
+            failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+            poll: addChoice($.model.poll),
+          }),
+    Allocated: ($, { action, postId, targets }) => {
+      const pendingSubmit: typeof PendingSubmit.Type = {
+        action,
+        channelMedia: $.model.channelMedia,
+        channelOverrides: $.model.channelOverrides,
+        commandId: null,
+        mainMedia: $.model.mainMedia,
+        parts: $.model.parts,
+        poll: $.model.poll,
+        postId,
+        scheduledAt: $.model.scheduledAt,
+        shortenLinks: $.model.shortenLinks,
+        targets,
+        text: $.model.text,
+        title: $.model.title,
+      };
+
+      return $.evolve({ pendingSubmit }).run(
+        issueComposerCommand(pendingSubmit, $.props.workspaceId),
+      );
+    },
+    ChangedAttachmentAlt: ($, { channelId, mediaId, partKey, value }) => {
+      const clearFailure = isUnknownComposerFailure($.model.failure) ? $.model.failure : null;
+
+      if (channelId !== null) {
+        const current = $.model.channelMedia[channelId] ?? [];
+
+        return $.evolve({
+          channelMedia: withChannelMedia(
+            $.model.channelMedia,
+            channelId,
+            describe(current, mediaId, value),
+          ),
+          failure: clearFailure,
+        });
+      }
+
+      if (partKey !== null) {
+        const part = $.model.parts.find((p) => p.key === partKey);
+
+        if (part === undefined) {
+          return $.model;
+        }
+
+        return $.evolve({
+          failure: clearFailure,
+          parts: [
+            ...updatePart($.model.parts, partKey, { media: describe(part.media, mediaId, value) }),
+          ],
+        });
+      }
+
+      return $.evolve({
+        failure: clearFailure,
+        mainMedia: [...describe($.model.mainMedia, mediaId, value)],
+        uploads: $.model.uploads.map((att) =>
+          att.assetId === mediaId ? { ...att, altText: value } : att,
+        ),
+      });
+    },
+    ChangedChannelOverride: ($, { channelId, value }) =>
+      $.evolve({
+        channelOverrides: { ...$.model.channelOverrides, [channelId]: value },
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+      }),
+    ChangedPartDelay: ($, { delaySeconds, key }) =>
+      $.evolve({
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+        parts: [...updatePart($.model.parts, key, { delaySeconds })],
+      }),
+    ChangedPartOverride: ($, { channelId, key, value }) => {
+      const part = $.model.parts.find((p) => p.key === key);
+
+      if (part === undefined) {
+        return $.model;
+      }
+
+      const exists = part.overrides.some((o) => o.channelId === channelId);
+      const nextOverrides: readonly TextOverride[] = exists
+        ? withPartOverride(part.overrides, channelId, value)
+        : [...part.overrides, { channelId, text: value }];
+
+      return $.evolve({
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+        parts: [...updatePart($.model.parts, key, { overrides: nextOverrides })],
+      });
+    },
+    ChangedPartText: ($, { key, value }) =>
+      $.evolve({
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+        parts: [...updatePart($.model.parts, key, { text: value })],
+      }),
+    ChangedPollChoice: ($, { index, value }) =>
+      $.model.poll === null
+        ? $.model
+        : $.evolve({
+            failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+            poll: changeChoice($.model.poll, index, value),
+          }),
+    ChangedPollDuration: ($, { durationMinutes }) =>
+      $.model.poll === null
+        ? $.model
+        : $.evolve({
+            failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+            poll: { ...$.model.poll, durationMinutes },
+          }),
+    ChangedScheduledAt: ($, { value }) =>
+      $.evolve({
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+        scheduledAt: value,
+      }),
+    ChangedText: ($, { value }) =>
+      $.evolve({
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+        text: value,
+      }),
+    ChangedTitle: ($, { value }) =>
+      $.evolve({
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+        title: value,
+      }),
+    ChoseMediaFiles: ($, { channelId, files, partKey }) => {
+      if (files.length === 0) {
+        return $.model;
+      }
+
+      const currentMedia =
+        channelId !== null
+          ? ($.model.channelMedia[channelId] ?? [])
+          : partKey !== null
+            ? ($.model.parts.find((p) => p.key === partKey)?.media ?? [])
+            : $.model.mainMedia;
+
+      const available = roomLeft(currentMedia);
+      const accepted = files.slice(0, available);
+
+      if (accepted.length === 0) {
+        return $.model;
+      }
+
+      const target =
+        channelId !== null
+          ? { _tag: "Channel" as const, channelId }
+          : partKey !== null
+            ? { _tag: "Part" as const, partKey }
+            : { _tag: "Main" as const };
+
+      const baseSeq = $.model.nextLocalSeq;
+      const entries = accepted.map((file, idx) => ({
+        file,
+        item: {
+          altText: "",
+          assetId: null,
+          contentType: file.type || "application/octet-stream",
+          error: null,
+          fileName: file.name,
+          localId: `att_${String(baseSeq + idx)}`,
+          status: "uploading" as const,
+          target,
+        },
+      }));
+
+      return $.evolve({
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+        nextLocalSeq: baseSeq + accepted.length,
+        uploads: [...$.model.uploads, ...entries.map((e) => e.item)],
+      }).run(
+        ...entries.map((e) =>
+          UploadMediaFileCommand.make({
+            file: e.file,
+            workspaceId: $.props.workspaceId,
+          }).pipe(
+            Command.match({
+              onFailure: (message) =>
+                ComposerMsg.MediaUploadFailed({ localId: e.item.localId, message }),
+              onSuccess: ({ assetId }) =>
+                ComposerMsg.MediaUploaded({ assetId, localId: e.item.localId }),
+            }),
+          ),
+        ),
+      );
+    },
+    ClickedPublishNow: ($) => {
+      if ($.model.submitting || $.model.uploads.some((att) => att.status === "uploading")) {
+        return $.model;
+      }
+
+      if (
+        $.model.pendingSubmit !== null &&
+        $.model.pendingSubmit.commandId !== null &&
+        matchesPendingSubmit("publishNow", $.model, $.model.pendingSubmit)
+      ) {
+        return $.evolve({ failure: null, submitting: true }).run(
+          issueComposerCommand($.model.pendingSubmit, $.props.workspaceId),
+        );
+      }
+
+      return $.evolve({ failure: null, pendingSubmit: null, submitting: true }).run(
+        allocatePostIdsCmd.make({
+          action: "publishNow",
+          channels: $.model.selectedChannels,
+        }),
+      );
+    },
+    ClickedRemoveAttachment: ($, { channelId, localId, mediaId, partKey }) => {
+      const clearFailure = isUnknownComposerFailure($.model.failure) ? $.model.failure : null;
+      const nextUploads = $.model.uploads.filter(
+        (att) =>
+          (localId === null || att.localId !== localId) &&
+          (mediaId === null || att.assetId !== mediaId),
+      );
+
+      if (mediaId === null) {
+        return $.evolve({ failure: clearFailure, uploads: nextUploads });
+      }
+
+      if (channelId !== null) {
+        const current = $.model.channelMedia[channelId] ?? [];
+
+        return $.evolve({
+          channelMedia: withChannelMedia($.model.channelMedia, channelId, detach(current, mediaId)),
+          failure: clearFailure,
+          uploads: nextUploads,
+        });
+      }
+
+      if (partKey !== null) {
+        const part = $.model.parts.find((p) => p.key === partKey);
+
+        if (part === undefined) {
+          return $.evolve({ failure: clearFailure, uploads: nextUploads });
+        }
+
+        return $.evolve({
+          failure: clearFailure,
+          parts: [...updatePart($.model.parts, partKey, { media: detach(part.media, mediaId) })],
+          uploads: nextUploads,
+        });
+      }
+
+      return $.evolve({
+        failure: clearFailure,
+        mainMedia: [...detach($.model.mainMedia, mediaId)],
+        uploads: nextUploads,
+      });
+    },
+    ClickedRetry: ($, { commandId }) => {
+      if ($.model.submitting || $.model.pendingSubmit === null) {
+        return $.model;
+      }
+
+      const retrySubmit: typeof PendingSubmit.Type = {
+        ...$.model.pendingSubmit,
+        commandId,
+      };
+
+      return $.evolve({ failure: null, pendingSubmit: retrySubmit, submitting: true }).run(
+        issueComposerCommand(retrySubmit, $.props.workspaceId),
+      );
+    },
+    ClickedSaveDraft: ($) => {
+      if ($.model.submitting || $.model.uploads.some((att) => att.status === "uploading")) {
+        return $.model;
+      }
+
+      if (
+        $.model.pendingSubmit !== null &&
+        $.model.pendingSubmit.commandId !== null &&
+        matchesPendingSubmit("draft", $.model, $.model.pendingSubmit)
+      ) {
+        return $.evolve({ failure: null, submitting: true }).run(
+          issueComposerCommand($.model.pendingSubmit, $.props.workspaceId),
+        );
+      }
+
+      return $.evolve({ failure: null, pendingSubmit: null, submitting: true }).run(
+        allocatePostIdsCmd.make({
+          action: "draft",
+          channels: $.model.selectedChannels,
+        }),
+      );
+    },
+    ClickedSchedule: ($) => {
+      if (
+        $.model.submitting ||
+        $.model.uploads.some((att) => att.status === "uploading") ||
+        Option.isNone(parseWallClockWhen($.model.scheduledAt))
+      ) {
+        return $.model;
+      }
+
+      if (
+        $.model.pendingSubmit !== null &&
+        $.model.pendingSubmit.commandId !== null &&
+        matchesPendingSubmit("schedule", $.model, $.model.pendingSubmit)
+      ) {
+        return $.evolve({ failure: null, submitting: true }).run(
+          issueComposerCommand($.model.pendingSubmit, $.props.workspaceId),
+        );
+      }
+
+      return $.evolve({ failure: null, pendingSubmit: null, submitting: true }).run(
+        allocatePostIdsCmd.make({
+          action: "schedule",
+          channels: $.model.selectedChannels,
+        }),
+      );
+    },
+    DroppedPartOverride: ($, { channelId, key }) => {
+      const part = $.model.parts.find((p) => p.key === key);
+
+      if (part === undefined) {
+        return $.model;
+      }
+
+      return $.evolve({
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+        parts: [
+          ...updatePart($.model.parts, key, {
+            overrides: withPartOverride(part.overrides, channelId, null),
+          }),
+        ],
+      });
+    },
+    Failed: ($, { failure }) => {
+      if (failure._tag === "TimedOut") {
+        const committedPostId = $.model.pendingSubmit?.postId ?? null;
+
+        if (committedPostId === null) {
+          return $.evolve({
+            failure,
+            pendingSubmit: null,
+            submitting: false,
+          });
+        }
+
+        return $.evolve({
+          failure: null,
+          pendingSubmit: null,
+          submitting: false,
+        }).run(...finishCommittedPost($.props.locale, $.props.workspaceId, committedPostId));
+      }
+
+      if (failure._tag === "Unknown" && $.model.pendingSubmit !== null) {
+        return $.evolve({
+          failure,
+          pendingSubmit: {
+            ...$.model.pendingSubmit,
+            commandId: failure.commandId,
+          },
+          submitting: false,
+        });
+      }
+
+      return $.evolve({
+        failure,
+        pendingSubmit: null,
+        submitting: false,
+      });
+    },
+    MediaUploaded: ($, { assetId, localId }) => {
+      const item = $.model.uploads.find((att) => att.localId === localId);
+      const nextUploads = $.model.uploads.map((att) =>
+        att.localId === localId ? { ...att, assetId, error: null, status: "ready" as const } : att,
+      );
+
+      if (item === undefined) {
+        return $.evolve({ uploads: nextUploads });
+      }
+
+      const stub = mediaStubOf(assetId, item.altText);
+
+      if (item.target._tag === "Channel") {
+        const current = $.model.channelMedia[item.target.channelId] ?? [];
+
+        return $.evolve({
+          channelMedia: withChannelMedia(
+            $.model.channelMedia,
+            item.target.channelId,
+            attach(current, [stub]),
+          ),
+          uploads: nextUploads,
+        });
+      }
+
+      if (item.target._tag === "Part") {
+        const { partKey } = item.target;
+        const part = $.model.parts.find((p) => p.key === partKey);
+
+        if (part === undefined) {
+          return $.evolve({ uploads: nextUploads });
+        }
+
+        return $.evolve({
+          parts: [
+            ...updatePart($.model.parts, partKey, {
+              media: attach(part.media, [stub]),
+            }),
+          ],
+          uploads: nextUploads,
+        });
+      }
+
+      return $.evolve({
+        mainMedia: [...attach($.model.mainMedia, [stub])],
+        uploads: nextUploads,
+      });
+    },
+    MediaUploadFailed: ($, { localId, message }) =>
+      $.evolve({
+        uploads: $.model.uploads.map((att) =>
+          att.localId === localId ? { ...att, error: message, status: "failed" as const } : att,
+        ),
+      }),
+    MovedAttachment: ($, { channelId, mediaId, offset, partKey }) => {
+      const clearFailure = isUnknownComposerFailure($.model.failure) ? $.model.failure : null;
+
+      if (channelId !== null) {
+        const current = $.model.channelMedia[channelId] ?? [];
+
+        return $.evolve({
+          channelMedia: withChannelMedia(
+            $.model.channelMedia,
+            channelId,
+            moveAttachment(current, mediaId, offset),
+          ),
+          failure: clearFailure,
+        });
+      }
+
+      if (partKey !== null) {
+        const part = $.model.parts.find((p) => p.key === partKey);
+
+        if (part === undefined) {
+          return $.model;
+        }
+
+        return $.evolve({
+          failure: clearFailure,
+          parts: [
+            ...updatePart($.model.parts, partKey, {
+              media: moveAttachment(part.media, mediaId, offset),
+            }),
+          ],
+        });
+      }
+
+      return $.evolve({
+        failure: clearFailure,
+        mainMedia: [...moveAttachment($.model.mainMedia, mediaId, offset)],
+      });
+    },
+    MovedPart: ($, { key, offset }) =>
+      $.evolve({
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+        parts: [...movePart($.model.parts, key, offset)],
+      }),
+    RemovedPart: ($, { key }) =>
+      $.evolve({
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+        parts: [...removePart($.model.parts, key)],
+      }),
+    RemovedPoll: ($) =>
+      $.evolve({
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+        poll: null,
+      }),
+    RemovedPollChoice: ($, { index }) =>
+      $.model.poll === null
+        ? $.model
+        : $.evolve({
+            failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+            poll: removeChoice($.model.poll, index),
+          }),
+    ResetChannelOverride: ($, { channelId }) => {
+      const rest = Object.fromEntries(
+        Object.entries($.model.channelOverrides).filter(([id]) => id !== channelId),
+      );
+
+      return $.evolve({
+        channelOverrides: rest,
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+      });
+    },
+    Saved: ($, { postId, writes }) => {
+      const nextWrites: readonly Write[] = withWrites($.model.recentWrites, writes);
+
+      return $.evolve({
+        failure: null,
+        pendingSubmit: null,
+        recentWrites: [...nextWrites],
+        submitting: false,
+      }).run(...finishCommittedPost($.props.locale, $.props.workspaceId, postId));
+    },
+    ToggledChannel: ($, { accountId, checked }) =>
+      $.evolve({
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+        selectedChannels: checked
+          ? [...new Set([...$.model.selectedChannels, accountId])]
+          : $.model.selectedChannels.filter((id) => id !== accountId),
+      }),
+    ToggledChannelOwnMedia: ($, { channelId, enabled }) =>
+      $.evolve({
+        channelMedia: withChannelMedia($.model.channelMedia, channelId, enabled ? [] : undefined),
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+      }),
+    ToggledPollMultiple: ($, { multipleChoice }) =>
+      $.model.poll === null
+        ? $.model
+        : $.evolve({
+            failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+            poll: { ...$.model.poll, multipleChoice },
+          }),
+    ToggledShortenLinks: ($, { enabled }) =>
+      $.evolve({
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+        shortenLinks: enabled,
+      }),
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+
+    const channels = Option.match(AsyncResult.value(h.queries.roster), {
+      onNone: () => [],
+      onSome: ({ state }) =>
+        Option.match(state, {
+          onNone: () => [],
+          onSome: (s) =>
+            Object.entries(s.accounts)
+              .map(([socialAccountId, info]) => ({ ...info, socialAccountId }))
+              .filter((a) => a.status === "active"),
+        }),
+    });
+
+    const selectedChannelRows = channels.filter((ch) =>
+      model.selectedChannels.includes(ch.socialAccountId),
+    );
+    const knownAccounts = postableAccounts(
+      channels.map((ch) => ({
+        id: ch.socialAccountId,
+        login: ch.login ?? null,
+        platform: ch.platform,
+        status: ch.status,
+      })),
+    );
+    const platformChannels = selectedChannelRows.flatMap((ch) =>
+      isPlatform(ch.platform)
+        ? [
+            {
+              handle: ch.handle ?? ch.platform,
+              id: ch.socialAccountId,
+              platform: ch.platform,
+            },
+          ]
+        : [],
+    );
+
+    const postContent = toPostContent({
+      channelMedia: model.channelMedia,
+      channelOverrides: model.channelOverrides,
+      mainMedia: model.mainMedia,
+      parts: model.parts,
+      poll: model.poll,
+      selectedChannels: model.selectedChannels,
+      text: model.text,
+      title: model.title,
+    });
+    const domainContent = contentOfPost(postContent);
+    const draftForRules: PublishingDraft = {
+      accounts: model.selectedChannels,
+      parts: domainContent.parts,
+      poll: domainContent.poll,
+      targets: {},
+    };
+    const textCounts = countsOf(draftForRules, knownAccounts);
+
+    const byChannel = {
+      channelIds: model.selectedChannels,
+      channelMedia: model.channelMedia,
+      overrides: model.channelOverrides,
+      text: postContent.text,
+    };
+    const waitingForTextChannels = mediaWaitingForText(byChannel);
+    const unwritten = isUnwritten(byChannel, model.mainMedia);
+
+    const allTexts = [
+      postContent.text,
+      ...Object.values(model.channelOverrides),
+      ...model.parts.flatMap((part) => [part.text, ...part.overrides.map((o) => o.text)]),
+    ];
+    const badLinks = [...new Set(allTexts.flatMap((text) => suspiciousLinks(text)))];
+    const shortLinksStats = shortenedCount(
+      allTexts,
+      platformChannels.map((ch) => ch.platform),
+      { base: shortAddressesBase(), codeLength: 7 },
+    );
+
+    const mediaCountOn = (channelId: string): number =>
+      (model.channelMedia[channelId] ?? model.mainMedia).length;
+    const pollOk = pollFitsOn(
+      platformChannels,
+      model.poll ?? undefined,
+      mediaCountOn,
+      () => undefined,
+    );
+    const partsOk = partsFitOn(
+      platformChannels,
+      model.parts,
+      () => undefined,
+      () => true,
+    );
+    const overCountAccounts = new Set(textCounts.filter((c) => c.over).map((c) => c.account));
+    const hasUploading = model.uploads.some((att) => att.status === "uploading");
+    const hasScheduleTime = Option.isSome(parseWallClockWhen(model.scheduledAt));
+
+    const labelOfChannel = (channelId: string): string => {
+      const found = channels.find((ch) => ch.socialAccountId === channelId);
+
+      return found?.handle ?? found?.platform ?? channelId;
+    };
+
+    const uploadMetaByAsset = new Map(
+      model.uploads
+        .filter((u): u is typeof u & { readonly assetId: string } => u.assetId !== null)
+        .map((u) => [u.assetId, u]),
+    );
+
+    const renderAttachmentRow = (
+      att: MediaAttachment,
+      index: number,
+      total: number,
+      scope: { readonly channelId: string | null; readonly partKey: string | null },
+    ) => {
+      const meta = uploadMetaByAsset.get(att.mediaId);
+      const name = meta?.fileName || att.mediaId;
+      const isImage = meta === undefined || meta.contentType.startsWith("image/");
+
+      return h.div
+        .key(`${scope.channelId ?? scope.partKey ?? "main"}-${att.mediaId}`)
+        .class("hairline rounded-card flex flex-col gap-2 bg-surface-1 px-3 py-2.5 text-ui-xs")
+        .children(
+          h.div.class("flex items-center justify-between gap-2").children(
+            h.div
+              .class("flex min-w-0 items-center gap-2")
+              .children(
+                h.span
+                  .class("truncate font-medium text-foreground")
+                  .children(
+                    name || `${tr.t("Media.library.kind", { kind: "image" })} ${String(index + 1)}`,
+                  ),
+                uiBadge(h, tr.t("Media.uploader.phase.done"), "outline"),
+                isImage &&
+                  lacksAltText(att) &&
+                  uiBadge(h, tr.t("Media.uploader.altText"), "secondary"),
+              ),
+            h.div.class("flex shrink-0 items-center gap-1").children(
+              index > 0 &&
+                uiButton(h, {
+                  ariaLabel: tr.t("Posts.Parts.moveEarlier", { position: index + 1 }),
+                  onPress: ComposerMsg.MovedAttachment({
+                    channelId: scope.channelId,
+                    mediaId: att.mediaId,
+                    offset: -1,
+                    partKey: scope.partKey,
+                  }),
+                  size: "icon-xs",
+                  variant: "ghost",
+                }).children(icon(h, ArrowUp, "size-3")),
+              index < total - 1 &&
+                uiButton(h, {
+                  ariaLabel: tr.t("Posts.Parts.moveLater", { position: index + 1 }),
+                  onPress: ComposerMsg.MovedAttachment({
+                    channelId: scope.channelId,
+                    mediaId: att.mediaId,
+                    offset: 1,
+                    partKey: scope.partKey,
+                  }),
+                  size: "icon-xs",
+                  variant: "ghost",
+                }).children(icon(h, ArrowDown, "size-3")),
+              uiButton(h, {
+                ariaLabel: tr.t("Media.uploader.removeLabel", { name }),
+                onPress: ComposerMsg.ClickedRemoveAttachment({
+                  channelId: scope.channelId,
+                  localId: meta?.localId ?? null,
+                  mediaId: att.mediaId,
+                  partKey: scope.partKey,
+                }),
+                size: "icon-xs",
+                variant: "ghost",
+              }).children(icon(h, X, "size-3")),
+            ),
+          ),
+          isImage &&
+            uiInput(h, {
+              ariaLabel: tr.t("Media.uploader.altText"),
+              onUpdate: (value) =>
+                ComposerMsg.ChangedAttachmentAlt({
+                  channelId: scope.channelId,
+                  mediaId: att.mediaId,
+                  partKey: scope.partKey,
+                  value,
+                }),
+              placeholder: tr.t("Media.uploader.altTextHint"),
+              type: "text",
+              value: att.altText,
+            }),
+        );
+    };
+
+    const pendingOrFailedUploads = model.uploads.filter((u) => u.status !== "ready");
+
+    return h.div.class("mx-auto flex w-full max-w-2xl flex-col gap-4 px-6 py-8").children(
+      model.failure !== null &&
+        commandFailureAlert(h, model.failure, {
+          locale: h.props.locale,
+          onRetry: (commandId) => ComposerMsg.ClickedRetry({ commandId }),
+          tr,
+          workspaceId: h.props.workspaceId,
+        }),
+      badLinks.length > 0 &&
+        h.div.class("flex flex-col gap-1.5").children(
+          ...badLinks.map((link) =>
+            uiAlert(h, {
+              description: tr.t("Posts.Links.suspicious", { link }),
+              variant: "default",
+            }),
+          ),
+        ),
+      waitingForTextChannels.length > 0 &&
+        uiAlert(h, {
+          description: tr.t("Posts.Composer.ownMediaBlocks", {
+            handles: waitingForTextChannels.map(labelOfChannel).join(", "),
+          }),
+          variant: "destructive",
+        }),
+      h.div
+        .attr("data-slot", "post-composer-card")
+        .class("hairline rounded-dialog bg-surface-2/45 shadow-card flex flex-col overflow-hidden")
+        .children(
+          // Borderless editorial title & body surface
+          h.div.class("flex flex-col gap-2 px-5 pt-5 pb-3").children(
+            h.label
+              .attr("for", "post-title")
+              .class("sr-only")
+              .children(tr.t("Articles.editor.title")),
+            uiInput(h, {
+              className:
+                "h-auto border-0 bg-transparent px-0 text-lg font-semibold tracking-tight shadow-none focus-visible:ring-0",
+              id: "post-title",
+              onUpdate: (value) => ComposerMsg.ChangedTitle({ value }),
+              placeholder: tr.t("Articles.editor.title"),
+              type: "text",
+              value: model.title,
+            }),
+            h.label
+              .attr("for", "post-text")
+              .class("sr-only")
+              .children(tr.t("Posts.Composer.textLabel")),
+            uiTextarea(h, {
+              className:
+                "min-h-36 resize-none border-0 bg-transparent px-0 text-sm leading-relaxed shadow-none focus-visible:ring-0",
+              id: "post-text",
+              onUpdate: (value) => ComposerMsg.ChangedText({ value }),
+              placeholder: tr.t("Posts.Composer.textPlaceholder"),
+              rows: 6,
+              value: model.text,
+            }).on(
+              "paste",
+              (payload) => {
+                const pasted = pasteOf({
+                  files: payload.files,
+                  getData: (format) => (format === "text/plain" ? payload.text : ""),
+                });
+
+                return pasted._tag === "files"
+                  ? ComposerMsg.ChoseMediaFiles({
+                      channelId: null,
+                      files: [...pasted.files],
+                      partKey: null,
+                    })
+                  : undefined;
+              },
+              { preventDefault: true },
+            ),
+          ),
+          // Channel selector pill bar
+          h.div.class("flex flex-col gap-2 px-5 pb-4").children(
+            h.p
+              .class("text-ui-xs font-medium text-ink-tertiary")
+              .children(tr.t("Posts.Composer.channelsLegend")),
+            channels.length === 0
+              ? h.p
+                  .class("text-ui-xs text-ink-tertiary")
+                  .children(tr.t("Posts.Composer.channelsEmpty"))
+              : h.div.class("flex flex-wrap gap-1.5").children(
+                  ...channels.map((ch) => {
+                    const checked = model.selectedChannels.includes(ch.socialAccountId);
+
+                    return h.label
+                      .key(ch.socialAccountId)
+                      .class(
+                        checked
+                          ? "hairline inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-brand-tint px-2.5 text-ui-xs font-medium text-brand-text transition-colors duration-150"
+                          : "hairline inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-surface-2/75 px-2.5 text-ui-xs font-medium text-ink-muted transition-colors duration-150 hover:bg-surface-3 hover:text-foreground",
+                      )
+                      .children(
+                        uiCheckbox(h, {
+                          checked,
+                          id: `composer-channel-${ch.socialAccountId}`,
+                          onToggle: (next) =>
+                            ComposerMsg.ToggledChannel({
+                              accountId: ch.socialAccountId,
+                              checked: next,
+                            }),
+                        }),
+                        platformMark(h, ch.platform, "size-3.5 shrink-0"),
+                        h.span(ch.handle ?? ch.platform),
+                      );
+                  }),
+                ),
+            // Per-channel character counters & fit summary
+            model.selectedChannels.length === 0
+              ? h.p
+                  .class("text-ui-xs text-ink-tertiary")
+                  .children(tr.t("Posts.Composer.countersEmpty"))
+              : h.div.class("flex flex-wrap items-center gap-1.5 pt-1").children(
+                  ...textCounts
+                    .filter((c) => c.part === 0)
+                    .map((c) =>
+                      uiBadge(
+                        h,
+                        c.maximum === null
+                          ? `${labelOfChannel(c.account)}: ${tr.t("Posts.Composer.noLimit")}`
+                          : `${labelOfChannel(c.account)}: ${tr.t("Posts.Composer.countShort", {
+                              length: c.length,
+                              maximum: c.maximum,
+                              unit: c.unit,
+                            })}`,
+                        c.over ? "destructive" : "outline",
+                      ),
+                    ),
+                  !unwritten &&
+                    overCountAccounts.size > 0 &&
+                    h.span
+                      .class("text-ui-xs text-destructive")
+                      .children(
+                        tr.t("Posts.Composer.fitSummary", { count: overCountAccounts.size }),
+                      ),
+                ),
+          ),
+          // Per-channel text & media overrides (when channels selected)
+          selectedChannelRows.length > 0 &&
+            h.div.class("hairline-t flex flex-col gap-3 px-5 py-3").children(
+              h.p
+                .class("text-ui-xs font-medium text-ink-tertiary")
+                .children(tr.t("Posts.Composer.eachChannelTitle")),
+              ...selectedChannelRows.map((ch) => {
+                const handle = ch.handle ?? ch.platform;
+                const ownText = model.channelOverrides[ch.socialAccountId] ?? "";
+                const hasOwnMedia = model.channelMedia[ch.socialAccountId] !== undefined;
+                const ownMedia = model.channelMedia[ch.socialAccountId] ?? [];
+
+                return h.div
+                  .key(`channel-custom-${ch.socialAccountId}`)
+                  .class("hairline rounded-card flex flex-col gap-2 bg-surface-1/70 p-3 text-ui-xs")
+                  .children(
+                    h.div.class("flex items-center justify-between gap-2").children(
+                      h.div
+                        .class("flex items-center gap-1.5 font-medium text-foreground")
+                        .children(
+                          platformMark(h, ch.platform, "size-3.5 shrink-0"),
+                          h.span(handle),
+                        ),
+                      ownText !== "" &&
+                        uiButton(h, {
+                          onPress: ComposerMsg.ResetChannelOverride({
+                            channelId: ch.socialAccountId,
+                          }),
+                          size: "xs",
+                          variant: "ghost",
+                        }).children(tr.t("Posts.Composer.resetOverride")),
+                    ),
+                    uiTextarea(h, {
+                      ariaLabel: tr.t("Posts.Composer.overrideLabel", { handle }),
+                      className: "min-h-14 text-ui-xs",
+                      onUpdate: (value) =>
+                        ComposerMsg.ChangedChannelOverride({
+                          channelId: ch.socialAccountId,
+                          value,
+                        }),
+                      placeholder: tr.t("Posts.Composer.overridePlaceholder"),
+                      rows: 2,
+                      value: ownText,
+                    }),
+                    h.label
+                      .class("inline-flex cursor-pointer items-center gap-2 text-ink-muted")
+                      .children(
+                        uiCheckbox(h, {
+                          checked: hasOwnMedia,
+                          id: `own-media-${ch.socialAccountId}`,
+                          onToggle: (enabled) =>
+                            ComposerMsg.ToggledChannelOwnMedia({
+                              channelId: ch.socialAccountId,
+                              enabled,
+                            }),
+                        }),
+                        h.span(tr.t("Posts.Composer.ownMedia", { handle })),
+                      ),
+                    hasOwnMedia &&
+                      h.div.class("flex flex-col gap-2 pl-5").children(
+                        h.p.class("text-ink-tertiary").children(tr.t("Posts.Composer.ownMediaOn")),
+                        ...ownMedia.map((att, index) =>
+                          renderAttachmentRow(att, index, ownMedia.length, {
+                            channelId: ch.socialAccountId,
+                            partKey: null,
+                          }),
+                        ),
+                        roomLeft(ownMedia) > 0 &&
+                          h.label
+                            .class(
+                              "hairline inline-flex h-7 w-fit cursor-pointer items-center gap-1.5 rounded-full bg-surface-2/75 px-2.5 text-ui-xs font-medium text-ink-muted hover:bg-surface-3 hover:text-foreground",
+                            )
+                            .children(
+                              icon(h, ImagePlus, "size-3.5"),
+                              tr.t("Media.library.upload"),
+                              uiFileInput(h, {
+                                accept: "image/*,video/*",
+                                multiple: true,
+                              }).on("change", ({ files }) =>
+                                ComposerMsg.ChoseMediaFiles({
+                                  channelId: ch.socialAccountId,
+                                  files: [...files],
+                                  partKey: null,
+                                }),
+                              ),
+                            ),
+                      ),
+                  );
+              }),
+            ),
+          // Main post media list & pending/failed uploads
+          (model.mainMedia.length > 0 || pendingOrFailedUploads.length > 0) &&
+            h.div.class("hairline-t flex flex-col gap-2 px-5 py-3").children(
+              ...model.mainMedia.map((att, index) =>
+                renderAttachmentRow(att, index, model.mainMedia.length, {
+                  channelId: null,
+                  partKey: null,
+                }),
+              ),
+              ...pendingOrFailedUploads.map((att) =>
+                h.div
+                  .key(att.localId)
+                  .class(
+                    "hairline rounded-card flex items-center justify-between gap-2 bg-surface-1 px-3 py-2 text-ui-xs",
+                  )
+                  .children(
+                    h.div
+                      .class("flex min-w-0 items-center gap-2")
+                      .children(
+                        h.span.class("truncate font-medium text-foreground").children(att.fileName),
+                        uiBadge(
+                          h,
+                          att.status === "uploading"
+                            ? tr.t("Media.uploader.phase.sending")
+                            : (att.error ?? tr.t("Media.uploader.phase.failed")),
+                          att.status === "failed" ? "destructive" : "secondary",
+                        ),
+                      ),
+                    uiButton(h, {
+                      ariaLabel: tr.t("Media.uploader.removeLabel", { name: att.fileName }),
+                      onPress: ComposerMsg.ClickedRemoveAttachment({
+                        channelId: null,
+                        localId: att.localId,
+                        mediaId: null,
+                        partKey: null,
+                      }),
+                      size: "icon-xs",
+                      variant: "ghost",
+                    }).children(icon(h, X, "size-3")),
+                  ),
+              ),
+            ),
+          // Multi-part thread / first-comment section
+          model.parts.length > 0 &&
+            h.div.class("hairline-t flex flex-col gap-3 px-5 py-3").children(
+              h.div.class("flex items-center justify-between gap-2").children(
+                h.p
+                  .class("text-ui-xs font-medium text-foreground")
+                  .children(tr.t("Posts.Parts.legend")),
+                roomForParts(model.parts) > 0
+                  ? uiButton(h, {
+                      onPress: ComposerMsg.AddedPart(),
+                      size: "xs",
+                      variant: "outline",
+                    }).children(icon(h, Plus, "size-3"), tr.t("Posts.Parts.add"))
+                  : h.span
+                      .class("text-ui-xs text-ink-tertiary")
+                      .children(tr.t("Posts.Parts.full", { maximum: maxFollowUps })),
+              ),
+              ...platformChannels.map((ch) => {
+                const taken = partsTaken(ch.platform, model.parts.length);
+
+                if (taken._tag === "alone") {
+                  return h.div.key(`part-note-${ch.id}`).children(
+                    uiAlert(h, {
+                      description: tr.t("Posts.Parts.alone", { channel: ch.handle }),
+                      variant: "destructive",
+                    }),
+                  );
+                }
+
+                if (taken._tag === "tooMany") {
+                  return h.div.key(`part-note-${ch.id}`).children(
+                    uiAlert(h, {
+                      description: tr.t("Posts.Parts.tooMany", {
+                        channel: ch.handle,
+                        maximum: taken.maximum,
+                      }),
+                      variant: "destructive",
+                    }),
+                  );
+                }
+
+                if (taken.kind === "comment") {
+                  return h.div
+                    .key(`part-note-${ch.id}`)
+                    .class("text-ui-xs text-ink-tertiary")
+                    .children(tr.t("Posts.Parts.comment", { channel: ch.handle }));
+                }
+
+                return false;
+              }),
+              !partsOk &&
+                model.parts.length > 0 &&
+                h.p
+                  .class("text-ui-xs text-destructive")
+                  .children(tr.t("Posts.Composer.fitSummary", { count: 1 })),
+              ...model.parts.map((part, index) => {
+                const position = index + 2;
+
+                return h.div
+                  .key(part.key)
+                  .class("hairline rounded-card flex flex-col gap-2 bg-surface-1 p-3 text-ui-xs")
+                  .children(
+                    h.div.class("flex items-center justify-between gap-2").children(
+                      h.span
+                        .class("font-medium text-foreground")
+                        .children(tr.t("Posts.Parts.partTitle", { position })),
+                      h.div.class("flex items-center gap-1").children(
+                        index > 0 &&
+                          uiButton(h, {
+                            ariaLabel: tr.t("Posts.Parts.moveEarlier", { position }),
+                            onPress: ComposerMsg.MovedPart({ key: part.key, offset: -1 }),
+                            size: "icon-xs",
+                            variant: "ghost",
+                          }).children(icon(h, ArrowUp, "size-3")),
+                        index < model.parts.length - 1 &&
+                          uiButton(h, {
+                            ariaLabel: tr.t("Posts.Parts.moveLater", { position }),
+                            onPress: ComposerMsg.MovedPart({ key: part.key, offset: 1 }),
+                            size: "icon-xs",
+                            variant: "ghost",
+                          }).children(icon(h, ArrowDown, "size-3")),
+                        uiButton(h, {
+                          ariaLabel: tr.t("Posts.Parts.remove", { position }),
+                          onPress: ComposerMsg.RemovedPart({ key: part.key }),
+                          size: "icon-xs",
+                          variant: "ghost",
+                        }).children(icon(h, Trash2, "size-3")),
+                      ),
+                    ),
+                    uiTextarea(h, {
+                      ariaLabel: tr.t("Posts.Parts.textHint", { position }),
+                      className: "min-h-16 text-ui-xs",
+                      onUpdate: (value) => ComposerMsg.ChangedPartText({ key: part.key, value }),
+                      placeholder: tr.t("Posts.Parts.textPlaceholder"),
+                      rows: 3,
+                      value: part.text,
+                    }),
+                    h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+                      h.div.class("flex items-center gap-2").children(
+                        h.span.class("text-ink-tertiary").children(tr.t("Posts.Parts.delayLabel")),
+                        uiNativeSelect(h, {
+                          ariaLabel: tr.t("Posts.Parts.delayLabel"),
+                          className: "h-7 w-40 text-ui-xs",
+                          onChange: (value) =>
+                            ComposerMsg.ChangedPartDelay({
+                              delaySeconds: Number(value) || 0,
+                              key: part.key,
+                            }),
+                          options: delayChoices(part.delaySeconds).map((seconds) => ({
+                            label: tr.t("Posts.Parts.delay", { seconds: String(seconds) }),
+                            value: String(seconds),
+                          })),
+                          value: String(part.delaySeconds),
+                        }),
+                      ),
+                      roomLeft(part.media) > 0 &&
+                        h.label
+                          .class(
+                            "hairline inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-surface-2/75 px-2.5 text-ui-xs font-medium text-ink-muted hover:bg-surface-3 hover:text-foreground",
+                          )
+                          .children(
+                            icon(h, ImagePlus, "size-3.5"),
+                            tr.t("Media.library.upload"),
+                            uiFileInput(h, {
+                              accept: "image/*,video/*",
+                              multiple: true,
+                            }).on("change", ({ files }) =>
+                              ComposerMsg.ChoseMediaFiles({
+                                channelId: null,
+                                files: [...files],
+                                partKey: part.key,
+                              }),
+                            ),
+                          ),
+                    ),
+                    part.media.length > 0 &&
+                      h.div.class("flex flex-col gap-1.5").children(
+                        ...part.media.map((att, mediaIdx) =>
+                          renderAttachmentRow(att, mediaIdx, part.media.length, {
+                            channelId: null,
+                            partKey: part.key,
+                          }),
+                        ),
+                      ),
+                    part.overrides.length > 0 &&
+                      h.div.class("flex flex-col gap-1.5 pt-1").children(
+                        ...part.overrides.map((override) => {
+                          const channelName = labelOfChannel(override.channelId);
+
+                          return h.div
+                            .key(`${part.key}-ov-${override.channelId}`)
+                            .class("flex flex-col gap-1")
+                            .children(
+                              h.div.class("flex items-center justify-between gap-2").children(
+                                h.span.class("text-ink-tertiary").children(
+                                  tr.t("Posts.Parts.ownText", {
+                                    channel: channelName,
+                                    position,
+                                  }),
+                                ),
+                                uiButton(h, {
+                                  onPress: ComposerMsg.DroppedPartOverride({
+                                    channelId: override.channelId,
+                                    key: part.key,
+                                  }),
+                                  size: "xs",
+                                  variant: "ghost",
+                                }).children(
+                                  tr.t("Posts.Parts.dropOwnText", { channel: channelName }),
+                                ),
+                              ),
+                              uiTextarea(h, {
+                                ariaLabel: tr.t("Posts.Parts.ownText", {
+                                  channel: channelName,
+                                  position,
+                                }),
+                                className: "min-h-12 text-ui-xs",
+                                onUpdate: (value) =>
+                                  ComposerMsg.ChangedPartOverride({
+                                    channelId: override.channelId,
+                                    key: part.key,
+                                    value,
+                                  }),
+                                rows: 2,
+                                value: partTextOn(part, override.channelId),
+                              }),
+                            );
+                        }),
+                      ),
+                  );
+              }),
+            ),
+          // Poll section
+          (() => {
+            const activePoll = model.poll;
+
+            if (activePoll === null) {
+              return false;
+            }
+
+            return h.div.class("hairline-t flex flex-col gap-2.5 px-5 py-3 text-ui-xs").children(
+              h.div.class("flex items-center justify-between gap-2").children(
+                h.span.class("font-medium text-foreground").children(tr.t("Posts.Poll.legend")),
+                uiButton(h, {
+                  onPress: ComposerMsg.RemovedPoll(),
+                  size: "xs",
+                  variant: "ghost",
+                }).children(tr.t("Posts.Poll.remove")),
+              ),
+              h.p.class("text-ink-tertiary").children(tr.t("Posts.Poll.question")),
+              ...activePoll.choices.map((choice, index) =>
+                h.div
+                  .key(`poll-choice-${String(index)}`)
+                  .class("flex items-center gap-2")
+                  .children(
+                    uiInput(h, {
+                      ariaLabel: tr.t("Posts.Poll.choiceLabel", { position: index + 1 }),
+                      onUpdate: (value) => ComposerMsg.ChangedPollChoice({ index, value }),
+                      placeholder: tr.t("Posts.Poll.choicePlaceholder", { position: index + 1 }),
+                      type: "text",
+                      value: choice,
+                    }),
+                    activePoll.choices.length > 2 &&
+                      uiButton(h, {
+                        ariaLabel: tr.t("Posts.Poll.removeChoice", { position: index + 1 }),
+                        onPress: ComposerMsg.RemovedPollChoice({ index }),
+                        size: "icon-xs",
+                        variant: "ghost",
+                      }).children(icon(h, X, "size-3")),
+                  ),
+              ),
+              h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+                activePoll.choices.length < 4 &&
+                  uiButton(h, {
+                    onPress: ComposerMsg.AddedPollChoice(),
+                    size: "xs",
+                    variant: "outline",
+                  }).children(icon(h, Plus, "size-3"), tr.t("Posts.Poll.addChoice")),
+                h.div.class("flex items-center gap-2").children(
+                  h.span.class("text-ink-tertiary").children(tr.t("Posts.Poll.durationLabel")),
+                  uiNativeSelect(h, {
+                    ariaLabel: tr.t("Posts.Poll.durationLabel"),
+                    className: "h-7 w-36 text-ui-xs",
+                    onChange: (value) =>
+                      ComposerMsg.ChangedPollDuration({
+                        durationMinutes: Number(value) || 1440,
+                      }),
+                    options: durationChoices(activePoll.durationMinutes).map((minutes) => ({
+                      label: tr.t("Posts.Poll.durationValue", { minutes: String(minutes) }),
+                      value: String(minutes),
+                    })),
+                    value: String(activePoll.durationMinutes),
+                  }),
+                ),
+              ),
+              h.label
+                .class("inline-flex cursor-pointer items-center gap-2 text-ink-muted")
+                .children(
+                  uiCheckbox(h, {
+                    checked: activePoll.multipleChoice,
+                    id: "composer-poll-multiple",
+                    onToggle: (multipleChoice) =>
+                      ComposerMsg.ToggledPollMultiple({ multipleChoice }),
+                  }),
+                  h.span(tr.t("Posts.Poll.multipleLabel")),
+                ),
+              !pollOk &&
+                h.div.class("flex flex-col gap-1").children(
+                  ...platformChannels.flatMap((ch) =>
+                    pollProblemsOn(ch.platform, activePoll, mediaCountOn(ch.id)).map(
+                      (problem, pIdx) => {
+                        const description =
+                          problem._tag === "notSupported"
+                            ? tr.t("Posts.Poll.notSupported", { channel: ch.handle })
+                            : problem._tag === "choiceCount"
+                              ? tr.t("Posts.Poll.choiceCount", {
+                                  channel: ch.handle,
+                                  maximum: problem.maximum,
+                                  minimum: problem.minimum,
+                                })
+                              : problem._tag === "choiceLength"
+                                ? problem.length === 0
+                                  ? tr.t("Posts.Poll.choiceEmpty", {
+                                      channel: ch.handle,
+                                      choice: problem.choice,
+                                    })
+                                  : tr.t("Posts.Poll.choiceTooLong", {
+                                      channel: ch.handle,
+                                      choice: problem.choice,
+                                      length: problem.length,
+                                      maximum: problem.maximum,
+                                    })
+                                : problem._tag === "choiceRepeated"
+                                  ? tr.t("Posts.Poll.choiceRepeated", {
+                                      channel: ch.handle,
+                                      choice: problem.choice,
+                                    })
+                                  : problem._tag === "duration"
+                                    ? tr.t("Posts.Poll.duration", {
+                                        channel: ch.handle,
+                                        maximum: problem.maximum,
+                                        minimum: problem.minimum,
+                                      })
+                                    : problem._tag === "multipleChoice"
+                                      ? tr.t("Posts.Poll.multipleChoice", { channel: ch.handle })
+                                      : tr.t("Posts.Poll.withMedia", { channel: ch.handle });
+
+                        return h.p
+                          .key(`poll-prob-${ch.id}-${String(pIdx)}`)
+                          .class("text-ui-xs text-destructive")
+                          .children(description);
+                      },
+                    ),
+                  ),
+                ),
+            );
+          })(),
+          // Short links toggle & count summary
+          h.div.class("hairline-t flex flex-col gap-1 px-5 py-2.5 text-ui-xs").children(
+            h.label.class("inline-flex cursor-pointer items-center gap-2 text-ink-muted").children(
+              uiCheckbox(h, {
+                checked: model.shortenLinks,
+                id: "composer-shorten-links",
+                onToggle: (enabled) => ComposerMsg.ToggledShortenLinks({ enabled }),
+              }),
+              icon(h, Link2, "size-3.5"),
+              h.span(tr.t("ShortLinks.composer.label")),
+            ),
+            h.p
+              .class("pl-6 text-ink-tertiary")
+              .children(
+                model.shortenLinks
+                  ? tr.t("ShortLinks.composer.count", { count: shortLinksStats.links })
+                  : tr.t("ShortLinks.composer.off"),
+              ),
+            model.shortenLinks &&
+              shortLinksStats.keptAsWritten &&
+              h.p
+                .class("pl-6 text-ink-tertiary")
+                .children(tr.t("ShortLinks.composer.keptAsWritten")),
+          ),
+          // Single-line sculpted footer toolbar
+          h.div
+            .class(
+              "hairline-t flex flex-nowrap items-center justify-between gap-2 overflow-x-auto bg-surface-2/30 px-4 py-2.5",
+            )
+            .children(
+              h.div.class("flex shrink-0 items-center gap-2").children(
+                roomLeft(model.mainMedia) > 0 &&
+                  h.label
+                    .class(
+                      "hairline inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-surface-2/75 px-2.5 text-ui-xs font-medium text-ink-muted transition-colors duration-150 hover:bg-surface-3 hover:text-foreground",
+                    )
+                    .children(
+                      icon(h, ImagePlus, "size-3.5"),
+                      tr.t("Media.library.upload"),
+                      uiFileInput(h, {
+                        accept: "image/*,video/*",
+                        multiple: true,
+                      }).on("change", ({ files }) =>
+                        ComposerMsg.ChoseMediaFiles({
+                          channelId: null,
+                          files: [...files],
+                          partKey: null,
+                        }),
+                      ),
+                    ),
+                model.parts.length === 0 &&
+                  uiButton(h, {
+                    className: "h-7 shrink-0 rounded-full px-2.5",
+                    onPress: ComposerMsg.AddedPart(),
+                    size: "xs",
+                    variant: "ghost",
+                  }).children(icon(h, Plus, "size-3.5"), tr.t("Posts.Parts.add")),
+                model.poll === null &&
+                  uiButton(h, {
+                    className: "h-7 shrink-0 rounded-full px-2.5",
+                    onPress: ComposerMsg.AddedPoll(),
+                    size: "xs",
+                    variant: "ghost",
+                  }).children(icon(h, ListChecks, "size-3.5"), tr.t("Posts.Poll.add")),
+                uiInput(h, {
+                  ariaLabel: tr.t("Posts.Composer.scheduleLegend"),
+                  className: "h-7 w-40 shrink-0 rounded-full px-2.5 text-ui-xs",
+                  onUpdate: (value) => ComposerMsg.ChangedScheduledAt({ value }),
+                  type: "datetime-local",
+                  value: model.scheduledAt,
+                }),
+              ),
+              h.div.class("flex shrink-0 items-center gap-1.5").children(
+                uiButton(h, {
+                  className: "h-7 shrink-0 rounded-full px-2.5",
+                  disabled: model.submitting || hasUploading,
+                  onPress: ComposerMsg.ClickedSaveDraft(),
+                  size: "xs",
+                  variant: "secondary",
+                }).children(tr.t("Posts.Composer.saveDraft")),
+                hasScheduleTime &&
+                  uiButton(h, {
+                    className: "h-7 shrink-0 rounded-full px-2.5",
+                    disabled: model.submitting || hasUploading,
+                    onPress: ComposerMsg.ClickedSchedule(),
+                    size: "xs",
+                    variant: "secondary",
+                  }).children(tr.t("Posts.Composer.schedule")),
+                uiButton(h, {
+                  className: "h-7 shrink-0 rounded-full px-3",
+                  disabled: model.submitting || hasUploading,
+                  onPress: ComposerMsg.ClickedPublishNow(),
+                  size: "xs",
+                  variant: "brand",
+                }).children(icon(h, Send, "size-3.5"), tr.t("Posts.Composer.publishNow")),
+              ),
+            ),
+        ),
+    );
+  },
+});
