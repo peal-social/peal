@@ -345,7 +345,7 @@ Everything else is the other domain models, the server, the web app, the CLI, th
 - **Self-hosting** stays free, with every feature. If you change Peal and let other people use your version over a network, the AGPL asks you to offer them the source of your version.
 - **Commercial licence:** Peal, the copyright holder, also licenses the same code under commercial terms, for those the AGPL does not suit. Write to [hello@peal.social](mailto:hello@peal.social).
 - **Video editor:** `@shotstack/shotstack-studio` is under the [PolyForm Shield License 1.0.0](https://polyformproject.org/licenses/shield/1.0.0), which the AGPL alone would not let you combine with Peal. The [`NOTICE`](NOTICE) grants that permission, under section 7 of the AGPL. Shotstack's licence still applies to its own code.
-- **Other projects' code:** [`.repos/vendor`](.repos/vendor) holds the sources of projects Peal builds on, to be read, and [`patches`](patches) changes to their packages. Each stays under its own licence.
+- **Other projects' code:** `.repos/vendor` holds the sources of projects Peal builds on, to be read, and [`patches`](patches) changes to their packages. Each stays under its own licence.
 - **Name and logos:** the name Peal and its logos belong to Peal. No licence here grants a right to use them, beyond saying where the code comes from.
 - **Earlier versions:** what was published under the Apache License 2.0 before this change stays under it.
 

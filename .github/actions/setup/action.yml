@@ -78,7 +78,8 @@ runs:
           node_modules
           packages/*/node_modules
           packages/*/*/node_modules
-        key: nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bun-version', 'bun.lock', 'scripts/patch-typescript.ts') }}
+          packages/*/*/*/node_modules
+        key: nm-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bun-version', 'bun.lock', 'scripts/patch-typescript.ts') }}
     # On a lockfile change, restore Bun's tarball cache so bun install avoids
     # re-downloading unchanged packages over the network.
     - if: steps.node-modules.outputs.cache-hit != 'true'
