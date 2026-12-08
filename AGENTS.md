@@ -10,3 +10,4 @@ Open-source social media scheduling platform. Work from the repository root.
 - Document every new env var (except `peal-blog`) in `environment-variables.mdx`.
 - Mutate servers only through stack code (`plan` before `deploy`); SSH is read-only; never print or commit secrets; resizing servers or adding paid resources requires owner approval.
 - Public repo: synthetic data only; never name competitors anywhere.
+- Sign what you write on GitHub: read `.github/CONTRIBUTING.md`, then end every pull request body, review, and pull request or issue comment with the agent's note from its "AI-assisted contributions" section, filled in and otherwise unchanged. Maintainers' agents too.
