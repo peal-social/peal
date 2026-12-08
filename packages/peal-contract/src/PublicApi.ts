@@ -31,7 +31,7 @@ import { MediaGroup } from "./MediaGroup.ts";
 import { MentionsGroup } from "./MentionsGroup.ts";
 import { MessagesGroup } from "./MessagesGroup.ts";
 import { OAuthAppsGroup } from "./OAuthAppsGroup.ts";
-import { foldAnnotationMembers } from "./OpenApiShape.ts";
+import { foldAnnotationMembers, plainNonEmptyArrays } from "./OpenApiShape.ts";
 import { applyNumericLimitSchemas } from "./Page.ts";
 import { ApprovalsGroup, PendingApprovalsGroup, PostsGroup } from "./PostsGroup.ts";
 import { RecyclingGroup } from "./RecyclingGroup.ts";
@@ -108,7 +108,7 @@ const PublicApiBase = HttpApi.make("PealPublic")
       title: "Peal API",
       version: apiVersion,
       description:
-        "Schedule posts across social networks, upload their media, read what went out, and have Peal send your server the workspace's events. Every request sends an API key as `Authorization: Bearer <key>`, acts in the key's workspace (or the one `Peal-Workspace` names), and may send `Peal-Version`. Errors share one envelope: `_tag`, `code`, `message`, `requestId`.",
+        'Schedule posts across social networks, upload their media, read what went out, and have Peal send your server the workspace\'s events. Every request sends an API key as `Authorization: Bearer <key>`, acts in the key\'s workspace (or the one `Peal-Workspace` names), and may send `Peal-Version`. Errors share one envelope: `_tag`, `code`, `message`, `requestId`. An answer of a status an operation does not declare carries `_tag: "HttpError"` and `code: "http_<status>"`, so code that switches on `code` needs a default branch.',
       license: { name: "Apache-2.0", url: "https://www.apache.org/licenses/LICENSE-2.0" },
       externalDocs: docsLink("/peal-api", "PealAPI developer docs"),
       servers: [{ url: "https://app.peal.social", description: "Peal Cloud" }],
@@ -118,5 +118,7 @@ const PublicApiBase = HttpApi.make("PealPublic")
 // An API holds one OpenAPI transform: each step of the document is composed
 // into this one function, innermost first, the error envelope last.
 export class PublicApi extends PublicApiBase.annotate(OpenApi.Transform, (spec) =>
-  applyErrorEnvelope(foldAnnotationMembers(applyNumericLimitSchemas(PublicApiBase, spec))),
+  applyErrorEnvelope(
+    plainNonEmptyArrays(foldAnnotationMembers(applyNumericLimitSchemas(PublicApiBase, spec))),
+  ),
 ) {}

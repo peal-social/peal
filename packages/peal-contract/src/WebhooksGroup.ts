@@ -235,7 +235,7 @@ const HeaderName = Schema.String.check(
   Schema.isMinLength(1),
   Schema.isMaxLength(maxWebhookHeaderNameLength),
 );
-const eventTypesField = Schema.NonEmptyArray(Schema.String).annotate({
+const eventTypesField = Schema.NonEmptyArray(WebhookEventNameSchema).annotate({
   description:
     "The event types the endpoint is sent, one at least: `GET /api/v1/webhooks/event-types` lists them.",
 });

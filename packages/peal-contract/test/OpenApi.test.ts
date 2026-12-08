@@ -4,7 +4,7 @@ import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
 import { errorCatalogue, generalErrorOf } from "../src/ErrorCatalogue.ts";
 import { errorCodeOf, generalErrors } from "../src/ErrorCodes.ts";
-import { foldAnnotationMembers } from "../src/OpenApiShape.ts";
+import { foldAnnotationMembers, plainNonEmptyArrays } from "../src/OpenApiShape.ts";
 import { isRefusedPath } from "../src/PathSpelling.ts";
 import { PublicApi } from "../src/PublicApi.ts";
 import { webhookEventTypes } from "../src/WebhooksGroup.ts";
@@ -147,7 +147,11 @@ const answeredWith = (operation: Operation, status: string): ReadonlyArray<strin
   );
 };
 /** The general errors the document states every operation may answer. */
-const serverErrors = generalErrors.filter(({ status }) => status >= 500);
+const answeredEverywhere = generalErrors.filter(({ status }) => [400, 500, 503].includes(status));
+/** Those it states only where a body is taken. */
+const answeredWithBody = generalErrors.filter(({ status }) => status === 413);
+/** Those it states with no envelope required: they may come from the edge, without a body. */
+const unenveloped = new Set(["ServiceUnavailable"]);
 
 describe("the document's errors", () => {
   it("names every error after its tag and requires the envelope the server fills", () => {
@@ -158,6 +162,10 @@ describe("the document's errors", () => {
     expect(errors.length).toBeGreaterThan(100);
     for (const { name, schema, tag } of errors) {
       expect(name).toBe(tag);
+      if (unenveloped.has(tag)) {
+        expect(schema["required"], tag).toBeUndefined();
+        continue;
+      }
       expect(schema["required"], tag).toEqual(
         expect.arrayContaining(["_tag", "code", "message", "requestId"]),
       );
@@ -166,8 +174,11 @@ describe("the document's errors", () => {
         enum: [errorCodeOf(tag)],
       });
     }
+    const stated = new Set<string>(
+      [...answeredEverywhere, ...answeredWithBody].map(({ tag }) => tag),
+    );
     const unstated = new Set<string>(
-      generalErrors.filter(({ status }) => status < 500).map(({ tag }) => tag),
+      generalErrors.filter(({ tag }) => !stated.has(tag)).map(({ tag }) => tag),
     );
     for (const entry of errorCatalogue()) {
       if (unstated.has(entry.tag)) continue;
@@ -177,13 +188,17 @@ describe("the document's errors", () => {
     }
   });
 
-  it("documents the general server errors on every operation", () => {
+  it("documents the general errors on every operation, and 413 on every one that takes a body", () => {
     for (const { path, method, operation } of operations) {
-      for (const { status, tag } of serverErrors) {
+      for (const { status, tag } of answeredEverywhere) {
+        expect(answeredWith(operation, String(status)), `${method} ${path}`).toContain(tag);
+      }
+      if (operation.requestBody === undefined) continue;
+      for (const { status, tag } of answeredWithBody) {
         expect(answeredWith(operation, String(status)), `${method} ${path}`).toContain(tag);
       }
     }
-    for (const { status, tag } of serverErrors) {
+    for (const { status, tag } of [...answeredEverywhere, ...answeredWithBody]) {
       expect(propertyOf(schemas[tag], "code")?.["enum"]).toStrictEqual([
         generalErrorOf(status).code,
       ]);
@@ -226,6 +241,18 @@ describe("the document's schemas", () => {
         : [];
     });
     expect(annotating).toStrictEqual([]);
+  });
+
+  it("writes a non-empty array as an array with minItems, which the SDK types as an array, not a tuple", () => {
+    const prefixed = objectsOf(document, "#").flatMap(({ at, node }) =>
+      "prefixItems" in node ? [at] : [],
+    );
+    expect(prefixed).toStrictEqual([]);
+    expect(propertyOf(schemas["NewWebhook"], "eventTypes")).toMatchObject({
+      type: "array",
+      minItems: 1,
+      items: { $ref: "#/components/schemas/WebhookEventName" },
+    });
   });
 
   it("names its platform in every target option", () => {
@@ -302,6 +329,30 @@ describe("folding annotation members", () => {
         options: { anyOf: [{ type: "string", description: "o" }] },
       },
     });
+  });
+});
+
+describe("plain non-empty arrays", () => {
+  const plain = (schema: Json) => plainNonEmptyArrays({ schema })["schema"];
+
+  it("drops prefixItems that repeat items, keeping minItems", () => {
+    expect(
+      plain({
+        type: "array",
+        prefixItems: [{ type: "string", description: "d" }],
+        minItems: 1,
+        items: { description: "d", type: "string" },
+      }),
+    ).toStrictEqual({ type: "array", minItems: 1, items: { description: "d", type: "string" } });
+  });
+
+  it("keeps a tuple whose members differ from items", () => {
+    const tuple = {
+      type: "array",
+      prefixItems: [{ type: "string" }, { type: "number" }],
+      items: { type: "string" },
+    };
+    expect(plain(tuple)).toStrictEqual(tuple);
   });
 });
 

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { createPeal } from "../src/index.ts";
-import type { PostsCreateError } from "../src/index.ts";
+import type { PostsCreateError, ServiceUnavailable } from "../src/index.ts";
 
 // The SDK is generated from the contract's document and committed: this
 // fails while the document changed and the SDK was not generated again
@@ -15,14 +15,19 @@ const read = (relative: string) =>
   readFileSync(new URL(relative, import.meta.url));
 
 // The document requires the envelope the server always fills, so a client
-// reads `requestId` as a string and `code` as one of the operation's codes;
-// `peal-sdk:typecheck` holds this file to it.
-const envelopeOf = (error: PostsCreateError) => {
+// reads `requestId` as a string and `code` as one of the operation's codes.
+// A 503 is the exception: it may come from the edge with no body, so none of
+// its fields is certain. `peal-sdk:typecheck` holds this file to it.
+const envelopeOf = (error: Exclude<PostsCreateError, ServiceUnavailable>) => {
   const requestId: string = error.requestId;
   const code: PostsCreateError["code"] = error.code;
 
   return { code, message: error.message, requestId };
 };
+
+const unavailableRequestIdOf = (
+  error: ServiceUnavailable
+): string | undefined => error.requestId;
 
 // Whether the client has a property of this name, read from the document.
 const isKeyOf = <TValue extends object>(
@@ -91,5 +96,6 @@ describe("the generated SDK", () => {
       message: "A synthetic duplicate",
       requestId: "synthetic-request-1",
     });
+    expect(unavailableRequestIdOf({})).toBeUndefined();
   });
 });

@@ -71,3 +71,50 @@ export const foldAnnotationMembers = (spec: Record<string, unknown>): Record<str
   for (const [key, child] of Object.entries(spec)) folded[key] = fold(child);
   return folded;
 };
+
+const sameJson = (left: unknown, right: unknown): boolean => {
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return (
+      Array.isArray(left) &&
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((item, index) => sameJson(item, right[index]))
+    );
+  }
+  if (!isRecord(left) || !isRecord(right)) return left === right;
+  const keys = Object.keys(left);
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every((key) => key in right && sameJson(left[key], right[key]))
+  );
+};
+
+const plain = (node: unknown): unknown => {
+  if (Array.isArray(node)) return node.map(plain);
+  if (!isRecord(node)) return node;
+  const rebuilt: JsonObject = {};
+  for (const [key, child] of Object.entries(node)) {
+    rebuilt[key] = dataKeywords.has(key) ? child : plain(child);
+  }
+  const prefix = rebuilt["prefixItems"];
+  const repeatsItems =
+    Array.isArray(prefix) &&
+    "items" in rebuilt &&
+    prefix.every((member) => sameJson(member, rebuilt["items"]));
+  return repeatsItems
+    ? Object.fromEntries(Object.entries(rebuilt).filter(([key]) => key !== "prefixItems"))
+    : rebuilt;
+};
+
+/**
+ * Effect writes a non-empty array (`Schema.NonEmptyArray`) as `prefixItems`
+ * holding its item's schema once, then `items` and `minItems: 1`. The SDK
+ * generator types that a fixed tuple, so the document drops `prefixItems`
+ * wherever each member is `items` again: the array then says the same with
+ * `items` and `minItems` alone.
+ */
+export const plainNonEmptyArrays = (spec: Record<string, unknown>): Record<string, unknown> => {
+  const rebuilt: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(spec)) rebuilt[key] = plain(child);
+  return rebuilt;
+};

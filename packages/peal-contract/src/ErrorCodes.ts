@@ -19,7 +19,7 @@ export const errorCodeOf = (tag: string): string =>
 export const generalErrors = [
   {
     message:
-      "The request's path is spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment). Nothing was done.",
+      "The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.",
     status: 400,
     tag: "BadRequest",
   },

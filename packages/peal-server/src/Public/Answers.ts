@@ -175,10 +175,15 @@ const contract = () => {
   return read;
 };
 
-const refused = (status: number, requestId: string) => {
+/** What a refused path is told, more precisely than the general 400 says it. */
+const refusedPathMessage =
+  "The request's path is spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment). Nothing was done.";
+
+const refused = (status: 400 | 413, requestId: string) => {
   const entry = generalErrorOf(status);
+  const message = status === 400 ? refusedPathMessage : entry.message;
   return HttpServerResponse.jsonUnsafe(
-    { _tag: entry.tag, code: entry.code, message: entry.message, requestId },
+    { _tag: entry.tag, code: entry.code, message, requestId },
     { status, headers: { "x-request-id": requestId, "cache-control": "no-store" } },
   );
 };
@@ -202,7 +207,11 @@ const answeringFailures =
       (cause) => !Cause.hasInterruptsOnly(cause),
       (cause) =>
         Effect.flatMap(HttpServerError.causeResponse(cause), ([response]) =>
-          Effect.failCause(Cause.combine(cause, Cause.die(answer(response)))),
+          // The host logs the cause outside the request's annotations: this line carries its id.
+          Effect.logError("The request failed without an answer").pipe(
+            Effect.annotateLogs("http.status", response.status),
+            Effect.andThen(Effect.failCause(Cause.combine(cause, Cause.die(answer(response))))),
+          ),
         ),
     );
 
@@ -235,10 +244,10 @@ export const AnswersLive = HttpRouter.middleware(
       if (isRefusedPath(request.url)) return Effect.succeed(refused(400, requestId));
       const withId = (response: HttpServerResponse.HttpServerResponse) =>
         HttpServerResponse.setHeader(response, "x-request-id", requestId);
+      // The span carries the id before the route runs, so a request that fails has it too.
       const annotated = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-        effect.pipe(
+        Effect.andThen(Effect.annotateCurrentSpan("peal.request_id", requestId), effect).pipe(
           Effect.annotateLogs("peal.request_id", requestId),
-          Effect.tap(() => Effect.annotateCurrentSpan("peal.request_id", requestId)),
         );
       // The webhook endpoints' routes, beside the API: their errors in its envelope too.
       if (path.startsWith(webhookRoutesPrefix)) {

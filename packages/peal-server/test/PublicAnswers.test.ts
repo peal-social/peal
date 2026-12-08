@@ -7,6 +7,8 @@ import * as HttpServerError from "effect/http/HttpServerError";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import type * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
+import * as References from "effect/References";
 import { generalErrorOf } from "peal-contract/ErrorCatalogue";
 import { apiVersionHeader } from "peal-contract/Version";
 import { AnswersLive } from "../src/Public/Answers.ts";
@@ -85,6 +87,38 @@ describe("the public API's answer to a failure", () => {
       assert.isTrue(Cause.hasDies(remaining));
       assert.strictEqual(Cause.squash(remaining), defect);
     }),
+  );
+
+  it.effect("ties a defect to the request's id, on its span and on a log line", () =>
+    Effect.gen(function* () {
+      const lines: Array<Readonly<Record<string, unknown>>> = [];
+      const collector = Logger.make(({ fiber }) => {
+        lines.push(fiber.getRef(References.CurrentLogAnnotations));
+      });
+      const app = Layer.mergeAll(
+        HttpRouter.add("GET", "/api/v1/synthetic-defect", Effect.die(defect)),
+        AnswersLive,
+      );
+      const httpEffect = yield* HttpRouter.toHttpEffect(app);
+      const span = yield* Effect.useSpan("synthetic request", (request) =>
+        httpEffect.pipe(
+          Effect.withParentSpan(request),
+          Effect.provideService(
+            HttpServerRequest.HttpServerRequest,
+            HttpServerRequest.fromWeb(
+              new Request("http://api.test/api/v1/synthetic-defect", {
+                headers: { "x-request-id": requestId },
+              }),
+            ),
+          ),
+          Effect.provideService(Logger.CurrentLoggers, new Set([collector])),
+          Effect.exit,
+          Effect.as(request),
+        ),
+      );
+      assert.strictEqual(span.attributes.get("peal.request_id"), requestId);
+      assert.isTrue(lines.some((annotations) => annotations["peal.request_id"] === requestId));
+    }).pipe(Effect.scoped),
   );
 
   it.effect("leaves an interrupted request as Effect answers it", () =>

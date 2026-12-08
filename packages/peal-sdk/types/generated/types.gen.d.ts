@@ -136,10 +136,7 @@ export type WebhookChange = {
     /**
      * The event types the endpoint is sent, one at least: `GET /api/v1/webhooks/event-types` lists them.
      */
-    eventTypes?: [
-        string,
-        string
-    ];
+    eventTypes?: Array<WebhookEventName>;
     /**
      * Only events about these social accounts, 50 at most; empty or left out for every one. Events about no social account (files, boosts) are sent whatever it lists.
      */
@@ -160,6 +157,10 @@ export type WebhookChange = {
         value: string | null;
     }>;
 };
+/**
+ * A type of event an endpoint can be sent.
+ */
+export type WebhookEventName = 'post.scheduled' | 'post.unscheduled' | 'post.published' | 'post.failed' | 'post.unconfirmed' | 'post.cancelled' | 'post.finished' | 'post.unpublished' | 'post.unpublish_failed' | 'post.edited' | 'post.edit_failed' | 'post.approval_requested' | 'post.approved' | 'post.changes_requested' | 'social_account.connected' | 'social_account.disconnected' | 'social_account.reconnect_needed' | 'social_account.disabled' | 'social_account.enabled' | 'social_account.expiring' | 'media.ready' | 'media.failed' | 'comment.received' | 'comment.replied' | 'review.received' | 'review.replied' | 'mention.received' | 'message.received' | 'message.sent' | 'message.delivered' | 'message.read' | 'message.failed' | 'boost.started' | 'boost.paused' | 'boost.resumed' | 'boost.stopped' | 'boost.ended' | 'boost.failed' | 'boost.unconfirmed' | 'boost.budget_reached' | 'article.published' | 'article.failed' | 'analytics.synced' | 'lead.received' | 'workflow.run.started' | 'workflow.run.completed' | 'workflow.run.failed';
 export type WebhookAlreadyCreated = {
     _tag: 'WebhookAlreadyCreated';
     code: 'webhook_already_created';
@@ -183,10 +184,7 @@ export type NewWebhook = {
     /**
      * The event types the endpoint is sent, one at least: `GET /api/v1/webhooks/event-types` lists them.
      */
-    eventTypes: [
-        string,
-        string
-    ];
+    eventTypes: Array<WebhookEventName>;
     /**
      * Only events about these social accounts, 50 at most; empty or left out for every one. Events about no social account (files, boosts) are sent whatever it lists.
      */
@@ -224,10 +222,6 @@ export type WebhookEventType = {
     type: WebhookEventName;
     description: string;
 };
-/**
- * A type of event an endpoint can be sent.
- */
-export type WebhookEventName = 'post.scheduled' | 'post.unscheduled' | 'post.published' | 'post.failed' | 'post.unconfirmed' | 'post.cancelled' | 'post.finished' | 'post.unpublished' | 'post.unpublish_failed' | 'post.edited' | 'post.edit_failed' | 'post.approval_requested' | 'post.approved' | 'post.changes_requested' | 'social_account.connected' | 'social_account.disconnected' | 'social_account.reconnect_needed' | 'social_account.disabled' | 'social_account.enabled' | 'social_account.expiring' | 'media.ready' | 'media.failed' | 'comment.received' | 'comment.replied' | 'review.received' | 'review.replied' | 'mention.received' | 'message.received' | 'message.sent' | 'message.delivered' | 'message.read' | 'message.failed' | 'boost.started' | 'boost.paused' | 'boost.resumed' | 'boost.stopped' | 'boost.ended' | 'boost.failed' | 'boost.unconfirmed' | 'boost.budget_reached' | 'article.published' | 'article.failed' | 'analytics.synced' | 'lead.received' | 'workflow.run.started' | 'workflow.run.completed' | 'workflow.run.failed';
 export type AuditLogPage = {
     items: Array<AuditLog>;
     nextCursor: string | null;
@@ -8671,10 +8665,7 @@ export type CreatedConnectLink = {
     expiresAt: string;
 };
 export type NewConnectLink = {
-    platforms: [
-        string,
-        string
-    ];
+    platforms: Array<string>;
     socialAccountId?: string | null;
     login?: string | null;
     /**
@@ -9048,6 +9039,15 @@ export type Workspace = {
     twoStepRequired: boolean;
 };
 /**
+ * The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
+ */
+export type BadRequest = {
+    _tag: 'BadRequest';
+    code: 'bad_request';
+    message: string;
+    requestId: string;
+};
+/**
  * The server failed to answer, and the failure was recorded. Quote `requestId` when reporting it. A request that changes something may or may not have been applied: read before sending it again, or send it again under the same idempotency key.
  */
 export type InternalError = {
@@ -9057,11 +9057,20 @@ export type InternalError = {
     requestId: string;
 };
 /**
- * The server cannot answer for now. Try again shortly, under the same idempotency key where you sent one.
+ * The server cannot answer for now. Try again shortly, under the same idempotency key where you sent one. It may also come from the edge or from a restart with no JSON body, so none of these fields is certain.
  */
 export type ServiceUnavailable = {
-    _tag: 'ServiceUnavailable';
-    code: 'service_unavailable';
+    _tag?: 'ServiceUnavailable';
+    code?: 'service_unavailable';
+    message?: string;
+    requestId?: string;
+};
+/**
+ * The request's body is larger than this endpoint takes.
+ */
+export type PayloadTooLarge = {
+    _tag: 'PayloadTooLarge';
+    code: 'payload_too_large';
     message: string;
     requestId: string;
 };
@@ -9079,9 +9088,9 @@ export type WorkspaceGetData = {
 };
 export type WorkspaceGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -9129,9 +9138,9 @@ export type WorkspaceMembersData = {
 };
 export type WorkspaceMembersErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -9188,9 +9197,9 @@ export type SocialAccountsListData = {
 };
 export type SocialAccountsListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -9238,9 +9247,9 @@ export type SocialAccountsHealthSummaryData = {
 };
 export type SocialAccountsHealthSummaryErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -9294,9 +9303,9 @@ export type SocialAccountsDisconnectData = {
 };
 export type SocialAccountsDisconnectErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -9346,9 +9355,9 @@ export type SocialAccountsGetData = {
 };
 export type SocialAccountsGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -9402,9 +9411,9 @@ export type SocialAccountsRenameData = {
 };
 export type SocialAccountsRenameErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -9417,6 +9426,10 @@ export type SocialAccountsRenameErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -9458,9 +9471,9 @@ export type SocialAccountsDisableData = {
 };
 export type SocialAccountsDisableErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -9514,9 +9527,9 @@ export type SocialAccountsEnableData = {
 };
 export type SocialAccountsEnableErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -9566,9 +9579,9 @@ export type SocialAccountsHealthData = {
 };
 export type SocialAccountsHealthErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -9621,9 +9634,9 @@ export type SocialAccountsListPostsData = {
 };
 export type SocialAccountsListPostsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | PlatformNotSupported | InvalidRequest;
+    400: WorkspaceHeaderRequired | PlatformNotSupported | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -9685,9 +9698,9 @@ export type SocialAccountsClearDefaultsData = {
 };
 export type SocialAccountsClearDefaultsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -9737,9 +9750,9 @@ export type SocialAccountsGetDefaultsData = {
 };
 export type SocialAccountsGetDefaultsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -9793,9 +9806,9 @@ export type SocialAccountsSetDefaultsData = {
 };
 export type SocialAccountsSetDefaultsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -9808,6 +9821,10 @@ export type SocialAccountsSetDefaultsErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Post content violates one or more target platform rules: inspect `violations` (each entry names the rule, part, and social account) and adjust the post before retrying.
      */
@@ -9853,9 +9870,9 @@ export type SocialAccountsSetMessagesData = {
 };
 export type SocialAccountsSetMessagesErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -9872,6 +9889,10 @@ export type SocialAccountsSetMessagesErrors = {
      * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
      */
     409: MessagesUnavailable | IdempotencyKeyReused;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -9909,9 +9930,9 @@ export type LookupsListData = {
 };
 export type LookupsListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -9969,9 +9990,9 @@ export type LookupsRunData = {
 };
 export type LookupsRunErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -10033,9 +10054,9 @@ export type LookupsTiktokCreatorData = {
 };
 export type LookupsTiktokCreatorErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -10097,9 +10118,9 @@ export type LookupsCreateYouTubePlaylistData = {
 };
 export type LookupsCreateYouTubePlaylistErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -10116,6 +10137,10 @@ export type LookupsCreateYouTubePlaylistErrors = {
      * The social account is turned off, or its platform refused its token: reconnect it in the web app.
      */
     409: SocialAccountCannotPost;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The lookup refused its input: a field it does not take, one it needs left out (`field` names it), or a value the platform does not have for this account (a board of another account).
      */
@@ -10165,9 +10190,9 @@ export type LookupsCreatePinterestBoardData = {
 };
 export type LookupsCreatePinterestBoardErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -10184,6 +10209,10 @@ export type LookupsCreatePinterestBoardErrors = {
      * The social account is turned off, or its platform refused its token: reconnect it in the web app.
      */
     409: SocialAccountCannotPost;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The lookup refused its input: a field it does not take, one it needs left out (`field` names it), or a value the platform does not have for this account (a board of another account).
      */
@@ -10227,9 +10256,9 @@ export type ConnectPlatformsData = {
 };
 export type ConnectPlatformsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -10283,9 +10312,9 @@ export type ConnectStartData = {
 };
 export type ConnectStartErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | PlatformNotSupported | InvalidRequest;
+    400: WorkspaceHeaderRequired | PlatformNotSupported | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -10302,6 +10331,10 @@ export type ConnectStartErrors = {
      * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested.
      */
     409: ConnectConflict;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The connection step did not complete: the user denied consent, the state expired, the credentials were refused, or the platform returned an error.
      */
@@ -10351,9 +10384,9 @@ export type ConnectCallbackData = {
 };
 export type ConnectCallbackErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | PlatformNotSupported | InvalidRequest;
+    400: WorkspaceHeaderRequired | PlatformNotSupported | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -10370,6 +10403,10 @@ export type ConnectCallbackErrors = {
      * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested.
      */
     409: ConnectConflict;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The connection step did not complete: the user denied consent, the state expired, the credentials were refused, or the platform returned an error.
      */
@@ -10419,9 +10456,9 @@ export type ConnectChooseData = {
 };
 export type ConnectChooseErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | PlatformNotSupported | InvalidRequest;
+    400: WorkspaceHeaderRequired | PlatformNotSupported | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -10438,6 +10475,10 @@ export type ConnectChooseErrors = {
      * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested.
      */
     409: ConnectConflict;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The connection step did not complete: the user denied consent, the state expired, the credentials were refused, or the platform returned an error.
      */
@@ -10487,9 +10528,9 @@ export type ConnectSecretData = {
 };
 export type ConnectSecretErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | PlatformNotSupported | InvalidRequest;
+    400: WorkspaceHeaderRequired | PlatformNotSupported | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -10506,6 +10547,10 @@ export type ConnectSecretErrors = {
      * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested.
      */
     409: ConnectConflict;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The connection step did not complete: the user denied consent, the state expired, the credentials were refused, or the platform returned an error.
      */
@@ -10549,9 +10594,9 @@ export type OauthAppsListData = {
 };
 export type OauthAppsListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -10603,9 +10648,9 @@ export type OauthAppsCreateData = {
 };
 export type OauthAppsCreateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | PlatformNotSupported | InvalidRequest;
+    400: WorkspaceHeaderRequired | PlatformNotSupported | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -10618,6 +10663,10 @@ export type OauthAppsCreateErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -10659,9 +10708,9 @@ export type OauthAppsRemoveData = {
 };
 export type OauthAppsRemoveErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -10711,9 +10760,9 @@ export type OauthAppsGetData = {
 };
 export type OauthAppsGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -10767,9 +10816,9 @@ export type OauthAppsUpdateData = {
 };
 export type OauthAppsUpdateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -10782,6 +10831,10 @@ export type OauthAppsUpdateErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No custom OAuth application with this id exists in this workspace.
      */
     404: WorkspaceNotFound | OAuthAppNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -10817,9 +10870,9 @@ export type ConnectLinksListData = {
 };
 export type ConnectLinksListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -10871,9 +10924,9 @@ export type ConnectLinksCreateData = {
 };
 export type ConnectLinksCreateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | PlatformNotSupported | InvalidRequest;
+    400: WorkspaceHeaderRequired | PlatformNotSupported | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -10890,6 +10943,10 @@ export type ConnectLinksCreateErrors = {
      * The workspace has as many connect links waiting as it may: revoke one first.
      */
     409: TooManyConnectLinks;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -10931,9 +10988,9 @@ export type ConnectLinksRevokeData = {
 };
 export type ConnectLinksRevokeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -10983,9 +11040,9 @@ export type ConnectLinksGetData = {
 };
 export type ConnectLinksGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -11043,9 +11100,9 @@ export type MediaListData = {
 };
 export type MediaListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -11097,9 +11154,9 @@ export type MediaCreateData = {
 };
 export type MediaCreateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The description is longer than Peal keeps. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The description is longer than Peal keeps. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | AltTextTooLong | InvalidRequest;
+    400: WorkspaceHeaderRequired | AltTextTooLong | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -11121,9 +11178,9 @@ export type MediaCreateErrors = {
      */
     409: IdempotencyKeyReused;
     /**
-     * The file is larger than Peal stores for its kind (`maxByteSize`).
+     * The file is larger than Peal stores for its kind (`maxByteSize`). | The request's body is larger than this endpoint takes.
      */
-    413: MediaTooLarge;
+    413: MediaTooLarge | PayloadTooLarge;
     /**
      * Peal does not store files of this content type.
      */
@@ -11167,9 +11224,9 @@ export type MediaImportData = {
 };
 export type MediaImportErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The description is longer than Peal keeps. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The description is longer than Peal keeps. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | AltTextTooLong | InvalidRequest;
+    400: WorkspaceHeaderRequired | AltTextTooLong | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -11191,9 +11248,9 @@ export type MediaImportErrors = {
      */
     409: IdempotencyKeyReused;
     /**
-     * The file is larger than Peal stores for its kind (`maxByteSize`).
+     * The file is larger than Peal stores for its kind (`maxByteSize`). | The request's body is larger than this endpoint takes.
      */
-    413: MediaTooLarge;
+    413: MediaTooLarge | PayloadTooLarge;
     /**
      * Peal does not store files of this content type.
      */
@@ -11243,9 +11300,9 @@ export type MediaDeleteData = {
 };
 export type MediaDeleteErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -11299,9 +11356,9 @@ export type MediaGetData = {
 };
 export type MediaGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -11355,9 +11412,9 @@ export type MediaDescribeData = {
 };
 export type MediaDescribeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The description is longer than Peal keeps. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The description is longer than Peal keeps. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | AltTextTooLong | InvalidRequest;
+    400: WorkspaceHeaderRequired | AltTextTooLong | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -11370,6 +11427,10 @@ export type MediaDescribeErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No file of the workspace has this id.
      */
     404: WorkspaceNotFound | MediaNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -11407,9 +11468,9 @@ export type MediaUploadData = {
 };
 export type MediaUploadErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -11471,9 +11532,9 @@ export type MediaCompleteData = {
 };
 export type MediaCompleteErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -11535,9 +11596,9 @@ export type MediaPrepareData = {
 };
 export type MediaPrepareErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -11550,6 +11611,10 @@ export type MediaPrepareErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No file of the workspace has this id.
      */
     404: WorkspaceNotFound | MediaNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The stored file was not the one declared (`reason`), and was deleted.
      */
@@ -11599,9 +11664,9 @@ export type PostsListData = {
 };
 export type PostsListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -11653,9 +11718,9 @@ export type PostsCreateData = {
 };
 export type PostsCreateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The post names a social account, or a target id, more than once. | The description is longer than Peal keeps. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The post names a social account, or a target id, more than once. | The description is longer than Peal keeps. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | DuplicateSocialAccount | AltTextTooLong | InvalidRequest;
+    400: WorkspaceHeaderRequired | DuplicateSocialAccount | AltTextTooLong | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -11677,9 +11742,9 @@ export type PostsCreateErrors = {
      */
     409: IdempotencyKeyReused | DuplicatePost | PostNotRecyclable | TooManyRecyclingRules | SlotTaken | QueueHasNoRoom;
     /**
-     * The file is larger than Peal stores for its kind (`maxByteSize`).
+     * The file is larger than Peal stores for its kind (`maxByteSize`). | The request's body is larger than this endpoint takes.
      */
-    413: MediaTooLarge;
+    413: MediaTooLarge | PayloadTooLarge;
     /**
      * Peal does not store files of this content type.
      */
@@ -11727,9 +11792,9 @@ export type PostsBulkImportData = {
 };
 export type PostsBulkImportErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The CSV file cannot be read as posts: `fault` names the problem and offending column. | One or more CSV rows cannot be read: every bad row is listed and nothing was imported. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The CSV file cannot be read as posts: `fault` names the problem and offending column. | One or more CSV rows cannot be read: every bad row is listed and nothing was imported. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | ImportUnreadable | RowsUnreadable | InvalidRequest;
+    400: WorkspaceHeaderRequired | ImportUnreadable | RowsUnreadable | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -11746,6 +11811,10 @@ export type PostsBulkImportErrors = {
      * One or more CSV rows repeat an earlier row to the same social accounts within the duplicate window: nothing was imported. | This import key already imported a different CSV file: send this file under a new key.
      */
     409: RowsRepeat | ImportKeyReused;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -11783,9 +11852,9 @@ export type PostsGetBulkImportData = {
 };
 export type PostsGetBulkImportErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -11839,9 +11908,9 @@ export type PostsDeleteData = {
 };
 export type PostsDeleteErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -11895,9 +11964,9 @@ export type PostsGetData = {
 };
 export type PostsGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -11951,9 +12020,9 @@ export type PostsEditData = {
 };
 export type PostsEditErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The post names a social account, or a target id, more than once. | The description is longer than Peal keeps. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The post names a social account, or a target id, more than once. | The description is longer than Peal keeps. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | DuplicateSocialAccount | AltTextTooLong | InvalidRequest;
+    400: WorkspaceHeaderRequired | DuplicateSocialAccount | AltTextTooLong | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -11975,9 +12044,9 @@ export type PostsEditErrors = {
      */
     409: IdempotencyKeyReused | InvalidTransition | DuplicatePost | SlotTaken | QueueHasNoRoom;
     /**
-     * The file is larger than Peal stores for its kind (`maxByteSize`).
+     * The file is larger than Peal stores for its kind (`maxByteSize`). | The request's body is larger than this endpoint takes.
      */
-    413: MediaTooLarge;
+    413: MediaTooLarge | PayloadTooLarge;
     /**
      * Peal does not store files of this content type.
      */
@@ -12027,9 +12096,9 @@ export type PostsCopyData = {
 };
 export type PostsCopyErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -12087,9 +12156,9 @@ export type PostsScheduleData = {
 };
 export type PostsScheduleErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -12110,6 +12179,10 @@ export type PostsScheduleErrors = {
      * Where the post stands (`status`) does not allow this (`action`). | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held.
      */
     409: InvalidTransition | SlotTaken | QueueHasNoRoom;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one or set a workspace default queue. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | Post content violates one or more target platform rules: inspect `violations` (each entry names the rule, part, and social account) and adjust the post before retrying.
      */
@@ -12155,9 +12228,9 @@ export type PostsSendData = {
 };
 export type PostsSendErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -12223,9 +12296,9 @@ export type PostsUnscheduleData = {
 };
 export type PostsUnscheduleErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -12283,9 +12356,9 @@ export type PostsCancelData = {
 };
 export type PostsCancelErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -12339,9 +12412,9 @@ export type PostsTagsData = {
 };
 export type PostsTagsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -12395,9 +12468,9 @@ export type PostsTagData = {
 };
 export type PostsTagErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -12410,6 +12483,10 @@ export type PostsTagErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id. | No tag of the workspace has this id.
      */
     404: WorkspaceNotFound | PostNotFound | TagNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * A post has 10 tags at most, each once.
      */
@@ -12455,9 +12532,9 @@ export type PostsRetryData = {
 };
 export type PostsRetryErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -12516,9 +12593,9 @@ export type PostsRetryTargetData = {
 };
 export type PostsRetryTargetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -12577,9 +12654,9 @@ export type PostsConfirmTargetData = {
 };
 export type PostsConfirmTargetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -12596,6 +12673,10 @@ export type PostsConfirmTargetErrors = {
      * Where the post stands (`status`) does not allow this (`action`).
      */
     409: InvalidTransition;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -12638,9 +12719,9 @@ export type PostsDropTargetData = {
 };
 export type PostsDropTargetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -12699,9 +12780,9 @@ export type PostsEditLiveData = {
 };
 export type PostsEditLiveErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -12718,6 +12799,10 @@ export type PostsEditLiveErrors = {
      * The live post cannot be changed on this social account now: `reason` says why.
      */
     409: NotChangeable;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Post content violates one or more target platform rules: inspect `violations` (each entry names the rule, part, and social account) and adjust the post before retrying.
      */
@@ -12764,9 +12849,9 @@ export type PostsUnpublishData = {
 };
 export type PostsUnpublishErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -12825,9 +12910,9 @@ export type PostsUnpinTargetData = {
 };
 export type PostsUnpinTargetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -12886,9 +12971,9 @@ export type PostsPinTargetData = {
 };
 export type PostsPinTargetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -12947,9 +13032,9 @@ export type PostsSetCommentsEnabledData = {
 };
 export type PostsSetCommentsEnabledErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -12966,6 +13051,10 @@ export type PostsSetCommentsEnabledErrors = {
      * The live post cannot be changed on this social account now: `reason` says why.
      */
     409: NotChangeable;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -13008,9 +13097,9 @@ export type PostsUpdateTargetMetadataData = {
 };
 export type PostsUpdateTargetMetadataErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -13027,6 +13116,10 @@ export type PostsUpdateTargetMetadataErrors = {
      * The live post cannot be changed on this social account now: `reason` says why.
      */
     409: NotChangeable;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -13068,9 +13161,9 @@ export type PostsApproveData = {
 };
 export type PostsApproveErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -13091,6 +13184,10 @@ export type PostsApproveErrors = {
      * The post or its approval request changed since it was read. Read it again.
      */
     409: ApprovalChanged;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -13132,9 +13229,9 @@ export type PostsRejectData = {
 };
 export type PostsRejectErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -13151,6 +13248,10 @@ export type PostsRejectErrors = {
      * The post or its approval request changed since it was read. Read it again.
      */
     409: ApprovalChanged;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -13190,9 +13291,9 @@ export type ValidatePostData = {
 };
 export type ValidatePostErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -13205,6 +13306,10 @@ export type ValidatePostErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -13244,9 +13349,9 @@ export type ValidatePostLengthData = {
 };
 export type ValidatePostLengthErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -13259,6 +13364,10 @@ export type ValidatePostLengthErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -13298,9 +13407,9 @@ export type ValidateMediaData = {
 };
 export type ValidateMediaErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -13313,6 +13422,10 @@ export type ValidateMediaErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No file of the workspace has this id.
      */
     404: WorkspaceNotFound | MediaNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Peal does not store files of this content type.
      */
@@ -13356,9 +13469,9 @@ export type ApprovalsGetData = {
 };
 export type ApprovalsGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -13410,9 +13523,9 @@ export type ApprovalsSetData = {
 };
 export type ApprovalsSetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -13425,6 +13538,10 @@ export type ApprovalsSetErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -13469,9 +13586,9 @@ export type PendingApprovalsListData = {
 };
 export type PendingApprovalsListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -13519,9 +13636,9 @@ export type QueuesListData = {
 };
 export type QueuesListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -13573,9 +13690,9 @@ export type QueuesCreateData = {
 };
 export type QueuesCreateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -13592,6 +13709,10 @@ export type QueuesCreateErrors = {
      * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
      */
     409: IdempotencyKeyReused | NameInUse | LimitReached;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -13633,9 +13754,9 @@ export type QueuesRemoveData = {
 };
 export type QueuesRemoveErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -13685,9 +13806,9 @@ export type QueuesGetData = {
 };
 export type QueuesGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -13741,9 +13862,9 @@ export type QueuesReplaceData = {
 };
 export type QueuesReplaceErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -13760,6 +13881,10 @@ export type QueuesReplaceErrors = {
      * Another of the workspace's things of this kind has this name, whatever its case.
      */
     409: NameInUse;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -13797,9 +13922,9 @@ export type QueuesNextSlotData = {
 };
 export type QueuesNextSlotErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -13855,9 +13980,9 @@ export type QueuesPreviewData = {
 };
 export type QueuesPreviewErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -13911,9 +14036,9 @@ export type QueuesReshuffleData = {
 };
 export type QueuesReshuffleErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -13967,9 +14092,9 @@ export type RecyclingListData = {
 };
 export type RecyclingListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -14021,9 +14146,9 @@ export type RecyclingCreateData = {
 };
 export type RecyclingCreateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -14040,6 +14165,10 @@ export type RecyclingCreateErrors = {
      * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first.
      */
     409: IdempotencyKeyReused | PostNotRecyclable | TooManyRecyclingRules;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Evergreen recycling is not supported on one or more of the post's target platforms (such as youtube or tiktok). | The ending leaves no occurrence to make: `firstDueAt` is when the next occurrence would fall.
      */
@@ -14081,9 +14210,9 @@ export type RecyclingGetData = {
 };
 export type RecyclingGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -14137,9 +14266,9 @@ export type RecyclingUpdateData = {
 };
 export type RecyclingUpdateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -14156,6 +14285,10 @@ export type RecyclingUpdateErrors = {
      * The recycling rule has ended and cannot be changed, paused, or resumed for its end `reason`.
      */
     409: RecyclingRuleEnded;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ending leaves no occurrence to make: `firstDueAt` is when the next occurrence would fall.
      */
@@ -14201,9 +14334,9 @@ export type RecyclingPauseData = {
 };
 export type RecyclingPauseErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -14261,9 +14394,9 @@ export type RecyclingResumeData = {
 };
 export type RecyclingResumeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -14280,6 +14413,10 @@ export type RecyclingResumeErrors = {
      * The recycling rule has ended and cannot be changed, paused, or resumed for its end `reason`. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first.
      */
     409: RecyclingRuleEnded | PostNotRecyclable | TooManyRecyclingRules;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ending leaves no occurrence to make: `firstDueAt` is when the next occurrence would fall. | Evergreen recycling is not supported on one or more of the post's target platforms (such as youtube or tiktok).
      */
@@ -14325,9 +14462,9 @@ export type RecyclingStopData = {
 };
 export type RecyclingStopErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -14375,9 +14512,9 @@ export type FeedsListData = {
 };
 export type FeedsListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -14429,9 +14566,9 @@ export type FeedsCreateData = {
 };
 export type FeedsCreateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -14448,6 +14585,10 @@ export type FeedsCreateErrors = {
      * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | The workspace follows as many feeds as it may: remove one first.
      */
     409: IdempotencyKeyReused | TooManyFeeds;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Peal does not read this address: give an HTTPS address of a public host, without credentials. | The feed template writes no post: it is empty, too long, or names a placeholder other than `{title}`, `{link}`, and `{summary}`.
      */
@@ -14491,9 +14632,9 @@ export type FeedsPreviewData = {
 };
 export type FeedsPreviewErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -14506,6 +14647,10 @@ export type FeedsPreviewErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Peal does not read this address: give an HTTPS address of a public host, without credentials. | The feed template writes no post: it is empty, too long, or names a placeholder other than `{title}`, `{link}`, and `{summary}`.
      */
@@ -14551,9 +14696,9 @@ export type FeedsDeleteData = {
 };
 export type FeedsDeleteErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -14603,9 +14748,9 @@ export type FeedsGetData = {
 };
 export type FeedsGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -14659,9 +14804,9 @@ export type FeedsUpdateData = {
 };
 export type FeedsUpdateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -14674,6 +14819,10 @@ export type FeedsUpdateErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No feed of the workspace has this id.
      */
     404: WorkspaceNotFound | FeedNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The feed template writes no post: it is empty, too long, or names a placeholder other than `{title}`, `{link}`, and `{summary}`.
      */
@@ -14719,9 +14868,9 @@ export type FeedsMoveData = {
 };
 export type FeedsMoveErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -14734,6 +14883,10 @@ export type FeedsMoveErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No feed of the workspace has this id.
      */
     404: WorkspaceNotFound | FeedNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Peal does not read this address: give an HTTPS address of a public host, without credentials.
      */
@@ -14779,9 +14932,9 @@ export type FeedsPauseData = {
 };
 export type FeedsPauseErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -14835,9 +14988,9 @@ export type FeedsResumeData = {
 };
 export type FeedsResumeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -14887,9 +15040,9 @@ export type FeedsItemsData = {
 };
 export type FeedsItemsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -14937,9 +15090,9 @@ export type TagsListData = {
 };
 export type TagsListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -14991,9 +15144,9 @@ export type TagsCreateData = {
 };
 export type TagsCreateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -15010,6 +15163,10 @@ export type TagsCreateErrors = {
      * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
      */
     409: IdempotencyKeyReused | NameInUse | LimitReached;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -15051,9 +15208,9 @@ export type TagsRemoveData = {
 };
 export type TagsRemoveErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -15103,9 +15260,9 @@ export type TagsGetData = {
 };
 export type TagsGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -15159,9 +15316,9 @@ export type TagsReplaceData = {
 };
 export type TagsReplaceErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -15178,6 +15335,10 @@ export type TagsReplaceErrors = {
      * Another of the workspace's things of this kind has this name, whatever its case.
      */
     409: NameInUse;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -15213,9 +15374,9 @@ export type SignaturesListData = {
 };
 export type SignaturesListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -15267,9 +15428,9 @@ export type SignaturesCreateData = {
 };
 export type SignaturesCreateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -15286,6 +15447,10 @@ export type SignaturesCreateErrors = {
      * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
      */
     409: IdempotencyKeyReused | NameInUse | LimitReached;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -15327,9 +15492,9 @@ export type SignaturesRemoveData = {
 };
 export type SignaturesRemoveErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -15379,9 +15544,9 @@ export type SignaturesGetData = {
 };
 export type SignaturesGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -15435,9 +15600,9 @@ export type SignaturesReplaceData = {
 };
 export type SignaturesReplaceErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -15454,6 +15619,10 @@ export type SignaturesReplaceErrors = {
      * Another of the workspace's things of this kind has this name, whatever its case.
      */
     409: NameInUse;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -15489,9 +15658,9 @@ export type SocialAccountSetsListData = {
 };
 export type SocialAccountSetsListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -15543,9 +15712,9 @@ export type SocialAccountSetsCreateData = {
 };
 export type SocialAccountSetsCreateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -15562,6 +15731,10 @@ export type SocialAccountSetsCreateErrors = {
      * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
      */
     409: IdempotencyKeyReused | NameInUse | LimitReached;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The set gives options for a social account it does not hold. | Post content violates one or more target platform rules: inspect `violations` (each entry names the rule, part, and social account) and adjust the post before retrying.
      */
@@ -15607,9 +15780,9 @@ export type SocialAccountSetsRemoveData = {
 };
 export type SocialAccountSetsRemoveErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -15659,9 +15832,9 @@ export type SocialAccountSetsGetData = {
 };
 export type SocialAccountSetsGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -15715,9 +15888,9 @@ export type SocialAccountSetsReplaceData = {
 };
 export type SocialAccountSetsReplaceErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -15734,6 +15907,10 @@ export type SocialAccountSetsReplaceErrors = {
      * Another of the workspace's things of this kind has this name, whatever its case.
      */
     409: NameInUse;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The set gives options for a social account it does not hold. | Post content violates one or more target platform rules: inspect `violations` (each entry names the rule, part, and social account) and adjust the post before retrying.
      */
@@ -15778,9 +15955,9 @@ export type UsageGetData = {
 };
 export type UsageGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -15828,9 +16005,9 @@ export type LinksStatusData = {
 };
 export type LinksStatusErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -15882,9 +16059,9 @@ export type LinksSetDefaultData = {
 };
 export type LinksSetDefaultErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -15897,6 +16074,10 @@ export type LinksSetDefaultErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -15942,9 +16123,9 @@ export type LinksListData = {
 };
 export type LinksListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -15997,9 +16178,9 @@ export type LinksGetData = {
 };
 export type LinksGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -16058,9 +16239,9 @@ export type AnalyticsExportData = {
 };
 export type AnalyticsExportErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -16131,9 +16312,9 @@ export type AnalyticsPostsData = {
 };
 export type AnalyticsPostsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -16191,9 +16372,9 @@ export type AnalyticsPostTimelineData = {
 };
 export type AnalyticsPostTimelineErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -16251,9 +16432,9 @@ export type AnalyticsDashboardData = {
 };
 export type AnalyticsDashboardErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -16309,9 +16490,9 @@ export type AnalyticsDailyMetricsData = {
 };
 export type AnalyticsDailyMetricsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -16369,9 +16550,9 @@ export type AnalyticsBestTimeData = {
 };
 export type AnalyticsBestTimeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -16428,9 +16609,9 @@ export type AnalyticsFollowerStatsData = {
 };
 export type AnalyticsFollowerStatsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -16496,9 +16677,9 @@ export type AnalyticsExternalPostsData = {
 };
 export type AnalyticsExternalPostsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -16550,9 +16731,9 @@ export type AnalyticsSyncExternalPostsData = {
 };
 export type AnalyticsSyncExternalPostsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -16565,6 +16746,10 @@ export type AnalyticsSyncExternalPostsErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -16614,9 +16799,9 @@ export type AnalyticsDeltaData = {
 };
 export type AnalyticsDeltaErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -16673,9 +16858,9 @@ export type AnalyticsContentDecayData = {
 };
 export type AnalyticsContentDecayErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -16732,9 +16917,9 @@ export type AnalyticsPostingFrequencyData = {
 };
 export type AnalyticsPostingFrequencyErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -16790,9 +16975,9 @@ export type AnalyticsInstagramAccountInsightsData = {
 };
 export type AnalyticsInstagramAccountInsightsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -16862,9 +17047,9 @@ export type AnalyticsInstagramDemographicsData = {
 };
 export type AnalyticsInstagramDemographicsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -16928,9 +17113,9 @@ export type AnalyticsInstagramFollowerHistoryData = {
 };
 export type AnalyticsInstagramFollowerHistoryErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -16991,9 +17176,9 @@ export type AnalyticsInstagramOnlineFollowersData = {
 };
 export type AnalyticsInstagramOnlineFollowersErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -17057,9 +17242,9 @@ export type AnalyticsFacebookPageInsightsData = {
 };
 export type AnalyticsFacebookPageInsightsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -17120,9 +17305,9 @@ export type AnalyticsFacebookPageDemographicsData = {
 };
 export type AnalyticsFacebookPageDemographicsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -17187,9 +17372,9 @@ export type AnalyticsFacebookPostReactionsData = {
 };
 export type AnalyticsFacebookPostReactionsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -17253,9 +17438,9 @@ export type AnalyticsYoutubeChannelInsightsData = {
 };
 export type AnalyticsYoutubeChannelInsightsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -17319,9 +17504,9 @@ export type AnalyticsYoutubeDailyViewsData = {
 };
 export type AnalyticsYoutubeDailyViewsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -17389,9 +17574,9 @@ export type AnalyticsYoutubeVideoRetentionData = {
 };
 export type AnalyticsYoutubeVideoRetentionErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -17455,9 +17640,9 @@ export type AnalyticsYoutubeDemographicsData = {
 };
 export type AnalyticsYoutubeDemographicsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -17521,9 +17706,9 @@ export type AnalyticsGoogleBusinessPerformanceData = {
 };
 export type AnalyticsGoogleBusinessPerformanceErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -17591,9 +17776,9 @@ export type AnalyticsGoogleBusinessSearchKeywordsData = {
 };
 export type AnalyticsGoogleBusinessSearchKeywordsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -17657,9 +17842,9 @@ export type AnalyticsTiktokAccountInsightsData = {
 };
 export type AnalyticsTiktokAccountInsightsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -17720,9 +17905,9 @@ export type AnalyticsTiktokDemographicsData = {
 };
 export type AnalyticsTiktokDemographicsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -17786,9 +17971,9 @@ export type AnalyticsLinkedinOrganizationInsightsData = {
 };
 export type AnalyticsLinkedinOrganizationInsightsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -17849,9 +18034,9 @@ export type AnalyticsLinkedinFollowerDemographicsData = {
 };
 export type AnalyticsLinkedinFollowerDemographicsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -17916,9 +18101,9 @@ export type AnalyticsLinkedinPostReactionsData = {
 };
 export type AnalyticsLinkedinPostReactionsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -17992,9 +18177,9 @@ export type InboxAnalyticsVolumeData = {
 };
 export type InboxAnalyticsVolumeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -18060,9 +18245,9 @@ export type InboxAnalyticsHeatmapData = {
 };
 export type InboxAnalyticsHeatmapErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -18124,9 +18309,9 @@ export type InboxAnalyticsSourceBreakdownData = {
 };
 export type InboxAnalyticsSourceBreakdownErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -18188,9 +18373,9 @@ export type InboxAnalyticsResponseTimeData = {
 };
 export type InboxAnalyticsResponseTimeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -18252,9 +18437,9 @@ export type InboxAnalyticsTopAccountsData = {
 };
 export type InboxAnalyticsTopAccountsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -18325,9 +18510,9 @@ export type InboxAnalyticsConversationsData = {
 };
 export type InboxAnalyticsConversationsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -18380,9 +18565,9 @@ export type InboxAnalyticsConversationData = {
 };
 export type InboxAnalyticsConversationErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -18430,9 +18615,9 @@ export type AdsListNetworksData = {
 };
 export type AdsListNetworksErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -18489,9 +18674,9 @@ export type AdsListAccountsData = {
 };
 export type AdsListAccountsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -18548,9 +18733,9 @@ export type AdsDisconnectAccountData = {
 };
 export type AdsDisconnectAccountErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -18607,9 +18792,9 @@ export type AdsGetAccountData = {
 };
 export type AdsGetAccountErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -18666,9 +18851,9 @@ export type AdsStopSpendingData = {
 };
 export type AdsStopSpendingErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -18729,9 +18914,9 @@ export type AdsAllowSpendingData = {
 };
 export type AdsAllowSpendingErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -18748,6 +18933,10 @@ export type AdsAllowSpendingErrors = {
      * This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first.
      */
     409: SpendingUnavailable | HeldElsewhere;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The monthly spending ceiling must be greater than zero. To spend nothing, stop spending on the account.
      */
@@ -18791,9 +18980,9 @@ export type AdsBoostData = {
 };
 export type AdsBoostErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -18814,6 +19003,10 @@ export type AdsBoostErrors = {
      * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed. | The post target cannot be boosted: `reason` says why (`notFound`, `notPublished`, `platform`, or `notFeedPost`).
      */
@@ -18870,9 +19063,9 @@ export type AdsListBoostsData = {
 };
 export type AdsListBoostsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -18925,9 +19118,9 @@ export type AdsGetBoostData = {
 };
 export type AdsGetBoostErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -18984,9 +19177,9 @@ export type AdsPauseBoostData = {
 };
 export type AdsPauseBoostErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -19047,9 +19240,9 @@ export type AdsResumeBoostData = {
 };
 export type AdsResumeBoostErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -19110,9 +19303,9 @@ export type AdsStopBoostData = {
 };
 export type AdsStopBoostErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -19177,9 +19370,9 @@ export type AdsListCampaignsData = {
 };
 export type AdsListCampaignsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -19231,9 +19424,9 @@ export type AdsCreateCampaignData = {
 };
 export type AdsCreateCampaignErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -19254,6 +19447,10 @@ export type AdsCreateCampaignErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation. | The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed.
      */
@@ -19306,9 +19503,9 @@ export type AdsGetAccountInsightsData = {
 };
 export type AdsGetAccountInsightsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -19369,9 +19566,9 @@ export type AdsGetCampaignInsightsData = {
 };
 export type AdsGetCampaignInsightsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -19424,9 +19621,9 @@ export type AdsGetPostInsightsData = {
 };
 export type AdsGetPostInsightsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -19478,9 +19675,9 @@ export type AdsCreateStandaloneAdData = {
 };
 export type AdsCreateStandaloneAdErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -19501,6 +19698,10 @@ export type AdsCreateStandaloneAdErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation. | The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed.
      */
@@ -19544,9 +19745,9 @@ export type AdsBulkSetCampaignStatusData = {
 };
 export type AdsBulkSetCampaignStatusErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -19567,6 +19768,10 @@ export type AdsBulkSetCampaignStatusErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation. | The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed.
      */
@@ -19620,9 +19825,9 @@ export type AdsDeleteCampaignData = {
 };
 export type AdsDeleteCampaignErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -19688,9 +19893,9 @@ export type AdsGetCampaignData = {
 };
 export type AdsGetCampaignErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -19755,9 +19960,9 @@ export type AdsUpdateCampaignData = {
 };
 export type AdsUpdateCampaignErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -19778,6 +19983,10 @@ export type AdsUpdateCampaignErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation. | The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed.
      */
@@ -19826,9 +20035,9 @@ export type AdsSetCampaignStatusData = {
 };
 export type AdsSetCampaignStatusErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -19849,6 +20058,10 @@ export type AdsSetCampaignStatusErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation. | The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed.
      */
@@ -19897,9 +20110,9 @@ export type AdsDuplicateCampaignData = {
 };
 export type AdsDuplicateCampaignErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -19920,6 +20133,10 @@ export type AdsDuplicateCampaignErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation. | The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed.
      */
@@ -19980,9 +20197,9 @@ export type AdsGetAdsTreeData = {
 };
 export type AdsGetAdsTreeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -20052,9 +20269,9 @@ export type AdsListAdSetsData = {
 };
 export type AdsListAdSetsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -20114,9 +20331,9 @@ export type AdsCreateAdSetData = {
 };
 export type AdsCreateAdSetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -20137,6 +20354,10 @@ export type AdsCreateAdSetErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation. | The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed.
      */
@@ -20190,9 +20411,9 @@ export type AdsDeleteAdSetData = {
 };
 export type AdsDeleteAdSetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -20258,9 +20479,9 @@ export type AdsGetAdSetData = {
 };
 export type AdsGetAdSetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -20325,9 +20546,9 @@ export type AdsUpdateAdSetData = {
 };
 export type AdsUpdateAdSetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -20348,6 +20569,10 @@ export type AdsUpdateAdSetErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation. | The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed.
      */
@@ -20396,9 +20621,9 @@ export type AdsSetAdSetStatusData = {
 };
 export type AdsSetAdSetStatusErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -20419,6 +20644,10 @@ export type AdsSetAdSetStatusErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation. | The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed.
      */
@@ -20467,9 +20696,9 @@ export type AdsDuplicateAdSetData = {
 };
 export type AdsDuplicateAdSetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -20490,6 +20719,10 @@ export type AdsDuplicateAdSetErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation. | The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed.
      */
@@ -20535,9 +20768,9 @@ export type AdsListAlertsData = {
 };
 export type AdsListAlertsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -20594,9 +20827,9 @@ export type AdsDismissAlertData = {
 };
 export type AdsDismissAlertErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -20659,9 +20892,9 @@ export type AdsListAdsData = {
 };
 export type AdsListAdsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -20731,9 +20964,9 @@ export type AdsDeleteAdData = {
 };
 export type AdsDeleteAdErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -20799,9 +21032,9 @@ export type AdsGetAdData = {
 };
 export type AdsGetAdErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -20866,9 +21099,9 @@ export type AdsUpdateAdData = {
 };
 export type AdsUpdateAdErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -20889,6 +21122,10 @@ export type AdsUpdateAdErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation. | The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed.
      */
@@ -20937,9 +21174,9 @@ export type AdsSetAdStatusData = {
 };
 export type AdsSetAdStatusErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -20960,6 +21197,10 @@ export type AdsSetAdStatusErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation. | The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed.
      */
@@ -21008,9 +21249,9 @@ export type AdsDuplicateAdData = {
 };
 export type AdsDuplicateAdErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -21031,6 +21272,10 @@ export type AdsDuplicateAdErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation. | The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed.
      */
@@ -21080,9 +21325,9 @@ export type AdsGetAdReviewData = {
 };
 export type AdsGetAdReviewErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -21161,9 +21406,9 @@ export type AdsCreativesGetCampaignAnalyticsData = {
 };
 export type AdsCreativesGetCampaignAnalyticsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -21232,9 +21477,9 @@ export type AdsCreativesListCreativesData = {
 };
 export type AdsCreativesListCreativesErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -21294,9 +21539,9 @@ export type AdsCreativesCreateCreativeData = {
 };
 export type AdsCreativesCreateCreativeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -21313,6 +21558,10 @@ export type AdsCreativesCreateCreativeErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
      */
     409: AdReconnectNeeded;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -21366,9 +21615,9 @@ export type AdsCreativesDeleteCreativeData = {
 };
 export type AdsCreativesDeleteCreativeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -21434,9 +21683,9 @@ export type AdsCreativesGetCreativeData = {
 };
 export type AdsCreativesGetCreativeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -21501,9 +21750,9 @@ export type AdsCreativesUpdateCreativeData = {
 };
 export type AdsCreativesUpdateCreativeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -21520,6 +21769,10 @@ export type AdsCreativesUpdateCreativeErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
      */
     409: AdReconnectNeeded;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -21572,9 +21825,9 @@ export type AdsCreativesListAdImagesData = {
 };
 export type AdsCreativesListAdImagesErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -21634,9 +21887,9 @@ export type AdsCreativesUploadAdImageData = {
 };
 export type AdsCreativesUploadAdImageErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -21653,6 +21906,10 @@ export type AdsCreativesUploadAdImageErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
      */
     409: AdReconnectNeeded;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -21705,9 +21962,9 @@ export type AdsCreativesListAdVideosData = {
 };
 export type AdsCreativesListAdVideosErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -21767,9 +22024,9 @@ export type AdsCreativesUploadAdVideoData = {
 };
 export type AdsCreativesUploadAdVideoErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -21786,6 +22043,10 @@ export type AdsCreativesUploadAdVideoErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
      */
     409: AdReconnectNeeded;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -21839,9 +22100,9 @@ export type AdsCreativesDeleteAdVideoData = {
 };
 export type AdsCreativesDeleteAdVideoErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -21901,9 +22162,9 @@ export type AdsCreativesGenerateAdPreviewData = {
 };
 export type AdsCreativesGenerateAdPreviewErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -21920,6 +22181,10 @@ export type AdsCreativesGenerateAdPreviewErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
      */
     409: AdReconnectNeeded;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -21980,9 +22245,9 @@ export type AdsCreativesGetAdsPerformanceData = {
 };
 export type AdsCreativesGetAdsPerformanceErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -22053,9 +22318,9 @@ export type AdsCreativesGetAdsTimelineData = {
 };
 export type AdsCreativesGetAdsTimelineErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -22128,9 +22393,9 @@ export type AdsCreativesQueryAdsInsightsData = {
 };
 export type AdsCreativesQueryAdsInsightsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -22190,9 +22455,9 @@ export type AdsCreativesCreateAdsReportData = {
 };
 export type AdsCreativesCreateAdsReportErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -22209,6 +22474,10 @@ export type AdsCreativesCreateAdsReportErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
      */
     409: AdReconnectNeeded;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -22258,9 +22527,9 @@ export type AdsCreativesGetAdsReportData = {
 };
 export type AdsCreativesGetAdsReportErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -22319,9 +22588,9 @@ export type AdsCreativesListStagedChangesData = {
 };
 export type AdsCreativesListStagedChangesErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -22373,9 +22642,9 @@ export type AdsCreativesCreateStagedChangeData = {
 };
 export type AdsCreativesCreateStagedChangeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -22388,6 +22657,10 @@ export type AdsCreativesCreateStagedChangeErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id.
      */
     404: WorkspaceNotFound | AdAccountNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -22432,9 +22705,9 @@ export type AdsCreativesDeleteStagedChangeData = {
 };
 export type AdsCreativesDeleteStagedChangeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -22487,9 +22760,9 @@ export type AdsCreativesGetStagedChangeData = {
 };
 export type AdsCreativesGetStagedChangeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -22546,9 +22819,9 @@ export type AdsCreativesUpdateStagedChangeData = {
 };
 export type AdsCreativesUpdateStagedChangeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -22561,6 +22834,10 @@ export type AdsCreativesUpdateStagedChangeErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
      */
     404: WorkspaceNotFound | AdObjectNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -22605,9 +22882,9 @@ export type AdsCreativesConfirmStagedChangeData = {
 };
 export type AdsCreativesConfirmStagedChangeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -22676,9 +22953,9 @@ export type AdsCreativesRestageChangeData = {
 };
 export type AdsCreativesRestageChangeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -22737,9 +23014,9 @@ export type AdsCreativesGetAdPreviewData = {
 };
 export type AdsCreativesGetAdPreviewErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -22818,9 +23095,9 @@ export type AdsCreativesGetAdAnalyticsData = {
 };
 export type AdsCreativesGetAdAnalyticsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidDateRange | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -22883,9 +23160,9 @@ export type AdsTargetingSearchInterestsData = {
 };
 export type AdsTargetingSearchInterestsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -22949,9 +23226,9 @@ export type AdsTargetingSearchTargetingData = {
 };
 export type AdsTargetingSearchTargetingErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -23014,9 +23291,9 @@ export type AdsTargetingBrowseTargetingData = {
 };
 export type AdsTargetingBrowseTargetingErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -23076,9 +23353,9 @@ export type AdsTargetingEstimateReachData = {
 };
 export type AdsTargetingEstimateReachErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -23095,6 +23372,10 @@ export type AdsTargetingEstimateReachErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
      */
     409: AdReconnectNeeded;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -23138,9 +23419,9 @@ export type AdsTargetingEstimateBidPricingData = {
 };
 export type AdsTargetingEstimateBidPricingErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -23157,6 +23438,10 @@ export type AdsTargetingEstimateBidPricingErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
      */
     409: AdReconnectNeeded;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -23209,9 +23494,9 @@ export type AdsTargetingListAudiencesData = {
 };
 export type AdsTargetingListAudiencesErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -23271,9 +23556,9 @@ export type AdsTargetingCreateAudienceData = {
 };
 export type AdsTargetingCreateAudienceErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -23290,6 +23575,10 @@ export type AdsTargetingCreateAudienceErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
      */
     409: AdReconnectNeeded;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -23343,9 +23632,9 @@ export type AdsTargetingDeleteAudienceData = {
 };
 export type AdsTargetingDeleteAudienceErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -23411,9 +23700,9 @@ export type AdsTargetingGetAudienceData = {
 };
 export type AdsTargetingGetAudienceErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -23478,9 +23767,9 @@ export type AdsTargetingUpdateAudienceData = {
 };
 export type AdsTargetingUpdateAudienceErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -23497,6 +23786,10 @@ export type AdsTargetingUpdateAudienceErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
      */
     409: AdReconnectNeeded;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -23545,9 +23838,9 @@ export type AdsTargetingRemoveAudienceUsersData = {
 };
 export type AdsTargetingRemoveAudienceUsersErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -23564,6 +23857,10 @@ export type AdsTargetingRemoveAudienceUsersErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
      */
     409: AdReconnectNeeded;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -23612,9 +23909,9 @@ export type AdsTargetingAddAudienceUsersData = {
 };
 export type AdsTargetingAddAudienceUsersErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -23631,6 +23928,10 @@ export type AdsTargetingAddAudienceUsersErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
      */
     409: AdReconnectNeeded;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -23679,9 +23980,9 @@ export type AdsTargetingAddAudienceCompaniesData = {
 };
 export type AdsTargetingAddAudienceCompaniesErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -23698,6 +23999,10 @@ export type AdsTargetingAddAudienceCompaniesErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
      */
     409: AdReconnectNeeded;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -23750,9 +24055,9 @@ export type AdsTargetingListSavedAudiencesData = {
 };
 export type AdsTargetingListSavedAudiencesErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -23822,9 +24127,9 @@ export type AdsLeadsListLeadFormsData = {
 };
 export type AdsLeadsListLeadFormsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -23884,9 +24189,9 @@ export type AdsLeadsCreateLeadFormData = {
 };
 export type AdsLeadsCreateLeadFormErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -23903,6 +24208,10 @@ export type AdsLeadsCreateLeadFormErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
      */
     409: AdReconnectNeeded;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -23956,9 +24265,9 @@ export type AdsLeadsDeleteLeadFormData = {
 };
 export type AdsLeadsDeleteLeadFormErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -24024,9 +24333,9 @@ export type AdsLeadsGetLeadFormData = {
 };
 export type AdsLeadsGetLeadFormErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -24100,9 +24409,9 @@ export type AdsLeadsListFormLeadsData = {
 };
 export type AdsLeadsListFormLeadsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -24167,9 +24476,9 @@ export type AdsLeadsCreateTestLeadData = {
 };
 export type AdsLeadsCreateTestLeadErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -24186,6 +24495,10 @@ export type AdsLeadsCreateTestLeadErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
      */
     409: AdReconnectNeeded;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -24243,9 +24556,9 @@ export type AdsLeadsDeleteTestLeadData = {
 };
 export type AdsLeadsDeleteTestLeadErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -24316,9 +24629,9 @@ export type AdsLeadsListLeadsData = {
 };
 export type AdsLeadsListLeadsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -24388,9 +24701,9 @@ export type AdsLeadsDeleteLeadData = {
 };
 export type AdsLeadsDeleteLeadErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -24455,9 +24768,9 @@ export type AdsLeadsUpdateLeadData = {
 };
 export type AdsLeadsUpdateLeadErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -24474,6 +24787,10 @@ export type AdsLeadsUpdateLeadErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
      */
     409: AdReconnectNeeded;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -24517,9 +24834,9 @@ export type AdsLeadsCreateMessagingAdData = {
 };
 export type AdsLeadsCreateMessagingAdErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -24540,6 +24857,10 @@ export type AdsLeadsCreateMessagingAdErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation. | The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed.
      */
@@ -24583,9 +24904,9 @@ export type AdsLeadsCreateCallAdData = {
 };
 export type AdsLeadsCreateCallAdErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -24606,6 +24927,10 @@ export type AdsLeadsCreateCallAdErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation. | The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed.
      */
@@ -24655,9 +24980,9 @@ export type AdsLeadsGetAdTrackingTagsData = {
 };
 export type AdsLeadsGetAdTrackingTagsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -24722,9 +25047,9 @@ export type AdsLeadsUpdateAdTrackingTagsData = {
 };
 export type AdsLeadsUpdateAdTrackingTagsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -24741,6 +25066,10 @@ export type AdsLeadsUpdateAdTrackingTagsErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
      */
     409: AdReconnectNeeded;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -24790,9 +25119,9 @@ export type TrackingTagsListTrackingTagsData = {
 };
 export type TrackingTagsListTrackingTagsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -24857,9 +25186,9 @@ export type TrackingTagsCreateTrackingTagData = {
 };
 export type TrackingTagsCreateTrackingTagErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -24876,6 +25205,10 @@ export type TrackingTagsCreateTrackingTagErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
      */
     409: AdReconnectNeeded;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -24928,9 +25261,9 @@ export type TrackingTagsUpdateTrackingTagData = {
 };
 export type TrackingTagsUpdateTrackingTagErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -24947,6 +25280,10 @@ export type TrackingTagsUpdateTrackingTagErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
      */
     409: AdReconnectNeeded;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -25000,9 +25337,9 @@ export type TrackingTagsGetTrackingTagDiagnosticsData = {
 };
 export type TrackingTagsGetTrackingTagDiagnosticsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -25072,9 +25409,9 @@ export type TrackingTagsGetTrackingTagStatsData = {
 };
 export type TrackingTagsGetTrackingTagStatsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -25144,9 +25481,9 @@ export type TrackingTagsGetTrackingTagEventsData = {
 };
 export type TrackingTagsGetTrackingTagEventsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -25206,9 +25543,9 @@ export type ConversionEventsSendConversionEventsData = {
 };
 export type ConversionEventsSendConversionEventsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -25225,6 +25562,10 @@ export type ConversionEventsSendConversionEventsErrors = {
      * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
      */
     409: AdReconnectNeeded;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -25291,9 +25632,9 @@ export type CommentsListData = {
 };
 export type CommentsListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -25363,9 +25704,9 @@ export type CommentsGetData = {
 };
 export type CommentsGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -25422,9 +25763,9 @@ export type CommentsReplyData = {
 };
 export type CommentsReplyErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Photo attachments on comment replies require an HTTPS URL and are only supported on Facebook. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Photo attachments on comment replies require an HTTPS URL and are only supported on Facebook. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | AttachmentNotSupported | InvalidRequest;
+    400: WorkspaceHeaderRequired | AttachmentNotSupported | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -25441,6 +25782,10 @@ export type CommentsReplyErrors = {
      * The platform no longer shows this comment. | A reply to this comment is already on its way or waiting to be confirmed. | The social account cannot reply on this platform now: reconnect it, or this platform is not supported. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
      */
     409: CommentGone | ReplyPending | ReplyUnavailable | IdempotencyKeyReused;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The reply has no text. | The reply is longer than this platform allows (`maximum`).
      */
@@ -25502,9 +25847,9 @@ export type CommentsUnhideData = {
 };
 export type CommentsUnhideErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -25578,9 +25923,9 @@ export type CommentsHideData = {
 };
 export type CommentsHideErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -25654,9 +25999,9 @@ export type CommentsRemoveData = {
 };
 export type CommentsRemoveErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -25730,9 +26075,9 @@ export type CommentsUnlikeData = {
 };
 export type CommentsUnlikeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -25806,9 +26151,9 @@ export type CommentsLikeData = {
 };
 export type CommentsLikeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -25882,9 +26227,9 @@ export type CommentsUnpinData = {
 };
 export type CommentsUnpinErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -25958,9 +26303,9 @@ export type CommentsPinData = {
 };
 export type CommentsPinErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -26025,9 +26370,9 @@ export type CommentsSetModerationStatusData = {
 };
 export type CommentsSetModerationStatusErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -26044,6 +26389,10 @@ export type CommentsSetModerationStatusErrors = {
      * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
      */
     409: CommentGone | ModerationUnavailable | ModerationPending | IdempotencyKeyReused;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -26092,9 +26441,9 @@ export type CommentsPrivateReplyData = {
 };
 export type CommentsPrivateReplyErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -26111,6 +26460,10 @@ export type CommentsPrivateReplyErrors = {
      * This comment cannot receive a private reply: it is the account's own comment, gone, or older than the 7-day window. | Direct messages are turned off for this social account: turn them on first. | The social account cannot send a private reply now: reconnect it, or this platform does not support private replies. | A private reply for this comment has already been sent or is on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
      */
     409: PrivateReplyNotPossible | MessagesOff | PrivateReplyUnavailable | PrivateReplyExists | IdempotencyKeyReused;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The reply has no text. | The reply is longer than this platform allows (`maximum`).
      */
@@ -26172,9 +26525,9 @@ export type CommentsReopenData = {
 };
 export type CommentsReopenErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -26248,9 +26601,9 @@ export type CommentsArchiveData = {
 };
 export type CommentsArchiveErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -26315,9 +26668,9 @@ export type CommentsConfirmData = {
 };
 export type CommentsConfirmErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -26334,6 +26687,10 @@ export type CommentsConfirmErrors = {
      * Only an unconfirmed reply can be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
      */
     409: NotUnconfirmed | IdempotencyKeyReused;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -26386,9 +26743,9 @@ export type CommentAutomationsListData = {
 };
 export type CommentAutomationsListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -26440,9 +26797,9 @@ export type CommentAutomationsCreateData = {
 };
 export type CommentAutomationsCreateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | This platform does not allow automated replies to comments. | Provide zero to ten keywords of at most 60 characters each (no blank-only lists). | Automated direct messages are only supported on Instagram and Facebook; remove DM fields on reply-only platforms. | The automation's DM, comment reply variations, and publicReplyPolicy settings are incompatible. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | This platform does not allow automated replies to comments. | Provide zero to ten keywords of at most 60 characters each (no blank-only lists). | Automated direct messages are only supported on Instagram and Facebook; remove DM fields on reply-only platforms. | The automation's DM, comment reply variations, and publicReplyPolicy settings are incompatible. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | AutomationNotPossible | InvalidKeywords | DmNotSupported | InvalidAutomationAction | InvalidRequest;
+    400: WorkspaceHeaderRequired | AutomationNotPossible | InvalidKeywords | DmNotSupported | InvalidAutomationAction | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -26459,6 +26816,10 @@ export type CommentAutomationsCreateErrors = {
      * A comment automation with this id already exists with different settings. | This workspace already has the maximum number of active or paused comment automations; delete one first. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
      */
     409: AutomationExists | TooManyAutomations | IdempotencyKeyReused;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The reply has no text. | The reply is longer than this platform allows (`maximum`).
      */
@@ -26507,9 +26868,9 @@ export type CommentAutomationsDeleteData = {
 };
 export type CommentAutomationsDeleteErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -26566,9 +26927,9 @@ export type CommentAutomationsGetData = {
 };
 export type CommentAutomationsGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -26625,9 +26986,9 @@ export type CommentAutomationsUpdateData = {
 };
 export type CommentAutomationsUpdateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Provide zero to ten keywords of at most 60 characters each (no blank-only lists). | Automated direct messages are only supported on Instagram and Facebook; remove DM fields on reply-only platforms. | The automation's DM, comment reply variations, and publicReplyPolicy settings are incompatible. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Provide zero to ten keywords of at most 60 characters each (no blank-only lists). | Automated direct messages are only supported on Instagram and Facebook; remove DM fields on reply-only platforms. | The automation's DM, comment reply variations, and publicReplyPolicy settings are incompatible. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidKeywords | DmNotSupported | InvalidAutomationAction | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidKeywords | DmNotSupported | InvalidAutomationAction | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -26644,6 +27005,10 @@ export type CommentAutomationsUpdateErrors = {
      * This comment automation has already ended and can no longer be changed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
      */
     409: AutomationOver | IdempotencyKeyReused;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The reply has no text. | The reply is longer than this platform allows (`maximum`).
      */
@@ -26692,9 +27057,9 @@ export type CommentAutomationsPauseData = {
 };
 export type CommentAutomationsPauseErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -26755,9 +27120,9 @@ export type CommentAutomationsResumeData = {
 };
 export type CommentAutomationsResumeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -26821,9 +27186,9 @@ export type CommentAutomationsLogsData = {
 };
 export type CommentAutomationsLogsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -26889,9 +27254,9 @@ export type InboxPostsUnlikeData = {
 };
 export type InboxPostsUnlikeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -26961,9 +27326,9 @@ export type InboxPostsLikeData = {
 };
 export type InboxPostsLikeErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -27033,9 +27398,9 @@ export type AdCommentsListData = {
 };
 export type AdCommentsListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -27092,9 +27457,9 @@ export type AdCommentsReplyData = {
 };
 export type AdCommentsReplyErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Photo attachments on comment replies require an HTTPS URL and are only supported on Facebook. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Photo attachments on comment replies require an HTTPS URL and are only supported on Facebook. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | AttachmentNotSupported | InvalidRequest;
+    400: WorkspaceHeaderRequired | AttachmentNotSupported | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -27111,6 +27476,10 @@ export type AdCommentsReplyErrors = {
      * The platform no longer shows this comment. | A reply to this comment is already on its way or waiting to be confirmed. | The social account cannot reply on this platform now: reconnect it, or this platform is not supported. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
      */
     409: CommentGone | ReplyPending | ReplyUnavailable | IdempotencyKeyReused;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The reply has no text. | The reply is longer than this platform allows (`maximum`).
      */
@@ -27168,9 +27537,9 @@ export type AdCommentsDeleteData = {
 };
 export type AdCommentsDeleteErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -27256,9 +27625,9 @@ export type MessagesListData = {
 };
 export type MessagesListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -27310,9 +27679,9 @@ export type MessagesCreateData = {
 };
 export type MessagesCreateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The direct message payload (attachments, buttons, quick replies, or cards) is not supported or violates platform limits (`reason`). | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The direct message payload (attachments, buttons, quick replies, or cards) is not supported or violates platform limits (`reason`). | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | PayloadNotSupported | InvalidRequest;
+    400: WorkspaceHeaderRequired | PayloadNotSupported | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -27329,6 +27698,10 @@ export type MessagesCreateErrors = {
      * Direct messages are turned off for this social account: turn them on first. | Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | The platform's reply window for this conversation is closed, or nobody else has written in it yet. | A message in this conversation is already on its way or waiting to be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
      */
     409: MessagesOff | MessagesUnavailable | WindowClosed | MessagePending | IdempotencyKeyReused;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The reply has no text. | The reply is longer than this platform allows (`maximum`).
      */
@@ -27406,9 +27779,9 @@ export type MessagesSearchData = {
 };
 export type MessagesSearchErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -27465,9 +27838,9 @@ export type MessagesUnreadCountData = {
 };
 export type MessagesUnreadCountErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -27524,9 +27897,9 @@ export type MessagesDeleteData = {
 };
 export type MessagesDeleteErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -27583,9 +27956,9 @@ export type MessagesGetData = {
 };
 export type MessagesGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -27642,9 +28015,9 @@ export type MessagesUpdateData = {
 };
 export type MessagesUpdateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -27661,6 +28034,10 @@ export type MessagesUpdateErrors = {
      * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -27705,9 +28082,9 @@ export type MessagesAcceptData = {
 };
 export type MessagesAcceptErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -27768,9 +28145,9 @@ export type MessagesTypingData = {
 };
 export type MessagesTypingErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The direct message payload (attachments, buttons, quick replies, or cards) is not supported or violates platform limits (`reason`). | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The direct message payload (attachments, buttons, quick replies, or cards) is not supported or violates platform limits (`reason`). | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | PayloadNotSupported | InvalidRequest;
+    400: WorkspaceHeaderRequired | PayloadNotSupported | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -27787,6 +28164,10 @@ export type MessagesTypingErrors = {
      * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server.
      */
     409: MessagesUnavailable;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -27831,9 +28212,9 @@ export type MessagesThreadControlData = {
 };
 export type MessagesThreadControlErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The direct message payload (attachments, buttons, quick replies, or cards) is not supported or violates platform limits (`reason`). | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The direct message payload (attachments, buttons, quick replies, or cards) is not supported or violates platform limits (`reason`). | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | PayloadNotSupported | InvalidRequest;
+    400: WorkspaceHeaderRequired | PayloadNotSupported | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -27850,6 +28231,10 @@ export type MessagesThreadControlErrors = {
      * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server.
      */
     409: MessagesUnavailable;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -27899,9 +28284,9 @@ export type MessagesListMessagesData = {
 };
 export type MessagesListMessagesErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -27958,9 +28343,9 @@ export type MessagesSendData = {
 };
 export type MessagesSendErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The direct message payload (attachments, buttons, quick replies, or cards) is not supported or violates platform limits (`reason`). | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The direct message payload (attachments, buttons, quick replies, or cards) is not supported or violates platform limits (`reason`). | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | PayloadNotSupported | InvalidRequest;
+    400: WorkspaceHeaderRequired | PayloadNotSupported | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -27977,6 +28362,10 @@ export type MessagesSendErrors = {
      * Direct messages are turned off for this social account: turn them on first. | Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | The platform's reply window for this conversation is closed, or nobody else has written in it yet. | A message in this conversation is already on its way or waiting to be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
      */
     409: MessagesOff | MessagesUnavailable | WindowClosed | MessagePending | IdempotencyKeyReused;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The reply has no text. | The reply is longer than this platform allows (`maximum`).
      */
@@ -28026,9 +28415,9 @@ export type MessagesGetAttachmentData = {
 };
 export type MessagesGetAttachmentErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -28089,9 +28478,9 @@ export type MessagesConfirmData = {
 };
 export type MessagesConfirmErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -28108,6 +28497,10 @@ export type MessagesConfirmErrors = {
      * Only an unconfirmed reply can be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
      */
     409: NotUnconfirmed | IdempotencyKeyReused;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -28152,9 +28545,9 @@ export type MessagesMarkReadData = {
 };
 export type MessagesMarkReadErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -28224,9 +28617,9 @@ export type MessagesRemoveReactionData = {
 };
 export type MessagesRemoveReactionErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The direct message payload (attachments, buttons, quick replies, or cards) is not supported or violates platform limits (`reason`). | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The direct message payload (attachments, buttons, quick replies, or cards) is not supported or violates platform limits (`reason`). | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | PayloadNotSupported | InvalidRequest;
+    400: WorkspaceHeaderRequired | PayloadNotSupported | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -28291,9 +28684,9 @@ export type MessagesAddReactionData = {
 };
 export type MessagesAddReactionErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The direct message payload (attachments, buttons, quick replies, or cards) is not supported or violates platform limits (`reason`). | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The direct message payload (attachments, buttons, quick replies, or cards) is not supported or violates platform limits (`reason`). | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | PayloadNotSupported | InvalidRequest;
+    400: WorkspaceHeaderRequired | PayloadNotSupported | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -28310,6 +28703,10 @@ export type MessagesAddReactionErrors = {
      * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server.
      */
     409: MessagesUnavailable;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -28358,9 +28755,9 @@ export type MessagesDeleteMessageData = {
 };
 export type MessagesDeleteMessageErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The direct message payload (attachments, buttons, quick replies, or cards) is not supported or violates platform limits (`reason`). | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The direct message payload (attachments, buttons, quick replies, or cards) is not supported or violates platform limits (`reason`). | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | PayloadNotSupported | InvalidRequest;
+    400: WorkspaceHeaderRequired | PayloadNotSupported | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -28425,9 +28822,9 @@ export type MessagesEditMessageData = {
 };
 export type MessagesEditMessageErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The direct message payload (attachments, buttons, quick replies, or cards) is not supported or violates platform limits (`reason`). | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The direct message payload (attachments, buttons, quick replies, or cards) is not supported or violates platform limits (`reason`). | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | PayloadNotSupported | InvalidRequest;
+    400: WorkspaceHeaderRequired | PayloadNotSupported | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -28444,6 +28841,10 @@ export type MessagesEditMessageErrors = {
      * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server.
      */
     409: MessagesUnavailable;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -28506,9 +28907,9 @@ export type ReviewsListData = {
 };
 export type ReviewsListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -28561,9 +28962,9 @@ export type ReviewsGetData = {
 };
 export type ReviewsGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -28620,9 +29021,9 @@ export type ReviewsDeleteReplyData = {
 };
 export type ReviewsDeleteReplyErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -28683,9 +29084,9 @@ export type ReviewsReplyData = {
 };
 export type ReviewsReplyErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -28702,6 +29103,10 @@ export type ReviewsReplyErrors = {
      * The platform no longer shows this review. | This social account cannot reply to reviews right now. | A reply to this review is already on its way or being checked. | A request to remove the reply from this review is already in flight; wait for it to settle first. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
      */
     409: ReviewGone | ReviewReplyUnavailable | ReviewReplyPending | ReviewWithdrawalPending | IdempotencyKeyReused;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The reply has no text. | The reply is longer than this platform allows (`maximum`).
      */
@@ -28750,9 +29155,9 @@ export type ReviewsArchiveData = {
 };
 export type ReviewsArchiveErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -28813,9 +29218,9 @@ export type ReviewsReopenData = {
 };
 export type ReviewsReopenErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -28893,9 +29298,9 @@ export type MentionsListData = {
 };
 export type MentionsListErrors = {
     /**
-     * The cursor is not one this list gave. Start again from the first page. | Connect links do not connect this platform. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * The cursor is not one this list gave. Start again from the first page. | Connect links do not connect this platform. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: InvalidCursor | PlatformNotSupported | WorkspaceHeaderRequired | InvalidRequest;
+    400: InvalidCursor | PlatformNotSupported | WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -28947,9 +29352,9 @@ export type MentionsReplyData = {
 };
 export type MentionsReplyErrors = {
     /**
-     * Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in.
+     * Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: PlatformNotSupported | InvalidRequest | WorkspaceHeaderRequired;
+    400: PlatformNotSupported | InvalidRequest | WorkspaceHeaderRequired | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -28966,6 +29371,10 @@ export type MentionsReplyErrors = {
      * This social account cannot reply to the mention right now.
      */
     409: MentionReplyUnavailable;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The reply has no text. | The reply is longer than this platform allows (`maximum`).
      */
@@ -29010,9 +29419,9 @@ export type LabelsListData = {
 };
 export type LabelsListErrors = {
     /**
-     * Connect links do not connect this platform. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * Connect links do not connect this platform. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: PlatformNotSupported | WorkspaceHeaderRequired | InvalidRequest;
+    400: PlatformNotSupported | WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -29068,9 +29477,9 @@ export type LabelsCreateData = {
 };
 export type LabelsCreateErrors = {
     /**
-     * Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in.
+     * Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: PlatformNotSupported | InvalidRequest | WorkspaceHeaderRequired;
+    400: PlatformNotSupported | InvalidRequest | WorkspaceHeaderRequired | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -29087,6 +29496,10 @@ export type LabelsCreateErrors = {
      * This Facebook Page or conversation cannot manage Messenger labels right now.
      */
     409: LabelUnavailable;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -29136,9 +29549,9 @@ export type LabelsDeleteData = {
 };
 export type LabelsDeleteErrors = {
     /**
-     * Connect links do not connect this platform. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * Connect links do not connect this platform. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: PlatformNotSupported | WorkspaceHeaderRequired | InvalidRequest;
+    400: PlatformNotSupported | WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -29195,9 +29608,9 @@ export type LabelsListForConversationData = {
 };
 export type LabelsListForConversationErrors = {
     /**
-     * Connect links do not connect this platform. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * Connect links do not connect this platform. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: PlatformNotSupported | WorkspaceHeaderRequired | InvalidRequest;
+    400: PlatformNotSupported | WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -29258,9 +29671,9 @@ export type LabelsAssignToConversationData = {
 };
 export type LabelsAssignToConversationErrors = {
     /**
-     * Connect links do not connect this platform. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * Connect links do not connect this platform. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: PlatformNotSupported | WorkspaceHeaderRequired | InvalidRequest;
+    400: PlatformNotSupported | WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -29277,6 +29690,10 @@ export type LabelsAssignToConversationErrors = {
      * This Facebook Page or conversation cannot manage Messenger labels right now.
      */
     409: LabelUnavailable;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -29325,9 +29742,9 @@ export type LabelsRemoveFromConversationData = {
 };
 export type LabelsRemoveFromConversationErrors = {
     /**
-     * Connect links do not connect this platform. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * Connect links do not connect this platform. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: PlatformNotSupported | WorkspaceHeaderRequired | InvalidRequest;
+    400: PlatformNotSupported | WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -29399,9 +29816,9 @@ export type ContactsListData = {
 };
 export type ContactsListErrors = {
     /**
-     * The cursor is not one this list gave. Start again from the first page. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * The cursor is not one this list gave. Start again from the first page. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: InvalidCursor | WorkspaceHeaderRequired | InvalidRequest;
+    400: InvalidCursor | WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -29453,9 +29870,9 @@ export type ContactsCreateData = {
 };
 export type ContactsCreateErrors = {
     /**
-     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in.
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: InvalidRequest | WorkspaceHeaderRequired;
+    400: InvalidRequest | WorkspaceHeaderRequired | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -29468,6 +29885,10 @@ export type ContactsCreateErrors = {
      * No custom field definition of this workspace matches. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: CustomFieldNotFound | WorkspaceNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -29506,9 +29927,9 @@ export type ContactsAutocompleteData = {
 };
 export type ContactsAutocompleteErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -29560,9 +29981,9 @@ export type ContactsBulkData = {
 };
 export type ContactsBulkErrors = {
     /**
-     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in.
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: InvalidRequest | WorkspaceHeaderRequired;
+    400: InvalidRequest | WorkspaceHeaderRequired | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -29575,6 +29996,10 @@ export type ContactsBulkErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -29619,9 +30044,9 @@ export type ContactsDeleteData = {
 };
 export type ContactsDeleteErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -29674,9 +30099,9 @@ export type ContactsGetData = {
 };
 export type ContactsGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -29733,9 +30158,9 @@ export type ContactsUpdateData = {
 };
 export type ContactsUpdateErrors = {
     /**
-     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in.
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: InvalidRequest | WorkspaceHeaderRequired;
+    400: InvalidRequest | WorkspaceHeaderRequired | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -29748,6 +30173,10 @@ export type ContactsUpdateErrors = {
      * No contact of this workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: ContactNotFound | WorkspaceNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -29788,9 +30217,9 @@ export type ContactsChannelsData = {
 };
 export type ContactsChannelsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -29851,9 +30280,9 @@ export type ContactsDeleteFieldData = {
 };
 export type ContactsDeleteFieldErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -29914,9 +30343,9 @@ export type ContactsSetFieldData = {
 };
 export type ContactsSetFieldErrors = {
     /**
-     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in.
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: InvalidRequest | WorkspaceHeaderRequired;
+    400: InvalidRequest | WorkspaceHeaderRequired | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -29929,6 +30358,10 @@ export type ContactsSetFieldErrors = {
      * No contact of this workspace has this id. | No custom field definition of this workspace matches. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: ContactNotFound | CustomFieldNotFound | WorkspaceNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -29964,9 +30397,9 @@ export type CustomFieldsListData = {
 };
 export type CustomFieldsListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -30018,9 +30451,9 @@ export type CustomFieldsCreateData = {
 };
 export type CustomFieldsCreateErrors = {
     /**
-     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in.
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: InvalidRequest | WorkspaceHeaderRequired;
+    400: InvalidRequest | WorkspaceHeaderRequired | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -30037,6 +30470,10 @@ export type CustomFieldsCreateErrors = {
      * A custom field with this slug already exists in this workspace.
      */
     409: CustomFieldSlugExists;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -30081,9 +30518,9 @@ export type CustomFieldsDeleteData = {
 };
 export type CustomFieldsDeleteErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -30140,9 +30577,9 @@ export type CustomFieldsUpdateData = {
 };
 export type CustomFieldsUpdateErrors = {
     /**
-     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in.
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: InvalidRequest | WorkspaceHeaderRequired;
+    400: InvalidRequest | WorkspaceHeaderRequired | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -30155,6 +30592,10 @@ export type CustomFieldsUpdateErrors = {
      * No custom field definition of this workspace matches. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: CustomFieldNotFound | WorkspaceNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -30208,9 +30649,9 @@ export type BroadcastsListData = {
 };
 export type BroadcastsListErrors = {
     /**
-     * The cursor is not one this list gave. Start again from the first page. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * The cursor is not one this list gave. Start again from the first page. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: InvalidCursor | WorkspaceHeaderRequired | InvalidRequest;
+    400: InvalidCursor | WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -30262,9 +30703,9 @@ export type BroadcastsCreateData = {
 };
 export type BroadcastsCreateErrors = {
     /**
-     * Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in.
+     * Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: PlatformNotSupported | InvalidRequest | WorkspaceHeaderRequired;
+    400: PlatformNotSupported | InvalidRequest | WorkspaceHeaderRequired | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -30277,6 +30718,10 @@ export type BroadcastsCreateErrors = {
      * No social account of the workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: SocialAccountNotFound | WorkspaceNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -30321,9 +30766,9 @@ export type BroadcastsDeleteData = {
 };
 export type BroadcastsDeleteErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -30380,9 +30825,9 @@ export type BroadcastsGetData = {
 };
 export type BroadcastsGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -30439,9 +30884,9 @@ export type BroadcastsUpdateData = {
 };
 export type BroadcastsUpdateErrors = {
     /**
-     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in.
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: InvalidRequest | WorkspaceHeaderRequired;
+    400: InvalidRequest | WorkspaceHeaderRequired | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -30458,6 +30903,10 @@ export type BroadcastsUpdateErrors = {
      * Only draft or scheduled broadcasts can be modified or have recipients added.
      */
     409: BroadcastNotEditable;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -30511,9 +30960,9 @@ export type BroadcastsListRecipientsData = {
 };
 export type BroadcastsListRecipientsErrors = {
     /**
-     * The cursor is not one this list gave. Start again from the first page. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * The cursor is not one this list gave. Start again from the first page. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: InvalidCursor | WorkspaceHeaderRequired | InvalidRequest;
+    400: InvalidCursor | WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -30570,9 +31019,9 @@ export type BroadcastsAddRecipientsData = {
 };
 export type BroadcastsAddRecipientsErrors = {
     /**
-     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in.
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: InvalidRequest | WorkspaceHeaderRequired;
+    400: InvalidRequest | WorkspaceHeaderRequired | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -30589,6 +31038,10 @@ export type BroadcastsAddRecipientsErrors = {
      * Only draft or scheduled broadcasts can be modified or have recipients added.
      */
     409: BroadcastNotEditable;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -30633,9 +31086,9 @@ export type BroadcastsSendData = {
 };
 export type BroadcastsSendErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -30696,9 +31149,9 @@ export type BroadcastsScheduleData = {
 };
 export type BroadcastsScheduleErrors = {
     /**
-     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in.
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: InvalidRequest | WorkspaceHeaderRequired;
+    400: InvalidRequest | WorkspaceHeaderRequired | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -30715,6 +31168,10 @@ export type BroadcastsScheduleErrors = {
      * This broadcast cannot be sent or scheduled in its current state.
      */
     409: BroadcastNotSendable;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -30759,9 +31216,9 @@ export type BroadcastsCancelData = {
 };
 export type BroadcastsCancelErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -30825,9 +31282,9 @@ export type AutomationsListTemplatesData = {
 };
 export type AutomationsListTemplatesErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -30879,9 +31336,9 @@ export type AutomationsCreateTemplateData = {
 };
 export type AutomationsCreateTemplateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -30898,6 +31355,10 @@ export type AutomationsCreateTemplateErrors = {
      * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -30939,9 +31400,9 @@ export type AutomationsRemoveTemplateData = {
 };
 export type AutomationsRemoveTemplateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -30995,9 +31456,9 @@ export type AutomationsGetTemplateData = {
 };
 export type AutomationsGetTemplateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -31051,9 +31512,9 @@ export type AutomationsUpdateTemplateData = {
 };
 export type AutomationsUpdateTemplateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -31070,6 +31531,10 @@ export type AutomationsUpdateTemplateErrors = {
      * Built-in Peal automation templates are read-only and cannot be modified or deleted.
      */
     409: BuiltInTemplateImmutable;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -31111,9 +31576,9 @@ export type AutomationsInstallTemplateData = {
 };
 export type AutomationsInstallTemplateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -31126,6 +31591,10 @@ export type AutomationsInstallTemplateErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No automation template with this id exists in this workspace.
      */
     404: WorkspaceNotFound | AutomationTemplateNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -31165,9 +31634,9 @@ export type AutomationsControlsData = {
 };
 export type AutomationsControlsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -31219,9 +31688,9 @@ export type AutomationsUpdateControlsData = {
 };
 export type AutomationsUpdateControlsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -31234,6 +31703,10 @@ export type AutomationsUpdateControlsErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -31273,9 +31746,9 @@ export type AutomationsUpdateAdAccountControlsData = {
 };
 export type AutomationsUpdateAdAccountControlsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -31288,6 +31761,10 @@ export type AutomationsUpdateAdAccountControlsErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -31327,9 +31804,9 @@ export type AutomationsBacktestSpecData = {
 };
 export type AutomationsBacktestSpecErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -31342,6 +31819,10 @@ export type AutomationsBacktestSpecErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The automated ad rule configuration failed validation.
      */
@@ -31381,9 +31862,9 @@ export type AutomationsCatalogData = {
 };
 export type AutomationsCatalogErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -31441,9 +31922,9 @@ export type AutomationsActionsData = {
 };
 export type AutomationsActionsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -31495,9 +31976,9 @@ export type AutomationsPreviewSpecData = {
 };
 export type AutomationsPreviewSpecErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -31510,6 +31991,10 @@ export type AutomationsPreviewSpecErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The automation specification failed static validation: `violations` lists each broken rule.
      */
@@ -31560,9 +32045,9 @@ export type AutomationsListData = {
 };
 export type AutomationsListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -31614,9 +32099,9 @@ export type AutomationsCreateData = {
 };
 export type AutomationsCreateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -31633,6 +32118,10 @@ export type AutomationsCreateErrors = {
      * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The automation specification failed static validation: `violations` lists each broken rule.
      */
@@ -31678,9 +32167,9 @@ export type AutomationsRemoveData = {
 };
 export type AutomationsRemoveErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -31730,9 +32219,9 @@ export type AutomationsGetData = {
 };
 export type AutomationsGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -31790,9 +32279,9 @@ export type AutomationsUpdateData = {
 };
 export type AutomationsUpdateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -31809,6 +32298,10 @@ export type AutomationsUpdateErrors = {
      * The `If-Match` version does not match the automation's current version (`actual`): read the latest version and retry.
      */
     412: VersionConflict;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The automation specification failed static validation: `violations` lists each broken rule.
      */
@@ -31854,9 +32347,9 @@ export type AutomationsActivateData = {
 };
 export type AutomationsActivateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -31910,9 +32403,9 @@ export type AutomationsPauseData = {
 };
 export type AutomationsPauseErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -31971,9 +32464,9 @@ export type AutomationsListRunsData = {
 };
 export type AutomationsListRunsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -32024,9 +32517,9 @@ export type AutomationsGetRunData = {
 };
 export type AutomationsGetRunErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -32085,9 +32578,9 @@ export type AutomationsListChecksData = {
 };
 export type AutomationsListChecksErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -32137,9 +32630,9 @@ export type AutomationsTestSampleData = {
 };
 export type AutomationsTestSampleErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -32193,9 +32686,9 @@ export type AutomationsTestData = {
 };
 export type AutomationsTestErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -32208,6 +32701,10 @@ export type AutomationsTestErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.
      */
     404: WorkspaceNotFound | AutomationNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -32249,9 +32746,9 @@ export type AutomationsPreviewData = {
 };
 export type AutomationsPreviewErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -32264,6 +32761,10 @@ export type AutomationsPreviewErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.
      */
     404: WorkspaceNotFound | AutomationNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -32305,9 +32806,9 @@ export type AutomationsBacktestData = {
 };
 export type AutomationsBacktestErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -32320,6 +32821,10 @@ export type AutomationsBacktestErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.
      */
     404: WorkspaceNotFound | AutomationNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The automated ad rule configuration failed validation.
      */
@@ -32371,9 +32876,9 @@ export type AutomationsListApprovalsData = {
 };
 export type AutomationsListApprovalsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -32424,9 +32929,9 @@ export type AutomationsGetApprovalData = {
 };
 export type AutomationsGetApprovalErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -32481,9 +32986,9 @@ export type AutomationsApproveRequestData = {
 };
 export type AutomationsApproveRequestErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -32500,6 +33005,10 @@ export type AutomationsApproveRequestErrors = {
      * This automation approval request was already approved, rejected, or expired. | This automation approval request has expired and can no longer be approved.
      */
     409: AutomationApprovalAlreadyDecided | AutomationApprovalExpired;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -32542,9 +33051,9 @@ export type AutomationsRejectRequestData = {
 };
 export type AutomationsRejectRequestErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -32561,6 +33070,10 @@ export type AutomationsRejectRequestErrors = {
      * This automation approval request was already approved, rejected, or expired.
      */
     409: AutomationApprovalAlreadyDecided;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -32606,9 +33119,9 @@ export type SequencesListData = {
 };
 export type SequencesListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -32660,9 +33173,9 @@ export type SequencesCreateData = {
 };
 export type SequencesCreateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -32679,6 +33192,10 @@ export type SequencesCreateErrors = {
      * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The drip sequence specification failed static validation: `violations` lists each broken rule.
      */
@@ -32724,9 +33241,9 @@ export type SequencesRemoveData = {
 };
 export type SequencesRemoveErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -32776,9 +33293,9 @@ export type SequencesGetData = {
 };
 export type SequencesGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -32836,9 +33353,9 @@ export type SequencesUpdateData = {
 };
 export type SequencesUpdateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -32855,6 +33372,10 @@ export type SequencesUpdateErrors = {
      * The `If-Match` version does not match the automation's current version (`actual`): read the latest version and retry.
      */
     412: VersionConflict;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The drip sequence specification failed static validation: `violations` lists each broken rule.
      */
@@ -32900,9 +33421,9 @@ export type SequencesActivateData = {
 };
 export type SequencesActivateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -32956,9 +33477,9 @@ export type SequencesPauseData = {
 };
 export type SequencesPauseErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -33012,9 +33533,9 @@ export type SequencesEnrollData = {
 };
 export type SequencesEnrollErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -33031,6 +33552,10 @@ export type SequencesEnrollErrors = {
      * Contacts can only be enrolled while the drip sequence is active.
      */
     409: SequenceNotActive;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -33073,9 +33598,9 @@ export type SequencesUnenrollData = {
 };
 export type SequencesUnenrollErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -33135,9 +33660,9 @@ export type SequencesListEnrollmentsData = {
 };
 export type SequencesListEnrollmentsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -33196,9 +33721,9 @@ export type WorkflowsListData = {
 };
 export type WorkflowsListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -33250,9 +33775,9 @@ export type WorkflowsCreateData = {
 };
 export type WorkflowsCreateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -33269,6 +33794,10 @@ export type WorkflowsCreateErrors = {
      * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The chat workflow graph failed static validation: `violations` lists each broken structural or platform rule.
      */
@@ -33314,9 +33843,9 @@ export type WorkflowsRemoveData = {
 };
 export type WorkflowsRemoveErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -33366,9 +33895,9 @@ export type WorkflowsGetData = {
 };
 export type WorkflowsGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -33426,9 +33955,9 @@ export type WorkflowsUpdateData = {
 };
 export type WorkflowsUpdateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -33449,6 +33978,10 @@ export type WorkflowsUpdateErrors = {
      * The `If-Match` version does not match the automation's current version (`actual`): read the latest version and retry.
      */
     412: VersionConflict;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The chat workflow graph failed static validation: `violations` lists each broken structural or platform rule.
      */
@@ -33494,9 +34027,9 @@ export type WorkflowsActivateData = {
 };
 export type WorkflowsActivateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -33554,9 +34087,9 @@ export type WorkflowsPauseData = {
 };
 export type WorkflowsPauseErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -33610,9 +34143,9 @@ export type WorkflowsDuplicateData = {
 };
 export type WorkflowsDuplicateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -33629,6 +34162,10 @@ export type WorkflowsDuplicateErrors = {
      * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -33666,9 +34203,9 @@ export type WorkflowsListVersionsData = {
 };
 export type WorkflowsListVersionsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -33719,9 +34256,9 @@ export type WorkflowsGetVersionData = {
 };
 export type WorkflowsGetVersionErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -33776,9 +34313,9 @@ export type WorkflowsRestoreVersionData = {
 };
 export type WorkflowsRestoreVersionErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -33841,9 +34378,9 @@ export type WorkflowsListExecutionsData = {
 };
 export type WorkflowsListExecutionsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -33897,9 +34434,9 @@ export type WorkflowsRunTestData = {
 };
 export type WorkflowsRunTestErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -33912,6 +34449,10 @@ export type WorkflowsRunTestErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No chat workflow of the workspace has this id.
      */
     404: WorkspaceNotFound | WorkflowNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -33953,9 +34494,9 @@ export type WorkflowsTriggerData = {
 };
 export type WorkflowsTriggerErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -33968,6 +34509,10 @@ export type WorkflowsTriggerErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No chat workflow of the workspace has this id.
      */
     404: WorkspaceNotFound | WorkflowNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -34006,9 +34551,9 @@ export type WorkflowsListExecutionEventsData = {
 };
 export type WorkflowsListExecutionEventsErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -34068,9 +34613,9 @@ export type AdRulesListData = {
 };
 export type AdRulesListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -34122,9 +34667,9 @@ export type AdRulesCreateData = {
 };
 export type AdRulesCreateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -34141,6 +34686,10 @@ export type AdRulesCreateErrors = {
      * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The automated ad rule configuration failed validation.
      */
@@ -34191,9 +34740,9 @@ export type AdRulesListActivityData = {
 };
 export type AdRulesListActivityErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -34247,9 +34796,9 @@ export type AdRulesUndoActivityData = {
 };
 export type AdRulesUndoActivityErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -34307,9 +34856,9 @@ export type AdRulesRemoveData = {
 };
 export type AdRulesRemoveErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -34359,9 +34908,9 @@ export type AdRulesGetData = {
 };
 export type AdRulesGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -34419,9 +34968,9 @@ export type AdRulesUpdateData = {
 };
 export type AdRulesUpdateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -34438,6 +34987,10 @@ export type AdRulesUpdateErrors = {
      * The `If-Match` version does not match the automation's current version (`actual`): read the latest version and retry.
      */
     412: VersionConflict;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The automated ad rule configuration failed validation.
      */
@@ -34483,9 +35036,9 @@ export type AdRulesActivateData = {
 };
 export type AdRulesActivateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -34539,9 +35092,9 @@ export type AdRulesPauseData = {
 };
 export type AdRulesPauseErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -34594,9 +35147,9 @@ export type AuditLogsListData = {
 };
 export type AuditLogsListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -34644,9 +35197,9 @@ export type WebhooksEventTypesData = {
 };
 export type WebhooksEventTypesErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -34703,9 +35256,9 @@ export type WebhooksListData = {
 };
 export type WebhooksListErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidCursor | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -34757,9 +35310,9 @@ export type WebhooksCreateData = {
 };
 export type WebhooksCreateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -34776,6 +35329,10 @@ export type WebhooksCreateErrors = {
      * The workspace keeps as many of these as it may (`maximum`): remove one first. | A webhook endpoint was created under this `Idempotency-Key` already (`webhookId`), and nothing was made. Its secret was shown in that first answer only: read the endpoint, and rotate its secret if that answer was lost. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
      */
     409: LimitReached | WebhookAlreadyCreated | IdempotencyKeyReused;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The address must be an HTTPS URL on the default port, without credentials, of 2,048 characters at most: `problem` says what is wrong. | Peal does not deliver to this address: it leads inside a private network, does not resolve, or is Peal itself (`reason`). | Up to five headers, each named once with an HTTP token that Peal does not set itself; a header kept with a null value must be one the endpoint has.
      */
@@ -34821,9 +35378,9 @@ export type WebhooksDeleteData = {
 };
 export type WebhooksDeleteErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -34873,9 +35430,9 @@ export type WebhooksGetData = {
 };
 export type WebhooksGetErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -34929,9 +35486,9 @@ export type WebhooksUpdateData = {
 };
 export type WebhooksUpdateErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -34944,6 +35501,10 @@ export type WebhooksUpdateErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No webhook endpoint of the workspace has this id.
      */
     404: WorkspaceNotFound | WebhookNotFound;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
     /**
      * The address must be an HTTPS URL on the default port, without credentials, of 2,048 characters at most: `problem` says what is wrong. | Peal does not deliver to this address: it leads inside a private network, does not resolve, or is Peal itself (`reason`). | Up to five headers, each named once with an HTTP token that Peal does not set itself; a header kept with a null value must be one the endpoint has. | Give every header again with its value, or `headers: []`. Either the address moves to another origin, or a value sent as null couldn't be kept. Nothing was changed.
      */
@@ -34994,9 +35555,9 @@ export type WebhooksTestData = {
 };
 export type WebhooksTestErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
@@ -35054,9 +35615,9 @@ export type WebhooksRotateSecretData = {
 };
 export type WebhooksRotateSecretErrors = {
     /**
-     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
      */
-    400: WorkspaceHeaderRequired | InvalidRequest;
+    400: WorkspaceHeaderRequired | InvalidRequest | BadRequest;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */

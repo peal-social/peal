@@ -18,7 +18,19 @@ const envelope = ["code", "message", "requestId"] as const;
 const schemaRef = (name: string) => `#/components/schemas/${name}`;
 
 /** The general errors any operation may answer, whatever it declares. */
-const serverErrors = generalErrors.filter(({ status }) => status === 500 || status === 503);
+const answeredEverywhere = generalErrors.filter(({ status }) => [400, 500, 503].includes(status));
+/** The general errors an operation that takes a body may answer besides. */
+const answeredWithBody = generalErrors.filter(({ status }) => status === 413);
+type GeneralError = (typeof generalErrors)[number];
+
+/**
+ * A 503 can come from the edge or from a restart, before the server writes
+ * anything: its body may be no JSON at all, so the document requires none of
+ * its fields.
+ */
+const unenveloped = new Set<string>(["ServiceUnavailable"]);
+const unenvelopedNote =
+  " It may also come from the edge or from a restart with no JSON body, so none of these fields is certain.";
 
 /** An error schema's tag: its `_tag`'s single value, when it carries the envelope. */
 const errorTagOf = (schema: unknown): string | undefined => {
@@ -55,24 +67,28 @@ const renameReferences = (value: unknown, renames: ReadonlyMap<string, string>):
 };
 
 /** The schema of a general error: the envelope alone, under its tag. */
-const generalErrorSchema = ({ message, tag }: (typeof serverErrors)[number]): JsonObject => ({
+const generalErrorSchema = ({ message, tag }: GeneralError): JsonObject => ({
   type: "object",
-  description: message,
+  description: unenveloped.has(tag) ? `${message}${unenvelopedNote}` : message,
   properties: {
     _tag: { type: "string", enum: [tag] },
     code: { type: "string", enum: [errorCodeOf(tag)] },
     message: { type: "string" },
     requestId: { type: "string" },
   },
-  required: ["_tag", ...envelope],
+  ...(unenveloped.has(tag) ? {} : { required: ["_tag", ...envelope] }),
   additionalProperties: false,
 });
 
-/** Adds the general server errors to an operation's answers, beside any of the same status. */
-const answerServerErrors = (operation: unknown): void => {
+/** Adds the general errors to an operation's answers, beside any of the same status. */
+const answerGeneralErrors = (operation: unknown): void => {
   if (!isRecord(operation) || !isRecord(operation["responses"])) return;
   const responses = operation["responses"];
-  for (const { message, status, tag } of serverErrors) {
+  const general =
+    operation["requestBody"] === undefined
+      ? answeredEverywhere
+      : [...answeredEverywhere, ...answeredWithBody];
+  for (const { message, status, tag } of general) {
     const ref = { $ref: schemaRef(tag) };
     const existing = responses[String(status)];
     const content = isRecord(existing) ? existing["content"] : undefined;
@@ -99,9 +115,11 @@ const answerServerErrors = (operation: unknown): void => {
  * States the error envelope as the server sends it, in the generated
  * OpenAPI document: every error schema is named after its tag, requires
  * `_tag`, `code`, `message` and `requestId`, and gives `code` as its
- * literal; every operation answers the general `InternalError` (500) and
- * `ServiceUnavailable` (503). A tag that would collide with another schema
- * keeps its name, and the contract's test fails.
+ * literal; every operation answers the general `BadRequest` (400),
+ * `InternalError` (500) and `ServiceUnavailable` (503), and one that takes
+ * a body `PayloadTooLarge` (413). A 503 requires no field, since it may come
+ * without a body. A tag that would collide with another schema keeps its
+ * name, and the contract's test fails.
  */
 export const applyErrorEnvelope = <S extends Record<string, unknown>>(spec: S): S => {
   const components = spec["components"];
@@ -121,7 +139,7 @@ export const applyErrorEnvelope = <S extends Record<string, unknown>>(spec: S): 
     if (renamed) renames.set(schemaRef(name), schemaRef(tag));
     rebuilt[renamed ? tag : name] = schema;
   }
-  for (const general of serverErrors) {
+  for (const general of [...answeredEverywhere, ...answeredWithBody]) {
     if (!(general.tag in rebuilt)) rebuilt[general.tag] = generalErrorSchema(general);
   }
   components["schemas"] = rebuilt;
@@ -133,7 +151,7 @@ export const applyErrorEnvelope = <S extends Record<string, unknown>>(spec: S): 
   if (isRecord(paths)) {
     for (const pathItem of Object.values(paths)) {
       if (!isRecord(pathItem)) continue;
-      for (const method of httpMethods) answerServerErrors(pathItem[method]);
+      for (const method of httpMethods) answerGeneralErrors(pathItem[method]);
     }
   }
   return spec;
