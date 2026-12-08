@@ -6,6 +6,35 @@ What changed in each release of Peal's TypeScript SDK, published on npm as
 `bun scripts/release.ts version peal-sdk <patch|minor|major>` starts an
 entry; the package's guide says how a release goes.
 
+## 1.0.2
+
+This release changes how every call is written. Code on 1.0.1 has to be
+updated before it compiles.
+
+- `createPeal` now returns one client with a method per operation, grouped
+  like the API: `peal.posts.create(...)`, `peal.media.get(...)`,
+  `peal.socialAccounts.list(...)`. The flat functions (`postsCreate`,
+  `mediaCreate`, `socialAccountsList`…) are gone.
+- Error types are named after the error (`RateLimited`, `InvalidRequest`),
+  without the `Encoded` suffix. Each has a literal `code`, a `message` and a
+  `requestId`. Every operation also types the `400`, `500` and `503` it can
+  answer, and `413` where it takes a body.
+- A target's `options` is typed per platform. Set `platform` beside the
+  options (`{ platform: "youtube", title: "..." }`) and TypeScript checks
+  the rest.
+- New `paginate`, which reads any list page after page.
+- New `verifyWebhook`, which checks a delivery's signature and timestamp and
+  returns the event, with `WebhookEventName` for the event types and
+  `WebhookEvent` for a delivery's body. It runs wherever the Web Crypto API
+  does.
+- A request that changes something and has no `idempotency-key` gets a
+  random one. A bulk import does not: its `importKey` stays its only key.
+- `createPeal` takes default `headers`.
+- A list that needs one item at least, such as a webhook's `eventTypes`, is
+  typed as an array. It was typed as exactly two items.
+- Covers every operation added to the API since 1.0.1: webhooks, ads,
+  inbox, analytics, queues, feeds, automations, approvals and templates.
+
 ## 1.0.1
 
 - Published as `@peal-social/sdk`, in Peal's npm organisation: install
