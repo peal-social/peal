@@ -106,7 +106,7 @@ const snakeCase = (tag: string): string =>
     .toLowerCase();
 
 // The codes the API answers: each declared error's, and the general ones
-// of the contract's catalogue.
+// the contract lists (`ErrorCodes.ts`) or falls back to (`ErrorCatalogue.ts`).
 const errorCodes = (): ReadonlySet<string> => {
   const document = JSON.stringify(JSON.parse(read(openApiFile)));
 
@@ -116,11 +116,13 @@ const errorCodes = (): ReadonlySet<string> => {
     ),
   ].map((match) => match.groups?.["tag"] ?? "");
 
-  const general = [
-    ...read(
-      path.join(packages, "peal-contract", "src", "ErrorCatalogue.ts")
-    ).matchAll(/tag: "(?<tag>[A-Z]\w+)"/gu),
-  ].map((match) => match.groups?.["tag"] ?? "");
+  const general = ["ErrorCodes.ts", "ErrorCatalogue.ts"].flatMap((file) =>
+    [
+      ...read(path.join(packages, "peal-contract", "src", file)).matchAll(
+        /tag: "(?<tag>[A-Z]\w+)"/gu
+      ),
+    ].map((match) => match.groups?.["tag"] ?? "")
+  );
 
   return new Set([...declared, ...general].map(snakeCase));
 };

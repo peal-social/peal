@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "@effect/vitest";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { errorCatalogue, errorCodeOf } from "../src/ErrorCatalogue.ts";
+import { errorCatalogue } from "../src/ErrorCatalogue.ts";
+import { errorCodeOf } from "../src/ErrorCodes.ts";
 import { isRefusedPath } from "../src/PathSpelling.ts";
 import { PublicApi } from "../src/PublicApi.ts";
 
