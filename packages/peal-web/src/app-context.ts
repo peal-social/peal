@@ -18,6 +18,8 @@ import { keepSignedOutNoticeEffect, SignedOutNoticeSchema } from "#auth/signed-o
 import { markLeaving, tabPerson } from "#auth/tab-person.ts";
 import { BrowserStorageCommandsLayer } from "#browser/storage-commands.ts";
 import { BrowserStorage } from "#browser/storage.ts";
+import { measurementOf, webMeasurementConfig } from "#measurement/settings.ts";
+import { tellTabsEffect } from "#measurement/tabs.ts";
 import type { Locale } from "#routes.ts";
 
 export { SessionLoadError } from "#api/session-load-error.ts";
@@ -36,8 +38,17 @@ export const SessionUserSchema = Schema.Struct({
 
 export type SessionUser = typeof SessionUserSchema.Type;
 
+export const MeasurementSettingsSchema = Schema.Struct({
+  consent: Schema.Literals(["granted", "refused", "undecided"]),
+  decidedAt: Schema.NullOr(Schema.String),
+  environment: Schema.String,
+  excludedWorkspaceIds: Schema.Array(Schema.String),
+  token: Schema.String,
+});
+
 export const SessionStateSchema = Schema.Struct({
   hasPassword: Schema.Boolean,
+  measurement: MeasurementSettingsSchema.pipe(Schema.NullOr, Schema.optionalKey),
   origin: Schema.String,
   user: Schema.NullOr(SessionUserSchema),
 });
@@ -65,6 +76,10 @@ const RawSessionSchema = Schema.Struct({
 
 const RawMeSchema = Schema.Struct({
   hasPassword: Schema.optionalKey(Schema.Boolean),
+  measurement: Schema.Struct({
+    choice: Schema.Literals(["granted", "refused"]),
+    decidedAt: Schema.String,
+  }).pipe(Schema.NullOr, Schema.optionalKey),
 });
 
 const decodeRawSession = Schema.decodeUnknownOption(RawSessionSchema);
@@ -181,24 +196,37 @@ export class CurrentSessionQuery extends Query.Service<CurrentSessionQuery>()(
 
         const meReq = withOptionalCookie(HttpClientRequest.get(`${base}/api/me`), cookie);
 
-        const hasPassword = yield* client.execute(meReq).pipe(
+        const meInfo = yield* client.execute(meReq).pipe(
           Effect.flatMap((res) =>
             res.status >= 200 && res.status < 300
               ? res.json.pipe(
                   Effect.map((body) =>
                     Option.match(decodeRawMe(body), {
-                      onNone: () => true,
-                      onSome: (me) => me.hasPassword ?? true,
+                      onNone: () => ({ hasPassword: true, choice: null }),
+                      onSome: (me) => ({
+                        choice: me.measurement ?? null,
+                        hasPassword: me.hasPassword ?? true,
+                      }),
                     }),
                   ),
-                  Effect.orElseSucceed(() => true),
+                  Effect.orElseSucceed(() => ({ choice: null, hasPassword: true })),
                 )
-              : Effect.succeed(true),
+              : Effect.succeed({ choice: null, hasPassword: true }),
           ),
-          Effect.orElseSucceed(() => true),
+          Effect.orElseSucceed(() => ({ choice: null, hasPassword: true })),
         );
 
-        return { hasPassword, origin, user };
+        const webConfig = isServer
+          ? yield* webMeasurementConfig.pipe(Effect.orElseSucceed(() => null))
+          : null;
+
+        const measurement = measurementOf(webConfig, {
+          choice: meInfo.choice,
+          impersonatedBy: user.impersonatedBy,
+          userId: user.id,
+        });
+
+        return { hasPassword: meInfo.hasPassword, measurement, origin, user };
       }).pipe(Effect.provide(FetchHttpClient.layer)),
     ),
   );
@@ -417,12 +445,69 @@ export class CurrentCalendarDayQuery extends Query.Service<CurrentCalendarDayQue
   );
 }
 
+/** Saves the signed-in person's usage-measurement consent (`PUT /api/me/measurement`) and notifies sibling tabs. */
+export class SaveMeasurementChoiceCommand extends Command.Service<SaveMeasurementChoiceCommand>()(
+  "peal/Measurement/SaveChoice",
+  {
+    args: Schema.Struct({
+      choice: Schema.Literals(["granted", "refused"]),
+    }),
+    success: Schema.Struct({
+      choice: Schema.Literals(["granted", "refused"]),
+      decidedAt: Schema.String,
+      ok: Schema.Boolean,
+    }),
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* layer() {
+      const client = yield* HttpClient.HttpClient;
+      const storage = yield* BrowserStorage;
+
+      return ({ choice }) =>
+        Effect.gen(function* saveChoice() {
+          const req = HttpClientRequest.put("/api/me/measurement").pipe(
+            HttpClientRequest.bodyJsonUnsafe({ choice }),
+          );
+          const res = yield* client
+            .execute(req)
+            .pipe(
+              Effect.provideService(FetchHttpClient.RequestInit, { credentials: "same-origin" }),
+              Effect.option,
+            );
+          const now = yield* DateTime.now;
+          const fallbackAt = DateTime.formatIso(now);
+
+          if (Option.isNone(res) || res.value.status < 200 || res.value.status >= 300) {
+            return { choice, decidedAt: fallbackAt, ok: false };
+          }
+
+          const body: unknown = yield* res.value.json.pipe(Effect.orElseSucceed(() => null));
+          const parsed = Schema.decodeUnknownOption(Schema.Struct({ decidedAt: Schema.String }))(
+            body,
+          );
+          const decidedAt = Option.match(parsed, {
+            onNone: () => fallbackAt,
+            onSome: (row) => row.decidedAt,
+          });
+
+          yield* tellTabsEffect({ consent: choice, decidedAt, kind: "chosen" }).pipe(
+            Effect.provideService(BrowserStorage, storage),
+          );
+
+          return { choice, decidedAt, ok: true };
+        });
+    }),
+  );
+}
+
 export const AppRuntimeServicesLayer = Layer.mergeAll(
   AuthCommandsLayer,
   BrowserStorageCommandsLayer,
   CurrentCalendarDayQuery.layer,
   CurrentSessionQuery.layer,
   DownloadExportCommand.layer,
+  SaveMeasurementChoiceCommand.layer,
   SignInSettingsQuery.layer,
   SignOutCommand.layer,
   StaffHttpQueriesLayer,

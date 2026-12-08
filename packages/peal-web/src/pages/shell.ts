@@ -49,6 +49,7 @@ import { goKeys } from "#shell/keys.ts";
 import { crumbHrefOf, navigationOf } from "#shell/navigation.ts";
 import type { Navigation, Page } from "#shell/navigation.ts";
 import { pageLabelOf } from "#shell/workspace-commands.ts";
+import { PealSupport } from "#ui/widgets.ts";
 
 export { pealMark } from "peal-ui/effect/peal-mark";
 
@@ -202,9 +203,11 @@ export interface WorkspaceFrameOptions<Msg, R = never> {
   readonly onOpenShortcuts?: Msg;
   readonly onStopImpersonating?: Msg;
   readonly stoppingImpersonation?: boolean;
+  readonly supportUnread?: number;
   readonly theme?: ThemePreference;
   readonly onChangeTheme?: (preference: ThemePreference) => Msg;
   readonly actions?: View.Content<Msg, R>;
+  readonly notice?: View.Input<Msg, R>;
   readonly overlays?: View.Input<Msg, R>;
   readonly pageTitleOverride?: string;
 }
@@ -263,6 +266,13 @@ export const workspaceFrame = <Msg, R = never>(
       label: options.tr.t("WorkspaceShell.shortcuts"),
       shortcut: "?",
       value: "action:shortcuts",
+    },
+    {
+      label:
+        (options.supportUnread ?? 0) > 0
+          ? `${options.tr.t("UserMenu.support")} (${String(options.supportUnread)})`
+          : options.tr.t("UserMenu.support"),
+      value: "action:support",
     },
     {
       label: options.tr.t("WorkspaceShell.docs"),
@@ -496,7 +506,7 @@ export const workspaceFrame = <Msg, R = never>(
         }).children(icon(h, Bot, "size-3.5"), options.tr.t("Agent.dock.agent"))
       : undefined;
 
-  const banner =
+  const impersonationBanner =
     options.user.impersonatedBy !== null
       ? h.div
           .attr("role", "status")
@@ -522,6 +532,12 @@ export const workspaceFrame = <Msg, R = never>(
                   : options.tr.t("Impersonation.stop"),
               ),
           )
+      : false;
+
+  const banner =
+    impersonationBanner !== false ||
+    (options.notice !== undefined && options.notice !== false && options.notice !== null)
+      ? h.div.class("flex flex-col").children(impersonationBanner, options.notice)
       : undefined;
 
   const agentFloatingPanel =
@@ -605,7 +621,9 @@ export const workspaceFrame = <Msg, R = never>(
     onCloseMobile: options.onCloseMobileMenu,
     onOpenMobile: options.onOpenMobileMenu,
     onToggleCollapsed: options.onToggleSidebar,
-    overlays: h.div.class("contents").children(agentFloatingPanel, options.overlays),
+    overlays: h.div
+      .class("contents")
+      .children(agentFloatingPanel, PealSupport(h), options.overlays),
     sidebar,
     sidebarBottom,
     title: activeTitle,

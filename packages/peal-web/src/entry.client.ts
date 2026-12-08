@@ -4,17 +4,24 @@ import { Component, Query, Router } from "effect/ui";
 import { BrowserHost, BrowserRouter, HtmlHydrate } from "effect/ui/html";
 import { Toaster } from "effect/ui/kit";
 import { BrowserDomainLayer } from "#api/domain-ui.ts";
-import { AppRuntimeServicesLayer, ShowToastCommand } from "#app-context.ts";
+import {
+  AppRuntimeServicesLayer,
+  registerMeasurementSignOut,
+  ShowToastCommand,
+} from "#app-context.ts";
 import { App } from "#App.ts";
 import { AuthService } from "#auth/service.ts";
 import { ReadRouterHashCommand } from "#browser/router-commands.ts";
 import { BrowserStorage } from "#browser/storage.ts";
+import { mountBrowserTelemetry } from "#measurement/runtime.ts";
 import { AppRoute } from "#routes.ts";
 import { registerTiptapElement, registerTurnstileElement } from "#ui/widgets.ts";
 
 registerTiptapElement();
 
 registerTurnstileElement();
+
+mountBrowserTelemetry(registerMeasurementSignOut);
 
 const Root = Component.provide(
   App,
