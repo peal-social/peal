@@ -4,7 +4,15 @@
 //
 // Usage:
 //   bun scripts/stacks-plan.ts [--only=<stack>] [--stage=<stage>] [--allow-diff] [--dry-run]
-import { existsSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 const repoRoot = path.join(import.meta.dirname, "..");
@@ -166,6 +174,41 @@ const envFor = (target: StackTarget, cwd: string) => {
   return baseEnv;
 };
 
+// The command writes to files, not to pipes this process reads. The alchemy
+// CLI leaves a pipe it inherits unusable when it exits, so a script that runs
+// anything after it (the App's production plan, then the release's dry run)
+// would lose that output and fail on its first write.
+const capture = (
+  cmd: readonly string[],
+  cwd: string,
+  env: Record<string, string | undefined>
+) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "stacks-plan-"));
+  const outPath = path.join(dir, "stdout");
+  const errPath = path.join(dir, "stderr");
+  const out = openSync(outPath, "w");
+  const err = openSync(errPath, "w");
+
+  try {
+    const result = Bun.spawnSync([...cmd], {
+      cwd,
+      env,
+      stderr: err,
+      stdout: out,
+    });
+
+    return {
+      exitCode: result.exitCode,
+      stderr: readFileSync(errPath, "utf-8"),
+      stdout: readFileSync(outPath, "utf-8"),
+    };
+  } finally {
+    closeSync(out);
+    closeSync(err);
+    rmSync(dir, { force: true, recursive: true });
+  }
+};
+
 const runTarget = (target: StackTarget, allowDiff: boolean): string | null => {
   const cwd = path.join(repoRoot, target.dir);
   const label = `${target.name}/${target.stage}`;
@@ -177,15 +220,7 @@ const runTarget = (target: StackTarget, allowDiff: boolean): string | null => {
   const cmd = commandFor(target);
   process.stdout.write(`\n=== Planning ${label} (${target.dir}) ===\n`);
 
-  const result = Bun.spawnSync([...cmd], {
-    cwd,
-    env: envFor(target, cwd),
-    stderr: "pipe",
-    stdout: "pipe",
-  });
-
-  const stdout = result.stdout.toString("utf-8");
-  const stderr = result.stderr.toString("utf-8");
+  const { exitCode, stderr, stdout } = capture(cmd, cwd, envFor(target, cwd));
 
   if (stdout !== "") {
     process.stdout.write(stdout);
@@ -195,8 +230,8 @@ const runTarget = (target: StackTarget, allowDiff: boolean): string | null => {
     process.stderr.write(stderr);
   }
 
-  if (result.exitCode !== 0) {
-    return `${label}: exited with code ${result.exitCode}`;
+  if (exitCode !== 0) {
+    return `${label}: exited with code ${exitCode}`;
   }
 
   if (!allowDiff && hasPlannedChanges(stdout)) {
