@@ -68,19 +68,22 @@ The error's `request` holds your key, so logging the error does not print it, wi
 
 ## Idempotency keys
 
-The client adds a random `idempotency-key` to every POST you send without one. A PUT, a PATCH and a DELETE get none. A bulk import (`peal.posts.bulkImport`) gets none: its body's `importKey` stays its only key, the one you retry under, and the server keeps no idempotency record for it. A key you set yourself is sent unchanged, however the header's name is spelt.
+The client adds a random `idempotency-key` to every POST, PUT and PATCH you send without one. A DELETE gets none. A bulk import (`peal.posts.bulkImport`) gets none: its body's `importKey` stays its only key, the one you retry under, and the server keeps no idempotency record for it. A key you set yourself is sent unchanged, however the header's name is spelt.
 
-To send a call again yourself after the client gave up, send it under the same key: pass your own, or read the one it sent from the result, `result.request.headers.get("idempotency-key")`. With `throwOnError: true`, read it from the error's `request` the same way. The server does not give back the first answer for a repeated key: it runs the operation again, and only operations that read the key, such as creating a post, then apply the change once. See [Idempotency & reliability](https://docs.peal.social/peal-api/conventions/idempotency). Never send an ads create or update again after a time limit or a `503`, under its key or not: list the ad account's campaigns first.
+To send a call again yourself after the client gave up, send it under the same key: pass your own, or read the one it sent from the result, `result.request.headers.get("idempotency-key")`. With `throwOnError: true`, read it from the error's `request` the same way. Within 24 hours of a success, the server gives back the first answer, with the header `Peal-Idempotent-Replay: true`, to the same request from the same caller. After a failure, it runs the request again. See [Idempotency & reliability](https://docs.peal.social/peal-api/conventions/idempotency). Never send an ads write again after a time limit or a `5xx`, under its key or not, before you list the ad account's campaigns.
 
-This has a cost on the server: for each keyed request it reads the body and writes a record of the key, kept 30 days per workspace and operation. Sending `peal.webhooks.create` again under a key that already made an endpoint answers `409 webhook_already_created` by design, since the endpoint's secret is shown only once.
+A server that answers `Peal-Version: 2026-12-08` or later behaves this way, which the client's retries of keyed writes rely on. Against an older server, set `meta: { idempotent: false }` on writes, or `maxRetries: 0`.
+
+This has a cost on the server: for each keyed request it reads the body and keeps the key, with the answer of a success, for 24 hours. Sending `peal.webhooks.create` again under a key that already made an endpoint answers `409 webhook_already_created` by design, since the endpoint's secret is shown only once.
 
 ## Retries and time limits
 
 Each attempt of a call may take 60 seconds, the answer's body included. The client sends a call again by itself in these cases only:
 
 - After a `429` whose `Retry-After` is 60 seconds or less, it waits that long and sends the call again, whatever its method. The rate limiter answers before anything runs.
-- A GET, HEAD, OPTIONS or DELETE is also sent again after a dropped connection or the client's own time limit, while the answer's body comes in too, or after a `408`, `500`, `502`, `503` or `504` answer, after a short wait.
-- A PUT, a POST or a PATCH is never sent again after those, since the server may have acted on it, and some of Peal's PUTs act again when repeated. You get the error. An idempotency key on the call does not change this.
+- A GET, HEAD, OPTIONS or DELETE, and a PUT, POST or PATCH that carries an idempotency key, are also sent again after a dropped connection or the client's own time limit, while the answer's body comes in too, or after a `408`, `500`, `502`, `503` or `504` answer, after a short wait. If the first attempt succeeded, the server gives its answer back; if it failed, the request runs again.
+- A call refused with `409 idempotency_key_in_use`, because the first attempt still runs, is sent again once its `Retry-After` has passed.
+- A few writes are sent once and you get the error: the ones the server runs again rather than give back a first answer, such as `peal.webhooks.create` or `peal.media.create`, and every ads write, since the ad network may have acted on a request that then failed. [Idempotency & reliability](https://docs.peal.social/peal-api/conventions/idempotency#exceptions) lists them.
 
 A call is tried three times at most, and every attempt sends the same body and the same idempotency key. A `429` with no `Retry-After`, or one past a minute, comes back at once.
 
@@ -113,7 +116,7 @@ const { data: broadcast } = await peal.broadcasts.send({
 console.log(broadcast?.status);
 ```
 
-`meta: { idempotent: true }` lets the client send a PUT, a POST or a PATCH again after a dropped connection, a time limit or a `408`, `500`, `502`, `503` or `504` answer. Set it only for an operation you know is harmless to run twice. `meta: { idempotent: false }` stops those retries for a GET, HEAD, OPTIONS or DELETE; a `429` that says when to come back is still waited out. After a call the client sent again, a `404` or a `409` can mean the first attempt went through, such as a DELETE that already deleted the thing: read the resource before acting on the error, and use `debug` to see the earlier attempts. A `PealTimeoutError` means the server may still be working on the request. A signal of your own that fires ends the call with its own reason when it is an `Error`, and otherwise with an `AbortError` whose `cause` is the reason.
+`meta: { idempotent: true }` lets the client send any call again after a dropped connection, a time limit or a `408`, `500`, `502`, `503` or `504` answer, a write sent once included. Set it only for an operation you know is harmless to run twice. `meta: { idempotent: false }` stops those retries for any call; a `429` that says when to come back is still waited out. After a call the client sent again, a `404` or a `409` can mean the first attempt went through, such as a DELETE that already deleted the thing: read the resource before acting on the error, and use `debug` to see the earlier attempts. A `PealTimeoutError` means the server may still be working on the request. A signal of your own that fires ends the call with its own reason when it is an `Error`, and otherwise with an `AbortError` whose `cause` is the reason.
 
 A call given its own `client` skips all of this: retries, the time limit, the hooks, `debug`, the version headers, the path check, the API key, the automatic idempotency key and the error classes. The call is the other client's in every respect. A call given its own `fetch` is sent once, with no time limit and no `debug` log, and a dropped connection reaches you as the error your fetch threw, not a `PealConnectionError`. It still runs the hooks, the key, the version headers and the path check.
 
