@@ -11,8 +11,9 @@ import { Sites } from "./src/Stack.ts";
 
 /**
  * The Sites stack: one stage per environment (`sandbox`, `production`),
- * deploying `peal-site`, `peal-docs`, and `SitePulse` (`/pulse/site/e/`) on
- * Cloudflare Workers with state in Cloudflare's encrypted store.
+ * deploying `peal-site`, `peal-docs`, `peal-blog` (D1 + R2 + KV), and
+ * `SitePulse` (`/pulse/site/e/`) on Cloudflare Workers with state in
+ * Cloudflare's encrypted store.
  */
 export default Sites.make(
   {
