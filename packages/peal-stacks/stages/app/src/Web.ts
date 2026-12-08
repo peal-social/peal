@@ -32,6 +32,44 @@ export const webParked = Effect.gen(function* () {
   return project.tags?.includes("parked") ?? false;
 });
 
+export interface WebMeasurementInputs {
+  readonly webMode: Option.Option<string>;
+  readonly siteMode: Option.Option<string>;
+  readonly key: Option.Option<Redacted.Redacted<string>>;
+  readonly host: Option.Option<string>;
+  readonly environment: Option.Option<string>;
+  readonly excludedIds: Option.Option<string>;
+}
+
+/**
+ * Runtime PostHog measurement and relay settings forwarded to the `Web`
+ * service. Only emitted when `PEAL_POSTHOG_WEB` or `PEAL_POSTHOG_SITE` is
+ * enabled so stages without web measurement stay unchanged.
+ */
+export const webMeasurementEnvironment = (
+  inputs: WebMeasurementInputs,
+): Readonly<Record<string, string | Redacted.Redacted<string>>> => {
+  const webOn = Option.isSome(inputs.webMode) && inputs.webMode.value.trim() === "on";
+  const siteOn = Option.isSome(inputs.siteMode) && inputs.siteMode.value.trim() === "on";
+  if (!webOn && !siteOn) return {};
+  return {
+    ...(webOn ? { PEAL_POSTHOG_WEB: "on" } : {}),
+    ...(siteOn ? { PEAL_POSTHOG_SITE: "on" } : {}),
+    ...(Option.isSome(inputs.key) && Redacted.value(inputs.key.value).trim() !== ""
+      ? { PEAL_POSTHOG_KEY: inputs.key.value }
+      : {}),
+    ...(Option.isSome(inputs.host) && inputs.host.value.trim() !== ""
+      ? { PEAL_POSTHOG_HOST: inputs.host.value.trim() }
+      : {}),
+    ...(Option.isSome(inputs.environment) && inputs.environment.value.trim() !== ""
+      ? { PEAL_POSTHOG_ENVIRONMENT: inputs.environment.value.trim() }
+      : {}),
+    ...(Option.isSome(inputs.excludedIds) && inputs.excludedIds.value.trim() !== ""
+      ? { PEAL_POSTHOG_EXCLUDED_IDS: inputs.excludedIds.value.trim() }
+      : {}),
+  };
+};
+
 /**
  * The web app (`packages/peal-docker/web.Dockerfile`), a Next.js server the
  * tunnel's connector reaches beside the Api, on the Api's edge network,
@@ -61,6 +99,18 @@ export const Web = (after?: Output.Output<unknown>) =>
     const posthogCliKey = yield* Config.option(Config.Redacted("POSTHOG_CLI_API_KEY")).pipe(
       Effect.orDie,
     );
+    const measurementEnv = webMeasurementEnvironment({
+      webMode: yield* Config.option(Config.String("PEAL_POSTHOG_WEB")).pipe(Effect.orDie),
+      siteMode: yield* Config.option(Config.String("PEAL_POSTHOG_SITE")).pipe(Effect.orDie),
+      key: yield* Config.option(Config.Redacted("PEAL_POSTHOG_KEY")).pipe(Effect.orDie),
+      host: yield* Config.option(Config.String("PEAL_POSTHOG_HOST")).pipe(Effect.orDie),
+      environment: yield* Config.option(Config.String("PEAL_POSTHOG_ENVIRONMENT")).pipe(
+        Effect.orDie,
+      ),
+      excludedIds: yield* Config.option(Config.String("PEAL_POSTHOG_EXCLUDED_IDS")).pipe(
+        Effect.orDie,
+      ),
+    });
     const projectId = Option.isSome(posthogProjectId) ? posthogProjectId.value.trim() : "";
     const hasCliKey =
       Option.isSome(posthogCliKey) && Redacted.value(posthogCliKey.value).trim() !== "";
@@ -93,6 +143,7 @@ export const Web = (after?: Output.Output<unknown>) =>
         OTEL_SERVICE_NAME: "peal-web",
         OTEL_SERVICE_VERSION: release,
         ...(exportsTelemetry ? { OTEL_EXPORTER_OTLP_ENDPOINT: collectorUrl } : {}),
+        ...measurementEnv,
         // Its heap, within its share of the server (`Memory.ts`).
         NODE_OPTIONS: nodeMemoryOptions(budget, "web"),
       },
