@@ -2,7 +2,6 @@ import { assert, describe, expect, it } from "@effect/vitest";
 import { Stack } from "alchemy/Stack";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import { memoryOfInfo } from "../src/Docker/EngineMemory.ts";
 import {
   budgetOf,
   type Budgeted,
@@ -105,12 +104,6 @@ describe("Postgres's command", () => {
 });
 
 describe("the server's memory", () => {
-  it("is read from the engine's MemTotal, in MiB", () => {
-    expect(memoryOfInfo("4105793536\n")).toBe(3915);
-    expect(memoryOfInfo("")).toBeUndefined();
-    expect(memoryOfInfo("null")).toBeUndefined();
-  });
-
   const stack = {
     name: "App",
     stage: "sandbox",

@@ -5,15 +5,14 @@ import * as Alchemy from "alchemy";
 import * as Command from "alchemy/Command";
 import * as Output from "alchemy/Output";
 import { Stage } from "alchemy/Stage";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { ServerHost } from "peal-server/Docker/Engine";
-import { engineMemory } from "peal-server/Docker/EngineMemory";
-import { withoutImageSettings } from "peal-server/Docker/ImageSettings";
 import { ServerMemory } from "peal-server/Docker/Memory";
 import { BackupRepository, ServerPlatform } from "peal-server/Docker/Postgres";
-import { kindOf } from "peal-server/Docker/Settings";
+import { kindOf, StageSettingsOverride } from "peal-server/Docker/Settings";
 import { SteadyBuilds } from "peal-server/Docker/SteadyBuild";
 import { Environment } from "peal-stacks-environment/Stack";
 import { Servers } from "peal-stacks-servers/Stack";
@@ -21,7 +20,10 @@ import { telemetrySettings } from "peal-stacks-telemetry/Settings";
 import { Telemetry } from "peal-stacks-telemetry/Stack";
 import { app } from "./src/App.ts";
 import { AxiomIngest } from "./src/Collector.ts";
+import { engineMemory } from "./src/EngineMemory.ts";
+import { withoutImageSettings } from "./src/ImageSettings.ts";
 import { StageSettings } from "./src/Secrets.ts";
+import { serverStageSettings } from "./src/Settings.ts";
 import { App } from "./src/Stack.ts";
 
 // What the deploy writes for an image (Alchemy's bundles of the Api and
@@ -80,15 +82,40 @@ export default App.make(
       return yield* app(undefined).pipe(Effect.provideService(ServerMemory, memory));
     }
     const server = yield* Servers.stage[kind];
+    const stageSettings = serverStageSettings(kind);
     // The server's engine, where the Servers stack says SSH reaches it
     // (read from that stack's state now, the plan's values being needed
     // before the plan: the runners' image carries their heap).
-    const memory = yield* engineMemory(Output.evaluate(server.sshTarget, {}).pipe(Effect.orDie));
+    const memory = yield* engineMemory(
+      Output.evaluate(server.sshTarget, {}).pipe(Effect.orDie),
+    ).pipe(Effect.provideService(StageSettingsOverride, stageSettings));
     const environment = yield* Environment.stage[kind];
+    // Typed media bucket credentials from Environment stack outputs, falling back
+    // behind any operator override already in ConfigProvider.
+    const [r2Endpoint, mediaBucket, mediaAccessKeyId, mediaSecretAccessKey] = yield* Effect.all([
+      Output.evaluate(environment.r2Endpoint, {}).pipe(Effect.orDie),
+      Output.evaluate(environment.media.bucket, {}).pipe(Effect.orDie),
+      Output.evaluate(environment.media.key.accessKeyId, {}).pipe(Effect.orDie),
+      Output.evaluate(environment.media.key.secretAccessKey, {}).pipe(Effect.orDie),
+    ]);
+    const mediaDefaults = ConfigProvider.fromEnv({
+      env: {
+        PEAL_S3_ENDPOINT: r2Endpoint,
+        PEAL_S3_BUCKET: mediaBucket,
+        PEAL_S3_ACCESS_KEY_ID: mediaAccessKeyId,
+        PEAL_S3_SECRET_ACCESS_KEY: Redacted.value(mediaSecretAccessKey),
+        PEAL_S3_REGION: "auto",
+        PEAL_S3_KEY_PREFIX: `app-stack-${kind}/`,
+      },
+    });
+    const currentConfig = yield* ConfigProvider.ConfigProvider;
+    const withMediaDefaults = ConfigProvider.orElse(currentConfig, mediaDefaults);
     // The Telemetry stage of the same kind: its datasets and its ingest token.
     const telemetry = yield* Telemetry.stage[kind];
     const { edgeUrl, datasets } = telemetrySettings[kind];
     return yield* app(environment).pipe(
+      Effect.provideService(ConfigProvider.ConfigProvider, withMediaDefaults),
+      Effect.provideService(StageSettingsOverride, stageSettings),
       Effect.provideService(ServerMemory, memory),
       // The collector sends to the stage's own datasets at Axiom with its
       // token.

@@ -20,7 +20,8 @@
     "@alchemy.run/effect-cluster": "2.0.0-beta.88",
     "alchemy": "2.0.0-beta.88",
     "effect": "4.2.0",
-    "peal-server": "workspace:*"
+    "peal-server": "workspace:*",
+    "peal-stacks-topology": "workspace:*"
   },
   "devDependencies": {
     "@effect/platform-node": "4.2.0",

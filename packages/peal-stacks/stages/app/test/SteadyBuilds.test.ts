@@ -6,7 +6,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterEach, assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { SteadyBuilds, steadyBuildEnvironment } from "../src/Docker/SteadyBuild.ts";
+import { SteadyBuilds, steadyBuildEnvironment } from "peal-server/Docker/SteadyBuild";
 
 // Alchemy's runner pool builds its image with no options Peal writes, so
 // `steadyBuild()` never reached it: each plan rebuilt it with a provenance
@@ -51,7 +51,7 @@ describe("the builds Alchemy runs for a stage", () => {
   );
 
   it("are given with the App stack's providers, which its plan and deploy run under", () => {
-    const stack = readFileSync(join(root, "../peal-stacks/stages/app/alchemy.run.ts"), "utf8");
+    const stack = readFileSync(join(root, "alchemy.run.ts"), "utf8");
     assert.match(stack, /providers: Layer\.mergeAll\((?:[^()]|\([^()]*\))*\bSteadyBuilds\b/u);
   });
 });

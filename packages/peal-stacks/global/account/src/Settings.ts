@@ -3,6 +3,7 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { domains, uptimeHosts } from "peal-stacks-topology";
 
 /**
  * What the Account stack makes, all of it public: the domain, the
@@ -59,10 +60,10 @@ export interface AccountSettings {
  * stack's file; nothing secret belongs here.
  */
 export const accountSettings: AccountSettings = {
-  domain: "peal.social",
-  linkDomain: "peal.link",
+  domain: domains.main,
+  linkDomain: domains.link,
   ownerName: "Maxime",
-  uptime: { hostname: "uptime", statusHostname: "status" },
+  uptime: { hostname: uptimeHosts.monitorLabel, statusHostname: uptimeHosts.statusLabel },
   blueskyDid: "did:plc:jttprfxjasemw7ebuk7g4pp4",
   domainVerifications: {
     google: "google-site-verification=0gyfRTApb84oQ70oMMZwW_NdQOU15S0fvTqQ8Xl0pOs",

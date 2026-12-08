@@ -1,3 +1,5 @@
+import { domains, environments, hostOf as resolveHost } from "peal-stacks-topology";
+
 /** The two environments, each a stage of the Environment stack. */
 export const environmentStages = ["sandbox", "production"] as const;
 export type EnvironmentStage = (typeof environmentStages)[number];
@@ -124,17 +126,17 @@ const edge: Origins = {
 export const environmentSettings: Readonly<Record<EnvironmentStage, EnvironmentSettings>> = {
   sandbox: {
     environment: "sandbox",
-    domain: "peal.social",
+    domain: domains.main,
     hostnames: {
-      app: "sandbox",
-      site: "sandbox-site",
-      docs: "sandbox-docs",
-      ssh: "sandbox-ssh",
+      app: environments.sandbox.labels.app,
+      site: environments.sandbox.labels.site,
+      docs: environments.sandbox.labels.docs,
+      ssh: environments.sandbox.labels.ssh,
     },
     retiredHostnames: {},
-    shortLinkHost: "sandbox.peal.link",
-    behindAccess: true,
-    accessTeam: "winter-resonance-b4ec",
+    shortLinkHost: environments.sandbox.hosts.shortLinks,
+    behindAccess: environments.sandbox.behindAccess,
+    accessTeam: domains.accessTeam,
     blog: true,
     siteMeasurement: false,
     docsServer: false,
@@ -144,22 +146,22 @@ export const environmentSettings: Readonly<Record<EnvironmentStage, EnvironmentS
     // Hetzner's firewall (the Servers stack's guide).
     sshTunnel: "serving",
     backupCopy: false,
-    cliHost: undefined,
+    cliHost: environments.sandbox.labels.cli,
     origins: edge,
   },
   production: {
     environment: "production",
-    domain: "peal.social",
+    domain: domains.main,
     hostnames: {
-      app: "app",
-      site: "@",
-      docs: "docs",
-      ssh: "ssh",
+      app: environments.production.labels.app,
+      site: environments.production.labels.site,
+      docs: environments.production.labels.docs,
+      ssh: environments.production.labels.ssh,
     },
     retiredHostnames: {},
-    shortLinkHost: "peal.link",
-    behindAccess: false,
-    accessTeam: "winter-resonance-b4ec",
+    shortLinkHost: environments.production.hosts.shortLinks,
+    behindAccess: environments.production.behindAccess,
+    accessTeam: domains.accessTeam,
     blog: true,
     siteMeasurement: true,
     docsServer: true,
@@ -168,14 +170,14 @@ export const environmentSettings: Readonly<Record<EnvironmentStage, EnvironmentS
     // (packages/peal-stacks/app/CUTOVER.md, "SSH").
     sshTunnel: "serving",
     backupCopy: false,
-    cliHost: "cli",
+    cliHost: environments.production.labels.cli,
     origins: edge,
   },
 };
 
 /** A host name of the environment: `@` is the bare domain. */
 export const hostOf = (settings: Pick<EnvironmentSettings, "domain">, label: string): string =>
-  label === "@" ? settings.domain : `${label}.${settings.domain}`;
+  resolveHost(settings.domain, label);
 
 export const isEnvironmentStage = (stage: string): stage is EnvironmentStage =>
   (environmentStages as ReadonlyArray<string>).includes(stage);

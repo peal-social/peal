@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { fileURLToPath } from "node:url";
 import type { Input } from "alchemy/Input";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -7,9 +6,10 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Stream from "effect/Stream";
 import { ShippedImage } from "peal-server/Docker/ShippedImage";
+import { findRepositoryRoot } from "peal-stacks-topology";
 
 /** The repository's root: the images of `packages/peal-docker` build from it (`.dockerignore` there). */
-export const repositoryRoot = fileURLToPath(new URL("../../../../../", import.meta.url));
+export const repositoryRoot = findRepositoryRoot();
 
 /** What every build from the root reads besides its Dockerfile's `COPY` lines: which files the context leaves out. */
 const contextFiles = [".dockerignore"];

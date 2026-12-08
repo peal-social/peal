@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { Stack } from "alchemy/Stack";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { publicUrlSetting } from "../PublicUrl.ts";
 import { clientAddressHeader } from "./Door.ts";
@@ -323,8 +324,20 @@ export const settingsOf = (
  */
 export const behindEdge = (settings: AppSettings): boolean => settings.tunnel || settings.proxy;
 
+/**
+ * Optional override provided by `peal-stacks-app` so server-stage URLs
+ * come from `peal-stacks-topology` without creating a reverse dependency
+ * from `peal-server` to `peal-stacks-*`.
+ */
+export const StageSettingsOverride = Context.Reference<AppSettings | undefined>(
+  "peal/Docker/StageSettingsOverride",
+  { defaultValue: () => undefined },
+);
+
 /** The current stage's settings. */
 export const Settings = Effect.gen(function* () {
+  const override = yield* StageSettingsOverride;
+  if (override !== undefined) return override;
   const stack = yield* Stack;
   return settingsOf(stack.stage);
 });
