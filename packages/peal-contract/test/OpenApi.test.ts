@@ -252,21 +252,33 @@ describe("the document's writes a client does not send again", () => {
     }
   });
 
-  it("marks, or lists as kept once by the key, every write that may answer a platform's or an ad network's failure", () => {
+  it("marks, or lists as safe to send again, every write that may answer a platform's or an ad network's failure", () => {
     // A write that declares one of these errors calls a platform or an ad
-    // network inside the request. It is sent once (x-peal-resend, or
-    // x-peal-replay, which the SDK sends once too), unless the id its call
-    // sends to the platform comes from the Idempotency-Key: those go below,
-    // each with the reason, checked in its handler. None does today. A
-    // platform write that declares none of these errors (the inbox's, whose
-    // platform failures answer 500) is not seen here: the list above names
-    // those.
+    // network inside the request (the inbox's refusals answer
+    // MessagesUnavailable or LabelUnavailable). It is sent once
+    // (x-peal-resend, or x-peal-replay, which the SDK sends once too), unless
+    // sending it again does no harm: its effect goes through a command id from
+    // the Idempotency-Key, or its platform call sets the same state again.
+    // Those go below, each with the reason, checked in its handler.
     const platformFailures = [
       "/PlatformUnreachable",
       "/PlatformRateLimited",
       "/AdNetworkUnavailable",
+      "/MessagesUnavailable",
+      "/LabelUnavailable",
     ];
-    const keptOnceByTheKey: Readonly<Record<string, string>> = {};
+    const safeToSendAgain: Readonly<Record<string, string>> = {
+      "PUT /api/v1/social-accounts/{socialAccountId}/messages":
+        "a command id from the key, and it sets the same on or off state again",
+      "POST /api/v1/inbox/conversations":
+        "the platform opens the same conversation again, and the message goes through a command id from the key",
+      "POST /api/v1/inbox/conversations/{conversationId}/typing":
+        "it sets the same typing indicator again",
+      "POST /api/v1/inbox/conversations/{conversationId}/messages":
+        "the message goes through a command id from the key",
+      "POST /api/v1/inbox/conversations/{conversationId}/labels":
+        "it assigns the same label to the conversation again",
+    };
     const seen = new Set<string>();
     for (const { path, method, operation } of writes) {
       const responses = JSON.stringify(operation.responses);
@@ -274,10 +286,10 @@ describe("the document's writes a client does not send again", () => {
       const marked =
         Reflect.get(operation, resendExtension) === "never" ||
         Reflect.get(operation, replayExtension) !== undefined;
-      expect(marked !== where(method, path) in keptOnceByTheKey, where(method, path)).toBe(true);
+      expect(marked !== where(method, path) in safeToSendAgain, where(method, path)).toBe(true);
       seen.add(where(method, path));
     }
-    for (const listed of Object.keys(keptOnceByTheKey)) expect([...seen], listed).toContain(listed);
+    for (const listed of Object.keys(safeToSendAgain)) expect([...seen], listed).toContain(listed);
   });
 
   it("marks, beside those and the ads groups, the writes that publish or start something outside Peal, and nothing else", () => {
