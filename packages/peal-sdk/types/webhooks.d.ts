@@ -33,8 +33,12 @@ export interface WebhookEvent {
         readonly [field: string]: JsonValue;
     };
 }
+/** Headers read by name: a `Headers` of any implementation, a fetch polyfill's among them. */
+export interface HeadersReadByName {
+    readonly get: (name: string) => string | null;
+}
 /** A request's headers: a `Headers`, or a record such as Node's `IncomingHttpHeaders`. */
-export type WebhookHeaders = Headers | Readonly<Record<string, string | readonly string[] | undefined>>;
+export type WebhookHeaders = Headers | HeadersReadByName | Readonly<Record<string, string | readonly string[] | undefined>>;
 export interface VerifyWebhookOptions {
     /** The endpoint's signing secret, `whsec_` and the base64 of its key. The prefix may be left out. */
     readonly secret: string;
