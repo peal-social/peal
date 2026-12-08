@@ -38,7 +38,7 @@ export interface UploadMediaOptions {
   readonly altText?: string;
   /** Called after each request to the bucket succeeds. A file of 16 MiB or less reports once. */
   readonly onProgress?: (progress: UploadProgress) => void;
-  /** Cancels the upload. The media is deleted if completion was not sent yet. */
+  /** Cancels the upload. The SDK asks to delete the media if completion was not sent yet. */
   readonly signal?: AbortSignal;
   /** The fetch that sends the bytes to the bucket (default: the global one). It never sees your API key. */
   readonly fetch?: typeof globalThis.fetch;
@@ -97,16 +97,23 @@ interface Part {
 /** A slice of the file, as a fetch body: nothing is copied. */
 type Slicer = (start: number, end: number) => Blob | Uint8Array<ArrayBuffer>;
 
-/** Whether a view's memory is an `ArrayBuffer`, which a fetch can send, and not shared memory. */
+/**
+ * Whether a view's memory is an `ArrayBuffer`, which a fetch can send, and
+ * not shared memory. The tag is read, so a buffer made in another realm
+ * (a `vm` context, an iframe) counts too.
+ */
 const isOverArrayBuffer = (view: Uint8Array): view is Uint8Array<ArrayBuffer> =>
-  view.buffer instanceof ArrayBuffer;
+  Object.prototype.toString.call(view.buffer) !== "[object SharedArrayBuffer]";
 
 const slicerOf = (file: UploadMediaSource): Slicer => {
   if (file instanceof Blob) {
     return (start, end) => file.slice(start, end);
   }
 
-  const view = file instanceof ArrayBuffer ? new Uint8Array(file) : file;
+  // `isView` and the `Uint8Array` constructor see bytes of any realm.
+  const view = ArrayBuffer.isView(file)
+    ? new Uint8Array(file.buffer, file.byteOffset, file.byteLength)
+    : new Uint8Array(file);
 
   if (!isOverArrayBuffer(view)) {
     throw new TypeError(
@@ -438,14 +445,14 @@ interface PlanAsker {
   readonly mediaId: string;
   readonly size: number;
   readonly signal: AbortSignal;
-  /** Whether a request of ours was stored already. */
-  readonly anyStored: () => boolean;
+  /** Whether every byte of the file was stored already. */
+  readonly allStored: () => boolean;
 }
 
 /**
  * Asks `media.upload` for the plan, again while the parts are not open
- * (`asks` times at most). An empty plan after a request of ours was
- * stored means nothing is left to send.
+ * (`asks` times at most). An empty plan once every byte was stored means
+ * nothing is left to send.
  */
 const askPlan = async (
   asker: PlanAsker,
@@ -467,7 +474,7 @@ const askPlan = async (
   const notOpen =
     data?.requests.length === 0 || error?.code === "parts_not_open";
 
-  if (notOpen && data !== undefined && asker.anyStored()) {
+  if (notOpen && data !== undefined && asker.allStored()) {
     return undefined;
   }
 
@@ -528,7 +535,7 @@ const sendBytes = async (
   let sentBytes = 0;
 
   const freshPlan = sharedAsks({
-    anyStored: () => sentBytes > 0,
+    allStored: () => sentBytes === size,
     mediaId,
     options,
     seams,
@@ -561,8 +568,8 @@ const sendBytes = async (
   await sendParts(transfer, parts, stop);
 };
 
-/** Deletes the media after a failure: once, within a short limit, its outcome ignored. */
-const cleanUp = async (
+/** Sends the delete once and ignores its outcome. */
+const deleteOnce = async (
   options: UploadMediaOptions,
   seams: UploadSeams,
   mediaId: string
@@ -574,6 +581,32 @@ const cleanUp = async (
     });
   } catch {
     // Best effort: a pending file expires at the end of its window anyway.
+  }
+};
+
+/**
+ * Asks once to delete the media after a failure, its outcome ignored. The
+ * limit holds whatever the client does first, such as a slow key function.
+ */
+const cleanUp = async (
+  options: UploadMediaOptions,
+  seams: UploadSeams,
+  mediaId: string
+): Promise<void> => {
+  const done = new AbortController();
+
+  const bound = async (): Promise<void> => {
+    try {
+      await sleepWithSignal(seams.cleanupTimeoutMs, done.signal);
+    } catch {
+      // The delete ended first.
+    }
+  };
+
+  try {
+    await Promise.race([deleteOnce(options, seams, mediaId), bound()]);
+  } finally {
+    done.abort();
   }
 };
 
@@ -594,11 +627,40 @@ const fromWait = (error: MediaWaitError): UploadMediaError =>
     status: error.status,
   });
 
+/** How long to wait for the file to become ready, and between reads. */
+interface ReadyWait {
+  readonly readyTimeoutMs: number;
+  readonly pollIntervalMs: number;
+}
+
+/** Waits until the file is ready, its failures given as `UploadMediaError`. */
+const waitReady = async (
+  options: UploadMediaOptions,
+  mediaId: string,
+  wait: ReadyWait
+): Promise<Media> => {
+  try {
+    return await waitForMedia({
+      intervalMs: wait.pollIntervalMs,
+      mediaId,
+      peal: options.peal,
+      signal: options.signal,
+      timeoutMs: wait.readyTimeoutMs,
+    });
+  } catch (waitError) {
+    if (waitError instanceof MediaWaitError) {
+      throw fromWait(waitError);
+    }
+
+    throw waitError;
+  }
+};
+
 /** Completes the upload, once, then waits until the file is ready. */
 const completeAndWait = async (
   options: UploadMediaOptions,
   mediaId: string,
-  wait: { readonly readyTimeoutMs: number; readonly pollIntervalMs: number }
+  wait: ReadyWait
 ): Promise<Media> => {
   const { peal, signal } = options;
 
@@ -633,21 +695,7 @@ const completeAndWait = async (
     throw apiErrorOf("Completing the upload", mediaId, completed);
   }
 
-  try {
-    return await waitForMedia({
-      intervalMs: wait.pollIntervalMs,
-      mediaId,
-      peal,
-      signal,
-      timeoutMs: wait.readyTimeoutMs,
-    });
-  } catch (waitError) {
-    if (waitError instanceof MediaWaitError) {
-      throw fromWait(waitError);
-    }
-
-    throw waitError;
-  }
+  return await waitReady(options, mediaId, wait);
 };
 
 /** `uploadMedia`, with the waits, the clock and the time limits replaceable for tests. */
@@ -691,7 +739,13 @@ export const uploadMediaWith =
       signal,
     });
 
+    const pending = created.data?.media.status === "pending";
+
     if (isAborted(signal)) {
+      if (created.data !== undefined && pending) {
+        await cleanUp(options, seams, created.data.media.id);
+      }
+
       throw abortErrorOf(signal);
     }
 
@@ -701,6 +755,12 @@ export const uploadMediaWith =
 
     const mediaId = created.data.media.id;
 
+    // A media no longer pending was made by an earlier call under the same
+    // idempotency key: there is nothing to send, and nothing to delete.
+    if (!pending) {
+      return await waitReady(options, mediaId, wait);
+    }
+
     try {
       await sendBytes(options, seams, {
         mediaId,
@@ -708,6 +768,11 @@ export const uploadMediaWith =
         slice,
         upload: created.data.upload,
       });
+
+      // Aborted after the last request was stored: completion is not sent.
+      if (isAborted(signal)) {
+        throw abortErrorOf(signal);
+      }
     } catch (error) {
       await cleanUp(options, seams, mediaId);
 
@@ -731,9 +796,17 @@ export const uploadMediaWith =
  * carry your key.
  *
  * Throws an `UploadMediaError` whose `code` says what failed. When the
- * signal aborts, it rejects with the signal's reason. On a failure or an
- * abort before completion was sent, the media is deleted; after, it is
- * kept, since the completion may have gone through.
+ * signal aborts, it rejects with the signal's reason when it is an `Error`,
+ * otherwise with an `AbortError` whose `cause` is the reason. On a failure
+ * or an abort before completion was sent, it asks the API once to delete
+ * the media; a pending file it could not delete expires at the end of its
+ * upload window (7 hours) and counts against storage until then. After
+ * completion was sent, the media is kept, since it may have gone through.
+ *
+ * The key needs `media:upload` and `media:read`, and `media:delete` for
+ * that cleanup. Each request to the bucket has 10 minutes, and four go at
+ * once, so a file over 16 MiB needs about 0.5 Mbit/s of upload speed, and
+ * a smaller one about 0.25 Mbit/s.
  */
 export const uploadMedia: (options: UploadMediaOptions) => Promise<Media> =
   uploadMediaWith({});

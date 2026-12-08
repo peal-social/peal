@@ -20,7 +20,7 @@ export interface UploadMediaOptions {
     readonly altText?: string;
     /** Called after each request to the bucket succeeds. A file of 16 MiB or less reports once. */
     readonly onProgress?: (progress: UploadProgress) => void;
-    /** Cancels the upload. The media is deleted if completion was not sent yet. */
+    /** Cancels the upload. The SDK asks to delete the media if completion was not sent yet. */
     readonly signal?: AbortSignal;
     /** The fetch that sends the bytes to the bucket (default: the global one). It never sees your API key. */
     readonly fetch?: typeof globalThis.fetch;
@@ -50,8 +50,16 @@ export declare const uploadMediaWith: (replaced: Partial<UploadSeams>) => (optio
  * carry your key.
  *
  * Throws an `UploadMediaError` whose `code` says what failed. When the
- * signal aborts, it rejects with the signal's reason. On a failure or an
- * abort before completion was sent, the media is deleted; after, it is
- * kept, since the completion may have gone through.
+ * signal aborts, it rejects with the signal's reason when it is an `Error`,
+ * otherwise with an `AbortError` whose `cause` is the reason. On a failure
+ * or an abort before completion was sent, it asks the API once to delete
+ * the media; a pending file it could not delete expires at the end of its
+ * upload window (7 hours) and counts against storage until then. After
+ * completion was sent, the media is kept, since it may have gone through.
+ *
+ * The key needs `media:upload` and `media:read`, and `media:delete` for
+ * that cleanup. Each request to the bucket has 10 minutes, and four go at
+ * once, so a file over 16 MiB needs about 0.5 Mbit/s of upload speed, and
+ * a smaller one about 0.25 Mbit/s.
  */
 export declare const uploadMedia: (options: UploadMediaOptions) => Promise<Media>;

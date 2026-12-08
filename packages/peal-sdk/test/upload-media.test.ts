@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
+import { runInNewContext } from "node:vm";
 
 import { describe, expect, it } from "vitest";
 
@@ -11,6 +12,7 @@ import {
   uploadMedia,
 } from "../src/index.ts";
 import type {
+  ApiKey,
   JsonValue,
   Media,
   Upload,
@@ -154,6 +156,7 @@ interface Script {
   readonly remove?: (request: Request) => Promise<Response>;
   readonly store?: (request: Request) => Promise<Response> | Response;
   readonly peal?: {
+    readonly apiKey?: ApiKey;
     readonly workspace?: string;
     readonly headers?: Record<string, string>;
   };
@@ -164,12 +167,21 @@ interface StoreCall {
   readonly bytes: Uint8Array;
 }
 
+// Like a real fetch, it sends nothing for a request whose signal is
+// already aborted.
 const fetchOf = (
   impl: (request: Request) => Promise<Response>
 ): typeof globalThis.fetch =>
   Object.assign(
-    async (input: RequestInfo | URL, init?: RequestInit) =>
-      await impl(new Request(input, init)),
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+
+      if (request.signal.aborted) {
+        throw abortErrorOf(request.signal);
+      }
+
+      return await impl(request);
+    },
     { preconnect: globalThis.fetch.preconnect }
   );
 
@@ -298,6 +310,15 @@ const busy = () =>
   json(envelope("service_unavailable", "ServiceUnavailable"), 503, {
     "retry-after": "0",
   });
+
+/** A view made in another realm, which `instanceof Uint8Array` does not see. */
+const isForeignView = (value: unknown): value is Uint8Array =>
+  ArrayBuffer.isView(value) && !(value instanceof Uint8Array);
+
+/** An `ArrayBuffer` made in another realm. */
+const isForeignBuffer = (value: unknown): value is ArrayBuffer =>
+  Object.prototype.toString.call(value) === "[object ArrayBuffer]" &&
+  !(value instanceof ArrayBuffer);
 
 const readBuffer = (): Buffer => Buffer.from("synthetic");
 const readView = (): Uint8Array => new Uint8Array(4);
@@ -816,7 +837,7 @@ describe("uploadMedia", () => {
     expect(w.routes()).toContain("DELETE /api/v1/media/:id");
   });
 
-  it("goes on to complete when signing again answers no request after its own parts were stored", async () => {
+  it("gives api_error when signing a part again answers no request, and deletes the media", async () => {
     const w = world({
       create: () =>
         json({
@@ -836,6 +857,106 @@ describe("uploadMedia", () => {
       upload: () => json({ completeBy: null, requests: [] }),
     });
 
+    const error = await failureOf(
+      uploadMediaWith({ sleep: recordedSleeps().sleep })({
+        ...fast,
+        contentType: "image/png",
+        fetch: w.storeFetch,
+        file: bytesOf(10),
+        peal: w.peal,
+      })
+    );
+
+    expect(error.code).toBe("api_error");
+    expect(w.routes()).not.toContain("POST /api/v1/media/:id/complete");
+    expect(w.routes()).toContain("DELETE /api/v1/media/:id");
+  });
+
+  it("gives transfer_failed with its number for a numbered part answered 412", async () => {
+    const w = world({
+      create: () =>
+        json({
+          media: mediaOf({ status: "pending" }),
+          upload: partsPlan([6, 4]),
+        }),
+      store: (request) =>
+        new Response(null, { status: request.url.endsWith("/2") ? 412 : 200 }),
+    });
+
+    const error = await failureOf(
+      uploadMedia({
+        ...fast,
+        contentType: "image/png",
+        fetch: w.storeFetch,
+        file: bytesOf(10),
+        peal: w.peal,
+      })
+    );
+
+    expect(error.code).toBe("transfer_failed");
+    expect(error.partNumber).toBe(2);
+    expect(w.routes()).not.toContain("POST /api/v1/media/:id/complete");
+  });
+
+  it("sends a request the bucket answers 400 once, with no wait", async () => {
+    const w = world({ store: () => new Response(null, { status: 400 }) });
+    const { sleep, waits } = recordedSleeps();
+
+    const error = await failureOf(
+      uploadMediaWith({ sleep })({
+        ...fast,
+        contentType: "image/png",
+        fetch: w.storeFetch,
+        file: bytesOf(10),
+        peal: w.peal,
+      })
+    );
+
+    expect(error.code).toBe("transfer_failed");
+    expect(w.store).toHaveLength(1);
+    expect(waits).toStrictEqual([]);
+  });
+
+  it("asks once to sign again when several parts are refused with 403 at once", async () => {
+    const refusedOnce = new Set<string>();
+
+    const w = world({
+      create: () =>
+        json({
+          media: mediaOf({ status: "pending" }),
+          upload: partsPlan([3, 3, 4]),
+        }),
+      store: (request) => {
+        const first = !refusedOnce.has(request.url);
+        refusedOnce.add(request.url);
+
+        return new Response(null, { status: first ? 403 : 200 });
+      },
+      upload: () => json(partsPlan([3, 3, 4])),
+    });
+
+    await uploadMedia({
+      ...fast,
+      contentType: "image/png",
+      fetch: w.storeFetch,
+      file: bytesOf(10),
+      peal: w.peal,
+    });
+
+    expect(
+      w.routes().filter((route) => route.endsWith("/upload"))
+    ).toHaveLength(1);
+  });
+
+  it("returns a media the create answered as no longer pending, sending nothing and deleting nothing", async () => {
+    const w = world({
+      create: () =>
+        json({
+          media: mediaOf({ status: "ready" }),
+          upload: { completeBy: null, requests: [] },
+        }),
+    });
+
     const media = await uploadMedia({
       ...fast,
       contentType: "image/png",
@@ -845,8 +966,121 @@ describe("uploadMedia", () => {
     });
 
     expect(media.status).toBe("ready");
-    expect(w.routes()).toContain("POST /api/v1/media/:id/complete");
-    expect(w.routes()).not.toContain("DELETE /api/v1/media/:id");
+    expect(w.store).toHaveLength(0);
+    expect(w.routes()).toStrictEqual([
+      "POST /api/v1/media",
+      "GET /api/v1/media/:id",
+    ]);
+  });
+
+  it("deletes the media when the signal aborts as the create answers", async () => {
+    const controller = new AbortController();
+    const reason = new Error("synthetic abort");
+
+    const w = world({
+      create: () => {
+        controller.abort(reason);
+
+        return json({
+          media: mediaOf({ status: "pending" }),
+          upload: singlePlan(10),
+        });
+      },
+    });
+
+    await expect(
+      uploadMedia({
+        ...fast,
+        contentType: "image/png",
+        fetch: w.storeFetch,
+        file: bytesOf(10),
+        peal: w.peal,
+        signal: controller.signal,
+      })
+    ).rejects.toBe(reason);
+
+    expect(w.store).toHaveLength(0);
+    expect(w.routes()).toContain("DELETE /api/v1/media/:id");
+  });
+
+  it("deletes the media when the signal aborts after the last request is stored, before completing", async () => {
+    const controller = new AbortController();
+    const reason = new Error("synthetic abort");
+    const w = world();
+
+    await expect(
+      uploadMedia({
+        ...fast,
+        contentType: "image/png",
+        fetch: w.storeFetch,
+        file: bytesOf(10),
+        onProgress: () => {
+          controller.abort(reason);
+        },
+        peal: w.peal,
+        signal: controller.signal,
+      })
+    ).rejects.toBe(reason);
+
+    expect(w.routes()).toContain("DELETE /api/v1/media/:id");
+    expect(w.routes()).not.toContain("POST /api/v1/media/:id/complete");
+  });
+
+  it("bounds the cleanup by its limit, even while the key function is slow", async () => {
+    let calls = 0;
+
+    const w = world({
+      peal: {
+        apiKey: async () => {
+          calls += 1;
+
+          if (calls > 1) {
+            // A secret store that never answers.
+            await once(new EventTarget(), "never");
+          }
+
+          return apiKey;
+        },
+      },
+      store: () => new Response(null, { status: 400 }),
+    });
+
+    const error = await failureOf(
+      uploadMediaWith({ cleanupTimeoutMs: 20 })({
+        ...fast,
+        contentType: "image/png",
+        fetch: w.storeFetch,
+        file: bytesOf(10),
+        peal: w.peal,
+      })
+    );
+
+    expect(error.code).toBe("transfer_failed");
+  });
+
+  it("takes bytes made in another realm", async () => {
+    const w = world();
+    const view: unknown = runInNewContext("new Uint8Array(10)");
+    const buffer: unknown = runInNewContext("new ArrayBuffer(10)");
+
+    if (!(isForeignView(view) && isForeignBuffer(buffer))) {
+      throw new TypeError("expected a view and a buffer");
+    }
+
+    await Promise.all(
+      [view, buffer].map(
+        async (file) =>
+          await uploadMedia({
+            ...fast,
+            contentType: "image/png",
+            fetch: w.storeFetch,
+            file,
+            peal: w.peal,
+          })
+      )
+    );
+
+    expect(w.store).toHaveLength(2);
   });
 
   it("counts a 412 on a single request as stored by an earlier attempt", async () => {

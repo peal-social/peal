@@ -1,5 +1,5 @@
-import { abortErrorOf, sleepWithSignal } from "./abortable.ts";
 // `waitForMedia`: polls a media file until it is ready to post.
+import { abortErrorOf, sleepWithSignal } from "./abortable.ts";
 import type { Peal } from "./generated/sdk.gen.ts";
 import type { Media, MediaGetError } from "./generated/types.gen.ts";
 import { MediaWaitError } from "./media-wait-error.ts";
