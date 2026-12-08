@@ -31,7 +31,6 @@ import { createPeal } from "@peal-social/sdk";
 const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
 const { data, error } = await peal.automations.create({
-  headers: { "idempotency-key": crypto.randomUUID() },
   body: {
     name: "Failed post alert",
     trigger: { type: "event", event: "post.failed" },

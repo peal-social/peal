@@ -41,6 +41,7 @@ try {
       'if (request.method !== "POST") throw new Error("method");',
       'if (request.headers.get("authorization") !== "Bearer peal_synthetic_smoke") throw new Error("authorization");',
       'if (request.headers.get("peal-workspace") !== "synthetic-workspace") throw new Error("peal-workspace");',
+      'if (!/^[0-9a-f-]{36}$/.test(request.headers.get("idempotency-key") ?? "")) throw new Error("idempotency-key");',
       'if (typeof paginate !== "function") throw new Error("paginate is missing");',
       'if (typeof waitForMedia !== "function") throw new Error("waitForMedia is missing");',
       'if (typeof MediaWaitError !== "function") throw new Error("MediaWaitError is missing");',

@@ -43,7 +43,6 @@ const { data: preview } = await peal.queues.preview({
 const { data: reshuffled } = await peal.queues.reshuffle({
   throwOnError: true,
   path: { queueId },
-  headers: { "idempotency-key": crypto.randomUUID() },
 });
 
 console.log(next, preview, reshuffled);

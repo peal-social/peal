@@ -124,7 +124,6 @@ const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 const bytes = await readFile("spring.png");
 
 const { data: created, error } = await peal.media.create({
-  headers: { "idempotency-key": crypto.randomUUID() },
   body: {
     contentType: "image/png",
     byteSize: bytes.byteLength,

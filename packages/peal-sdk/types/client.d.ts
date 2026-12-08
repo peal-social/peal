@@ -15,5 +15,10 @@ export interface PealOptions {
  * operation `posts.create` is `peal.posts.create({ body })`. Errors come
  * back as `error`, in the API's envelope (`_tag`, `code`, `message`,
  * `requestId`), unless the call sets `throwOnError`.
+ *
+ * A POST, PUT, PATCH or DELETE sent without an `idempotency-key` gets a
+ * random one (a bulk import excepted, whose `importKey` is its key). Pass
+ * your own to retry a call safely, or read the one sent back from the
+ * result's `request`. The client never retries on its own.
  */
 export declare const createPeal: (options: PealOptions) => Peal;

@@ -53,7 +53,6 @@ const { data: networks } = await peal.ads.listNetworks({
 console.log(networks);
 
 const { data: campaign, error } = await peal.ads.createCampaign({
-  headers: { "idempotency-key": crypto.randomUUID() },
   body: {
     adAccountId: "0190f3a0-0000-7000-8000-00000000f101",
     name: "Spring Launch",

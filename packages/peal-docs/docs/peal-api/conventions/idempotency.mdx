@@ -24,9 +24,11 @@ Send `Idempotency-Key` (1–255 characters, such as a UUID) on every mutating `/
 
 In-flight claims hold a 60-second pending lease; completed keys stay recorded for 30 days per workspace and operation.
 
+The [TypeScript SDK](/peal-api/sdks#idempotency) adds a random key to every changing request you send without one, except `POST /api/v1/posts/bulk-import`, whose `importKey` is its key. Pass your own key to retry safely, or read the one the SDK sent from the result's `request`.
+
 ### Route-specific exceptions [#exceptions]
 
-- **`POST /api/v1/webhooks`:** Because signing secrets are shown once, replaying a key that already created a webhook returns `409 webhook_already_created` (naming `webhookId`), and the key never expires. If that endpoint is later deleted, reusing the key returns `409 idempotency_key_reused`.
+- **`POST /api/v1/webhooks`:** Because signing secrets are shown once, replaying a key that already created a webhook returns `409 webhook_already_created` (naming `webhookId`), and the key never expires. If that endpoint is later deleted, reusing the key returns `409 idempotency_key_reused`. This holds for a key the SDK added too: sending `peal.webhooks.create` again under the key read from its first result answers `409`, and the secret is not shown again.
 - **`POST /api/v1/posts/bulk-import`:** Deduplicates using the body's `importKey` (`409 import_key_reused` on different CSV content).
 - **Dry-run calls** (`validateOnly: true` on ads endpoints) and **webhook secret rotation** (`POST /api/v1/webhooks/{webhookId}/rotate-secret`) always execute fresh.
 

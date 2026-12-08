@@ -61,7 +61,6 @@ const peal = createPeal({
 });
 
 const { data: app, error } = await peal.oauthApps.create({
-  headers: { "idempotency-key": crypto.randomUUID() },
   body: {
     platform: "linkedin",
     name: "Example Studio LinkedIn App",

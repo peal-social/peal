@@ -735,6 +735,45 @@ describe("the TypeScript SDK", () => {
         const inboxAnalyticsRes = yield* Effect.promise(() => peal.inboxAnalytics.volume());
         assert.strictEqual(inboxAnalyticsRes.response?.status, 200);
         assert.strictEqual(inboxAnalyticsRes.data?.totals.total, 0);
+
+        // A changing call sent without a key gets one from the SDK, read back
+        // from the request: sent again under it, the call answers the first post.
+        const unkeyedBody = {
+          content: { parts: [{ text: "Written through the SDK, keyed by it" }] },
+          targets: [{ socialAccountId: "synthetic-account" }],
+        };
+        const unkeyed = yield* Effect.promise(() =>
+          peal.posts.create({ body: unkeyedBody, throwOnError: true }),
+        );
+        const automaticKey = unkeyed.request.headers.get("idempotency-key");
+        assert.isNotNull(automaticKey);
+        const replayed = yield* Effect.promise(() =>
+          peal.posts.create({
+            headers: { "idempotency-key": automaticKey ?? "" },
+            body: unkeyedBody,
+            throwOnError: true,
+          }),
+        );
+        assert.strictEqual(replayed.data.id, unkeyed.data.id);
+
+        // A bulk import gets no key from the SDK, so its importKey stays its
+        // key: the same file sent again under it answers the same import.
+        const importBody = {
+          csv: 'text,social_accounts,at\n"Imported through the SDK",synthetic-account,2027-06-15T10:00:00Z',
+          importKey: "synthetic-sdk-import",
+        };
+        const firstImport = yield* Effect.promise(() =>
+          peal.posts.bulkImport({ body: importBody, throwOnError: true }),
+        );
+        const secondImport = yield* Effect.promise(() =>
+          peal.posts.bulkImport({ body: importBody, throwOnError: true }),
+        );
+        assert.deepStrictEqual(
+          [firstImport, secondImport].map(({ request }) => request.headers.has("idempotency-key")),
+          [false, false],
+        );
+        assert.strictEqual(firstImport.data.dryRun, false);
+        assert.strictEqual(secondImport.data.importId, firstImport.data.importId);
       }).pipe(Effect.provide(served())),
     60_000,
   );

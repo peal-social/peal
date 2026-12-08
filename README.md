@@ -164,7 +164,6 @@ const active = accounts.items.find(({ status }) => status === "active");
 if (active) {
   const { data: post } = await peal.posts.create({
     throwOnError: true,
-    headers: { "idempotency-key": crypto.randomUUID() },
     body: {
       content: { parts: [{ text: "Hello from Peal!" }] },
       targets: [{ socialAccountId: active.id }],

@@ -44,7 +44,6 @@ if (first !== undefined) {
   await peal.messages.send({
     throwOnError: true,
     path: { conversationId: first.id },
-    headers: { "idempotency-key": crypto.randomUUID() },
     body: { text: "Thanks for reaching out — we will check your order now." },
   });
 }

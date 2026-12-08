@@ -12,7 +12,6 @@ import { createPeal } from "@peal-social/sdk";
 const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
 const { data, error } = await peal.posts.create({
-  headers: { "idempotency-key": crypto.randomUUID() },
   body: {
     content: { parts: [{ text: "Hello from the SDK" }] },
     targets: [{ socialAccountId: "<social account id>" }],
@@ -22,6 +21,14 @@ const { data, error } = await peal.posts.create({
 ```
 
 An error comes back as `error`, in the API's envelope (`_tag`, `code`, `message`, `requestId`); pass `throwOnError: true` to a call to have it thrown instead. A self-hosted server passes its own `baseUrl` to `createPeal`, and a credential that is not bound to one workspace passes `workspace`.
+
+## Idempotency keys
+
+The client adds a random `idempotency-key` to every POST, PUT, PATCH and DELETE you send without one. A bulk import (`peal.posts.bulkImport`) gets none, because the server reads its key from the header before the body's `importKey`, and the `importKey` is the one you retry under. A key you set yourself, in any case, is sent unchanged.
+
+The client never retries. To retry a call safely, send it again under the same key: pass your own, or read the one it sent from the result, `result.request.headers.get("idempotency-key")`.
+
+This has a cost on the server: for each keyed request it reads the body and writes a record of the key, kept 30 days per workspace and operation. Sending `peal.webhooks.create` again under a key that already made an endpoint answers `409 webhook_already_created` by design, since the endpoint's secret is shown only once.
 
 ## Read every page of a list
 

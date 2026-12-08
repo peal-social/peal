@@ -100,6 +100,71 @@ describe("createPeal", () => {
     });
   });
 
+  it("adds a fresh idempotency key to every POST, PUT, PATCH and DELETE sent without one", async () => {
+    const { fetch, requests } = recording();
+    const peal = createPeal({ apiKey: "peal_synthetic_key", fetch });
+    const tag = { colour: "teal", name: "synthetic" } as const;
+
+    await peal.tags.create({ body: tag });
+    await peal.tags.create({ body: tag });
+    await peal.tags.replace({ body: tag, path: { tagId: "tag_synthetic" } });
+    await peal.media.describe({
+      body: { altText: "A synthetic image" },
+      path: { mediaId: "media_synthetic" },
+    });
+    await peal.tags.remove({ path: { tagId: "tag_synthetic" } });
+
+    expect(requests.map(({ method }) => method)).toStrictEqual([
+      "POST",
+      "POST",
+      "PUT",
+      "PATCH",
+      "DELETE",
+    ]);
+
+    const keys = requests.map((request) =>
+      request.headers.get("idempotency-key")
+    );
+
+    for (const key of keys) {
+      expect(key).toMatch(
+        /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/u
+      );
+    }
+
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("keeps the caller's key as it is, whatever its case", async () => {
+    const { fetch, requests } = recording();
+
+    await createPeal({ apiKey: "peal_synthetic_key", fetch }).tags.create({
+      body: { colour: "teal", name: "synthetic" },
+      headers: { "Idempotency-Key": "abc" },
+    });
+
+    const request = only(requests);
+    expect(request.headers.get("idempotency-key")).toBe("abc");
+    expect(
+      [...request.headers.keys()].filter((name) => name === "idempotency-key")
+    ).toHaveLength(1);
+  });
+
+  it("adds no key to a read, nor to a bulk import, whose importKey is its key", async () => {
+    const { fetch, requests } = recording();
+    const peal = createPeal({ apiKey: "peal_synthetic_key", fetch });
+
+    await peal.workspace.get();
+    await peal.posts.bulkImport({
+      body: { csv: "text\nsynthetic", importKey: "synthetic-import" },
+    });
+
+    expect(requests.map(({ method }) => method)).toStrictEqual(["GET", "POST"]);
+    expect(
+      requests.map((request) => request.headers.has("idempotency-key"))
+    ).toStrictEqual([false, false]);
+  });
+
   it("sends a call through the client the call names, when it names one", async () => {
     const own = recording();
     const other = recording();

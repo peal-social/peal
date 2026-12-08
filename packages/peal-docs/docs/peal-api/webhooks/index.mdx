@@ -33,7 +33,6 @@ import { createPeal } from "@peal-social/sdk";
 const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
 const { data: created, error } = await peal.webhooks.create({
-  headers: { "idempotency-key": crypto.randomUUID() },
   body: {
     url: "https://hooks.example.com/peal",
     description: "Publishing alerts",
