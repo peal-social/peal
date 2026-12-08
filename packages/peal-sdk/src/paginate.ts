@@ -40,8 +40,12 @@ export interface ListPage<R extends PageAnswer> {
 }
 
 export interface PaginateOptions {
-  /** A `nextCursor` saved earlier: reading starts at that page instead of the first. */
-  readonly cursor?: string;
+  /**
+   * A `nextCursor` saved earlier: reading starts at that page instead of
+   * the first. `null`, saved from the last page, means nothing is left to
+   * read.
+   */
+  readonly cursor?: string | null;
 }
 
 export interface CollectAllOptions {
@@ -93,8 +97,8 @@ const pageOf = <R extends PageAnswer>(answer: R): PageDataOf<R> => {
  * }
  * ```
  *
- * The first page is read with `{}`, or with `options.cursor` when given,
- * each later one with the previous page's `nextCursor`, until it is
+ * The first page is read with `{}`, or with `options.cursor` when given
+ * (nothing is read when it is `null`), each later one with the previous page's `nextCursor`, until it is
  * `null`. A page is read only when the loop asks for it, so a `break`
  * stops further reads. A result with an `error` rejects the loop with
  * that error. Do not call `next()` again before the previous call settled.
@@ -112,10 +116,22 @@ export const paginatePages = <R extends PageAnswer>(
       return finished();
     }
 
-    const answer = await readPage(cursor === undefined ? {} : { cursor });
+    const sent = cursor;
+    const answer = await readPage(sent === undefined ? {} : { cursor: sent });
     const data = pageOf(answer);
     // A page without the field ends the listing, as `null` does.
     const nextCursor = data.nextCursor ?? null;
+
+    // A listing that answers the cursor it was read with would be read
+    // forever.
+    if (nextCursor !== null && nextCursor === sent) {
+      cursor = null;
+
+      throw new Error(
+        `The page read with cursor "${sent}" answered the same cursor as its next one.`
+      );
+    }
+
     cursor = nextCursor;
 
     return {
@@ -196,6 +212,7 @@ export const paginate = <R extends PageAnswer>(
  * Gathers the values of `source` into an array, `max` of them at most.
  * Once it has `max`, it stops the source, so `paginate` reads no further
  * page: a result of exactly `max` values may mean the list has more.
+ * `max` counts values, not reads: empty pages do not count toward it.
  */
 export const collectAll = async <T>(
   source: AsyncIterable<T>,

@@ -246,6 +246,50 @@ describe("paginatePages", () => {
   });
 });
 
+describe("paginatePages and paginate, when stopped or stuck", () => {
+  it("rejects when a page answers the cursor it was read with, instead of reading it forever", async () => {
+    const { queries, readPage } = listing({
+      first: { items: [], nextCursor: "same" },
+      same: { items: [], nextCursor: "same" },
+    });
+
+    await expect(collectAll(paginate(readPage), { max: 10 })).rejects.toThrow(
+      "same"
+    );
+    expect(queries).toHaveLength(2);
+  });
+
+  it("reads no page from a saved null cursor", async () => {
+    const { queries, readPage } = listing({
+      first: { items: ["a"], nextCursor: null },
+    });
+
+    expect(await collect(paginate(readPage, { cursor: null }))).toStrictEqual(
+      []
+    );
+    expect(queries).toHaveLength(0);
+  });
+
+  it("reads no page after return(), for paginatePages and for paginate", async () => {
+    const { queries, readPage } = listing({
+      first: { items: ["a"], nextCursor: "c1" },
+      c1: { items: ["b"], nextCursor: null },
+    });
+
+    const pages = paginatePages(readPage);
+    await pages.next();
+    await pages.return?.();
+
+    const items = paginate(readPage);
+    await items.next();
+    await items.return?.();
+
+    expect(await pages.next()).toStrictEqual({ done: true, value: undefined });
+    expect(await items.next()).toStrictEqual({ done: true, value: undefined });
+    expect(queries).toStrictEqual([{}, {}]);
+  });
+});
+
 describe("collectAll", () => {
   it("stops at max without reading a further page", async () => {
     const pages = pagesOfTwo(5);

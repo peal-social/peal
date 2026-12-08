@@ -30,8 +30,12 @@ export interface ListPage<R extends PageAnswer> {
     readonly response: Response | undefined;
 }
 export interface PaginateOptions {
-    /** A `nextCursor` saved earlier: reading starts at that page instead of the first. */
-    readonly cursor?: string;
+    /**
+     * A `nextCursor` saved earlier: reading starts at that page instead of
+     * the first. `null`, saved from the last page, means nothing is left to
+     * read.
+     */
+    readonly cursor?: string | null;
 }
 export interface CollectAllOptions {
     /** The most values to collect: reading stops once it has them. A positive whole number. */
@@ -50,8 +54,8 @@ export interface CollectAllOptions {
  * }
  * ```
  *
- * The first page is read with `{}`, or with `options.cursor` when given,
- * each later one with the previous page's `nextCursor`, until it is
+ * The first page is read with `{}`, or with `options.cursor` when given
+ * (nothing is read when it is `null`), each later one with the previous page's `nextCursor`, until it is
  * `null`. A page is read only when the loop asks for it, so a `break`
  * stops further reads. A result with an `error` rejects the loop with
  * that error. Do not call `next()` again before the previous call settled.
@@ -77,5 +81,6 @@ export declare const paginate: <R extends PageAnswer>(readPage: (page: PageQuery
  * Gathers the values of `source` into an array, `max` of them at most.
  * Once it has `max`, it stops the source, so `paginate` reads no further
  * page: a result of exactly `max` values may mean the list has more.
+ * `max` counts values, not reads: empty pages do not count toward it.
  */
 export declare const collectAll: <T>(source: AsyncIterable<T>, options: CollectAllOptions) => Promise<T[]>;
