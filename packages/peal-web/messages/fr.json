@@ -4227,6 +4227,12 @@
       "identification": "Comme la loi française l’impose à un hébergeur, Peal conserve à part, pour les seules autorités judiciaires, vos nom et adresse e-mail pendant {identityYears, plural, one {# an} other {# ans}}, et vos moyens de connexion ainsi que les connexions ayant créé du contenu pendant {accountYears, plural, one {# an} other {# ans}}, puis les supprime.",
       "connections": "Ce serveur conservait ce que la loi française impose à un hébergeur, et ne le fait plus : les connexions ayant créé du contenu, conservées jusqu’ici, le restent {connectionYears, plural, one {# an} other {# ans}} à compter de chacune, à part, pour les seules autorités judiciaires, puis sont supprimées."
     },
+    "privacy": {
+      "rightsTitle": "Vos droits sur vos données personnelles",
+      "article": "RGPD, art. {article}",
+      "recipientsTitle": "Qui reçoit vos données",
+      "complaintTitle": "Autorité de contrôle"
+    },
     "timeFormat": {
       "title": "Format de l’heure",
       "description": "La façon dont ce navigateur écrit les heures, sur le calendrier et partout où une publication a une heure. Le choix reste dans ce navigateur : vos autres appareils gardent le leur.",

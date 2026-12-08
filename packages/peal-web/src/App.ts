@@ -1370,7 +1370,13 @@ const WorkspaceArea = Html.component({
         return wrap(
           MembersSettingsPage(h, {
             key: `settings-members-${wsId}`,
-            props: { locale, workspaceId: wsId },
+            props: {
+              currentUserId: user.id,
+              locale,
+              origin,
+              permissions,
+              workspaceId: wsId,
+            },
           }),
         );
       }
@@ -1421,7 +1427,7 @@ const WorkspaceArea = Html.component({
       }
 
       case "WorkspaceSettingsAccount": {
-        return wrap(renderAccountProfilePage(h, { locale, user }));
+        return wrap(renderAccountProfilePage(h, { locale, user, workspaceId: wsId }));
       }
 
       case "WorkspaceSettingsAccountPreferences": {
