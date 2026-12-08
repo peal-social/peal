@@ -33,22 +33,9 @@ if ! pass-cli info >/dev/null 2>&1; then
   exit 2
 fi
 
-# One field of a stack's output, revealed. `jq -e` fails on a missing field.
-output() {
-  alchemy state read "$1" --reveal --profile peal --backend cloudflare --no-input 2>/dev/null |
-    jq -er "$2 | if type == \"object\" then .__redacted__ else . end"
-}
-
-environment=Environment/sandbox/output
-PEAL_S3_ENDPOINT=$(output "$environment" .r2Endpoint)
-PEAL_S3_BUCKET=$(output "$environment" .media.bucket)
-PEAL_S3_ACCESS_KEY_ID=$(output "$environment" .media.key.accessKeyId)
-PEAL_S3_SECRET_ACCESS_KEY=$(output "$environment" .media.key.secretAccessKey)
-PEAL_S3_REGION=auto
-PEAL_S3_KEY_PREFIX=app-stack-sandbox/
-export PEAL_S3_ENDPOINT PEAL_S3_BUCKET PEAL_S3_ACCESS_KEY_ID PEAL_S3_SECRET_ACCESS_KEY PEAL_S3_REGION PEAL_S3_KEY_PREFIX
-
 # The deploy's settings: every one but the release's and the smoke test's.
+# Media bucket credentials (PEAL_S3_*) are read directly from
+# Environment.stage.sandbox inside alchemy.run.ts.
 # `--inject vars` leaves out Varlock's blob of them all, which every
 # process alchemy starts would otherwise inherit.
 deploy_settings='!#release,!#smoke'

@@ -1,3 +1,4 @@
+import { adminUser, environments } from "peal-stacks-topology";
 import type { FirstBootRevision } from "./Hetzner/FirstBoot.ts";
 
 /** The two servers, each a stage of the Servers stack. */
@@ -8,7 +9,7 @@ export const isServerStage = (stage: string): stage is ServerStage =>
   (serverStages as ReadonlyArray<string>).includes(stage);
 
 /** The account every administrator signs in as, on both servers. */
-export const adminUser = "ops";
+export { adminUser };
 
 /**
  * How SSH, and with it a deploy's Docker context, reaches a server:
@@ -154,7 +155,7 @@ export const serverSettings: Readonly<Record<ServerStage, ServerSettings>> = {
     firstBoot: "2026-11-30",
     // SSH's own tunnel behind Access, as production (2026-12-01), the only
     // way SSH reaches it: port 22 is closed at Hetzner's firewall above.
-    ssh: { via: "access", hostname: "sandbox-ssh.peal.social" },
+    ssh: { via: "access", hostname: environments.sandbox.hosts.ssh },
     host: {
       hostname: "peal-sandbox",
       // The first boot made it (first-boot.yaml).
@@ -194,7 +195,7 @@ export const serverSettings: Readonly<Record<ServerStage, ServerSettings>> = {
     // No inbound port: SSH rides a tunnel of its own behind Access's `ssh`
     // application, whose connector is a container on the host's network,
     // the Environment stack's (app/CUTOVER.md, "SSH").
-    ssh: { via: "access", hostname: "ssh.peal.social" },
+    ssh: { via: "access", hostname: environments.production.hosts.ssh },
     host: {
       hostname: "peal-production",
       // Ubuntu's installer made it; 8 GiB, as the Ansible inventory said.

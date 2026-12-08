@@ -22,7 +22,8 @@
     "alchemy": "2.0.0-beta.88",
     "effect": "4.2.0",
     "peal-contract": "workspace:*",
-    "peal-stacks-account": "workspace:*"
+    "peal-stacks-account": "workspace:*",
+    "peal-stacks-topology": "workspace:*"
   },
   "devDependencies": {
     "@effect/vitest": "4.2.0",

@@ -2,9 +2,9 @@ import * as Command from "alchemy/Command";
 import * as Output from "alchemy/Output";
 import { Stack } from "alchemy/Stack";
 import * as Effect from "effect/Effect";
-import { Engine } from "./Engine.ts";
-import { engineLock } from "./EngineLock.ts";
-import { Settings } from "./Settings.ts";
+import { Engine } from "peal-server/Docker/Engine";
+import { engineLock } from "peal-server/Docker/EngineLock";
+import { Settings } from "peal-server/Docker/Settings";
 
 /**
  * The build cache a server keeps after a deploy: the newest records, up to

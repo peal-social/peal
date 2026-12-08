@@ -22,7 +22,8 @@
     "effect": "4.2.0",
     "peal-server": "workspace:*",
     "peal-stacks-environment": "workspace:*",
-    "peal-stacks-servers": "workspace:*"
+    "peal-stacks-servers": "workspace:*",
+    "peal-stacks-topology": "workspace:*"
   },
   "devDependencies": {
     "@effect/platform-node": "4.2.0",

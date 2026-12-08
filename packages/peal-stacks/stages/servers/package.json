@@ -20,11 +20,14 @@
     "@alchemy.run/hetzner": "2.0.0-beta.88",
     "@distilled.cloud/scaleway": "1.0.0-rc.23",
     "alchemy": "2.0.0-beta.88",
-    "effect": "4.2.0"
+    "effect": "4.2.0",
+    "peal-stacks-topology": "workspace:*"
   },
   "devDependencies": {
     "@effect/vitest": "4.2.0",
     "@types/node": "26.6.6",
-    "typescript": "7.0.2"
+    "@varlock/proton-pass-plugin": "2.0.3",
+    "typescript": "7.0.2",
+    "varlock": "1.25.0"
   }
 }

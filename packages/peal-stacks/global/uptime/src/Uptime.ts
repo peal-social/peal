@@ -13,6 +13,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import type * as Redacted from "effect/Redacted";
 import { pealDockerfileText } from "peal-server/Docker/PealDocker";
+import { findRepositoryRoot } from "peal-stacks-topology";
 import { caddyfile } from "./Caddyfile.ts";
 import { defaultCanaryTargets } from "./CanaryWorker.ts";
 import {
@@ -24,7 +25,7 @@ import {
 } from "./Gatus.ts";
 import { type AlertingSetting, alertingSettings, type UptimeSettings } from "./Settings.ts";
 
-const packages = fileURLToPath(new URL("../../../../", import.meta.url));
+const packages = join(findRepositoryRoot(), "packages");
 
 /** The status page's mark, icon and fonts, from the repository (DESIGN.md). */
 const brandFiles: ReadonlyArray<{ readonly from: string; readonly to: string }> = [
