@@ -13,7 +13,7 @@ import { Peal } from "./generated/sdk.gen.ts";
 import { apiVersion } from "./generated/version.ts";
 import { addIdempotencyKey } from "./idempotency.ts";
 import { hasPathValues, refuseDotSegments } from "./path-guard.ts";
-import { isReplaySafeMethod, recordSettings, retryingFetch } from "./retry.ts";
+import { isReplaySafeCall, recordSettings, retryingFetch } from "./retry.ts";
 import { sdkVersion } from "./version.ts";
 
 /** Where Peal Cloud answers. A self-hosted server passes its own `baseUrl`. */
@@ -41,9 +41,9 @@ declare module "./generated/core/types.gen.ts" {
     /**
      * `true` lets the client send this call again after a dropped
      * connection, a timeout, or a 408, 500, 502, 503 or 504 answer,
-     * whatever its method; `false` stops that for a GET, HEAD, OPTIONS or
-     * DELETE too. Set `true` only for an operation you know is harmless to
-     * run twice. A 429 that says when to come back is waited out either way.
+     * whatever its method and operation; `false` stops that for any call.
+     * Set `true` only for an operation you know is harmless to run twice.
+     * A 429 that says when to come back is waited out either way.
      */
     readonly idempotent?: boolean;
   }
@@ -206,18 +206,24 @@ const isMeta = (value: unknown): value is ClientMeta =>
  *
  * Each attempt may take `timeoutMs`, the answer's body included. A call
  * is sent again, up to `maxRetries` times, after a 429 that says when to
- * come back (60 seconds at most). A GET, HEAD, OPTIONS or DELETE is also
- * sent again after a dropped connection, a timeout, or a 408, 500, 502,
- * 503 or 504 answer; a PUT, POST or PATCH only when its `meta` sets
- * `idempotent`. A call's `meta` overrides `maxRetries` and `timeoutMs`. A
+ * come back (60 seconds at most). A GET, HEAD, OPTIONS or DELETE, and a
+ * PUT that carries an `idempotency-key`, are also sent again after a
+ * dropped connection, a timeout, or a 408, 500, 502, 503 or 504 answer,
+ * with the same key and body: the server answers the same PUT under the
+ * same key with its first answer. A POST or PATCH is sent again only when
+ * its `meta` sets `idempotent`. A call that may be sent again, refused
+ * with `409 idempotency_key_in_use` because the first attempt still runs,
+ * is sent again once its `Retry-After` has passed. A call's `meta`
+ * overrides `maxRetries` and `timeoutMs`, and `idempotent` whether it is
+ * sent again. A
  * call made with its own `fetch` is sent once, with no time limit, and a
  * failure to reach the server comes back as the error that fetch threw. A
  * call made with its own `client` is that client's call in every respect:
  * no key, no idempotency key, no hooks, no path check, no error classes.
  *
- * A POST sent without an `idempotency-key` gets a random one (a bulk
- * import excepted, whose `importKey` is its key), and every attempt sends
- * the same key. Read it from the result's or the error's `request`.
+ * A POST or PUT sent without an `idempotency-key` gets a random one (a
+ * bulk import excepted, whose `importKey` is its key), and every attempt
+ * sends the same key. Read it from the result's or the error's `request`.
  *
  * Give a call's own `headers` as a plain object: a call that sends a body
  * keeps nothing of a `Headers` instance or of an array of pairs.
@@ -282,7 +288,7 @@ export const createPeal = (options: PealOptions = {}): Peal => {
         meta.maxRetries === undefined
           ? maxRetries
           : checkedRetries(meta.maxRetries, "meta.maxRetries"),
-      replaySafe: meta.idempotent ?? isReplaySafeMethod(request.method),
+      replaySafe: meta.idempotent ?? isReplaySafeCall(request, opts.url),
       timeoutMs:
         meta.timeoutMs === undefined
           ? timeoutMs

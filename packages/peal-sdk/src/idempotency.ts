@@ -1,5 +1,5 @@
-// The idempotency key `createPeal`'s client adds to a POST sent without
-// one. A PUT or a DELETE needs none to be sent again, and a PATCH gets none.
+// The idempotency key `createPeal`'s client adds to a POST or a PUT sent
+// without one. A DELETE needs none to be sent again, and a PATCH gets none.
 
 /**
  * A bulk import gets no key: its body's `importKey` stays the only key the
@@ -42,9 +42,12 @@ export const randomKey = (): string | undefined => {
   }
 };
 
+/** The methods that get a key when they are sent without one. */
+const keyedMethods = new Set(["POST", "PUT"]);
+
 /**
- * Adds a random `idempotency-key` to a POST that has none, except a bulk
- * import. A key the caller set is kept as it is, however its header's name
+ * Adds a random `idempotency-key` to a POST or a PUT that has none, except
+ * a bulk import. A key the caller set is kept as it is, however its header's name
  * is spelt. Where the runtime cannot draw a
  * random key, the request goes out without one.
  */
@@ -53,7 +56,7 @@ export const addIdempotencyKey = (
   target: RequestTarget
 ): Request => {
   if (
-    request.method === "POST" &&
+    keyedMethods.has(request.method) &&
     target.url !== bulkImport &&
     !request.headers.has("idempotency-key")
   ) {

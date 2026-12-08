@@ -19,6 +19,20 @@ await $`bunx --bun openapi-ts`.cwd(root);
 // every run, and before the declarations so types/ has it.
 const parsed: unknown = JSON.parse(readFileSync(document, "utf-8"));
 
+type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly Json[]
+  | { readonly [key: string]: Json };
+
+const isRecord = (value: unknown): value is Readonly<Record<string, Json>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+// Read before `parsed` is narrowed to its version below.
+const paths = isRecord(parsed) && isRecord(parsed.paths) ? parsed.paths : {};
+
 const hasApiVersion = (
   value: unknown
 ): value is { readonly info: { readonly version: string } } =>
@@ -41,6 +55,39 @@ writeFileSync(
     "",
     "/** The API version this SDK was generated for, sent with every call as `peal-version`. */",
     `export const apiVersion = ${JSON.stringify(parsed.info.version)};`,
+    "",
+  ].join("\n")
+);
+
+// The operations the server does not answer again from a kept answer
+// (`x-peal-replay`), which the client does not send again by itself.
+const methods = ["get", "put", "post", "patch", "delete"] as const;
+
+const notReplayed = Object.entries(paths).flatMap(([template, item]) =>
+  methods.flatMap((method) => {
+    const operation = isRecord(item) ? item[method] : undefined;
+
+    return isRecord(operation) && operation["x-peal-replay"] !== undefined
+      ? [`${method.toUpperCase()} ${template}`]
+      : [];
+  })
+);
+
+writeFileSync(
+  path.join(root, "src", "generated", "replay.ts"),
+  [
+    "// Written by scripts/generate.ts from the document's x-peal-replay: never edit it.",
+    "",
+    "/**",
+    " * The operations, as `METHOD /path/{template}`, that the server runs again",
+    " * rather than answer from the first answer when they are sent again under",
+    " * the same idempotency key, or that keep nothing for the key.",
+    " */",
+    "export const notReplayed: ReadonlySet<string> = new Set([",
+    ...notReplayed.map(
+      (operation: string) => `  ${JSON.stringify(operation)},`
+    ),
+    "]);",
     "",
   ].join("\n")
 );

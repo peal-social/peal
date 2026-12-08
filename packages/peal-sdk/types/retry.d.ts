@@ -8,7 +8,8 @@ export interface AttemptSettings {
     /**
      * Whether the call may be sent again after a failure the server may have
      * acted on: a dropped connection, a timeout, or a 408, 500, 502, 503 or
-     * 504 answer.
+     * 504 answer; and after a 409 saying the same request still runs under
+     * its idempotency key, once its `Retry-After` has passed.
      */
     readonly replaySafe: boolean;
 }
@@ -16,6 +17,13 @@ export interface AttemptSettings {
 export declare const recordSettings: (request: Request, settings: AttemptSettings) => void;
 /** Whether a request of this method may be sent again by default. */
 export declare const isReplaySafeMethod: (method: string) => boolean;
+/**
+ * Whether a call may be sent again by default: a GET, HEAD, OPTIONS or
+ * DELETE, or a PUT carrying an `idempotency-key`, unless its operation
+ * (`operation`, the path template) is one the server does not answer from
+ * the first answer (`notReplayed`, read from the document).
+ */
+export declare const isReplaySafeCall: (request: Request, operation: string) => boolean;
 /**
  * The wait before retry `retry` (1 for the first), with no `Retry-After`:
  * 500 ms doubled at each retry, at most 8 s, less up to a quarter at

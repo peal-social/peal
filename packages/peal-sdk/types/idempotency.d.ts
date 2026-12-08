@@ -9,8 +9,8 @@ export interface RequestTarget {
  */
 export declare const randomKey: () => string | undefined;
 /**
- * Adds a random `idempotency-key` to a POST that has none, except a bulk
- * import. A key the caller set is kept as it is, however its header's name
+ * Adds a random `idempotency-key` to a POST or a PUT that has none, except
+ * a bulk import. A key the caller set is kept as it is, however its header's name
  * is spelt. Where the runtime cannot draw a
  * random key, the request goes out without one.
  */
