@@ -5,7 +5,6 @@ import { Html } from "effect/ui/html";
 import { Pencil, Plus, Power, RefreshCw, Trash2 } from "lucide";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { Label, maxLabelLength } from "peal-domain-social-accounts/Account/Profile";
 import { Platform as ChannelPlatformSchema } from "peal-domain-social-accounts/Platform";
 import type { Platform as ChannelPlatform } from "peal-domain-social-accounts/Platform";
 import { platformMark } from "peal-ui/effect/brand-mark";
@@ -30,6 +29,7 @@ import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-er
 import { loadAnew } from "#app-context.ts";
 import { StartChannelConnectCommand } from "#browser/storage-commands.ts";
 import { viewOfChannel } from "#channels/channel-filter.ts";
+import { labelUpdateOf, maxChannelLabelLength } from "#channels/channel-label.ts";
 import { channelTitle } from "#channels/channel-name.ts";
 import { channelErrorOf } from "#channels/channel-refusal.ts";
 import { ConnectableSchema, connectWithSecret, fetchConnectables } from "#channels/connect-api.ts";
@@ -80,8 +80,6 @@ const retryRosterCmd = Command.make(
   ({ workspaceId }) => SocialAccountsUI.Roster.invalidate({ key: WorkspaceId.make(workspaceId) }),
 );
 
-const decodeLabel = Schema.decodeOption(Label);
-
 const runChannelAction = (action: typeof ChannelAction.Type, commandId?: string) => {
   const accountId = SocialAccountId.make(action.accountId);
   const idPart = commandId !== undefined ? { commandId } : {};
@@ -111,8 +109,13 @@ const runChannelAction = (action: typeof ChannelAction.Type, commandId?: string)
   }
 
   if (action._tag === "Rename") {
-    const trimmed = action.label === null ? "" : action.label.trim();
-    const parsedLabel = trimmed === "" ? null : Option.getOrNull(decodeLabel(trimmed));
+    const parsedLabel =
+      action.label === null
+        ? null
+        : Option.match(labelUpdateOf(action.label), {
+            onNone: () => null,
+            onSome: (update) => update.label,
+          });
 
     return SocialAccountsUI.RenameAccount.make({
       ...idPart,
@@ -214,12 +217,9 @@ export const ChannelsPage = Html.component({
         return $.model;
       }
 
-      const trimmed = $.model.renameLabel.trim();
+      const update = labelUpdateOf($.model.renameLabel);
 
-      if (
-        trimmed.length > maxLabelLength ||
-        (trimmed !== "" && Option.isNone(decodeLabel(trimmed)))
-      ) {
+      if (Option.isNone(update)) {
         return $.model;
       }
 
@@ -232,7 +232,7 @@ export const ChannelsPage = Html.component({
         runChannelAction({
           _tag: "Rename",
           accountId,
-          label: trimmed === "" ? null : trimmed,
+          label: update.value.label,
         }),
       );
     },
@@ -279,7 +279,8 @@ export const ChannelsPage = Html.component({
       model.confirmDisconnectId !== null
         ? (allAccounts.find((a) => a.socialAccountId === model.confirmDisconnectId) ?? null)
         : null;
-    const renameTooLong = model.renameLabel.trim().length > maxLabelLength;
+    const renameInvalid = Option.isNone(labelUpdateOf(model.renameLabel));
+    const renameTooLong = model.renameLabel.trim().length > maxChannelLabelLength;
 
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       uiViewBar(h, {
@@ -530,11 +531,11 @@ export const ChannelsPage = Html.component({
             value: model.renameLabel,
           }),
           h.p
-            .class(renameTooLong ? "text-ui-xs text-destructive" : "text-ui-xs text-ink-tertiary")
+            .class(renameInvalid ? "text-ui-xs text-destructive" : "text-ui-xs text-ink-tertiary")
             .children(
               renameTooLong
-                ? tr.t("ChannelsPage.rename.tooLong", { max: maxLabelLength })
-                : tr.t("ChannelsPage.rename.hint", { max: maxLabelLength }),
+                ? tr.t("ChannelsPage.rename.tooLong", { max: maxChannelLabelLength })
+                : tr.t("ChannelsPage.rename.hint", { max: maxChannelLabelLength }),
             ),
         ),
         description: tr.t("ChannelsPage.rename.description"),
@@ -555,7 +556,7 @@ export const ChannelsPage = Html.component({
           }).children(tr.t("ChannelsPage.cancel")),
           uiButton(h, {
             className: "rounded-full",
-            disabled: renameTooLong,
+            disabled: renameInvalid,
             onPress: ChannelsMsg.ClickedSaveRename(),
             size: "xs",
             variant: "brand",
