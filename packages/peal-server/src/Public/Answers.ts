@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import * as ByteSize from "effect/ByteSize";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as Headers from "effect/http/Headers";
 import * as HttpIncomingMessage from "effect/http/HttpIncomingMessage";
 import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerError from "effect/http/HttpServerError";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Metric from "effect/Metric";
@@ -182,6 +184,29 @@ const refused = (status: number, requestId: string) => {
 };
 
 /**
+ * A failure no handler answered stays that failure (the host logs, traces
+ * and counts it), but is answered with `answer` of the response the host
+ * would send for it (an empty 500 for a defect): a defect that is a
+ * response is what the host sends. An interrupted request is left as it is,
+ * so a client abort stays an abort.
+ */
+const answeringFailures =
+  (
+    answer: (
+      response: HttpServerResponse.HttpServerResponse,
+    ) => HttpServerResponse.HttpServerResponse,
+  ) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+    Effect.catchCauseIf(
+      effect,
+      (cause) => !Cause.hasInterruptsOnly(cause),
+      (cause) =>
+        Effect.flatMap(HttpServerError.causeResponse(cause), ([response]) =>
+          Effect.failCause(Cause.combine(cause, Cause.die(answer(response)))),
+        ),
+    );
+
+/**
  * The answers layer, a global router middleware:
  *
  * - every answer carries `X-Request-Id`, the caller's when it is one, else
@@ -196,8 +221,10 @@ const refused = (status: number, requestId: string) => {
  *   endpoint's answers carry its deprecation; and every error answer is in
  *   the envelope, as it is under `/api/webhooks/`.
  *
- * A failure no handler turned into an answer (a defect) is left to the
- * router, so it is logged, traced and counted as the failure it is.
+ * A failure no handler turned into an answer (a defect) stays the failure
+ * it is, so the host logs, traces and counts it, and is answered as the
+ * other answers are: an enveloped `InternalError` 500 under `/api/v1` and
+ * `/api/webhooks/`. An interrupted request is left as Effect answers it.
  */
 export const AnswersLive = HttpRouter.middleware(
   (httpEffect) =>
@@ -215,11 +242,9 @@ export const AnswersLive = HttpRouter.middleware(
         );
       // The webhook endpoints' routes, beside the API: their errors in its envelope too.
       if (path.startsWith(webhookRoutesPrefix)) {
-        return annotated(
-          Effect.map(httpEffect, (response) =>
-            withId(response.status >= 400 ? enveloped(response, requestId, catalogue) : response),
-          ),
-        );
+        const answer = (response: HttpServerResponse.HttpServerResponse) =>
+          withId(response.status >= 400 ? enveloped(response, requestId, catalogue) : response);
+        return annotated(Effect.map(httpEffect, answer).pipe(answeringFailures(answer)));
       }
       if (!path.startsWith(publicPrefix)) return annotated(Effect.map(httpEffect, withId));
 
@@ -232,6 +257,27 @@ export const AnswersLive = HttpRouter.middleware(
           each.method === (request.method === "HEAD" ? "GET" : request.method) &&
           each.path.test(path),
       );
+      const answer = (response: HttpServerResponse.HttpServerResponse) => {
+        const answered =
+          response.status >= 400 ? enveloped(response, requestId, catalogue) : response;
+        const isOpenApiDoc =
+          (request.method === "GET" || request.method === "HEAD") &&
+          path === "/api/v1/openapi.json" &&
+          answered.status === 200;
+        const headers: Record<string, string> = {
+          "x-request-id": requestId,
+          [apiVersionHeader]: apiVersion,
+          ...(notice === undefined ? {} : deprecationHeaders(notice.notice)),
+          ...(answered.headers["cache-control"] === undefined
+            ? {
+                "cache-control": isOpenApiDoc
+                  ? "public, max-age=300, stale-while-revalidate=3600"
+                  : "private, no-store",
+              }
+            : {}),
+        };
+        return HttpServerResponse.setHeaders(answered, headers);
+      };
       return annotated(
         Metric.update(
           Metric.withAttributes(versions, { version: versionSent(request.headers) }),
@@ -243,27 +289,8 @@ export const AnswersLive = HttpRouter.middleware(
             Effect.succeed(HttpServerResponse.empty({ status: 404 })),
           ),
           Effect.provideService(HttpIncomingMessage.MaxBodySize, ByteSize.bytes(limit)),
-          Effect.map((response) => {
-            const answered =
-              response.status >= 400 ? enveloped(response, requestId, catalogue) : response;
-            const isOpenApiDoc =
-              (request.method === "GET" || request.method === "HEAD") &&
-              path === "/api/v1/openapi.json" &&
-              answered.status === 200;
-            const headers: Record<string, string> = {
-              "x-request-id": requestId,
-              [apiVersionHeader]: apiVersion,
-              ...(notice === undefined ? {} : deprecationHeaders(notice.notice)),
-              ...(answered.headers["cache-control"] === undefined
-                ? {
-                    "cache-control": isOpenApiDoc
-                      ? "public, max-age=300, stale-while-revalidate=3600"
-                      : "private, no-store",
-                  }
-                : {}),
-            };
-            return HttpServerResponse.setHeaders(answered, headers);
-          }),
+          Effect.map(answer),
+          answeringFailures(answer),
         ),
       );
     }),
