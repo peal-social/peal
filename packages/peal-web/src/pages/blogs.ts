@@ -1,4 +1,5 @@
-import { Match, Option, Schema, Stream } from "effect";
+import type { JSONContent } from "@tiptap/core";
+import { Exit, Match, Option, Schema, Stream } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -6,10 +7,10 @@ import { Calendar, Plus, RefreshCw, Send, Trash2, Undo2 } from "lucide";
 import { ArticleId } from "peal-domain-blogs/Article/Article.id";
 import { Body } from "peal-domain-blogs/Article/Body";
 import type { Block, Inline, ListItem, Mark } from "peal-domain-blogs/Article/Body";
-import { Content } from "peal-domain-blogs/Article/Content";
+import type { Content } from "peal-domain-blogs/Article/Content";
 import type { ArticleState } from "peal-domain-blogs/Article/State";
+import type { When } from "peal-domain-blogs/Schedule/Schedule";
 import { TimeZone } from "peal-domain-blogs/Schedule/TimeZone";
-import { LocalDate, LocalTime } from "peal-domain-blogs/Schedule/WallClock";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { SitePlatform } from "peal-domain-social-accounts/Platform";
@@ -31,8 +32,17 @@ import {
 } from "peal-ui/effect/primitives";
 import { BlogsUI, SocialAccountsUI } from "#api/domain-ui.ts";
 import { AllocateIdCommand } from "#api/entity-ids.ts";
-import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
+import {
+  commandFailureAlert,
+  denialKindOf,
+  readFailureAlert,
+  readFailureOf,
+} from "#api/ui-errors.ts";
 import { ShowToastCommand } from "#app-context.ts";
+import { articleOf } from "#articles/api.ts";
+import type { Article } from "#articles/api.ts";
+import { articleFailureOf, contentOf, draftOf, whenOf } from "#articles/article-draft.ts";
+import type { ArticleDraft, ArticleFailure } from "#articles/article-draft.ts";
 import { channelTitle } from "#channels/channel-name.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
@@ -843,6 +853,11 @@ const bodyToHtml = (body: Body): string =>
 
 const SiteStatusSchema = Schema.Literals(["draft", "future", "publish"]);
 
+const LocalArticleFailureSchema = Schema.Union([
+  Schema.TaggedStruct("error", { key: Schema.String }),
+  Schema.TaggedStruct("violations", { violations: Schema.Array(Schema.String) }),
+]);
+
 const ArticleAction = Schema.Literals([
   "create",
   "delete",
@@ -879,6 +894,7 @@ const ArticleMsg = UiSchema.TaggedEnum({
   ClickedConfirmDelete: {},
   ClickedConfirmUnpublish: {},
   ClickedPublishNow: {},
+  ClickedRemoveCover: {},
   ClickedRetryArticle: {},
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryRead: {},
@@ -902,44 +918,74 @@ const retryArticleDetailsCmd = Command.make(
   ({ articleId }) => BlogsUI.Details.invalidate({ key: ArticleId.make(articleId) }),
 );
 
-const parseBlogWallClock = (raw: string) => {
-  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/u.exec(raw.trim());
+const encodeArticleBody = Schema.encodeOption(Body);
 
-  if (match === null) {
-    return Option.none();
-  }
+const decodeArticleBlocks = Schema.decodeUnknownOption(
+  Schema.Array(Schema.Record(Schema.String, Schema.Json)),
+);
 
-  const datePart = match[1];
-  const timePart = match[2];
+const htmlToJsonContent = (html: string): JSONContent => ({
+  content: Option.match(
+    Option.flatMap(encodeArticleBody(bodyFromHtml(html)), (encoded) =>
+      decodeArticleBlocks(encoded.content),
+    ),
+    {
+      onNone: () => [],
+      onSome: (blocks) => blocks.map((block) => ({ ...block })),
+    },
+  ),
+  type: "doc",
+});
 
-  if (datePart === undefined || timePart === undefined) {
-    return Option.none();
-  }
+const loadedArticleOf = (
+  articleId: string | null,
+  details: AsyncResult.AsyncResult<{ readonly state: Option.Option<ArticleState> }, unknown>,
+): Option.Option<Article> =>
+  articleId === null
+    ? Option.none()
+    : Option.flatMap(AsyncResult.value(details), (snapshot) =>
+        Option.fromNullishOr(articleOf(articleId, Option.getOrNull(snapshot.state))),
+      );
 
-  const date = Schema.decodeUnknownOption(LocalDate)(datePart);
-  const time = Schema.decodeUnknownOption(LocalTime)(timePart);
+interface EditorDraftOverrides {
+  readonly categories: string | null;
+  readonly coverRemoved: boolean;
+  readonly excerpt: string | null;
+  readonly html: string | null;
+  readonly scheduledAt: string | null;
+  readonly siteStatus: typeof SiteStatusSchema.Type | null;
+  readonly tags: string | null;
+  readonly title: string | null;
+}
 
-  if (Option.isNone(date) || Option.isNone(time)) {
-    return Option.none();
-  }
+const currentDraftOf = (
+  article: Option.Option<Article>,
+  channelId: string,
+  timeZone: string,
+  overrides: EditorDraftOverrides,
+): ArticleDraft => {
+  const base = draftOf(Option.getOrUndefined(article), channelId, timeZone);
 
-  return Option.some({
-    _tag: "WallClock" as const,
-    date: date.value,
-    time: time.value,
-    timeZone: TimeZone.make(browserTimeZone()),
-  });
+  return {
+    body: overrides.html === null ? base.body : htmlToJsonContent(overrides.html),
+    categories: overrides.categories ?? base.categories,
+    cover: overrides.coverRemoved ? null : base.cover,
+    excerpt: (overrides.excerpt ?? base.excerpt).trim(),
+    site: base.site,
+    siteStatus: overrides.siteStatus ?? base.siteStatus,
+    tags: overrides.tags ?? base.tags,
+    time: overrides.scheduledAt ?? base.time,
+    title: (overrides.title ?? base.title).trim(),
+  };
 };
 
-const runScheduleArticle = (articleId: string, scheduledAt: string | null, commandId?: string) => {
-  const wallClock = scheduledAt === null ? Option.none() : parseBlogWallClock(scheduledAt);
-  const action = scheduledAt === null ? ("scheduleNow" as const) : ("schedule" as const);
-  const when = Option.getOrElse(wallClock, () => ({
-    _tag: "Now" as const,
-    timeZone: TimeZone.make(browserTimeZone()),
-  }));
-
-  return BlogsUI.ScheduleArticle.make({
+const runScheduleArticleWithWhen = (
+  articleId: string,
+  when: When,
+  action: "schedule" | "scheduleNow",
+  commandId?: string,
+) =>
+  BlogsUI.ScheduleArticle.make({
     commandId,
     input: { articleId: ArticleId.make(articleId), when },
   }).pipe(
@@ -948,7 +994,6 @@ const runScheduleArticle = (articleId: string, scheduledAt: string | null, comma
       onSuccess: () => ArticleMsg.LifecycleDone({ action }),
     }),
   );
-};
 
 const runUnscheduleArticle = (articleId: string, commandId?: string) =>
   BlogsUI.UnscheduleArticle.make({
@@ -994,67 +1039,22 @@ const runUpdateArticle = (articleId: string, content: Content, commandId?: strin
     }),
   );
 
-const loadedArticleOf = (
-  details: AsyncResult.AsyncResult<{ readonly state: Option.Option<ArticleState> }, unknown>,
-) =>
-  Option.flatMap(AsyncResult.value(details), (snapshot) =>
-    Option.filter(snapshot.state, (s) => s._tag === "Created"),
-  );
+const commandArticleFailureOf = (
+  failure: typeof ArticleCommandError.Type,
+): Option.Option<ArticleFailure> => {
+  if (failure._tag === "Rejected") {
+    return Exit.fail(failure.rejection).pipe(articleFailureOf);
+  }
 
-const parseTerms = (raw: string): readonly string[] =>
-  raw
-    .split(",")
-    .map((term) => term.trim())
-    .filter((term) => term !== "");
+  if (failure._tag === "Denied") {
+    if (denialKindOf(failure) !== "none") {
+      return Option.none();
+    }
 
-const articleContentOf = (draft: {
-  readonly categories: string | null;
-  readonly excerpt: string | null;
-  readonly html: string | null;
-  readonly siteStatus: typeof SiteStatusSchema.Type | null;
-  readonly tags: string | null;
-  readonly title: string | null;
-}): Content => {
-  const excerptTrimmed = (draft.excerpt ?? "").trim();
+    return Exit.fail(failure.error).pipe(articleFailureOf);
+  }
 
-  return {
-    body: bodyFromHtml(draft.html ?? ""),
-    categories: draft.categories === null ? [] : parseTerms(draft.categories),
-    coverId: null,
-    excerpt: excerptTrimmed === "" ? null : excerptTrimmed,
-    siteStatus: draft.siteStatus ?? "publish",
-    tags: draft.tags === null ? [] : parseTerms(draft.tags),
-    title: (draft.title ?? "").trim(),
-  };
-};
-
-const editedContentOf = (
-  existing: Content,
-  draft: {
-    readonly categories: string | null;
-    readonly excerpt: string | null;
-    readonly html: string | null;
-    readonly siteStatus: typeof SiteStatusSchema.Type | null;
-    readonly tags: string | null;
-    readonly title: string | null;
-  },
-): Content => {
-  const nextExcerpt =
-    draft.excerpt === null
-      ? existing.excerpt
-      : draft.excerpt.trim() === ""
-        ? null
-        : draft.excerpt.trim();
-
-  return {
-    ...existing,
-    body: draft.html === null ? existing.body : bodyFromHtml(draft.html),
-    categories: draft.categories === null ? existing.categories : parseTerms(draft.categories),
-    excerpt: nextExcerpt,
-    siteStatus: draft.siteStatus ?? existing.siteStatus,
-    tags: draft.tags === null ? existing.tags : parseTerms(draft.tags),
-    title: (draft.title ?? existing.title).trim(),
-  };
+  return Option.none();
 };
 
 const toastKeyForAction = (action: typeof ArticleAction.Type): string => {
@@ -1088,6 +1088,7 @@ export const ArticleEditorPage = Html.component({
     categories: Schema.NullOr(Schema.String),
     confirmDeleteOpen: Schema.Boolean,
     confirmUnpublishOpen: Schema.Boolean,
+    coverRemoved: Schema.Boolean,
     excerpt: Schema.NullOr(Schema.String),
     failure: Schema.NullOr(
       Schema.Struct({
@@ -1096,8 +1097,9 @@ export const ArticleEditorPage = Html.component({
       }),
     ),
     html: Schema.NullOr(Schema.String),
+    localFailure: Schema.NullOr(LocalArticleFailureSchema),
     pendingArticleId: Schema.NullOr(Schema.String),
-    scheduledAt: Schema.String,
+    scheduledAt: Schema.NullOr(Schema.String),
     siteStatus: Schema.NullOr(SiteStatusSchema),
     submitting: Schema.Boolean,
     tags: Schema.NullOr(Schema.String),
@@ -1122,11 +1124,13 @@ export const ArticleEditorPage = Html.component({
     categories: null,
     confirmDeleteOpen: false,
     confirmUnpublishOpen: false,
+    coverRemoved: false,
     excerpt: null,
     failure: null,
     html: null,
+    localFailure: null,
     pendingArticleId: null,
-    scheduledAt: "",
+    scheduledAt: null,
     siteStatus: null,
     submitting: false,
     tags: null,
@@ -1137,7 +1141,7 @@ export const ArticleEditorPage = Html.component({
       return [];
     }
 
-    const loadedArticle = loadedArticleOf(queries.details);
+    const loadedArticle = loadedArticleOf(props.articleId, queries.details);
 
     if (Option.isNone(loadedArticle) || loadedArticle.value.socialAccountId === props.channelId) {
       return [];
@@ -1152,12 +1156,23 @@ export const ArticleEditorPage = Html.component({
     ];
   },
   update: {
-    AllocatedId: ($, { articleId }) =>
-      $.evolve({ pendingArticleId: articleId }).run(
+    AllocatedId: ($, { articleId }) => {
+      const draft = currentDraftOf(Option.none(), $.props.channelId, browserTimeZone(), $.model);
+      const content = contentOf(draft);
+
+      if (Option.isNone(content)) {
+        return $.evolve({
+          localFailure: { _tag: "violations", violations: ["bodyInvalid"] },
+          pendingArticleId: null,
+          submitting: false,
+        });
+      }
+
+      return $.evolve({ pendingArticleId: articleId }).run(
         BlogsUI.CreateArticle.make({
           input: {
             articleId: ArticleId.make(articleId),
-            content: articleContentOf($.model),
+            content: content.value,
             socialAccountId: SocialAccountId.make($.props.channelId),
             workspaceId: WorkspaceId.make($.props.workspaceId),
           },
@@ -1167,7 +1182,8 @@ export const ArticleEditorPage = Html.component({
             onSuccess: () => ArticleMsg.Saved({ articleId }),
           }),
         ),
-      ),
+      );
+    },
     CanonicalizedChannel: ($, { channelId }) => {
       if ($.props.articleId === null) {
         return $.model;
@@ -1187,34 +1203,46 @@ export const ArticleEditorPage = Html.component({
       return $.run(Router.replace(AppRoute, target).pipe(Command.asNoop));
     },
     ChangedCategories: ($, { value }) =>
-      $.props.articleId !== null && $.queries.details.pipe(loadedArticleOf, Option.isNone)
+      $.props.articleId !== null &&
+      Option.isNone(loadedArticleOf($.props.articleId, $.queries.details))
         ? $.model
-        : $.evolve({ categories: value, failure: null }),
+        : $.evolve({ categories: value, failure: null, localFailure: null }),
     ChangedExcerpt: ($, { value }) =>
-      $.props.articleId !== null && $.queries.details.pipe(loadedArticleOf, Option.isNone)
+      $.props.articleId !== null &&
+      Option.isNone(loadedArticleOf($.props.articleId, $.queries.details))
         ? $.model
-        : $.evolve({ excerpt: value, failure: null }),
+        : $.evolve({ excerpt: value, failure: null, localFailure: null }),
     ChangedHtml: ($, { html }) =>
-      $.props.articleId !== null && $.queries.details.pipe(loadedArticleOf, Option.isNone)
+      $.props.articleId !== null &&
+      Option.isNone(loadedArticleOf($.props.articleId, $.queries.details))
         ? $.model
-        : $.evolve({ failure: null, html }),
-    ChangedScheduledAt: ($, { value }) => $.evolve({ failure: null, scheduledAt: value }),
+        : $.evolve({ failure: null, html, localFailure: null }),
+    ChangedScheduledAt: ($, { value }) =>
+      $.evolve({ failure: null, localFailure: null, scheduledAt: value }),
     ChangedSiteStatus: ($, { value }) =>
-      $.props.articleId !== null && $.queries.details.pipe(loadedArticleOf, Option.isNone)
+      $.props.articleId !== null &&
+      Option.isNone(loadedArticleOf($.props.articleId, $.queries.details))
         ? $.model
-        : $.evolve({ failure: null, siteStatus: value }),
+        : $.evolve({ failure: null, localFailure: null, siteStatus: value }),
     ChangedTags: ($, { value }) =>
-      $.props.articleId !== null && $.queries.details.pipe(loadedArticleOf, Option.isNone)
+      $.props.articleId !== null &&
+      Option.isNone(loadedArticleOf($.props.articleId, $.queries.details))
         ? $.model
-        : $.evolve({ failure: null, tags: value }),
+        : $.evolve({ failure: null, localFailure: null, tags: value }),
     ChangedTitle: ($, { value }) =>
-      $.props.articleId !== null && $.queries.details.pipe(loadedArticleOf, Option.isNone)
+      $.props.articleId !== null &&
+      Option.isNone(loadedArticleOf($.props.articleId, $.queries.details))
         ? $.model
-        : $.evolve({ failure: null, title: value }),
+        : $.evolve({ failure: null, localFailure: null, title: value }),
     ClickedConfirmDelete: ($) =>
       $.props.articleId === null || $.model.submitting
         ? $.evolve({ confirmDeleteOpen: false })
-        : $.evolve({ confirmDeleteOpen: false, failure: null, submitting: true }).run(
+        : $.evolve({
+            confirmDeleteOpen: false,
+            failure: null,
+            localFailure: null,
+            submitting: true,
+          }).run(
             BlogsUI.DeleteArticle.make({
               input: {
                 articleId: ArticleId.make($.props.articleId),
@@ -1229,28 +1257,51 @@ export const ArticleEditorPage = Html.component({
     ClickedConfirmUnpublish: ($) =>
       $.props.articleId === null || $.model.submitting
         ? $.evolve({ confirmUnpublishOpen: false })
-        : $.evolve({ confirmUnpublishOpen: false, failure: null, submitting: true }).run(
-            runUnpublishArticle($.props.articleId),
-          ),
-    ClickedPublishNow: ($) =>
-      $.props.articleId === null || $.model.submitting
+        : $.evolve({
+            confirmUnpublishOpen: false,
+            failure: null,
+            localFailure: null,
+            submitting: true,
+          }).run(runUnpublishArticle($.props.articleId)),
+    ClickedPublishNow: ($) => {
+      if ($.props.articleId === null || $.model.submitting) {
+        return $.model;
+      }
+
+      const zone = browserTimeZone();
+      const loadedArticle = loadedArticleOf($.props.articleId, $.queries.details);
+      const draft = currentDraftOf(loadedArticle, $.props.channelId, zone, $.model);
+      const when = whenOf({ ...draft, time: "" }, zone);
+
+      if (Option.isNone(when)) {
+        return $.evolve({ localFailure: { _tag: "error", key: "InvalidTimeZone" } });
+      }
+
+      return $.evolve({ failure: null, localFailure: null, submitting: true }).run(
+        runScheduleArticleWithWhen($.props.articleId, when.value, "scheduleNow"),
+      );
+    },
+    ClickedRemoveCover: ($) =>
+      $.props.articleId !== null &&
+      Option.isNone(loadedArticleOf($.props.articleId, $.queries.details))
         ? $.model
-        : $.evolve({ failure: null, submitting: true }).run(
-            runScheduleArticle($.props.articleId, null),
-          ),
+        : $.evolve({ coverRemoved: true, failure: null, localFailure: null }),
     ClickedRetryArticle: ($) =>
       $.props.articleId === null || $.model.submitting
         ? $.model
-        : $.evolve({ failure: null, submitting: true }).run(runRetryArticle($.props.articleId)),
+        : $.evolve({ failure: null, localFailure: null, submitting: true }).run(
+            runRetryArticle($.props.articleId),
+          ),
     ClickedRetryCommand: ($, { commandId }) => {
       if ($.model.submitting || $.model.failure === null) {
         return $.model;
       }
 
       const { action } = $.model.failure;
+      const zone = browserTimeZone();
 
       if (action === "delete" && $.props.articleId !== null) {
-        return $.evolve({ failure: null, submitting: true }).run(
+        return $.evolve({ failure: null, localFailure: null, submitting: true }).run(
           BlogsUI.DeleteArticle.make({
             commandId,
             input: { articleId: ArticleId.make($.props.articleId) },
@@ -1265,13 +1316,19 @@ export const ArticleEditorPage = Html.component({
 
       if (action === "create" && $.model.pendingArticleId !== null) {
         const articleId = $.model.pendingArticleId;
+        const draft = currentDraftOf(Option.none(), $.props.channelId, zone, $.model);
+        const content = contentOf(draft);
 
-        return $.evolve({ failure: null, submitting: true }).run(
+        if (Option.isNone(content)) {
+          return $.evolve({ localFailure: { _tag: "violations", violations: ["bodyInvalid"] } });
+        }
+
+        return $.evolve({ failure: null, localFailure: null, submitting: true }).run(
           BlogsUI.CreateArticle.make({
             commandId,
             input: {
               articleId: ArticleId.make(articleId),
-              content: articleContentOf($.model),
+              content: content.value,
               socialAccountId: SocialAccountId.make($.props.channelId),
               workspaceId: WorkspaceId.make($.props.workspaceId),
             },
@@ -1285,20 +1342,26 @@ export const ArticleEditorPage = Html.component({
       }
 
       if (action === "edit" && $.props.articleId !== null) {
-        const loadedArticle = loadedArticleOf($.queries.details);
+        const loadedArticle = loadedArticleOf($.props.articleId, $.queries.details);
 
         if (Option.isNone(loadedArticle)) {
           return $.model;
         }
 
+        const content = contentOf(currentDraftOf(loadedArticle, $.props.channelId, zone, $.model));
+
+        if (Option.isNone(content)) {
+          return $.evolve({ localFailure: { _tag: "violations", violations: ["bodyInvalid"] } });
+        }
+
         const articleId = $.props.articleId;
 
-        return $.evolve({ failure: null, submitting: true }).run(
+        return $.evolve({ failure: null, localFailure: null, submitting: true }).run(
           BlogsUI.EditArticle.make({
             commandId,
             input: {
               articleId: ArticleId.make(articleId),
-              content: editedContentOf(loadedArticle.value.content, $.model),
+              content: content.value,
             },
           }).pipe(
             Command.match({
@@ -1314,46 +1377,52 @@ export const ArticleEditorPage = Html.component({
       }
 
       if (action === "schedule" || action === "scheduleNow") {
-        return $.evolve({ failure: null, submitting: true }).run(
-          runScheduleArticle(
-            $.props.articleId,
-            action === "scheduleNow" ? null : $.model.scheduledAt,
-            commandId,
-          ),
+        const loadedArticle = loadedArticleOf($.props.articleId, $.queries.details);
+        const draft = currentDraftOf(loadedArticle, $.props.channelId, zone, $.model);
+        const when = whenOf(action === "scheduleNow" ? { ...draft, time: "" } : draft, zone);
+
+        if (Option.isNone(when)) {
+          return $.evolve({ localFailure: { _tag: "error", key: "InvalidTimeZone" } });
+        }
+
+        return $.evolve({ failure: null, localFailure: null, submitting: true }).run(
+          runScheduleArticleWithWhen($.props.articleId, when.value, action, commandId),
         );
       }
 
       if (action === "unschedule") {
-        return $.evolve({ failure: null, submitting: true }).run(
+        return $.evolve({ failure: null, localFailure: null, submitting: true }).run(
           runUnscheduleArticle($.props.articleId, commandId),
         );
       }
 
       if (action === "retry") {
-        return $.evolve({ failure: null, submitting: true }).run(
+        return $.evolve({ failure: null, localFailure: null, submitting: true }).run(
           runRetryArticle($.props.articleId, commandId),
         );
       }
 
       if (action === "unpublish") {
-        return $.evolve({ failure: null, submitting: true }).run(
+        return $.evolve({ failure: null, localFailure: null, submitting: true }).run(
           runUnpublishArticle($.props.articleId, commandId),
         );
       }
 
       if (action === "update") {
-        const loadedArticle = loadedArticleOf($.queries.details);
+        const loadedArticle = loadedArticleOf($.props.articleId, $.queries.details);
 
         if (Option.isNone(loadedArticle)) {
           return $.model;
         }
 
-        return $.evolve({ failure: null, submitting: true }).run(
-          runUpdateArticle(
-            $.props.articleId,
-            editedContentOf(loadedArticle.value.content, $.model),
-            commandId,
-          ),
+        const content = contentOf(currentDraftOf(loadedArticle, $.props.channelId, zone, $.model));
+
+        if (Option.isNone(content)) {
+          return $.evolve({ localFailure: { _tag: "violations", violations: ["bodyInvalid"] } });
+        }
+
+        return $.evolve({ failure: null, localFailure: null, submitting: true }).run(
+          runUpdateArticle($.props.articleId, content.value, commandId),
         );
       }
 
@@ -1368,27 +1437,41 @@ export const ArticleEditorPage = Html.component({
         return $.model;
       }
 
+      const zone = browserTimeZone();
+
       if ($.props.articleId === null) {
-        return $.evolve({ failure: null, submitting: true }).run(
+        const content = contentOf(currentDraftOf(Option.none(), $.props.channelId, zone, $.model));
+
+        if (Option.isNone(content)) {
+          return $.evolve({ localFailure: { _tag: "violations", violations: ["bodyInvalid"] } });
+        }
+
+        return $.evolve({ failure: null, localFailure: null, submitting: true }).run(
           AllocateIdCommand.make({ prefix: "art" }).pipe(
             Command.map((articleId) => ArticleMsg.AllocatedId({ articleId })),
           ),
         );
       }
 
-      const loadedArticle = loadedArticleOf($.queries.details);
+      const loadedArticle = loadedArticleOf($.props.articleId, $.queries.details);
 
       if (Option.isNone(loadedArticle)) {
         return $.model;
       }
 
+      const content = contentOf(currentDraftOf(loadedArticle, $.props.channelId, zone, $.model));
+
+      if (Option.isNone(content)) {
+        return $.evolve({ localFailure: { _tag: "violations", violations: ["bodyInvalid"] } });
+      }
+
       const articleId = $.props.articleId;
 
-      return $.evolve({ failure: null, submitting: true }).run(
+      return $.evolve({ failure: null, localFailure: null, submitting: true }).run(
         BlogsUI.EditArticle.make({
           input: {
             articleId: ArticleId.make(articleId),
-            content: editedContentOf(loadedArticle.value.content, $.model),
+            content: content.value,
           },
         }).pipe(
           Command.match({
@@ -1398,18 +1481,32 @@ export const ArticleEditorPage = Html.component({
         ),
       );
     },
-    ClickedSchedule: ($) =>
-      $.props.articleId === null ||
-      $.model.submitting ||
-      Option.isNone(parseBlogWallClock($.model.scheduledAt))
-        ? $.model
-        : $.evolve({ failure: null, submitting: true }).run(
-            runScheduleArticle($.props.articleId, $.model.scheduledAt),
-          ),
+    ClickedSchedule: ($) => {
+      if ($.props.articleId === null || $.model.submitting) {
+        return $.model;
+      }
+
+      const zone = browserTimeZone();
+      const loadedArticle = loadedArticleOf($.props.articleId, $.queries.details);
+      const draft = currentDraftOf(loadedArticle, $.props.channelId, zone, $.model);
+      const when = whenOf(draft, zone);
+
+      if (Option.isNone(when)) {
+        return $.evolve({ localFailure: { _tag: "error", key: "InvalidTimeZone" } });
+      }
+
+      if (when.value._tag !== "Instant") {
+        return $.model;
+      }
+
+      return $.evolve({ failure: null, localFailure: null, submitting: true }).run(
+        runScheduleArticleWithWhen($.props.articleId, when.value, "schedule"),
+      );
+    },
     ClickedUnschedule: ($) =>
       $.props.articleId === null || $.model.submitting
         ? $.model
-        : $.evolve({ failure: null, submitting: true }).run(
+        : $.evolve({ failure: null, localFailure: null, submitting: true }).run(
             runUnscheduleArticle($.props.articleId),
           ),
     ClickedUpdateOnSite: ($) => {
@@ -1417,14 +1514,22 @@ export const ArticleEditorPage = Html.component({
         return $.model;
       }
 
-      const loadedArticle = loadedArticleOf($.queries.details);
+      const loadedArticle = loadedArticleOf($.props.articleId, $.queries.details);
 
       if (Option.isNone(loadedArticle)) {
         return $.model;
       }
 
-      return $.evolve({ failure: null, submitting: true }).run(
-        runUpdateArticle($.props.articleId, editedContentOf(loadedArticle.value.content, $.model)),
+      const content = contentOf(
+        currentDraftOf(loadedArticle, $.props.channelId, browserTimeZone(), $.model),
+      );
+
+      if (Option.isNone(content)) {
+        return $.evolve({ localFailure: { _tag: "violations", violations: ["bodyInvalid"] } });
+      }
+
+      return $.evolve({ failure: null, localFailure: null, submitting: true }).run(
+        runUpdateArticle($.props.articleId, content.value),
       );
     },
     ClosedDeleteDialog: ($) => $.evolve({ confirmDeleteOpen: false }),
@@ -1450,7 +1555,7 @@ export const ArticleEditorPage = Html.component({
       ),
     Failed: ($, { action, failure }) => {
       if (failure._tag === "TimedOut") {
-        return $.evolve({ failure: null, submitting: false }).run(
+        return $.evolve({ failure: null, localFailure: null, submitting: false }).run(
           ShowToastCommand.make({
             id: `article-committed-${action}`,
             title: createTranslator($.props.locale).t(toastKeyForAction(action)),
@@ -1458,10 +1563,14 @@ export const ArticleEditorPage = Html.component({
         );
       }
 
-      return $.evolve({ failure: { action, error: failure }, submitting: false });
+      return $.evolve({
+        failure: { action, error: failure },
+        localFailure: null,
+        submitting: false,
+      });
     },
     LifecycleDone: ($, { action }) =>
-      $.evolve({ failure: null, submitting: false }).run(
+      $.evolve({ failure: null, localFailure: null, submitting: false }).run(
         ShowToastCommand.make({
           id: `article-${action}-${$.props.articleId ?? "new"}`,
           title: createTranslator($.props.locale).t(toastKeyForAction(action)),
@@ -1492,51 +1601,25 @@ export const ArticleEditorPage = Html.component({
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
+    const zone = browserTimeZone();
     const readFailure = readFailureOf(h.queries.details);
-    const loadedArticle = loadedArticleOf(h.queries.details);
+    const loadedArticle = loadedArticleOf(h.props.articleId, h.queries.details);
     const loadingExisting = h.props.articleId !== null && Option.isNone(loadedArticle);
+    const baseDraft = draftOf(Option.getOrUndefined(loadedArticle), h.props.channelId, zone);
 
-    const displayedTitle =
-      model.title ??
-      Option.match(loadedArticle, {
-        onNone: () => "",
-        onSome: (article) => article.content.title,
-      });
-
+    const displayedTitle = model.title ?? baseDraft.title;
     const displayedHtml =
       model.html ??
       Option.match(loadedArticle, {
         onNone: () => "",
         onSome: (article) => bodyToHtml(article.content.body),
       });
-
-    const displayedExcerpt =
-      model.excerpt ??
-      Option.match(loadedArticle, {
-        onNone: () => "",
-        onSome: (article) => article.content.excerpt ?? "",
-      });
-
-    const displayedTags =
-      model.tags ??
-      Option.match(loadedArticle, {
-        onNone: () => "",
-        onSome: (article) => article.content.tags.join(", "),
-      });
-
-    const displayedCategories =
-      model.categories ??
-      Option.match(loadedArticle, {
-        onNone: () => "",
-        onSome: (article) => article.content.categories.join(", "),
-      });
-
-    const displayedSiteStatus =
-      model.siteStatus ??
-      Option.match(loadedArticle, {
-        onNone: () => "publish" as const,
-        onSome: (article) => article.content.siteStatus,
-      });
+    const displayedExcerpt = model.excerpt ?? baseDraft.excerpt;
+    const displayedTags = model.tags ?? baseDraft.tags;
+    const displayedCategories = model.categories ?? baseDraft.categories;
+    const displayedSiteStatus = model.siteStatus ?? baseDraft.siteStatus;
+    const displayedScheduledAt = model.scheduledAt ?? baseDraft.time;
+    const displayedCover = model.coverRemoved ? null : baseDraft.cover;
 
     const articleStatus = Option.match(loadedArticle, {
       onNone: () => null,
@@ -1548,7 +1631,17 @@ export const ArticleEditorPage = Html.component({
       onSome: (article) => article.change ?? null,
     });
 
-    const hasScheduleTime = Option.isSome(parseBlogWallClock(model.scheduledAt));
+    const scheduledWhen = whenOf({ ...baseDraft, time: displayedScheduledAt }, zone);
+    const hasScheduleTime = Option.match(scheduledWhen, {
+      onNone: () => false,
+      onSome: (when) => when._tag === "Instant",
+    });
+
+    const structuredFailure =
+      model.localFailure ??
+      (model.failure === null
+        ? null
+        : Option.getOrNull(commandArticleFailureOf(model.failure.error)));
 
     return h.div.class("mx-auto flex max-w-3xl flex-col gap-4 p-6").children(
       h.props.articleId !== null &&
@@ -1610,22 +1703,46 @@ export const ArticleEditorPage = Html.component({
         ),
       articleStatus?._tag === "Failed" &&
         uiAlert(h, {
-          description: tr.t("Articles.editor.failedNote", {
-            code: articleStatus.code ?? articleStatus.reason,
-          }),
+          description:
+            articleStatus.code?.toLowerCase() === "plan_required"
+              ? tr.t("Articles.editor.failedPlanRequired")
+              : tr.t("Articles.editor.failedNote", {
+                  code: articleStatus.code ?? articleStatus.reason,
+                }),
           variant: "destructive",
         }),
       articleStatus?._tag === "Unconfirmed" &&
         uiAlert(h, {
-          description: tr.t("Articles.editor.toCheckNote"),
+          description:
+            articleStatus.reason === "severalOnSite"
+              ? tr.t("Articles.editor.toCheckSeveral")
+              : tr.t("Articles.editor.toCheckNote"),
         }),
-      model.failure !== null &&
-        commandFailureAlert(h, model.failure.error, {
-          locale: h.props.locale,
-          onRetry: (commandId) => ArticleMsg.ClickedRetryCommand({ commandId }),
-          tr,
-          workspaceId: h.props.workspaceId,
-        }),
+      structuredFailure !== null
+        ? structuredFailure._tag === "violations"
+          ? uiAlert(h, {
+              description: structuredFailure.violations
+                .map((key) => {
+                  const messageKey = `Articles.editor.violations.${key}`;
+
+                  return tr.has(messageKey) ? tr.t(messageKey) : key;
+                })
+                .join(" "),
+              variant: "destructive",
+            })
+          : uiAlert(h, {
+              description: tr.has(`Articles.editor.errors.${structuredFailure.key}`)
+                ? tr.t(`Articles.editor.errors.${structuredFailure.key}`)
+                : tr.t("Articles.editor.errors.unknown"),
+              variant: "destructive",
+            })
+        : model.failure !== null &&
+            commandFailureAlert(h, model.failure.error, {
+              locale: h.props.locale,
+              onRetry: (commandId) => ArticleMsg.ClickedRetryCommand({ commandId }),
+              tr,
+              workspaceId: h.props.workspaceId,
+            }),
       h.div.class("flex flex-col gap-1.5").children(
         h.label
           .attr("for", "article-title")
@@ -1643,7 +1760,7 @@ export const ArticleEditorPage = Html.component({
         .initialHtml(displayedHtml)
         .editable(!loadingExisting)
         .on("content-change", ({ html }) => ArticleMsg.ChangedHtml({ html })),
-      // Metadata card (excerpt, siteStatus, tags, categories)
+      // Metadata card (excerpt, cover, siteStatus, tags, categories, schedule)
       h.div.class("hairline rounded-card grid gap-3 bg-surface-2/40 p-4 sm:grid-cols-2").children(
         h.div.class("flex flex-col gap-1.5 sm:col-span-2").children(
           h.label
@@ -1658,6 +1775,22 @@ export const ArticleEditorPage = Html.component({
             value: displayedExcerpt,
           }),
         ),
+        displayedCover !== null &&
+          h.div.class("flex items-center justify-between gap-2 sm:col-span-2").children(
+            h.div
+              .class("flex items-center gap-2")
+              .children(
+                h.span.class(labelClasses).children(tr.t("Articles.editor.cover")),
+                uiBadge(h, displayedCover, "secondary"),
+              ),
+            uiButton(h, {
+              className: "rounded-full",
+              disabled: loadingExisting || model.submitting,
+              onPress: ArticleMsg.ClickedRemoveCover(),
+              size: "xs",
+              variant: "outline",
+            }).children(tr.t("Articles.editor.removeCover")),
+          ),
         h.div.class("flex flex-col gap-1.5").children(
           h.label
             .attr("for", "article-tags")
@@ -1723,8 +1856,11 @@ export const ArticleEditorPage = Html.component({
               id: "article-schedule-at",
               onUpdate: (value) => ArticleMsg.ChangedScheduledAt({ value }),
               type: "datetime-local",
-              value: model.scheduledAt,
+              value: displayedScheduledAt,
             }),
+            h.p
+              .class("text-ui-xs text-ink-muted")
+              .children(tr.t("Articles.editor.atHint", { zone })),
           ),
       ),
       h.div.class("hairline-t flex flex-wrap items-center justify-between gap-2 pt-3").children(
