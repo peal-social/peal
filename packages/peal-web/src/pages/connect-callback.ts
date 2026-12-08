@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Effect, Redacted, Schema } from "effect";
 import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import {
@@ -10,6 +10,7 @@ import {
   uiSkeleton,
 } from "peal-ui/effect/primitives";
 import { OfferedAdAccountSchema } from "#ads/sign-in.ts";
+import { loadAnew } from "#app-context.ts";
 import {
   CompleteAdsCallbackCommand,
   CompletePlatformCallbackCommand,
@@ -17,6 +18,7 @@ import {
   SubmitPlatformChoiceCommand,
 } from "#browser/storage-commands.ts";
 import { ConnectOptionSchema } from "#channels/connect-api.ts";
+import { frameOf, isCallbackPage } from "#connect-link/frame.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { plainFrame } from "#pages/shell.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
@@ -26,6 +28,15 @@ import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
 // (/connect/:platform/callback & /connect/wordpress-com/callback)
 // ---------------------------------------------------------------------------
 
+const redirectToConnectLinkCmd = Command.make(
+  "ConnectCallback/ReturnToLink",
+  { args: Schema.Struct({ token: Schema.Redacted(Schema.String) }) },
+  ({ token }) =>
+    Effect.sync(() => {
+      loadAnew(`/connect/link#${Redacted.value(token)}`);
+    }),
+);
+
 const PlatformCallbackMsg = UiSchema.TaggedEnum({
   ChoiceLoaded: {
     options: Schema.Array(ConnectOptionSchema),
@@ -33,7 +44,17 @@ const PlatformCallbackMsg = UiSchema.TaggedEnum({
     workspaceId: Schema.String,
   },
   Connected: { workspaceId: Schema.String },
-  Failed: { message: Schema.String, workspaceId: Schema.NullOr(Schema.String) },
+  Failed: {
+    hosted: Schema.Boolean,
+    message: Schema.String,
+    workspaceId: Schema.NullOr(Schema.String),
+  },
+  LinkChoiceLoaded: {
+    linkToken: Schema.Redacted(Schema.String),
+    options: Schema.Array(ConnectOptionSchema),
+    selection: Schema.String,
+  },
+  LinkConnected: { linkToken: Schema.Redacted(Schema.String) },
   SubmittedChoice: {},
   ToggledOption: { checked: Schema.Boolean, platformAccountId: Schema.String },
 });
@@ -42,6 +63,8 @@ export const PlatformConnectCallbackPage = Html.component({
   message: PlatformCallbackMsg,
   model: Schema.Struct({
     error: Schema.NullOr(Schema.String),
+    hosted: Schema.Boolean,
+    linkToken: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
     options: Schema.Array(ConnectOptionSchema),
     phase: Schema.Literals(["completing", "choosing", "submitting", "failed"]),
     picked: Schema.Array(Schema.String),
@@ -61,6 +84,8 @@ export const PlatformConnectCallbackPage = Html.component({
   init: ($) =>
     $.set({
       error: null,
+      hosted: false,
+      linkToken: null,
       options: [],
       phase: "completing" as const,
       picked: [],
@@ -89,8 +114,21 @@ export const PlatformConnectCallbackPage = Html.component({
               });
             }
 
+            case "LinkConnected": {
+              return PlatformCallbackMsg.LinkConnected({ linkToken: outcome.linkToken });
+            }
+
+            case "LinkChoiceLoaded": {
+              return PlatformCallbackMsg.LinkChoiceLoaded({
+                linkToken: outcome.linkToken,
+                options: outcome.options,
+                selection: outcome.selection,
+              });
+            }
+
             case "Failed": {
               return PlatformCallbackMsg.Failed({
+                hosted: outcome.hosted === true,
                 message: outcome.message,
                 workspaceId: outcome.workspaceId,
               });
@@ -103,6 +141,8 @@ export const PlatformConnectCallbackPage = Html.component({
     ChoiceLoaded: ($, { options, selection, workspaceId }) =>
       $.evolve({
         error: null,
+        hosted: false,
+        linkToken: null,
         options,
         phase: "choosing" as const,
         picked: options.map((o) => o.platformAccountId),
@@ -116,17 +156,33 @@ export const PlatformConnectCallbackPage = Html.component({
           localizedRouteOf(AppRoute.WorkspaceChannels({ params: { workspaceId } }), $.props.locale),
         ).pipe(Command.asNoop),
       ),
-    Failed: ($, { message, workspaceId }) =>
+    Failed: ($, { hosted, message, workspaceId }) =>
       $.evolve({
         error: message,
+        hosted: hosted || $.model.hosted,
         phase: "failed" as const,
         workspaceId: workspaceId ?? $.model.workspaceId,
       }),
+    LinkChoiceLoaded: ($, { linkToken, options, selection }) =>
+      $.evolve({
+        error: null,
+        hosted: true,
+        linkToken,
+        options,
+        phase: "choosing" as const,
+        picked: options.map((o) => o.platformAccountId),
+        selection,
+        workspaceId: null,
+      }),
+    LinkConnected: ($, { linkToken }) =>
+      $.evolve({ hosted: true }).run(
+        redirectToConnectLinkCmd.make({ token: linkToken }).pipe(Command.asNoop),
+      ),
     SubmittedChoice: ($) => {
       if (
         $.model.phase === "submitting" ||
         $.model.selection === null ||
-        $.model.workspaceId === null ||
+        ($.model.workspaceId === null && $.model.linkToken === null) ||
         $.model.picked.length === 0
       ) {
         return $.model;
@@ -134,20 +190,32 @@ export const PlatformConnectCallbackPage = Html.component({
 
       return $.evolve({ error: null, phase: "submitting" as const }).run(
         SubmitPlatformChoiceCommand.make({
+          linkToken: $.model.linkToken,
           locale: $.props.locale,
           picked: $.model.picked,
           platform: $.props.platform,
           selection: $.model.selection,
-          workspaceId: $.model.workspaceId,
+          workspaceId: $.model.workspaceId ?? "",
         }).pipe(
-          Command.map((outcome) =>
-            outcome._tag === "Connected"
-              ? PlatformCallbackMsg.Connected({ workspaceId: outcome.workspaceId })
-              : PlatformCallbackMsg.Failed({
+          Command.map((outcome) => {
+            switch (outcome._tag) {
+              case "Connected": {
+                return PlatformCallbackMsg.Connected({ workspaceId: outcome.workspaceId });
+              }
+
+              case "LinkConnected": {
+                return PlatformCallbackMsg.LinkConnected({ linkToken: outcome.linkToken });
+              }
+
+              case "Failed": {
+                return PlatformCallbackMsg.Failed({
+                  hosted: outcome.hosted === true,
                   message: outcome.message,
-                  workspaceId: outcome.workspaceId,
-                }),
-          ),
+                  workspaceId: outcome.workspaceId === "" ? null : outcome.workspaceId,
+                });
+              }
+            }
+          }),
         ),
       );
     },
@@ -160,6 +228,9 @@ export const PlatformConnectCallbackPage = Html.component({
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
+    const callbackPath = `/connect/${h.props.platform}/callback`;
+    const isHostedFrame =
+      isCallbackPage(callbackPath) && frameOf(callbackPath, model.hosted) === "hosted";
     const backHref =
       model.workspaceId === null
         ? localizePath("/", h.props.locale)
@@ -193,7 +264,9 @@ export const PlatformConnectCallbackPage = Html.component({
         h,
         {
           locale: h.props.locale,
-          title: tr.t("ConnectCallbackPage.failedTitle"),
+          title: isHostedFrame
+            ? tr.t("ConnectLink.failedTitle")
+            : tr.t("ConnectCallbackPage.failedTitle"),
         },
         h.div.class("flex flex-col gap-4").children(
           model.error !== null &&
@@ -201,7 +274,8 @@ export const PlatformConnectCallbackPage = Html.component({
               description: model.error,
               variant: "destructive",
             }),
-          uiLinkButton(h, { href: backHref, variant: "outline" }).children(backLabel),
+          !isHostedFrame &&
+            uiLinkButton(h, { href: backHref, variant: "outline" }).children(backLabel),
         ),
       );
     }
@@ -258,7 +332,10 @@ export const PlatformConnectCallbackPage = Html.component({
             }),
           ),
           h.div.class("flex items-center justify-between gap-2 pt-2").children(
-            uiLinkButton(h, { href: backHref, size: "sm", variant: "outline" }).children(backLabel),
+            !isHostedFrame &&
+              uiLinkButton(h, { href: backHref, size: "sm", variant: "outline" }).children(
+                backLabel,
+              ),
             uiButton(h, {
               disabled: model.phase === "submitting" || count === 0,
               type: "submit",
