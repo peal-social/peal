@@ -282,11 +282,28 @@ describe("SSH's own tunnel", () => {
       assert.strictEqual(hostnameSsh(recorded), "SshTunnel-id.cfargotunnel.com");
       assert.notInclude(mainRoutes(recorded), "ssh.peal.social");
       assert.include(mainRoutes(recorded), "app.peal.social");
-      // Every other name stays on the main tunnel.
+      // `app` stays on the main tunnel; `site` and `docs` are originless proxied AAAA 100:: records for Workers.
       assert.strictEqual(
         (propsOf(recorded, "Hostname-app") as { readonly content: string }).content,
         "Tunnel-id.cfargotunnel.com",
       );
+      assert.strictEqual(
+        (propsOf(recorded, "Hostname-site") as { readonly type: string }).type,
+        "AAAA",
+      );
+      assert.strictEqual(
+        (propsOf(recorded, "Hostname-site") as { readonly content: string }).content,
+        "100::",
+      );
+      assert.strictEqual(
+        (propsOf(recorded, "Hostname-docs") as { readonly type: string }).type,
+        "AAAA",
+      );
+      assert.strictEqual(
+        (propsOf(recorded, "Hostname-docs") as { readonly content: string }).content,
+        "100::",
+      );
+      assert.strictEqual(byId(recorded, "CliHost")?.removalPolicy, "retain");
     }),
   );
 

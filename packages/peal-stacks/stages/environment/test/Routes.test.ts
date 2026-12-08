@@ -73,12 +73,6 @@ describe("the sandbox's routes", () => {
         "app-aud",
       ],
       ["sandbox.peal.social", "*", "http://web:3001", "app-aud"],
-      ["sandbox-site.peal.social", "(?i)^/+blog/+_emdash", "http_status:404", "-"],
-      ["sandbox-site.peal.social", "^/+_emdash/+api/+media/+file/", "http://blog:4324", "app-aud"],
-      ["sandbox-site.peal.social", "(?i)^/+_emdash(/|$)", "http://blog:4324", "app-aud"],
-      ["sandbox-site.peal.social", "^/+blog(/|$)", "http://blog:4324", "app-aud"],
-      ["sandbox-site.peal.social", "*", "http://site:8080", "app-aud"],
-      ["sandbox-docs.peal.social", "*", "http://site:8081", "app-aud"],
       ["sandbox.peal.link", "^/api/l/[0-9A-Za-z]{7}$", "http://api:3000", "app-aud"],
       ["sandbox.peal.link", "*", "http_status:404", "-"],
     ]);
@@ -86,7 +80,7 @@ describe("the sandbox's routes", () => {
 });
 
 describe("production's routes", () => {
-  it("guard the admin and the blog's admin, leave SSH to its own tunnel and the rest public", () => {
+  it("guard the admin, leave SSH to its own tunnel and site/docs/blog to Cloudflare Workers", () => {
     assert.deepStrictEqual(ingressRules(production, audiences).map(compact), [
       ["app.peal.social", "(?i)^/+api/+auth/+admin(/|$)", "http://api:3000", "admin-aud"],
       ["app.peal.social", "(?i)^/+api/+admin(/|$)", "http://api:3000", "admin-aud"],
@@ -98,14 +92,6 @@ describe("production's routes", () => {
         "-",
       ],
       ["app.peal.social", "*", "http://web:3001", "-"],
-      ["peal.social", "^/+pulse/+site/", "http://web:3001", "-"],
-      ["docs.peal.social", "^/+pulse/+site/", "http://web:3001", "-"],
-      ["peal.social", "(?i)^/+blog/+_emdash", "http_status:404", "-"],
-      ["peal.social", "^/+_emdash/+api/+media/+file/", "http://blog:4324", "-"],
-      ["peal.social", "(?i)^/+_emdash(/|$)", "http://blog:4324", "blog-aud"],
-      ["peal.social", "^/+blog(/|$)", "http://blog:4324", "-"],
-      ["peal.social", "*", "http://site:8080", "-"],
-      ["docs.peal.social", "*", "http://docs:4323", "-"],
       ["peal.link", "^/api/l/[0-9A-Za-z]{7}$", "http://api:3000", "-"],
       ["peal.link", "*", "http_status:404", "-"],
     ]);
@@ -218,9 +204,10 @@ describe("the sandbox's routes at the App stack", () => {
       "http://api:3000",
     );
     assert.strictEqual(serviceOf("sandbox.peal.social"), "http://web:3001");
-    assert.strictEqual(serviceOf("sandbox-site.peal.social"), "http://site:8080");
-    assert.strictEqual(serviceOf("sandbox-docs.peal.social"), "http://site:8081");
-    assert.strictEqual(serviceOf("sandbox-site.peal.social", "^/+blog(/|$)"), "http://blog:4324");
+    // Site, docs, and blog are served by Cloudflare Workers Routes, never through the tunnel.
+    assert.isUndefined(serviceOf("sandbox-site.peal.social"));
+    assert.isUndefined(serviceOf("sandbox-docs.peal.social"));
+    assert.isUndefined(serviceOf("sandbox-site.peal.social", "^/+blog(/|$)"));
     // SSH rides its own tunnel, never the main one, whose connector the App stack deploys over it.
     assert.isUndefined(serviceOf("sandbox-ssh.peal.social"));
     // Were SSH's tunnel off, the name would answer 404 here: the edge has no way to the host's sshd.

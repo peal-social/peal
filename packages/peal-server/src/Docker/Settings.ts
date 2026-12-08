@@ -18,9 +18,6 @@ export const serverStages = ["sandbox", "production"] as const;
 export const kindOf = (stage: string): StageKind =>
   (serverStages as ReadonlyArray<string>).includes(stage) ? (stage as StageKind) : "local";
 
-/** How the docs are served: the static image's nginx, the docs server (the assistant), or not at all. */
-export type DocsMode = "off" | "static" | "server";
-
 /**
  * Everything one kind of stage does differently from another. One code path
  * reads it; nothing below says `if (stage === …)`. It is all public: no
@@ -89,11 +86,6 @@ export interface AppSettings {
    * (`app/src/Door.ts`). The Api answers there as at its public name.
    */
   readonly operatorDoor: boolean;
-  /** The marketing site, as static files. */
-  readonly site: boolean;
-  readonly docs: DocsMode;
-  /** Peal's own blog, its database on the stack's Postgres and its own bucket. */
-  readonly blog: boolean;
   /** The web app; parked while `packages/peal-web` does not build (`web` below). */
   readonly web: boolean;
   /** Keep Postgres's volume when the stack is destroyed. */
@@ -138,9 +130,6 @@ const local = (stage: string): AppSettings => {
     tunnel: false,
     mailCatcher: false,
     operatorDoor: false,
-    site: false,
-    docs: "off",
-    blog: false,
     // The web app reaches the Api through the tunnel's edge network, which a
     // developer's stage has not, and nothing publishes it here: run it with
     // `nx run peal-web:dev` against the stage's Api instead.
@@ -185,18 +174,9 @@ const server: Readonly<Record<"sandbox" | "production", AppSettings>> = {
     // No mail credential for the sandbox yet: its mail stays on the server.
     mailCatcher: true,
     operatorDoor: true,
-    // The web app, and the site and the docs as static files on nginx
-    // (one service, the `site` share in `Memory.ts`). Their image is built on the
-    // deploying machine and loaded into the server's engine
-    // (`ShippedImage`): built on the server beside the running stack, it
-    // took the 4 GB server's memory and swap whole on 2026-12-01 (load 97,
-    // Grafana and Loki killed). The blog too, on the site's host name
-    // behind Access as the rest of the sandbox, with its bucket from the
-    // Environment stack's sandbox outputs; its share of the server is in
-    // `Memory.ts`.
-    site: true,
-    docs: "static",
-    blog: true,
+    // The web app image is built on the deploying machine and loaded into the
+    // server's engine (`ShippedImage`): site, docs, and blog run on Cloudflare
+    // Workers (`packages/peal-stacks/stages/sites/`).
     web: true,
     keepData: true,
     emailVerification: true,
@@ -218,9 +198,6 @@ const server: Readonly<Record<"sandbox" | "production", AppSettings>> = {
     tunnel: true,
     mailCatcher: false,
     operatorDoor: false,
-    site: true,
-    docs: "server",
-    blog: true,
     web: true,
     keepData: true,
     emailVerification: true,

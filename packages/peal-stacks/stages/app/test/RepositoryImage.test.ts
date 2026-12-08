@@ -11,8 +11,8 @@ import { copiedPaths, imageSources, treeTag, uncommittedPaths } from "../src/Rep
 const run = <A>(effect: Effect.Effect<A, never, PlatformServices>) =>
   Effect.runPromise(effect.pipe(Effect.provide(PlatformServices)));
 
-/** The images a server's stage builds from the repository (`Web.ts`, `Site.ts`, `DocsServer.ts`, `Blog.ts`). */
-const images = ["web", "static", "docs", "blog"];
+/** The image a server's stage builds from the repository (`Web.ts`). */
+const images = ["web"];
 
 /** What every one of them copies from the root: an install's inputs and the compiler's settings. */
 const rootInputs = ["package.json", "bun.lock", "patches", "tsconfig.base.json"];

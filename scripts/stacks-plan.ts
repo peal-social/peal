@@ -78,6 +78,18 @@ export const liveStackTargets: readonly StackTarget[] = [
     varlock: true,
   },
   {
+    dir: "packages/peal-stacks/stages/sites",
+    name: "sites",
+    stage: "sandbox",
+    varlock: true,
+  },
+  {
+    dir: "packages/peal-stacks/stages/sites",
+    name: "sites",
+    stage: "production",
+    varlock: true,
+  },
+  {
     dir: "packages/peal-stacks/stages/app",
     name: "app",
     script: "scripts/sandbox.sh",

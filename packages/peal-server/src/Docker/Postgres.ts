@@ -55,20 +55,6 @@ export const Network = Effect.gen(function* () {
 });
 
 /**
- * The blog's way to Postgres, and nobody else's: Postgres and the blog
- * (and the one-shot container that makes the blog's role and database).
- * Attachable, for that container.
- */
-export const BlogDatabaseNetwork = Effect.gen(function* () {
-  const swarm = yield* Swarm;
-  return yield* Docker.Network("BlogDatabaseNetwork", {
-    driver: "overlay",
-    attachable: true,
-    context: swarm,
-  });
-});
-
-/**
  * The platform Postgres's image is built for on a server, which the App
  * stack derives from the Servers stack's architecture, failing the deploy
  * for any but the one Peal's backups were taken on. Unset on a developer's
@@ -221,7 +207,6 @@ export const Postgres = Effect.gen(function* () {
   const swarm = yield* Swarm;
   const settings = yield* Settings;
   const network = yield* Network;
-  const blogNetwork = settings.blog ? yield* BlogDatabaseNetwork : undefined;
   const password = yield* PostgresPassword;
   const metricsPassword = yield* PostgresMetricsPassword;
   const image = yield* PostgresImage;
@@ -264,10 +249,7 @@ export const Postgres = Effect.gen(function* () {
         ? []
         : [{ hostPath: backups.volume.name, containerPath: localRepositoryPath }]),
     ],
-    networks: [
-      { name: network.name, aliases: [alias] },
-      ...(blogNetwork === undefined ? [] : [{ name: blogNetwork.name, aliases: [alias] }]),
-    ],
+    networks: [{ name: network.name, aliases: [alias] }],
     // Its volume is on one node.
     placement: { constraints: ["node.role==manager"] },
     // Over TCP: while the image initialises a new database it runs a
@@ -290,7 +272,6 @@ export const Postgres = Effect.gen(function* () {
   );
   return {
     network,
-    blogNetwork,
     url,
     service,
     password,

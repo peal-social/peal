@@ -88,44 +88,41 @@ const instructionsOf = (dockerfile: string, keyword: string): string[] =>
     .filter((line) => line.startsWith(`${keyword} `))
     .map((line) => line.slice(keyword.length + 1).trim());
 
-describe.each(["web.Dockerfile", "static.Dockerfile", "docs.Dockerfile", "blog.Dockerfile"])(
-  "%s",
-  (file) => {
-    const dockerfile = dockerfileOf(file);
+describe.each(["web.Dockerfile"])("%s", (file) => {
+  const dockerfile = dockerfileOf(file);
 
-    const installs = instructionsOf(dockerfile, "RUN").filter((run) => run.includes("bun install"));
+  const installs = instructionsOf(dockerfile, "RUN").filter((run) => run.includes("bun install"));
 
-    const filtered = [
-      ...new Set(
-        installs.flatMap((run) =>
-          [...run.matchAll(/--filter (?<name>\S+)/gu)].flatMap(
-            (match) => match.groups?.["name"] ?? [],
-          ),
+  const filtered = [
+    ...new Set(
+      installs.flatMap((run) =>
+        [...run.matchAll(/--filter (?<name>\S+)/gu)].flatMap(
+          (match) => match.groups?.["name"] ?? [],
         ),
       ),
-    ];
+    ),
+  ];
 
-    const copies = instructionsOf(dockerfile, "COPY");
+  const copies = instructionsOf(dockerfile, "COPY");
 
-    const times = (copy: string): number => copies.filter((other) => other === copy).length;
+  const times = (copy: string): number => copies.filter((other) => other === copy).length;
 
-    it("names workspaces the lockfile has", () => {
-      expect(workspace.has(rootName)).toBeTruthy();
-      expect(filtered.filter((name) => !workspace.has(name))).toStrictEqual([]);
-    });
+  it("names workspaces the lockfile has", () => {
+    expect(workspace.has(rootName)).toBeTruthy();
+    expect(filtered.filter((name) => !workspace.has(name))).toStrictEqual([]);
+  });
 
-    it("copies the manifest of every workspace package the root and its filters install, before each install", () => {
-      expect(
-        foldersOf([rootName, ...filtered]).filter(
-          (folder) => times(`${folder}/package.json ${folder}/`) !== installs.length,
-        ),
-      ).toStrictEqual([]);
-    });
+  it("copies the manifest of every workspace package the root and its filters install, before each install", () => {
+    expect(
+      foldersOf([rootName, ...filtered]).filter(
+        (folder) => times(`${folder}/package.json ${folder}/`) !== installs.length,
+      ),
+    ).toStrictEqual([]);
+  });
 
-    it("copies the sources of every workspace package it builds, once", () => {
-      expect(
-        foldersOf(filtered).filter((folder) => times(`${folder} ${folder}`) !== 1),
-      ).toStrictEqual([]);
-    });
-  },
-);
+  it("copies the sources of every workspace package it builds, once", () => {
+    expect(
+      foldersOf(filtered).filter((folder) => times(`${folder} ${folder}`) !== 1),
+    ).toStrictEqual([]);
+  });
+});
