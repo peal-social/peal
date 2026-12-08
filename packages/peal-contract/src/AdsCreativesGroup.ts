@@ -57,6 +57,7 @@ import {
   workspaceHeaders,
 } from "./Errors.ts";
 import { pageQuery } from "./Page.ts";
+import { notReplayed } from "./Replay.ts";
 
 const adAccountQuery = {
   adAccountId: Schema.String.annotate({
@@ -302,13 +303,20 @@ export class AdsCreativesGroup extends HttpApiGroup.make("adsCreatives")
       payload: GenerateAdPreviewSchema,
       success: AdPreviewSchema,
       error: [...workspaceErrors, ...networkErrors],
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Generate an ad preview",
-        description:
-          "Generates a placement preview for a creative specification before launching an ad. Needs ads:read.",
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Generate an ad preview",
+          description:
+            "Generates a placement preview for a creative specification before launching an ad. Needs ads:read.",
+        }),
+      )
+      .annotateMerge(
+        notReplayed(
+          "runsAgain",
+          "The ad network's preview address expires, and a preview changes nothing.",
+        ),
+      ),
   )
   .add(
     HttpApiEndpoint.get("getAdsPerformance", "/performance", {

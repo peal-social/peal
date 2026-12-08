@@ -50,6 +50,7 @@ import {
 } from "./Errors.ts";
 import { pageOf, pageQuery } from "./Page.ts";
 import { InlineRecyclingSchema } from "./RecyclingGroup.ts";
+import { notReplayed } from "./Replay.ts";
 
 // A workspace's posts, `/api/v1/posts`: written, given a time or sent now,
 // taken back, cancelled or deleted; what went out on each social account,
@@ -548,12 +549,19 @@ export class PostsGroup extends HttpApiGroup.make("posts")
       payload: BulkImportSchema,
       success: BulkImportResultSchema,
       error: [...workspaceErrors, ImportUnreadable, RowsUnreadable, RowsRepeat, ImportKeyReused],
-    }).annotateMerge(
-      doc(
-        "Bulk import posts from CSV",
-        "Imports up to 100 posts from a CSV file under an idempotency key (from `importKey` or `Idempotency-Key`). Set `dryRun: true` to validate every row and detect intra-file duplicates without creating anything. Otherwise, every row is scheduled in order and its outcome is reported at `GET /api/v1/posts/bulk-import/{importId}`. Needs post:create.",
+    })
+      .annotateMerge(
+        doc(
+          "Bulk import posts from CSV",
+          "Imports up to 100 posts from a CSV file under an idempotency key (from `importKey` or `Idempotency-Key`). Set `dryRun: true` to validate every row and detect intra-file duplicates without creating anything. Otherwise, every row is scheduled in order and its outcome is reported at `GET /api/v1/posts/bulk-import/{importId}`. Needs post:create.",
+        ),
+      )
+      .annotateMerge(
+        notReplayed(
+          "unguarded",
+          "The import is known by its `importKey`, which the `Idempotency-Key` gives when the body has none.",
+        ),
       ),
-    ),
   )
   .add(
     HttpApiEndpoint.get("getBulkImport", "/bulk-import/:importId", {

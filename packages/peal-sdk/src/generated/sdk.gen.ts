@@ -349,7 +349,7 @@ export class Connect extends HeyApiClient {
     /**
      * Start a programmatic OAuth connection
      *
-     * Starts an OAuth sign-in for a platform and returns the platform authorization URL and exact `redirectUri` without requiring the Peal dashboard. Supports custom `redirectUrl`, custom `scopes`, reconnecting an existing account via `reconnectAccountId`, and bring-your-own OAuth app credentials via `oauthAppId`. Needs social-accounts:connect.
+     * Starts an OAuth sign-in for a platform and returns the platform authorization URL and exact `redirectUri` without requiring the Peal dashboard. Supports custom `redirectUrl`, custom `scopes`, reconnecting an existing account via `reconnectAccountId`, and bring-your-own OAuth app credentials via `oauthAppId`. Needs social-accounts:connect. Sent again under the same `Idempotency-Key`, it runs again rather than give back its first answer. Its answer's address holds the sign-in's state, which works once.
      */
     public start<ThrowOnError extends boolean = false>(options: Options<ConnectStartData, ThrowOnError>): RequestResult<ConnectStartResponses, ConnectStartErrors, ThrowOnError> {
         return (options.client ?? this.client).post<ConnectStartResponses, ConnectStartErrors, ThrowOnError>({
@@ -366,7 +366,7 @@ export class Connect extends HeyApiClient {
     /**
      * Complete a programmatic OAuth callback
      *
-     * Exchanges the `state` and `code` received at your OAuth callback URL and connects the account(s) to the workspace, or returns a `choose` list when multiple pages/accounts were authorized. Needs social-accounts:connect.
+     * Exchanges the `state` and `code` received at your OAuth callback URL and connects the account(s) to the workspace, or returns a `choose` list when multiple pages/accounts were authorized. Needs social-accounts:connect. Sent again under the same `Idempotency-Key`, it runs again rather than give back its first answer. Its answer may hold a selection token, which works once.
      */
     public callback<ThrowOnError extends boolean = false>(options: Options<ConnectCallbackData, ThrowOnError>): RequestResult<ConnectCallbackResponses, ConnectCallbackErrors, ThrowOnError> {
         return (options.client ?? this.client).post<ConnectCallbackResponses, ConnectCallbackErrors, ThrowOnError>({
@@ -383,7 +383,7 @@ export class Connect extends HeyApiClient {
     /**
      * Select accounts from a multi-account OAuth sign-in
      *
-     * Connects the platform account ids chosen from a `choose` outcome returned by `POST /api/v1/connect/{platform}/callback`. Needs social-accounts:connect.
+     * Connects the platform account ids chosen from a `choose` outcome returned by `POST /api/v1/connect/{platform}/callback`. Needs social-accounts:connect. Sent again under the same `Idempotency-Key`, it runs again rather than give back its first answer. Its answer may hold a selection token, which works once.
      */
     public choose<ThrowOnError extends boolean = false>(options: Options<ConnectChooseData, ThrowOnError>): RequestResult<ConnectChooseResponses, ConnectChooseErrors, ThrowOnError> {
         return (options.client ?? this.client).post<ConnectChooseResponses, ConnectChooseErrors, ThrowOnError>({
@@ -400,7 +400,7 @@ export class Connect extends HeyApiClient {
     /**
      * Connect a secret-based platform account
      *
-     * Connects a platform that authenticates with a secret (such as a Bluesky app password, Telegram bot token, or Discord webhook URL) directly through the API. Rate-limited per workspace per hour. Needs social-accounts:connect.
+     * Connects a platform that authenticates with a secret (such as a Bluesky app password, Telegram bot token, or Discord webhook URL) directly through the API. Rate-limited per workspace per hour. Needs social-accounts:connect. Sent again under the same `Idempotency-Key`, it runs again rather than give back its first answer. Its answer may hold a selection token, which works once.
      */
     public secret<ThrowOnError extends boolean = false>(options: Options<ConnectSecretData, ThrowOnError>): RequestResult<ConnectSecretResponses, ConnectSecretErrors, ThrowOnError> {
         return (options.client ?? this.client).post<ConnectSecretResponses, ConnectSecretErrors, ThrowOnError>({
@@ -507,7 +507,7 @@ export class ConnectLinks extends HeyApiClient {
     /**
      * Create a connect link
      *
-     * Makes a connect link: whoever holds its address connects an account of each platform named to the workspace, or connects one social account again, without a Peal account of their own. The address is answered once. A workspace has 100 links waiting at most. Needs social-accounts:connect.
+     * Makes a connect link: whoever holds its address connects an account of each platform named to the workspace, or connects one social account again, without a Peal account of their own. The address is answered once. A workspace has 100 links waiting at most. Needs social-accounts:connect. Sent again under the same `Idempotency-Key`, it runs again rather than give back its first answer. Its answer's address holds the link's token, which Peal never keeps; the same key draws the same address again.
      */
     public create<ThrowOnError extends boolean = false>(options: Options<ConnectLinksCreateData, ThrowOnError>): RequestResult<ConnectLinksCreateResponses, ConnectLinksCreateErrors, ThrowOnError> {
         return (options.client ?? this.client).post<ConnectLinksCreateResponses, ConnectLinksCreateErrors, ThrowOnError>({
@@ -565,7 +565,7 @@ export class Media extends HeyApiClient {
     /**
      * Create a file
      *
-     * Declares a file before sending it: its content type, its exact size, its name and its description. Answers the file, `pending`, and the signed requests that send its bytes straight to the bucket: send each as it is, then complete the upload. Needs media:upload.
+     * Declares a file before sending it: its content type, its exact size, its name and its description. Answers the file, `pending`, and the signed requests that send its bytes straight to the bucket: send each as it is, then complete the upload. Needs media:upload. Sent again under the same `Idempotency-Key`, it runs again rather than give back its first answer. Its answer holds signed upload addresses that expire; the same key answers the same file with new ones.
      */
     public create<ThrowOnError extends boolean = false>(options: Options<MediaCreateData, ThrowOnError>): RequestResult<MediaCreateResponses, MediaCreateErrors, ThrowOnError> {
         return (options.client ?? this.client).post<MediaCreateResponses, MediaCreateErrors, ThrowOnError>({
@@ -717,7 +717,7 @@ export class Posts extends HeyApiClient {
     /**
      * Bulk import posts from CSV
      *
-     * Imports up to 100 posts from a CSV file under an idempotency key (from `importKey` or `Idempotency-Key`). Set `dryRun: true` to validate every row and detect intra-file duplicates without creating anything. Otherwise, every row is scheduled in order and its outcome is reported at `GET /api/v1/posts/bulk-import/{importId}`. Needs post:create.
+     * Imports up to 100 posts from a CSV file under an idempotency key (from `importKey` or `Idempotency-Key`). Set `dryRun: true` to validate every row and detect intra-file duplicates without creating anything. Otherwise, every row is scheduled in order and its outcome is reported at `GET /api/v1/posts/bulk-import/{importId}`. Needs post:create. No answer is kept for an `Idempotency-Key` here. The import is known by its `importKey`, which the `Idempotency-Key` gives when the body has none.
      */
     public bulkImport<ThrowOnError extends boolean = false>(options: Options<PostsBulkImportData, ThrowOnError>): RequestResult<PostsBulkImportResponses, PostsBulkImportErrors, ThrowOnError> {
         return (options.client ?? this.client).post<PostsBulkImportResponses, PostsBulkImportErrors, ThrowOnError>({
@@ -3079,7 +3079,7 @@ export class AdsCreatives extends HeyApiClient {
     /**
      * Generate an ad preview
      *
-     * Generates a placement preview for a creative specification before launching an ad. Needs ads:read.
+     * Generates a placement preview for a creative specification before launching an ad. Needs ads:read. Sent again under the same `Idempotency-Key`, it runs again rather than give back its first answer. The ad network's preview address expires, and a preview changes nothing.
      */
     public generateAdPreview<ThrowOnError extends boolean = false>(options: Options<AdsCreativesGenerateAdPreviewData, ThrowOnError>): RequestResult<AdsCreativesGenerateAdPreviewResponses, AdsCreativesGenerateAdPreviewErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AdsCreativesGenerateAdPreviewResponses, AdsCreativesGenerateAdPreviewErrors, ThrowOnError>({
@@ -6052,7 +6052,7 @@ export class Webhooks extends HeyApiClient {
     /**
      * Create a webhook endpoint
      *
-     * Registers an endpoint that Peal sends the workspace's events of the types named, and answers it with its signing secret, shown this once. Peal checks that the address's host resolves to public addresses, now and before every delivery. A workspace has 10 endpoints at most. Under an `Idempotency-Key`, the endpoint's id is drawn from the key, which never expires for this route: sent again, the request makes nothing and is refused with `WebhookAlreadyCreated`, which names the endpoint, since its secret is never shown twice; once that endpoint is deleted, with `IdempotencyKeyReused`. Each delivery is a POST of a JSON body with three headers: `webhook-id` (the event's id), `webhook-timestamp` (the attempt's time, in seconds since the epoch) and `webhook-signature`, `v1,` and the base64 HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<raw body>`, keyed with the bytes the secret holds in base64 after `whsec_`; after a rotation, one such signature per secret still signing, separated by spaces. Needs webhooks:manage.
+     * Registers an endpoint that Peal sends the workspace's events of the types named, and answers it with its signing secret, shown this once. Peal checks that the address's host resolves to public addresses, now and before every delivery. A workspace has 10 endpoints at most. Under an `Idempotency-Key`, the endpoint's id is drawn from the key, which never expires for this route: sent again, the request makes nothing and is refused with `WebhookAlreadyCreated`, which names the endpoint, since its secret is never shown twice; once that endpoint is deleted, with `IdempotencyKeyReused`. Each delivery is a POST of a JSON body with three headers: `webhook-id` (the event's id), `webhook-timestamp` (the attempt's time, in seconds since the epoch) and `webhook-signature`, `v1,` and the base64 HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<raw body>`, keyed with the bytes the secret holds in base64 after `whsec_`; after a rotation, one such signature per secret still signing, separated by spaces. Needs webhooks:manage. Sent again under the same `Idempotency-Key`, it runs again rather than give back its first answer. Its answer holds the endpoint's signing secret, which Peal never keeps: sent again, the request is refused with `WebhookAlreadyCreated`.
      */
     public create<ThrowOnError extends boolean = false>(options: Options<WebhooksCreateData, ThrowOnError>): RequestResult<WebhooksCreateResponses, WebhooksCreateErrors, ThrowOnError> {
         return (options.client ?? this.client).post<WebhooksCreateResponses, WebhooksCreateErrors, ThrowOnError>({
@@ -6125,7 +6125,7 @@ export class Webhooks extends HeyApiClient {
     /**
      * Rotate a webhook endpoint's secret
      *
-     * Gives an endpoint a new signing secret, shown in this answer only. The previous one still signs beside it for 24 hours, and so does each one before it still inside its own 24 hours, up to 10 secrets: each delivery carries one signature per secret until then. Each call rotates again, `Idempotency-Key` or not. Each delivery is a POST of a JSON body with three headers: `webhook-id` (the event's id), `webhook-timestamp` (the attempt's time, in seconds since the epoch) and `webhook-signature`, `v1,` and the base64 HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<raw body>`, keyed with the bytes the secret holds in base64 after `whsec_`; after a rotation, one such signature per secret still signing, separated by spaces. Needs webhooks:manage.
+     * Gives an endpoint a new signing secret, shown in this answer only. The previous one still signs beside it for 24 hours, and so does each one before it still inside its own 24 hours, up to 10 secrets: each delivery carries one signature per secret until then. Each call rotates again, `Idempotency-Key` or not. Each delivery is a POST of a JSON body with three headers: `webhook-id` (the event's id), `webhook-timestamp` (the attempt's time, in seconds since the epoch) and `webhook-signature`, `v1,` and the base64 HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<raw body>`, keyed with the bytes the secret holds in base64 after `whsec_`; after a rotation, one such signature per secret still signing, separated by spaces. Needs webhooks:manage. No answer is kept for an `Idempotency-Key` here. Each call draws a new signing secret.
      */
     public rotateSecret<ThrowOnError extends boolean = false>(options: Options<WebhooksRotateSecretData, ThrowOnError>): RequestResult<WebhooksRotateSecretResponses, WebhooksRotateSecretErrors, ThrowOnError> {
         return (options.client ?? this.client).post<WebhooksRotateSecretResponses, WebhooksRotateSecretErrors, ThrowOnError>({

@@ -5,14 +5,19 @@ import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 import * as Scope from "effect/Scope";
 import { sharedDrizzle } from "../SharedDrizzle.ts";
-import { IdempotencyKeys, type IdempotencyClaim } from "./Idempotency.ts";
+import { type IdempotencyClaim, IdempotencyKeys } from "./Idempotency.ts";
 import { idempotencyKeys } from "./schema.ts";
 
+/** The statuses of a request still running: `pending_shared` is what records from before answers were kept may hold. */
+const running = ["pending", "pending_shared"];
+
 /**
- * Postgres-backed {@link IdempotencyKeys} (`api.idempotency_keys`): atomic
- * conditional upsert on `scope_key` so concurrent requests across processes
- * serialize cleanly, never overwrite a live claim with a different payload
- * fingerprint, and clean up expired records opportunistically.
+ * Postgres-backed {@link IdempotencyKeys} (`api.idempotency_keys`): a
+ * claim is one conditional upsert on `scope_key`, which takes the slot only
+ * when it is free or expired, so concurrent requests across processes get
+ * one winner; every write that names a claim's token acts on that claim
+ * only, so a request whose lease lapsed never overwrites the one that took
+ * the slot after it. What expired is deleted by `purge`.
  */
 export const DrizzleIdempotencyKeys = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.effect(
@@ -22,23 +27,26 @@ export const DrizzleIdempotencyKeys = <E, R>(url: Effect.Effect<Redacted.Redacte
       const run = <A, E2, R2>(query: Effect.Effect<A, E2, R2>) =>
         query.pipe(Scope.provide(scope), Effect.orDie);
 
-      const claimOnce = (
-        scopeKey: string,
-        requestHash: string,
-        now: Date,
-        pendingUntil: Date,
-      ): Effect.Effect<IdempotencyClaim | undefined> =>
+      const claimOnce = (input: {
+        readonly scopeKey: string;
+        readonly requestHash: string;
+        readonly workspaceId: string;
+        readonly now: Date;
+        readonly pendingUntil: Date;
+      }): Effect.Effect<IdempotencyClaim | undefined> =>
         Effect.gen(function* () {
           const token = randomUUID();
           const inserted = yield* run(
             db
               .insert(idempotencyKeys)
               .values({
-                scopeKey,
-                requestHash,
+                scopeKey: input.scopeKey,
+                requestHash: input.requestHash,
                 status: "pending",
                 claimToken: token,
-                expiresAt: pendingUntil,
+                expiresAt: input.pendingUntil,
+                workspaceId: input.workspaceId,
+                answer: null,
               })
               .onConflictDoUpdate({
                 target: idempotencyKeys.scopeKey,
@@ -47,8 +55,10 @@ export const DrizzleIdempotencyKeys = <E, R>(url: Effect.Effect<Redacted.Redacte
                   status: "pending",
                   claimToken: sql`excluded.claim_token`,
                   expiresAt: sql`excluded.expires_at`,
+                  workspaceId: sql`excluded.workspace_id`,
+                  answer: null,
                 },
-                setWhere: lte(idempotencyKeys.expiresAt, now),
+                setWhere: lte(idempotencyKeys.expiresAt, input.now),
               })
               .returning({ claimToken: idempotencyKeys.claimToken }),
           );
@@ -61,83 +71,58 @@ export const DrizzleIdempotencyKeys = <E, R>(url: Effect.Effect<Redacted.Redacte
                 requestHash: idempotencyKeys.requestHash,
                 status: idempotencyKeys.status,
                 expiresAt: idempotencyKeys.expiresAt,
+                answer: idempotencyKeys.answer,
               })
               .from(idempotencyKeys)
-              .where(eq(idempotencyKeys.scopeKey, scopeKey))
+              .where(eq(idempotencyKeys.scopeKey, input.scopeKey))
               .limit(1),
           );
           const row = existing[0];
-          if (row === undefined || row.expiresAt.getTime() <= now.getTime()) {
+          // Gone or expired between the two statements: claim again.
+          if (row === undefined || row.expiresAt.getTime() <= input.now.getTime()) {
             return undefined;
           }
-          if (row.requestHash !== requestHash) {
-            return { _tag: "Conflict" } as const;
-          }
-          if (row.status === "completed") {
-            return { _tag: "Matched", pending: false } as const;
-          }
-          const promoted = yield* run(
-            db
-              .update(idempotencyKeys)
-              .set({
-                status: "pending_shared",
-                ...(row.expiresAt.getTime() < pendingUntil.getTime()
-                  ? { expiresAt: pendingUntil }
-                  : {}),
-              })
-              .where(
-                and(
-                  eq(idempotencyKeys.scopeKey, scopeKey),
-                  eq(idempotencyKeys.requestHash, requestHash),
-                  inArray(idempotencyKeys.status, ["pending", "pending_shared"]),
-                ),
-              )
-              .returning({ status: idempotencyKeys.status }),
-          );
-          if (promoted.length === 0) {
-            return undefined;
-          }
-          return { _tag: "Matched", pending: true } as const;
+          if (row.requestHash !== input.requestHash) return { _tag: "Conflict" } as const;
+          return row.status === "completed"
+            ? ({ _tag: "Completed", answer: row.answer ?? undefined } as const)
+            : ({ _tag: "InFlight" } as const);
         });
 
       return IdempotencyKeys.of({
-        claim: (scopeKey, requestHash, now, pendingUntil) =>
+        claim: (input) =>
           Effect.gen(function* () {
             for (let attempt = 0; attempt < 5; attempt += 1) {
-              const result = yield* claimOnce(scopeKey, requestHash, now, pendingUntil);
+              const result = yield* claimOnce(input);
               if (result !== undefined) return result;
             }
-            return { _tag: "Conflict" } as const;
+            // Five races lost in a row: answered as a request still running, which the caller sends again.
+            return { _tag: "InFlight" } as const;
           }),
-        complete: (scopeKey, token, completedUntil) =>
+        renew: (scopeKey, token, pendingUntil) =>
           run(
             db
               .update(idempotencyKeys)
-              .set({ status: "completed", expiresAt: completedUntil })
+              .set({ expiresAt: pendingUntil })
               .where(
-                and(eq(idempotencyKeys.scopeKey, scopeKey), eq(idempotencyKeys.claimToken, token)),
+                and(
+                  eq(idempotencyKeys.scopeKey, scopeKey),
+                  eq(idempotencyKeys.claimToken, token),
+                  inArray(idempotencyKeys.status, running),
+                ),
               ),
           ).pipe(Effect.asVoid),
-        markCompleted: (scopeKey, requestHash, now, completedUntil) =>
+        complete: (scopeKey, token, completedUntil, answer) =>
           run(
             db
-              .insert(idempotencyKeys)
-              .values({
-                scopeKey,
-                requestHash,
-                status: "completed",
-                claimToken: randomUUID(),
-                expiresAt: completedUntil,
-              })
-              .onConflictDoUpdate({
-                target: idempotencyKeys.scopeKey,
-                set: {
-                  requestHash: sql`excluded.request_hash`,
-                  status: "completed",
-                  expiresAt: sql`GREATEST(${idempotencyKeys.expiresAt}, excluded.expires_at)`,
-                },
-                setWhere: sql`${lte(idempotencyKeys.expiresAt, now)} OR ${eq(idempotencyKeys.requestHash, requestHash)}`,
-              }),
+              .update(idempotencyKeys)
+              .set({ status: "completed", expiresAt: completedUntil, answer: answer ?? null })
+              .where(
+                and(
+                  eq(idempotencyKeys.scopeKey, scopeKey),
+                  eq(idempotencyKeys.claimToken, token),
+                  inArray(idempotencyKeys.status, running),
+                ),
+              ),
           ).pipe(Effect.asVoid),
         release: (scopeKey, token) =>
           run(
@@ -147,10 +132,21 @@ export const DrizzleIdempotencyKeys = <E, R>(url: Effect.Effect<Redacted.Redacte
                 and(
                   eq(idempotencyKeys.scopeKey, scopeKey),
                   eq(idempotencyKeys.claimToken, token),
-                  eq(idempotencyKeys.status, "pending"),
+                  inArray(idempotencyKeys.status, running),
                 ),
               ),
           ).pipe(Effect.asVoid),
+        purge: (now) =>
+          run(
+            db
+              .delete(idempotencyKeys)
+              .where(lte(idempotencyKeys.expiresAt, now))
+              .returning({ scopeKey: idempotencyKeys.scopeKey }),
+          ).pipe(Effect.map((removed) => removed.length)),
+        removeWorkspace: (workspaceId) =>
+          run(db.delete(idempotencyKeys).where(eq(idempotencyKeys.workspaceId, workspaceId))).pipe(
+            Effect.asVoid,
+          ),
       });
     }),
   );

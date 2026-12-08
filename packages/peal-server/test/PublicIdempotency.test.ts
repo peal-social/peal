@@ -55,6 +55,7 @@ const served = () => {
 interface Answer {
   readonly status: number;
   readonly body: any;
+  readonly headers: Readonly<Record<string, string>>;
 }
 
 const call = (
@@ -71,6 +72,7 @@ const call = (
     return {
       status: response.status,
       body: text === "" ? undefined : JSON.parse(text),
+      headers: response.headers,
     } satisfies Answer;
   }).pipe(Effect.orDie);
 
@@ -177,7 +179,7 @@ describe("public API Idempotency-Key conflict detection", () => {
   });
 
   it.effect(
-    "preserves the completed fingerprint when a Claimed request fails 5xx while a concurrent Matched request succeeds 2xx",
+    "keeps the payload guard when the first request fails 5xx while the same one, sent meanwhile, is refused as in flight",
     () =>
       Effect.gen(function* () {
         const store = yield* IdempotencyKeys;
@@ -199,65 +201,81 @@ describe("public API Idempotency-Key conflict detection", () => {
               body: JSON.stringify(body),
             }),
           );
+        let runs = 0;
+        const counted = (status: number) =>
+          Effect.sync(() => {
+            runs += 1;
+            return HttpServerResponse.jsonUnsafe({ run: runs }, { status });
+          });
 
         const reqAClaimed = yield* Deferred.make<void>();
-        const reqBClaimed = yield* Deferred.make<void>();
-        const releaseReqB = yield* Deferred.make<void>();
+        const releaseReqA = yield* Deferred.make<void>();
 
-        // Req A claims the slot, waits until Req B has matched pending, then fails 500.
+        // Req A claims the slot, and fails 500 once released.
         const fiberA = yield* Effect.forkChild(
           withIdempotencyGuard(
             store,
             actor,
             makeReq({ text: "payload-1" }),
             Effect.gen(function* () {
+              runs += 1;
               yield* Deferred.succeed(reqAClaimed, undefined);
-              yield* Deferred.await(reqBClaimed);
+              yield* Deferred.await(releaseReqA);
               return HttpServerResponse.jsonUnsafe({ error: "transient" }, { status: 500 });
             }),
           ),
         );
-
         yield* Deferred.await(reqAClaimed);
 
-        // Concurrent identical Req B matches the pending slot, waits until Req A finishes 500, then succeeds 200.
-        const fiberB = yield* Effect.forkChild(
-          withIdempotencyGuard(
-            store,
-            actor,
-            makeReq({ text: "payload-1" }),
-            Effect.gen(function* () {
-              yield* Deferred.succeed(reqBClaimed, undefined);
-              yield* Deferred.await(releaseReqB);
-              return HttpServerResponse.jsonUnsafe({ ok: true }, { status: 200 });
-            }),
-          ),
+        // The identical Req B, while Req A runs, is refused as in flight, and does not run.
+        const resB = yield* withIdempotencyGuard(
+          store,
+          actor,
+          makeReq({ text: "payload-1" }),
+          counted(200),
         );
+        assert.strictEqual(resB.status, 409);
+        assert.strictEqual(resB.headers["retry-after"], "2");
+        assert.strictEqual(runs, 1);
 
-        const resA = yield* Fiber.join(fiberA);
-        assert.strictEqual(resA.status, 500);
-
-        // Even while Req B is still in flight after Req A's 500, a conflicting payload MUST get 409.
+        // A conflicting payload meanwhile MUST get 409 IdempotencyKeyReused.
         const midFlightConflict = yield* withIdempotencyGuard(
           store,
           actor,
           makeReq({ text: "payload-2" }),
-          Effect.succeed(HttpServerResponse.jsonUnsafe({ ok: true }, { status: 200 })),
+          counted(200),
         );
         assert.strictEqual(midFlightConflict.status, 409);
+        assert.include(
+          new TextDecoder().decode(
+            midFlightConflict.body._tag === "Uint8Array" ? midFlightConflict.body.body : undefined,
+          ),
+          "IdempotencyKeyReused",
+        );
 
-        yield* Deferred.succeed(releaseReqB, undefined);
-        const resB = yield* Fiber.join(fiberB);
-        assert.strictEqual(resB.status, 200);
+        yield* Deferred.succeed(releaseReqA, undefined);
+        const resA = yield* Fiber.join(fiberA);
+        assert.strictEqual(resA.status, 500);
 
-        // After Req B succeeds 200, a subsequent conflicting payload MUST STILL get 409.
+        // Req A failed, so the key is free: Req B, sent again, runs and succeeds.
+        const resBAgain = yield* withIdempotencyGuard(
+          store,
+          actor,
+          makeReq({ text: "payload-1" }),
+          counted(200),
+        );
+        assert.strictEqual(resBAgain.status, 200);
+        assert.strictEqual(runs, 2);
+
+        // After Req B succeeds 200, a conflicting payload MUST STILL get 409.
         const postCommitConflict = yield* withIdempotencyGuard(
           store,
           actor,
           makeReq({ text: "payload-2" }),
-          Effect.succeed(HttpServerResponse.jsonUnsafe({ ok: true }, { status: 200 })),
+          counted(200),
         );
         assert.strictEqual(postCommitConflict.status, 409);
+        assert.strictEqual(runs, 2);
       }).pipe(Effect.provide(MemoryIdempotencyKeys)),
   );
 
@@ -296,7 +314,9 @@ describe("public API Idempotency-Key conflict detection", () => {
           draft(accountId, "First synthetic revision"),
         );
         assert.strictEqual(editReplay.status, 200, JSON.stringify(editReplay.body));
-        assert.strictEqual(editReplay.body.targets[0].id, editFirst.body.targets[0].id);
+        assert.strictEqual(editReplay.headers["peal-idempotent-replay"], "true");
+        assert.deepStrictEqual(editReplay.body, editFirst.body);
+        assert.isUndefined(editFirst.headers["peal-idempotent-replay"]);
 
         // Same Idempotency-Key with a DIFFERENT payload returns 409 and does NOT apply the second payload.
         const editConflict = yield* call(
@@ -333,6 +353,7 @@ describe("public API Idempotency-Key conflict detection", () => {
           tagIds: [tagA.body.id],
         });
         assert.strictEqual(tagReplay.status, 200);
+        assert.strictEqual(tagReplay.headers["peal-idempotent-replay"], "true");
         assert.deepStrictEqual(tagReplay.body, { tagIds: [tagA.body.id] });
 
         // Same key with DIFFERENT tagIds returns 409 and leaves tags unchanged.
@@ -358,6 +379,21 @@ describe("public API Idempotency-Key conflict detection", () => {
         assert.strictEqual(webhook.status, 200, JSON.stringify(webhook.body));
         const webhookId: string = webhook.body.webhook.id;
 
+        // Creating an endpoint under a key gives its secret once: sent again, it runs again and is refused.
+        const createHeaders = { ...key, "idempotency-key": "synthetic-webhook-create-1" };
+        const createBody = {
+          url: "https://receiver.fake.invalid/idem/keyed",
+          eventTypes: ["post.published"],
+        };
+        const created1 = yield* call("POST", "/api/v1/webhooks", createHeaders, createBody);
+        assert.strictEqual(created1.status, 200, JSON.stringify(created1.body));
+        assert.isString(created1.body.secret);
+        const created2 = yield* call("POST", "/api/v1/webhooks", createHeaders, createBody);
+        assert.isUndefined(created2.headers["peal-idempotent-replay"]);
+        assert.strictEqual(created2.status, 409, JSON.stringify(created2.body));
+        assert.strictEqual(created2.body._tag, "WebhookAlreadyCreated");
+        assert.notInclude(JSON.stringify(created2.body), created1.body.secret);
+
         const patchHeaders = { ...key, "idempotency-key": "synthetic-webhook-patch-1" };
         const patchFirst = yield* call("PATCH", `/api/v1/webhooks/${webhookId}`, patchHeaders, {
           description: "First updated description",
@@ -369,7 +405,8 @@ describe("public API Idempotency-Key conflict detection", () => {
           description: "First updated description",
         });
         assert.strictEqual(patchReplay.status, 200);
-        assert.strictEqual(patchReplay.body.description, "First updated description");
+        assert.strictEqual(patchReplay.headers["peal-idempotent-replay"], "true");
+        assert.deepStrictEqual(patchReplay.body, patchFirst.body);
 
         const patchConflict = yield* call("PATCH", `/api/v1/webhooks/${webhookId}`, patchHeaders, {
           description: "Second conflicting description",
@@ -399,6 +436,7 @@ describe("public API Idempotency-Key conflict detection", () => {
           testHeaders,
         );
         assert.strictEqual(testReplay.status, 200);
+        assert.strictEqual(testReplay.headers["peal-idempotent-replay"], "true");
         assert.strictEqual(testReplay.body.eventId, testFirst.body.eventId);
 
         const testConflict = yield* call(

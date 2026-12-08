@@ -1,0 +1,125 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "3b6b01a2-fa36-4fa1-a2cf-476b1a975afa",
+  "prevIds": [
+    "80b8ac4d-d943-42ad-8ddb-8b43966611a8"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "api",
+        "idempotency_keys",
+        "workspace_id"
+      ],
+      "writes": [
+        "s|col|api.idempotency_keys.workspace_id",
+        "n|col|api.idempotency_keys.workspace_id",
+        "e|col|api.idempotency_keys.workspace_id"
+      ],
+      "reads": [
+        "n|tbl|api.idempotency_keys",
+        "n|sch|api"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "api",
+        "idempotency_keys",
+        "answer"
+      ],
+      "writes": [
+        "s|col|api.idempotency_keys.answer",
+        "n|col|api.idempotency_keys.answer",
+        "e|col|api.idempotency_keys.answer"
+      ],
+      "reads": [
+        "n|tbl|api.idempotency_keys",
+        "n|sch|api"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "api",
+        "idempotency_keys",
+        "idempotency_keys_workspace_id"
+      ],
+      "writes": [
+        "s|idx|api.idempotency_keys_workspace_id",
+        "n|idx|api.idempotency_keys_workspace_id",
+        "e|idx|api.idempotency_keys_workspace_id",
+        "n|rel|api.idempotency_keys_workspace_id"
+      ],
+      "reads": [
+        "n|tbl|api.idempotency_keys",
+        "n|sch|api",
+        "n|col|api.idempotency_keys.workspace_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "api",
+        "table": "idempotency_keys",
+        "name": "workspace_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "api",
+        "table": "idempotency_keys",
+        "name": "answer",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "api",
+        "table": "idempotency_keys",
+        "name": "idempotency_keys_workspace_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

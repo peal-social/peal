@@ -973,6 +973,13 @@ export type PostScheduledWebhookEvent = {
     workspaceExternalId: string | null;
     sample?: true;
 };
+export type IdempotencyKeyInUse = {
+    _tag: 'IdempotencyKeyInUse';
+    code: 'idempotency_key_in_use';
+    message: string;
+    requestId: string;
+    retryAfterSeconds?: number;
+};
 export type RateLimited = {
     _tag: 'RateLimited';
     code: 'rate_limited';
@@ -10076,6 +10083,10 @@ export type WorkspaceGetErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -10125,6 +10136,10 @@ export type WorkspaceMembersErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -10185,6 +10200,10 @@ export type SocialAccountsListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -10235,6 +10254,10 @@ export type SocialAccountsHealthSummaryErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -10263,7 +10286,7 @@ export type SocialAccountsDisconnectData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -10290,6 +10313,10 @@ export type SocialAccountsDisconnectErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -10343,6 +10370,10 @@ export type SocialAccountsGetErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -10371,7 +10402,7 @@ export type SocialAccountsRenameData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -10398,6 +10429,10 @@ export type SocialAccountsRenameErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -10431,7 +10466,7 @@ export type SocialAccountsDisableData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -10458,6 +10493,10 @@ export type SocialAccountsDisableErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -10487,7 +10526,7 @@ export type SocialAccountsEnableData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -10514,6 +10553,10 @@ export type SocialAccountsEnableErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -10566,6 +10609,10 @@ export type SocialAccountsHealthErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -10622,9 +10669,9 @@ export type SocialAccountsListPostsErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * The platform asked to slow down for this account: ask again in a few minutes. | Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -10658,7 +10705,7 @@ export type SocialAccountsClearDefaultsData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -10685,6 +10732,10 @@ export type SocialAccountsClearDefaultsErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -10738,6 +10789,10 @@ export type SocialAccountsGetDefaultsErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -10766,7 +10821,7 @@ export type SocialAccountsSetDefaultsData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -10793,6 +10848,10 @@ export type SocialAccountsSetDefaultsErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -10830,7 +10889,7 @@ export type SocialAccountsSetMessagesData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -10858,9 +10917,9 @@ export type SocialAccountsSetMessagesErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: MessagesUnavailable | IdempotencyKeyReused;
+    409: MessagesUnavailable | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -10917,6 +10976,10 @@ export type LookupsListErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -10978,9 +11041,9 @@ export type LookupsRunErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound | LookupNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * The lookup refused its input: a field it does not take, one it needs left out (`field` names it), or a value the platform does not have for this account (a board of another account).
      */
@@ -11042,9 +11105,9 @@ export type LookupsTiktokCreatorErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * The platform asked to slow down for this account: ask again in a few minutes. | Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -11078,7 +11141,7 @@ export type LookupsCreateYouTubePlaylistData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -11106,9 +11169,9 @@ export type LookupsCreateYouTubePlaylistErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -11150,7 +11213,7 @@ export type LookupsCreatePinterestBoardData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -11178,9 +11241,9 @@ export type LookupsCreatePinterestBoardErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -11244,6 +11307,10 @@ export type ConnectPlatformsErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -11272,7 +11339,7 @@ export type ConnectStartData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -11300,9 +11367,9 @@ export type ConnectStartErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound | OAuthAppNotFound;
     /**
-     * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested.
+     * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: ConnectConflict;
+    409: ConnectConflict | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -11344,7 +11411,7 @@ export type ConnectCallbackData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -11372,9 +11439,9 @@ export type ConnectCallbackErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound | OAuthAppNotFound;
     /**
-     * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested.
+     * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: ConnectConflict;
+    409: ConnectConflict | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -11416,7 +11483,7 @@ export type ConnectChooseData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -11444,9 +11511,9 @@ export type ConnectChooseErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound | OAuthAppNotFound;
     /**
-     * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested.
+     * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: ConnectConflict;
+    409: ConnectConflict | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -11488,7 +11555,7 @@ export type ConnectSecretData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -11516,9 +11583,9 @@ export type ConnectSecretErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound | OAuthAppNotFound;
     /**
-     * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested.
+     * The platform account is already connected in this workspace, or a reconnect signed in to a different platform account than requested. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: ConnectConflict;
+    409: ConnectConflict | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -11582,6 +11649,10 @@ export type OauthAppsListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -11610,7 +11681,7 @@ export type OauthAppsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -11635,6 +11706,10 @@ export type OauthAppsCreateErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -11668,7 +11743,7 @@ export type OauthAppsRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -11695,6 +11770,10 @@ export type OauthAppsRemoveErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No custom OAuth application with this id exists in this workspace.
      */
     404: WorkspaceNotFound | OAuthAppNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -11748,6 +11827,10 @@ export type OauthAppsGetErrors = {
      */
     404: WorkspaceNotFound | OAuthAppNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -11776,7 +11859,7 @@ export type OauthAppsUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -11803,6 +11886,10 @@ export type OauthAppsUpdateErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No custom OAuth application with this id exists in this workspace.
      */
     404: WorkspaceNotFound | OAuthAppNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -11858,6 +11945,10 @@ export type ConnectLinksListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -11886,7 +11977,7 @@ export type ConnectLinksCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -11912,9 +12003,9 @@ export type ConnectLinksCreateErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The workspace has as many connect links waiting as it may: revoke one first.
+     * The workspace has as many connect links waiting as it may: revoke one first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: TooManyConnectLinks;
+    409: TooManyConnectLinks | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -11948,7 +12039,7 @@ export type ConnectLinksRevokeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -11975,6 +12066,10 @@ export type ConnectLinksRevokeErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No connect link of the workspace has this id.
      */
     404: WorkspaceNotFound | ConnectLinkNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -12027,6 +12122,10 @@ export type ConnectLinksGetErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No connect link of the workspace has this id.
      */
     404: WorkspaceNotFound | ConnectLinkNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -12088,6 +12187,10 @@ export type MediaListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -12116,7 +12219,7 @@ export type MediaCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -12146,9 +12249,9 @@ export type MediaCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused;
+    409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The file is larger than Peal stores for its kind (`maxByteSize`). | The request's body is larger than this endpoint takes.
      */
@@ -12186,7 +12289,7 @@ export type MediaImportData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -12216,9 +12319,9 @@ export type MediaImportErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused;
+    409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The file is larger than Peal stores for its kind (`maxByteSize`). | The request's body is larger than this endpoint takes.
      */
@@ -12260,7 +12363,7 @@ export type MediaDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -12288,9 +12391,9 @@ export type MediaDeleteErrors = {
      */
     404: WorkspaceNotFound | MediaNotFound;
     /**
-     * A post or an article on its way shows this file: it cannot be deleted until it went out or was taken off.
+     * A post or an article on its way shows this file: it cannot be deleted until it went out or was taken off. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: MediaInUse;
+    409: MediaInUse | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -12344,6 +12447,10 @@ export type MediaGetErrors = {
      */
     404: WorkspaceNotFound | MediaNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -12372,7 +12479,7 @@ export type MediaDescribeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -12399,6 +12506,10 @@ export type MediaDescribeErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No file of the workspace has this id.
      */
     404: WorkspaceNotFound | MediaNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -12456,9 +12567,9 @@ export type MediaUploadErrors = {
      */
     404: WorkspaceNotFound | MediaNotFound;
     /**
-     * The file is not waiting for its bytes (`status`). | The file's parts cannot be signed yet. Ask again in a moment.
+     * The file is not waiting for its bytes (`status`). | The file's parts cannot be signed yet. Ask again in a moment. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: UploadNotPending | PartsNotOpen;
+    409: UploadNotPending | PartsNotOpen | IdempotencyKeyInUse;
     /**
      * The upload was not finished in time. Create the file again.
      */
@@ -12492,7 +12603,7 @@ export type MediaCompleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -12519,6 +12630,10 @@ export type MediaCompleteErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No file of the workspace has this id.
      */
     404: WorkspaceNotFound | MediaNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The upload was not finished in time. Create the file again.
      */
@@ -12556,7 +12671,7 @@ export type MediaPrepareData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -12583,6 +12698,10 @@ export type MediaPrepareErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No file of the workspace has this id.
      */
     404: WorkspaceNotFound | MediaNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -12652,6 +12771,10 @@ export type PostsListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -12680,7 +12803,7 @@ export type PostsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -12710,9 +12833,9 @@ export type PostsCreateErrors = {
      */
     404: WorkspaceNotFound | QueueNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another post (`postId`) already sends the same content to this social account within 23 hours. Retry with `allowDuplicate: true` in the request body to publish it anyway. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first. | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another post (`postId`) already sends the same content to this social account within 23 hours. Retry with `allowDuplicate: true` in the request body to publish it anyway. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first. | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused | DuplicatePost | PostNotRecyclable | TooManyRecyclingRules | SlotTaken | QueueHasNoRoom;
+    409: IdempotencyKeyReused | DuplicatePost | PostNotRecyclable | TooManyRecyclingRules | SlotTaken | QueueHasNoRoom | IdempotencyKeyInUse;
     /**
      * The file is larger than Peal stores for its kind (`maxByteSize`). | The request's body is larger than this endpoint takes.
      */
@@ -12754,7 +12877,7 @@ export type PostsBulkImportData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -12780,9 +12903,9 @@ export type PostsBulkImportErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * One or more CSV rows repeat an earlier row to the same social accounts within the duplicate window: nothing was imported. | This import key already imported a different CSV file: send this file under a new key.
+     * One or more CSV rows repeat an earlier row to the same social accounts within the duplicate window: nothing was imported. | This import key already imported a different CSV file: send this file under a new key. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: RowsRepeat | ImportKeyReused;
+    409: RowsRepeat | ImportKeyReused | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -12840,6 +12963,10 @@ export type PostsGetBulkImportErrors = {
      */
     404: WorkspaceNotFound | ImportNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -12868,7 +12995,7 @@ export type PostsDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -12896,9 +13023,9 @@ export type PostsDeleteErrors = {
      */
     404: WorkspaceNotFound | PostNotFound;
     /**
-     * Where the post stands (`status`) does not allow this (`action`). | A call to a platform is under way for this post. Try again in a moment.
+     * Where the post stands (`status`) does not allow this (`action`). | A call to a platform is under way for this post. Try again in a moment. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: InvalidTransition | CallInFlight;
+    409: InvalidTransition | CallInFlight | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -12952,6 +13079,10 @@ export type PostsGetErrors = {
      */
     404: WorkspaceNotFound | PostNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -12980,7 +13111,7 @@ export type PostsEditData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -13012,9 +13143,9 @@ export type PostsEditErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | QueueNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Where the post stands (`status`) does not allow this (`action`). | Another post (`postId`) already sends the same content to this social account within 23 hours. Retry with `allowDuplicate: true` in the request body to publish it anyway. | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Where the post stands (`status`) does not allow this (`action`). | Another post (`postId`) already sends the same content to this social account within 23 hours. Retry with `allowDuplicate: true` in the request body to publish it anyway. | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused | InvalidTransition | DuplicatePost | SlotTaken | QueueHasNoRoom;
+    409: IdempotencyKeyReused | InvalidTransition | DuplicatePost | SlotTaken | QueueHasNoRoom | IdempotencyKeyInUse;
     /**
      * The file is larger than Peal stores for its kind (`maxByteSize`). | The request's body is larger than this endpoint takes.
      */
@@ -13056,7 +13187,7 @@ export type PostsCopyData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -13084,9 +13215,9 @@ export type PostsCopyErrors = {
      */
     404: WorkspaceNotFound | PostNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused;
+    409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -13116,7 +13247,7 @@ export type PostsScheduleData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -13148,9 +13279,9 @@ export type PostsScheduleErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | QueueNotFound;
     /**
-     * Where the post stands (`status`) does not allow this (`action`). | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held.
+     * Where the post stands (`status`) does not allow this (`action`). | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: InvalidTransition | SlotTaken | QueueHasNoRoom;
+    409: InvalidTransition | SlotTaken | QueueHasNoRoom | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -13188,7 +13319,7 @@ export type PostsSendData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -13220,9 +13351,9 @@ export type PostsSendErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | QueueNotFound;
     /**
-     * Where the post stands (`status`) does not allow this (`action`). | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held.
+     * Where the post stands (`status`) does not allow this (`action`). | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: InvalidTransition | SlotTaken | QueueHasNoRoom;
+    409: InvalidTransition | SlotTaken | QueueHasNoRoom | IdempotencyKeyInUse;
     /**
      * The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one or set a workspace default queue. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | Post content violates one or more target platform rules: inspect `violations` (each entry names the rule, part, and social account) and adjust the post before retrying.
      */
@@ -13256,7 +13387,7 @@ export type PostsUnscheduleData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -13284,9 +13415,9 @@ export type PostsUnscheduleErrors = {
      */
     404: WorkspaceNotFound | PostNotFound;
     /**
-     * Where the post stands (`status`) does not allow this (`action`).
+     * Where the post stands (`status`) does not allow this (`action`). | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: InvalidTransition;
+    409: InvalidTransition | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -13316,7 +13447,7 @@ export type PostsCancelData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -13344,9 +13475,9 @@ export type PostsCancelErrors = {
      */
     404: WorkspaceNotFound | PostNotFound;
     /**
-     * Where the post stands (`status`) does not allow this (`action`).
+     * Where the post stands (`status`) does not allow this (`action`). | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: InvalidTransition;
+    409: InvalidTransition | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -13400,6 +13531,10 @@ export type PostsTagsErrors = {
      */
     404: WorkspaceNotFound | PostNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -13428,7 +13563,7 @@ export type PostsTagData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -13455,6 +13590,10 @@ export type PostsTagErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id. | No tag of the workspace has this id.
      */
     404: WorkspaceNotFound | PostNotFound | TagNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -13492,7 +13631,7 @@ export type PostsRetryData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -13520,9 +13659,9 @@ export type PostsRetryErrors = {
      */
     404: WorkspaceNotFound | PostNotFound;
     /**
-     * Where the post stands (`status`) does not allow this (`action`).
+     * Where the post stands (`status`) does not allow this (`action`). | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: InvalidTransition;
+    409: InvalidTransition | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -13552,7 +13691,7 @@ export type PostsRetryTargetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -13581,9 +13720,9 @@ export type PostsRetryTargetErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | TargetNotFound;
     /**
-     * Where the post stands (`status`) does not allow this (`action`).
+     * Where the post stands (`status`) does not allow this (`action`). | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: InvalidTransition;
+    409: InvalidTransition | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -13613,7 +13752,7 @@ export type PostsConfirmTargetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -13642,9 +13781,9 @@ export type PostsConfirmTargetErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | TargetNotFound;
     /**
-     * Where the post stands (`status`) does not allow this (`action`).
+     * Where the post stands (`status`) does not allow this (`action`). | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: InvalidTransition;
+    409: InvalidTransition | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -13678,7 +13817,7 @@ export type PostsDropTargetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -13707,9 +13846,9 @@ export type PostsDropTargetErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | TargetNotFound;
     /**
-     * Where the post stands (`status`) does not allow this (`action`). | The post would go out nowhere: cancel it instead.
+     * Where the post stands (`status`) does not allow this (`action`). | The post would go out nowhere: cancel it instead. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: InvalidTransition | LastTargetLeft;
+    409: InvalidTransition | LastTargetLeft | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -13739,7 +13878,7 @@ export type PostsEditLiveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -13768,9 +13907,9 @@ export type PostsEditLiveErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | TargetNotFound;
     /**
-     * The live post cannot be changed on this social account now: `reason` says why.
+     * The live post cannot be changed on this social account now: `reason` says why. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: NotChangeable;
+    409: NotChangeable | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -13808,7 +13947,7 @@ export type PostsUnpublishData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -13837,9 +13976,9 @@ export type PostsUnpublishErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | TargetNotFound;
     /**
-     * The live post cannot be changed on this social account now: `reason` says why.
+     * The live post cannot be changed on this social account now: `reason` says why. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: NotChangeable;
+    409: NotChangeable | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -13869,7 +14008,7 @@ export type PostsUnpinTargetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -13898,9 +14037,9 @@ export type PostsUnpinTargetErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | TargetNotFound;
     /**
-     * The live post cannot be changed on this social account now: `reason` says why.
+     * The live post cannot be changed on this social account now: `reason` says why. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: NotChangeable;
+    409: NotChangeable | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -13930,7 +14069,7 @@ export type PostsPinTargetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -13959,9 +14098,9 @@ export type PostsPinTargetErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | TargetNotFound;
     /**
-     * The live post cannot be changed on this social account now: `reason` says why.
+     * The live post cannot be changed on this social account now: `reason` says why. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: NotChangeable;
+    409: NotChangeable | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -13991,7 +14130,7 @@ export type PostsSetCommentsEnabledData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -14020,9 +14159,9 @@ export type PostsSetCommentsEnabledErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | TargetNotFound;
     /**
-     * The live post cannot be changed on this social account now: `reason` says why.
+     * The live post cannot be changed on this social account now: `reason` says why. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: NotChangeable;
+    409: NotChangeable | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -14056,7 +14195,7 @@ export type PostsUpdateTargetMetadataData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -14085,9 +14224,9 @@ export type PostsUpdateTargetMetadataErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | TargetNotFound;
     /**
-     * The live post cannot be changed on this social account now: `reason` says why.
+     * The live post cannot be changed on this social account now: `reason` says why. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: NotChangeable;
+    409: NotChangeable | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -14121,7 +14260,7 @@ export type PostsApproveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -14153,9 +14292,9 @@ export type PostsApproveErrors = {
      */
     404: WorkspaceNotFound | PostNotFound;
     /**
-     * The post or its approval request changed since it was read. Read it again.
+     * The post or its approval request changed since it was read. Read it again. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: ApprovalChanged;
+    409: ApprovalChanged | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -14189,7 +14328,7 @@ export type PostsRejectData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -14217,9 +14356,9 @@ export type PostsRejectErrors = {
      */
     404: WorkspaceNotFound | PostNotFound;
     /**
-     * The post or its approval request changed since it was read. Read it again.
+     * The post or its approval request changed since it was read. Read it again. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: ApprovalChanged;
+    409: ApprovalChanged | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -14253,7 +14392,7 @@ export type ValidatePostData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -14278,6 +14417,10 @@ export type ValidatePostErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -14311,7 +14454,7 @@ export type ValidatePostLengthData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -14336,6 +14479,10 @@ export type ValidatePostLengthErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -14369,7 +14516,7 @@ export type ValidateMediaData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -14394,6 +14541,10 @@ export type ValidateMediaErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No file of the workspace has this id.
      */
     404: WorkspaceNotFound | MediaNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -14457,6 +14608,10 @@ export type ApprovalsGetErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -14485,7 +14640,7 @@ export type ApprovalsSetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -14510,6 +14665,10 @@ export type ApprovalsSetErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -14574,6 +14733,10 @@ export type PendingApprovalsListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -14624,6 +14787,10 @@ export type QueuesListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -14652,7 +14819,7 @@ export type QueuesCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -14678,9 +14845,9 @@ export type QueuesCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused | NameInUse | LimitReached;
+    409: IdempotencyKeyReused | NameInUse | LimitReached | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -14714,7 +14881,7 @@ export type QueuesRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -14741,6 +14908,10 @@ export type QueuesRemoveErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No queue of the workspace has this id.
      */
     404: WorkspaceNotFound | QueueNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -14794,6 +14965,10 @@ export type QueuesGetErrors = {
      */
     404: WorkspaceNotFound | QueueNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -14822,7 +14997,7 @@ export type QueuesReplaceData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -14850,9 +15025,9 @@ export type QueuesReplaceErrors = {
      */
     404: WorkspaceNotFound | QueueNotFound;
     /**
-     * Another of the workspace's things of this kind has this name, whatever its case.
+     * Another of the workspace's things of this kind has this name, whatever its case. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: NameInUse;
+    409: NameInUse | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -14910,9 +15085,9 @@ export type QueuesNextSlotErrors = {
      */
     404: WorkspaceNotFound | QueueNotFound;
     /**
-     * The queue has no free time within a year: it has no times, or every one is held.
+     * The queue has no free time within a year: it has no times, or every one is held. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: QueueHasNoRoom;
+    409: QueueHasNoRoom | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -14968,6 +15143,10 @@ export type QueuesPreviewErrors = {
      */
     404: WorkspaceNotFound | QueueNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -14996,7 +15175,7 @@ export type QueuesReshuffleData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -15024,9 +15203,9 @@ export type QueuesReshuffleErrors = {
      */
     404: WorkspaceNotFound | QueueNotFound;
     /**
-     * The queue has no free time within a year: it has no times, or every one is held.
+     * The queue has no free time within a year: it has no times, or every one is held. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: QueueHasNoRoom;
+    409: QueueHasNoRoom | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -15080,6 +15259,10 @@ export type RecyclingListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -15108,7 +15291,7 @@ export type RecyclingCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -15134,9 +15317,9 @@ export type RecyclingCreateErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | QueueNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused | PostNotRecyclable | TooManyRecyclingRules;
+    409: IdempotencyKeyReused | PostNotRecyclable | TooManyRecyclingRules | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -15198,6 +15381,10 @@ export type RecyclingGetErrors = {
      */
     404: WorkspaceNotFound | RecyclingRuleNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -15226,7 +15413,7 @@ export type RecyclingUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -15254,9 +15441,9 @@ export type RecyclingUpdateErrors = {
      */
     404: WorkspaceNotFound | RecyclingRuleNotFound;
     /**
-     * The recycling rule has ended and cannot be changed, paused, or resumed for its end `reason`.
+     * The recycling rule has ended and cannot be changed, paused, or resumed for its end `reason`. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: RecyclingRuleEnded;
+    409: RecyclingRuleEnded | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -15294,7 +15481,7 @@ export type RecyclingPauseData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -15322,9 +15509,9 @@ export type RecyclingPauseErrors = {
      */
     404: WorkspaceNotFound | RecyclingRuleNotFound;
     /**
-     * The recycling rule has ended and cannot be changed, paused, or resumed for its end `reason`.
+     * The recycling rule has ended and cannot be changed, paused, or resumed for its end `reason`. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: RecyclingRuleEnded;
+    409: RecyclingRuleEnded | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -15354,7 +15541,7 @@ export type RecyclingResumeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -15382,9 +15569,9 @@ export type RecyclingResumeErrors = {
      */
     404: WorkspaceNotFound | RecyclingRuleNotFound;
     /**
-     * The recycling rule has ended and cannot be changed, paused, or resumed for its end `reason`. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first.
+     * The recycling rule has ended and cannot be changed, paused, or resumed for its end `reason`. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: RecyclingRuleEnded | PostNotRecyclable | TooManyRecyclingRules;
+    409: RecyclingRuleEnded | PostNotRecyclable | TooManyRecyclingRules | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -15422,7 +15609,7 @@ export type RecyclingStopData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -15449,6 +15636,10 @@ export type RecyclingStopErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No recycling rule of the workspace has this id.
      */
     404: WorkspaceNotFound | RecyclingRuleNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -15500,6 +15691,10 @@ export type FeedsListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -15528,7 +15723,7 @@ export type FeedsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -15554,9 +15749,9 @@ export type FeedsCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | The workspace follows as many feeds as it may: remove one first.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | The workspace follows as many feeds as it may: remove one first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused | TooManyFeeds;
+    409: IdempotencyKeyReused | TooManyFeeds | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -15594,7 +15789,7 @@ export type FeedsPreviewData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -15619,6 +15814,10 @@ export type FeedsPreviewErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -15656,7 +15855,7 @@ export type FeedsDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -15683,6 +15882,10 @@ export type FeedsDeleteErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No feed of the workspace has this id.
      */
     404: WorkspaceNotFound | FeedNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -15736,6 +15939,10 @@ export type FeedsGetErrors = {
      */
     404: WorkspaceNotFound | FeedNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -15764,7 +15971,7 @@ export type FeedsUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -15791,6 +15998,10 @@ export type FeedsUpdateErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No feed of the workspace has this id.
      */
     404: WorkspaceNotFound | FeedNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -15828,7 +16039,7 @@ export type FeedsMoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -15855,6 +16066,10 @@ export type FeedsMoveErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No feed of the workspace has this id.
      */
     404: WorkspaceNotFound | FeedNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -15892,7 +16107,7 @@ export type FeedsPauseData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -15919,6 +16134,10 @@ export type FeedsPauseErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No feed of the workspace has this id.
      */
     404: WorkspaceNotFound | FeedNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -15948,7 +16167,7 @@ export type FeedsResumeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -15975,6 +16194,10 @@ export type FeedsResumeErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No feed of the workspace has this id.
      */
     404: WorkspaceNotFound | FeedNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Too many feed addresses read this hour. Try again after `retryAfterSeconds`. | Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -16028,6 +16251,10 @@ export type FeedsItemsErrors = {
      */
     404: WorkspaceNotFound | FeedNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -16078,6 +16305,10 @@ export type TagsListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -16106,7 +16337,7 @@ export type TagsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -16132,9 +16363,9 @@ export type TagsCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused | NameInUse | LimitReached;
+    409: IdempotencyKeyReused | NameInUse | LimitReached | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -16168,7 +16399,7 @@ export type TagsRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -16195,6 +16426,10 @@ export type TagsRemoveErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No tag of the workspace has this id.
      */
     404: WorkspaceNotFound | TagNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -16248,6 +16483,10 @@ export type TagsGetErrors = {
      */
     404: WorkspaceNotFound | TagNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -16276,7 +16515,7 @@ export type TagsReplaceData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -16304,9 +16543,9 @@ export type TagsReplaceErrors = {
      */
     404: WorkspaceNotFound | TagNotFound;
     /**
-     * Another of the workspace's things of this kind has this name, whatever its case.
+     * Another of the workspace's things of this kind has this name, whatever its case. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: NameInUse;
+    409: NameInUse | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -16362,6 +16601,10 @@ export type SignaturesListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -16390,7 +16633,7 @@ export type SignaturesCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -16416,9 +16659,9 @@ export type SignaturesCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused | NameInUse | LimitReached;
+    409: IdempotencyKeyReused | NameInUse | LimitReached | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -16452,7 +16695,7 @@ export type SignaturesRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -16479,6 +16722,10 @@ export type SignaturesRemoveErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No signature of the workspace has this id.
      */
     404: WorkspaceNotFound | SignatureNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -16532,6 +16779,10 @@ export type SignaturesGetErrors = {
      */
     404: WorkspaceNotFound | SignatureNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -16560,7 +16811,7 @@ export type SignaturesReplaceData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -16588,9 +16839,9 @@ export type SignaturesReplaceErrors = {
      */
     404: WorkspaceNotFound | SignatureNotFound;
     /**
-     * Another of the workspace's things of this kind has this name, whatever its case.
+     * Another of the workspace's things of this kind has this name, whatever its case. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: NameInUse;
+    409: NameInUse | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -16646,6 +16897,10 @@ export type SocialAccountSetsListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -16674,7 +16929,7 @@ export type SocialAccountSetsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -16700,9 +16955,9 @@ export type SocialAccountSetsCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused | NameInUse | LimitReached;
+    409: IdempotencyKeyReused | NameInUse | LimitReached | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -16740,7 +16995,7 @@ export type SocialAccountSetsRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -16767,6 +17022,10 @@ export type SocialAccountSetsRemoveErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account set of the workspace has this id.
      */
     404: WorkspaceNotFound | SocialAccountSetNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -16820,6 +17079,10 @@ export type SocialAccountSetsGetErrors = {
      */
     404: WorkspaceNotFound | SocialAccountSetNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -16848,7 +17111,7 @@ export type SocialAccountSetsReplaceData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -16876,9 +17139,9 @@ export type SocialAccountSetsReplaceErrors = {
      */
     404: WorkspaceNotFound | SocialAccountSetNotFound;
     /**
-     * Another of the workspace's things of this kind has this name, whatever its case.
+     * Another of the workspace's things of this kind has this name, whatever its case. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: NameInUse;
+    409: NameInUse | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -16943,6 +17206,10 @@ export type UsageGetErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -16993,6 +17260,10 @@ export type LinksStatusErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -17021,7 +17292,7 @@ export type LinksSetDefaultData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -17046,6 +17317,10 @@ export type LinksSetDefaultErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -17111,6 +17386,10 @@ export type LinksListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -17165,6 +17444,10 @@ export type LinksGetErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no short link with this code.
      */
     404: WorkspaceNotFound | ShortLinkNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -17226,6 +17509,10 @@ export type AnalyticsExportErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -17300,6 +17587,10 @@ export type AnalyticsPostsErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -17359,6 +17650,10 @@ export type AnalyticsPostTimelineErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id.
      */
     404: WorkspaceNotFound | PostNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -17420,6 +17715,10 @@ export type AnalyticsDashboardErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -17477,6 +17776,10 @@ export type AnalyticsDailyMetricsErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -17538,6 +17841,10 @@ export type AnalyticsBestTimeErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -17596,6 +17903,10 @@ export type AnalyticsFollowerStatsErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -17665,6 +17976,10 @@ export type AnalyticsExternalPostsErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -17693,7 +18008,7 @@ export type AnalyticsSyncExternalPostsData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -17718,6 +18033,10 @@ export type AnalyticsSyncExternalPostsErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -17787,6 +18106,10 @@ export type AnalyticsDeltaErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -17845,6 +18168,10 @@ export type AnalyticsContentDecayErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -17905,6 +18232,10 @@ export type AnalyticsPostingFrequencyErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -17963,9 +18294,9 @@ export type AnalyticsInstagramAccountInsightsErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -18035,9 +18366,9 @@ export type AnalyticsInstagramDemographicsErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -18101,9 +18432,9 @@ export type AnalyticsInstagramFollowerHistoryErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -18164,9 +18495,9 @@ export type AnalyticsInstagramOnlineFollowersErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -18230,9 +18561,9 @@ export type AnalyticsFacebookPageInsightsErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -18293,9 +18624,9 @@ export type AnalyticsFacebookPageDemographicsErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -18360,9 +18691,9 @@ export type AnalyticsFacebookPostReactionsErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound | PostNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -18426,9 +18757,9 @@ export type AnalyticsYoutubeChannelInsightsErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -18492,9 +18823,9 @@ export type AnalyticsYoutubeDailyViewsErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -18562,9 +18893,9 @@ export type AnalyticsYoutubeVideoRetentionErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound | PostNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -18628,9 +18959,9 @@ export type AnalyticsYoutubeDemographicsErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -18694,9 +19025,9 @@ export type AnalyticsGoogleBusinessPerformanceErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -18764,9 +19095,9 @@ export type AnalyticsGoogleBusinessSearchKeywordsErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -18830,9 +19161,9 @@ export type AnalyticsTiktokAccountInsightsErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -18893,9 +19224,9 @@ export type AnalyticsTiktokDemographicsErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -18959,9 +19290,9 @@ export type AnalyticsLinkedinOrganizationInsightsErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -19022,9 +19353,9 @@ export type AnalyticsLinkedinFollowerDemographicsErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -19089,9 +19420,9 @@ export type AnalyticsLinkedinPostReactionsErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound | PostNotFound;
     /**
-     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SocialAccountCannotPost;
+    409: SocialAccountCannotPost | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -19165,6 +19496,10 @@ export type InboxAnalyticsVolumeErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -19233,6 +19568,10 @@ export type InboxAnalyticsHeatmapErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -19296,6 +19635,10 @@ export type InboxAnalyticsSourceBreakdownErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -19361,6 +19704,10 @@ export type InboxAnalyticsResponseTimeErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -19424,6 +19771,10 @@ export type InboxAnalyticsTopAccountsErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -19498,6 +19849,10 @@ export type InboxAnalyticsConversationsErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -19553,6 +19908,10 @@ export type InboxAnalyticsConversationErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -19602,6 +19961,10 @@ export type AdsListNetworksErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -19662,6 +20025,10 @@ export type AdsListAccountsErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -19690,7 +20057,7 @@ export type AdsDisconnectAccountData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -19721,9 +20088,9 @@ export type AdsDisconnectAccountErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound;
     /**
-     * A boost on this ad account is still running or may run: stop every running (and, for disconnection, paused) boost first.
+     * A boost on this ad account is still running or may run: stop every running (and, for disconnection, paused) boost first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: BoostsRunning;
+    409: BoostsRunning | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -19780,6 +20147,10 @@ export type AdsGetAccountErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -19808,7 +20179,7 @@ export type AdsStopSpendingData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -19839,9 +20210,9 @@ export type AdsStopSpendingErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound;
     /**
-     * A boost on this ad account is still running or may run: stop every running (and, for disconnection, paused) boost first.
+     * A boost on this ad account is still running or may run: stop every running (and, for disconnection, paused) boost first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: BoostsRunning;
+    409: BoostsRunning | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -19871,7 +20242,7 @@ export type AdsAllowSpendingData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -19902,9 +20273,9 @@ export type AdsAllowSpendingErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound;
     /**
-     * This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first.
+     * This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SpendingUnavailable | HeldElsewhere;
+    409: SpendingUnavailable | HeldElsewhere | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -19942,7 +20313,7 @@ export type AdsBoostData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -19972,9 +20343,9 @@ export type AdsBoostErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    409: IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -20051,6 +20422,10 @@ export type AdsListBoostsErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -20106,6 +20481,10 @@ export type AdsGetBoostErrors = {
      */
     404: WorkspaceNotFound | BoostNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -20134,7 +20513,7 @@ export type AdsPauseBoostData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -20165,9 +20544,9 @@ export type AdsPauseBoostErrors = {
      */
     404: WorkspaceNotFound | BoostNotFound;
     /**
-     * A call to a platform is under way for this post. Try again in a moment.
+     * A call to a platform is under way for this post. Try again in a moment. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: CallInFlight;
+    409: CallInFlight | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -20197,7 +20576,7 @@ export type AdsResumeBoostData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -20228,9 +20607,9 @@ export type AdsResumeBoostErrors = {
      */
     404: WorkspaceNotFound | BoostNotFound;
     /**
-     * A call to a platform is under way for this post. Try again in a moment.
+     * A call to a platform is under way for this post. Try again in a moment. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: CallInFlight;
+    409: CallInFlight | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -20260,7 +20639,7 @@ export type AdsStopBoostData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -20291,9 +20670,9 @@ export type AdsStopBoostErrors = {
      */
     404: WorkspaceNotFound | BoostNotFound;
     /**
-     * A call to a platform is under way for this post. Try again in a moment.
+     * A call to a platform is under way for this post. Try again in a moment. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: CallInFlight;
+    409: CallInFlight | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -20358,6 +20737,10 @@ export type AdsListCampaignsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -20386,7 +20769,7 @@ export type AdsCreateCampaignData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -20416,9 +20799,9 @@ export type AdsCreateCampaignErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -20491,6 +20874,10 @@ export type AdsGetAccountInsightsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -20554,6 +20941,10 @@ export type AdsGetCampaignInsightsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -20609,6 +21000,10 @@ export type AdsGetPostInsightsErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -20637,7 +21032,7 @@ export type AdsCreateStandaloneAdData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -20667,9 +21062,9 @@ export type AdsCreateStandaloneAdErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -20707,7 +21102,7 @@ export type AdsBulkSetCampaignStatusData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -20737,9 +21132,9 @@ export type AdsBulkSetCampaignStatusErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -20777,7 +21172,7 @@ export type AdsDeleteCampaignData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -20813,9 +21208,9 @@ export type AdsDeleteCampaignErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -20881,9 +21276,9 @@ export type AdsGetCampaignErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -20917,7 +21312,7 @@ export type AdsUpdateCampaignData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -20952,9 +21347,9 @@ export type AdsUpdateCampaignErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -20992,7 +21387,7 @@ export type AdsSetCampaignStatusData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -21027,9 +21422,9 @@ export type AdsSetCampaignStatusErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -21067,7 +21462,7 @@ export type AdsDuplicateCampaignData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -21102,9 +21497,9 @@ export type AdsDuplicateCampaignErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -21185,9 +21580,9 @@ export type AdsGetAdsTreeErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -21257,9 +21652,9 @@ export type AdsListAdSetsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -21293,7 +21688,7 @@ export type AdsCreateAdSetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -21323,9 +21718,9 @@ export type AdsCreateAdSetErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -21363,7 +21758,7 @@ export type AdsDeleteAdSetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -21399,9 +21794,9 @@ export type AdsDeleteAdSetErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -21467,9 +21862,9 @@ export type AdsGetAdSetErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -21503,7 +21898,7 @@ export type AdsUpdateAdSetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -21538,9 +21933,9 @@ export type AdsUpdateAdSetErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -21578,7 +21973,7 @@ export type AdsSetAdSetStatusData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -21613,9 +22008,9 @@ export type AdsSetAdSetStatusErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -21653,7 +22048,7 @@ export type AdsDuplicateAdSetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -21688,9 +22083,9 @@ export type AdsDuplicateAdSetErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -21756,6 +22151,10 @@ export type AdsListAlertsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -21784,7 +22183,7 @@ export type AdsDismissAlertData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -21814,6 +22213,10 @@ export type AdsDismissAlertErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
      */
     404: WorkspaceNotFound | AdObjectNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -21880,9 +22283,9 @@ export type AdsListAdsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -21916,7 +22319,7 @@ export type AdsDeleteAdData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -21952,9 +22355,9 @@ export type AdsDeleteAdErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -22020,9 +22423,9 @@ export type AdsGetAdErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -22056,7 +22459,7 @@ export type AdsUpdateAdData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -22091,9 +22494,9 @@ export type AdsUpdateAdErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -22131,7 +22534,7 @@ export type AdsSetAdStatusData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -22166,9 +22569,9 @@ export type AdsSetAdStatusErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -22206,7 +22609,7 @@ export type AdsDuplicateAdData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -22241,9 +22644,9 @@ export type AdsDuplicateAdErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -22313,9 +22716,9 @@ export type AdsGetAdReviewErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -22394,9 +22797,9 @@ export type AdsCreativesGetCampaignAnalyticsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -22465,9 +22868,9 @@ export type AdsCreativesListCreativesErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -22501,7 +22904,7 @@ export type AdsCreativesCreateCreativeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -22527,9 +22930,9 @@ export type AdsCreativesCreateCreativeErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -22567,7 +22970,7 @@ export type AdsCreativesDeleteCreativeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -22603,9 +23006,9 @@ export type AdsCreativesDeleteCreativeErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -22671,9 +23074,9 @@ export type AdsCreativesGetCreativeErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -22707,7 +23110,7 @@ export type AdsCreativesUpdateCreativeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -22738,9 +23141,9 @@ export type AdsCreativesUpdateCreativeErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -22813,9 +23216,9 @@ export type AdsCreativesListAdImagesErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -22849,7 +23252,7 @@ export type AdsCreativesUploadAdImageData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -22875,9 +23278,9 @@ export type AdsCreativesUploadAdImageErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -22950,9 +23353,9 @@ export type AdsCreativesListAdVideosErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -22986,7 +23389,7 @@ export type AdsCreativesUploadAdVideoData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -23012,9 +23415,9 @@ export type AdsCreativesUploadAdVideoErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -23052,7 +23455,7 @@ export type AdsCreativesDeleteAdVideoData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -23088,9 +23491,9 @@ export type AdsCreativesDeleteAdVideoErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -23124,7 +23527,7 @@ export type AdsCreativesGenerateAdPreviewData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -23150,9 +23553,9 @@ export type AdsCreativesGenerateAdPreviewErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -23233,9 +23636,9 @@ export type AdsCreativesGetAdsPerformanceErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -23306,9 +23709,9 @@ export type AdsCreativesGetAdsTimelineErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -23381,9 +23784,9 @@ export type AdsCreativesQueryAdsInsightsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -23417,7 +23820,7 @@ export type AdsCreativesCreateAdsReportData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -23443,9 +23846,9 @@ export type AdsCreativesCreateAdsReportErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -23515,9 +23918,9 @@ export type AdsCreativesGetAdsReportErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -23576,6 +23979,10 @@ export type AdsCreativesListStagedChangesErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -23604,7 +24011,7 @@ export type AdsCreativesCreateStagedChangeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -23629,6 +24036,10 @@ export type AdsCreativesCreateStagedChangeErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no connected ad account with this id.
      */
     404: WorkspaceNotFound | AdAccountNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -23662,7 +24073,7 @@ export type AdsCreativesDeleteStagedChangeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -23692,6 +24103,10 @@ export type AdsCreativesDeleteStagedChangeErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
      */
     404: WorkspaceNotFound | AdObjectNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -23748,6 +24163,10 @@ export type AdsCreativesGetStagedChangeErrors = {
      */
     404: WorkspaceNotFound | AdObjectNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -23776,7 +24195,7 @@ export type AdsCreativesUpdateStagedChangeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -23806,6 +24225,10 @@ export type AdsCreativesUpdateStagedChangeErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
      */
     404: WorkspaceNotFound | AdObjectNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -23839,7 +24262,7 @@ export type AdsCreativesConfirmStagedChangeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -23874,9 +24297,9 @@ export type AdsCreativesConfirmStagedChangeErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation. | The amount is not in the ad account's currency (`expected`): amounts of two currencies are never converted. | The boost breaks Peal's rules: `violations` lists each broken rule. Nothing was committed.
      */
@@ -23910,7 +24333,7 @@ export type AdsCreativesRestageChangeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -23940,6 +24363,10 @@ export type AdsCreativesRestageChangeErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No campaign, ad set, ad, creative, audience, lead form, or alert has this id.
      */
     404: WorkspaceNotFound | AdObjectNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -24002,9 +24429,9 @@ export type AdsCreativesGetAdPreviewErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -24083,9 +24510,9 @@ export type AdsCreativesGetAdAnalyticsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -24148,9 +24575,9 @@ export type AdsTargetingSearchInterestsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -24214,9 +24641,9 @@ export type AdsTargetingSearchTargetingErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -24279,9 +24706,9 @@ export type AdsTargetingBrowseTargetingErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -24315,7 +24742,7 @@ export type AdsTargetingEstimateReachData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -24341,9 +24768,9 @@ export type AdsTargetingEstimateReachErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -24381,7 +24808,7 @@ export type AdsTargetingEstimateBidPricingData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -24407,9 +24834,9 @@ export type AdsTargetingEstimateBidPricingErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -24482,9 +24909,9 @@ export type AdsTargetingListAudiencesErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -24518,7 +24945,7 @@ export type AdsTargetingCreateAudienceData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -24544,9 +24971,9 @@ export type AdsTargetingCreateAudienceErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -24584,7 +25011,7 @@ export type AdsTargetingDeleteAudienceData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -24620,9 +25047,9 @@ export type AdsTargetingDeleteAudienceErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -24688,9 +25115,9 @@ export type AdsTargetingGetAudienceErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -24724,7 +25151,7 @@ export type AdsTargetingUpdateAudienceData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -24755,9 +25182,9 @@ export type AdsTargetingUpdateAudienceErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -24795,7 +25222,7 @@ export type AdsTargetingRemoveAudienceUsersData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -24826,9 +25253,9 @@ export type AdsTargetingRemoveAudienceUsersErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -24866,7 +25293,7 @@ export type AdsTargetingAddAudienceUsersData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -24897,9 +25324,9 @@ export type AdsTargetingAddAudienceUsersErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -24937,7 +25364,7 @@ export type AdsTargetingAddAudienceCompaniesData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -24968,9 +25395,9 @@ export type AdsTargetingAddAudienceCompaniesErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -25043,9 +25470,9 @@ export type AdsTargetingListSavedAudiencesErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -25115,9 +25542,9 @@ export type AdsLeadsListLeadFormsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -25151,7 +25578,7 @@ export type AdsLeadsCreateLeadFormData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -25177,9 +25604,9 @@ export type AdsLeadsCreateLeadFormErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -25217,7 +25644,7 @@ export type AdsLeadsDeleteLeadFormData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -25253,9 +25680,9 @@ export type AdsLeadsDeleteLeadFormErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -25321,9 +25748,9 @@ export type AdsLeadsGetLeadFormErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -25397,9 +25824,9 @@ export type AdsLeadsListFormLeadsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -25433,7 +25860,7 @@ export type AdsLeadsCreateTestLeadData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -25464,9 +25891,9 @@ export type AdsLeadsCreateTestLeadErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -25504,7 +25931,7 @@ export type AdsLeadsDeleteTestLeadData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -25544,9 +25971,9 @@ export type AdsLeadsDeleteTestLeadErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -25617,9 +26044,9 @@ export type AdsLeadsListLeadsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -25653,7 +26080,7 @@ export type AdsLeadsDeleteLeadData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -25689,9 +26116,9 @@ export type AdsLeadsDeleteLeadErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -25725,7 +26152,7 @@ export type AdsLeadsUpdateLeadData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -25756,9 +26183,9 @@ export type AdsLeadsUpdateLeadErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -25796,7 +26223,7 @@ export type AdsLeadsCreateMessagingAdData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -25826,9 +26253,9 @@ export type AdsLeadsCreateMessagingAdErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -25866,7 +26293,7 @@ export type AdsLeadsCreateCallAdData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -25896,9 +26323,9 @@ export type AdsLeadsCreateCallAdErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
+    409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -25968,9 +26395,9 @@ export type AdsLeadsGetAdTrackingTagsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -26004,7 +26431,7 @@ export type AdsLeadsUpdateAdTrackingTagsData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -26035,9 +26462,9 @@ export type AdsLeadsUpdateAdTrackingTagsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -26107,9 +26534,9 @@ export type TrackingTagsListTrackingTagsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -26143,7 +26570,7 @@ export type TrackingTagsCreateTrackingTagData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -26174,9 +26601,9 @@ export type TrackingTagsCreateTrackingTagErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -26214,7 +26641,7 @@ export type TrackingTagsUpdateTrackingTagData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -26249,9 +26676,9 @@ export type TrackingTagsUpdateTrackingTagErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -26325,9 +26752,9 @@ export type TrackingTagsGetTrackingTagDiagnosticsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -26397,9 +26824,9 @@ export type TrackingTagsGetTrackingTagStatsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -26469,9 +26896,9 @@ export type TrackingTagsGetTrackingTagEventsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The ad network refused the request with a coded error (`networkCode`). Nothing was spent. | This ad network does not support the requested operation.
      */
@@ -26505,7 +26932,7 @@ export type ConversionEventsSendConversionEventsData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -26531,9 +26958,9 @@ export type ConversionEventsSendConversionEventsErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdReconnectNeeded;
+    409: AdReconnectNeeded | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -26620,6 +27047,10 @@ export type CommentsListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -26692,6 +27123,10 @@ export type CommentsGetErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -26720,7 +27155,7 @@ export type CommentsReplyData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -26751,9 +27186,9 @@ export type CommentsReplyErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | A reply to this comment is already on its way or waiting to be confirmed. | The social account cannot reply on this platform now: reconnect it, or this platform is not supported. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | A reply to this comment is already on its way or waiting to be confirmed. | The social account cannot reply on this platform now: reconnect it, or this platform is not supported. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: CommentGone | ReplyPending | ReplyUnavailable | IdempotencyKeyReused;
+    409: CommentGone | ReplyPending | ReplyUnavailable | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -26791,7 +27226,7 @@ export type CommentsUnhideData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -26835,9 +27270,9 @@ export type CommentsUnhideErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: CommentGone | ModerationUnavailable | ModerationPending | IdempotencyKeyReused;
+    409: CommentGone | ModerationUnavailable | ModerationPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -26867,7 +27302,7 @@ export type CommentsHideData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -26911,9 +27346,9 @@ export type CommentsHideErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: CommentGone | ModerationUnavailable | ModerationPending | IdempotencyKeyReused;
+    409: CommentGone | ModerationUnavailable | ModerationPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -26943,7 +27378,7 @@ export type CommentsRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -26987,9 +27422,9 @@ export type CommentsRemoveErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: CommentGone | ModerationUnavailable | ModerationPending | IdempotencyKeyReused;
+    409: CommentGone | ModerationUnavailable | ModerationPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -27019,7 +27454,7 @@ export type CommentsUnlikeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -27063,9 +27498,9 @@ export type CommentsUnlikeErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: CommentGone | ReactionUnavailable | ReactionPending | IdempotencyKeyReused;
+    409: CommentGone | ReactionUnavailable | ReactionPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -27095,7 +27530,7 @@ export type CommentsLikeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -27139,9 +27574,9 @@ export type CommentsLikeErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: CommentGone | ReactionUnavailable | ReactionPending | IdempotencyKeyReused;
+    409: CommentGone | ReactionUnavailable | ReactionPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -27171,7 +27606,7 @@ export type CommentsUnpinData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -27215,9 +27650,9 @@ export type CommentsUnpinErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot pin or unpin comments on this platform now (reconnect it, or only TikTok Business supports pinning). | Another pin or unpin action on this comment is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | The social account cannot pin or unpin comments on this platform now (reconnect it, or only TikTok Business supports pinning). | Another pin or unpin action on this comment is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: CommentGone | PinUnavailable | PinPending | IdempotencyKeyReused;
+    409: CommentGone | PinUnavailable | PinPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -27247,7 +27682,7 @@ export type CommentsPinData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -27291,9 +27726,9 @@ export type CommentsPinErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot pin or unpin comments on this platform now (reconnect it, or only TikTok Business supports pinning). | Another pin or unpin action on this comment is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | The social account cannot pin or unpin comments on this platform now (reconnect it, or only TikTok Business supports pinning). | Another pin or unpin action on this comment is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: CommentGone | PinUnavailable | PinPending | IdempotencyKeyReused;
+    409: CommentGone | PinUnavailable | PinPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -27323,7 +27758,7 @@ export type CommentsSetModerationStatusData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -27358,9 +27793,9 @@ export type CommentsSetModerationStatusErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: CommentGone | ModerationUnavailable | ModerationPending | IdempotencyKeyReused;
+    409: CommentGone | ModerationUnavailable | ModerationPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -27394,7 +27829,7 @@ export type CommentsPrivateReplyData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -27429,9 +27864,9 @@ export type CommentsPrivateReplyErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * This comment cannot receive a private reply: it is the account's own comment, gone, or older than the 7-day window. | Direct messages are turned off for this social account: turn them on first. | The social account cannot send a private reply now: reconnect it, or this platform does not support private replies. | A private reply for this comment has already been sent or is on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This comment cannot receive a private reply: it is the account's own comment, gone, or older than the 7-day window. | Direct messages are turned off for this social account: turn them on first. | The social account cannot send a private reply now: reconnect it, or this platform does not support private replies. | A private reply for this comment has already been sent or is on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: PrivateReplyNotPossible | MessagesOff | PrivateReplyUnavailable | PrivateReplyExists | IdempotencyKeyReused;
+    409: PrivateReplyNotPossible | MessagesOff | PrivateReplyUnavailable | PrivateReplyExists | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -27469,7 +27904,7 @@ export type CommentsReopenData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -27513,9 +27948,9 @@ export type CommentsReopenErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused;
+    409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -27545,7 +27980,7 @@ export type CommentsArchiveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -27589,9 +28024,9 @@ export type CommentsArchiveErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused;
+    409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -27621,7 +28056,7 @@ export type CommentsConfirmData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -27656,9 +28091,9 @@ export type CommentsConfirmErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound | ReplyNotFound;
     /**
-     * Only an unconfirmed reply can be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * Only an unconfirmed reply can be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: NotUnconfirmed | IdempotencyKeyReused;
+    409: NotUnconfirmed | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -27731,6 +28166,10 @@ export type CommentAutomationsListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -27759,7 +28198,7 @@ export type CommentAutomationsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -27785,9 +28224,9 @@ export type CommentAutomationsCreateErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * A comment automation with this id already exists with different settings. | This workspace already has the maximum number of active or paused comment automations; delete one first. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * A comment automation with this id already exists with different settings. | This workspace already has the maximum number of active or paused comment automations; delete one first. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AutomationExists | TooManyAutomations | IdempotencyKeyReused;
+    409: AutomationExists | TooManyAutomations | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -27825,7 +28264,7 @@ export type CommentAutomationsDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -27856,9 +28295,9 @@ export type CommentAutomationsDeleteErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused;
+    409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -27915,6 +28354,10 @@ export type CommentAutomationsGetErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -27943,7 +28386,7 @@ export type CommentAutomationsUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -27974,9 +28417,9 @@ export type CommentAutomationsUpdateErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
-     * This comment automation has already ended and can no longer be changed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This comment automation has already ended and can no longer be changed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AutomationOver | IdempotencyKeyReused;
+    409: AutomationOver | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -28014,7 +28457,7 @@ export type CommentAutomationsPauseData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -28045,9 +28488,9 @@ export type CommentAutomationsPauseErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
-     * This comment automation has already ended and can no longer be changed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This comment automation has already ended and can no longer be changed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AutomationOver | IdempotencyKeyReused;
+    409: AutomationOver | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -28077,7 +28520,7 @@ export type CommentAutomationsResumeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -28108,9 +28551,9 @@ export type CommentAutomationsResumeErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
-     * This comment automation has already ended and can no longer be changed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This comment automation has already ended and can no longer be changed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AutomationOver | IdempotencyKeyReused;
+    409: AutomationOver | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -28174,6 +28617,10 @@ export type CommentAutomationsLogsErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -28202,7 +28649,7 @@ export type InboxPostsUnlikeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -28242,9 +28689,9 @@ export type InboxPostsUnlikeErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound;
     /**
-     * The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: ReactionUnavailable | ReactionPending | IdempotencyKeyReused;
+    409: ReactionUnavailable | ReactionPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -28274,7 +28721,7 @@ export type InboxPostsLikeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -28314,9 +28761,9 @@ export type InboxPostsLikeErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound;
     /**
-     * The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: ReactionUnavailable | ReactionPending | IdempotencyKeyReused;
+    409: ReactionUnavailable | ReactionPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -28386,6 +28833,10 @@ export type AdCommentsListErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -28414,7 +28865,7 @@ export type AdCommentsReplyData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -28445,9 +28896,9 @@ export type AdCommentsReplyErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | A reply to this comment is already on its way or waiting to be confirmed. | The social account cannot reply on this platform now: reconnect it, or this platform is not supported. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | A reply to this comment is already on its way or waiting to be confirmed. | The social account cannot reply on this platform now: reconnect it, or this platform is not supported. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: CommentGone | ReplyPending | ReplyUnavailable | IdempotencyKeyReused;
+    409: CommentGone | ReplyPending | ReplyUnavailable | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -28485,7 +28936,7 @@ export type AdCommentsDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -28525,9 +28976,9 @@ export type AdCommentsDeleteErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | Another moderation action on this comment is already on its way. | The social account cannot hide, unhide or delete this comment now. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | Another moderation action on this comment is already on its way. | The social account cannot hide, unhide or delete this comment now. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: CommentGone | ModerationPending | ModerationUnavailable | IdempotencyKeyReused;
+    409: CommentGone | ModerationPending | ModerationUnavailable | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -28613,6 +29064,10 @@ export type MessagesListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -28641,7 +29096,7 @@ export type MessagesCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -28667,9 +29122,9 @@ export type MessagesCreateErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * Direct messages are turned off for this social account: turn them on first. | Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | The platform's reply window for this conversation is closed, or nobody else has written in it yet. | A message in this conversation is already on its way or waiting to be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * Direct messages are turned off for this social account: turn them on first. | Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | The platform's reply window for this conversation is closed, or nobody else has written in it yet. | A message in this conversation is already on its way or waiting to be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: MessagesOff | MessagesUnavailable | WindowClosed | MessagePending | IdempotencyKeyReused;
+    409: MessagesOff | MessagesUnavailable | WindowClosed | MessagePending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -28767,6 +29222,10 @@ export type MessagesSearchErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -28826,6 +29285,10 @@ export type MessagesUnreadCountErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -28854,7 +29317,7 @@ export type MessagesDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -28885,9 +29348,9 @@ export type MessagesDeleteErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused;
+    409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -28944,6 +29407,10 @@ export type MessagesGetErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -28972,7 +29439,7 @@ export type MessagesUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -29003,9 +29470,9 @@ export type MessagesUpdateErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused;
+    409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -29039,7 +29506,7 @@ export type MessagesAcceptData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -29070,9 +29537,9 @@ export type MessagesAcceptErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: MessagesUnavailable | IdempotencyKeyReused;
+    409: MessagesUnavailable | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -29102,7 +29569,7 @@ export type MessagesTypingData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -29133,9 +29600,9 @@ export type MessagesTypingErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server.
+     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: MessagesUnavailable;
+    409: MessagesUnavailable | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -29169,7 +29636,7 @@ export type MessagesThreadControlData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -29200,9 +29667,9 @@ export type MessagesThreadControlErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server.
+     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: MessagesUnavailable;
+    409: MessagesUnavailable | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -29272,6 +29739,10 @@ export type MessagesListMessagesErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -29300,7 +29771,7 @@ export type MessagesSendData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -29331,9 +29802,9 @@ export type MessagesSendErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * Direct messages are turned off for this social account: turn them on first. | Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | The platform's reply window for this conversation is closed, or nobody else has written in it yet. | A message in this conversation is already on its way or waiting to be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * Direct messages are turned off for this social account: turn them on first. | Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | The platform's reply window for this conversation is closed, or nobody else has written in it yet. | A message in this conversation is already on its way or waiting to be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: MessagesOff | MessagesUnavailable | WindowClosed | MessagePending | IdempotencyKeyReused;
+    409: MessagesOff | MessagesUnavailable | WindowClosed | MessagePending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -29403,6 +29874,10 @@ export type MessagesGetAttachmentErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound | AttachmentNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -29431,7 +29906,7 @@ export type MessagesConfirmData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -29466,9 +29941,9 @@ export type MessagesConfirmErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound | MessageNotFound;
     /**
-     * Only an unconfirmed reply can be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * Only an unconfirmed reply can be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: NotUnconfirmed | IdempotencyKeyReused;
+    409: NotUnconfirmed | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -29502,7 +29977,7 @@ export type MessagesMarkReadData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -29533,9 +30008,9 @@ export type MessagesMarkReadErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused;
+    409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -29565,7 +30040,7 @@ export type MessagesRemoveReactionData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -29605,9 +30080,9 @@ export type MessagesRemoveReactionErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server.
+     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: MessagesUnavailable;
+    409: MessagesUnavailable | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -29637,7 +30112,7 @@ export type MessagesAddReactionData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -29672,9 +30147,9 @@ export type MessagesAddReactionErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server.
+     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: MessagesUnavailable;
+    409: MessagesUnavailable | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -29708,7 +30183,7 @@ export type MessagesDeleteMessageData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -29743,9 +30218,9 @@ export type MessagesDeleteMessageErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server.
+     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: MessagesUnavailable;
+    409: MessagesUnavailable | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -29775,7 +30250,7 @@ export type MessagesEditMessageData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -29810,9 +30285,9 @@ export type MessagesEditMessageErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server.
+     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: MessagesUnavailable;
+    409: MessagesUnavailable | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -29895,6 +30370,10 @@ export type ReviewsListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -29950,6 +30429,10 @@ export type ReviewsGetErrors = {
      */
     404: WorkspaceNotFound | ReviewNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -29978,7 +30461,7 @@ export type ReviewsDeleteReplyData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -30009,9 +30492,9 @@ export type ReviewsDeleteReplyErrors = {
      */
     404: WorkspaceNotFound | ReviewNotFound;
     /**
-     * This social account cannot reply to reviews right now. | A reply to this review is already on its way or being checked. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This social account cannot reply to reviews right now. | A reply to this review is already on its way or being checked. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: ReviewReplyUnavailable | ReviewReplyPending | IdempotencyKeyReused;
+    409: ReviewReplyUnavailable | ReviewReplyPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -30041,7 +30524,7 @@ export type ReviewsReplyData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -30072,9 +30555,9 @@ export type ReviewsReplyErrors = {
      */
     404: WorkspaceNotFound | ReviewNotFound;
     /**
-     * The platform no longer shows this review. | This social account cannot reply to reviews right now. | A reply to this review is already on its way or being checked. | A request to remove the reply from this review is already in flight; wait for it to settle first. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this review. | This social account cannot reply to reviews right now. | A reply to this review is already on its way or being checked. | A request to remove the reply from this review is already in flight; wait for it to settle first. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: ReviewGone | ReviewReplyUnavailable | ReviewReplyPending | ReviewWithdrawalPending | IdempotencyKeyReused;
+    409: ReviewGone | ReviewReplyUnavailable | ReviewReplyPending | ReviewWithdrawalPending | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -30112,7 +30595,7 @@ export type ReviewsArchiveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -30143,9 +30626,9 @@ export type ReviewsArchiveErrors = {
      */
     404: WorkspaceNotFound | ReviewNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused;
+    409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -30175,7 +30658,7 @@ export type ReviewsReopenData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -30206,9 +30689,9 @@ export type ReviewsReopenErrors = {
      */
     404: WorkspaceNotFound | ReviewNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused;
+    409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -30286,6 +30769,10 @@ export type MentionsListErrors = {
      */
     404: SocialAccountNotFound | WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -30314,7 +30801,7 @@ export type MentionsReplyData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -30340,9 +30827,9 @@ export type MentionsReplyErrors = {
      */
     404: MentionNotFound | SocialAccountNotFound | WorkspaceNotFound;
     /**
-     * This social account cannot reply to the mention right now.
+     * This social account cannot reply to the mention right now. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: MentionReplyUnavailable;
+    409: MentionReplyUnavailable | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -30407,9 +30894,9 @@ export type LabelsListErrors = {
      */
     404: SocialAccountNotFound | WorkspaceNotFound;
     /**
-     * This Facebook Page or conversation cannot manage Messenger labels right now.
+     * This Facebook Page or conversation cannot manage Messenger labels right now. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: LabelUnavailable;
+    409: LabelUnavailable | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -30439,7 +30926,7 @@ export type LabelsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -30465,9 +30952,9 @@ export type LabelsCreateErrors = {
      */
     404: SocialAccountNotFound | WorkspaceNotFound;
     /**
-     * This Facebook Page or conversation cannot manage Messenger labels right now.
+     * This Facebook Page or conversation cannot manage Messenger labels right now. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: LabelUnavailable;
+    409: LabelUnavailable | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -30501,7 +30988,7 @@ export type LabelsDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -30537,9 +31024,9 @@ export type LabelsDeleteErrors = {
      */
     404: SocialAccountNotFound | WorkspaceNotFound;
     /**
-     * This Facebook Page or conversation cannot manage Messenger labels right now.
+     * This Facebook Page or conversation cannot manage Messenger labels right now. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: LabelUnavailable;
+    409: LabelUnavailable | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -30596,9 +31083,9 @@ export type LabelsListForConversationErrors = {
      */
     404: ConversationNotFound | WorkspaceNotFound;
     /**
-     * This Facebook Page or conversation cannot manage Messenger labels right now.
+     * This Facebook Page or conversation cannot manage Messenger labels right now. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: LabelUnavailable;
+    409: LabelUnavailable | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -30628,7 +31115,7 @@ export type LabelsAssignToConversationData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -30659,9 +31146,9 @@ export type LabelsAssignToConversationErrors = {
      */
     404: ConversationNotFound | WorkspaceNotFound;
     /**
-     * This Facebook Page or conversation cannot manage Messenger labels right now.
+     * This Facebook Page or conversation cannot manage Messenger labels right now. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: LabelUnavailable;
+    409: LabelUnavailable | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -30695,7 +31182,7 @@ export type LabelsRemoveFromConversationData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -30730,9 +31217,9 @@ export type LabelsRemoveFromConversationErrors = {
      */
     404: ConversationNotFound | WorkspaceNotFound;
     /**
-     * This Facebook Page or conversation cannot manage Messenger labels right now.
+     * This Facebook Page or conversation cannot manage Messenger labels right now. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: LabelUnavailable;
+    409: LabelUnavailable | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -30804,6 +31291,10 @@ export type ContactsListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -30832,7 +31323,7 @@ export type ContactsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -30857,6 +31348,10 @@ export type ContactsCreateErrors = {
      * No custom field definition of this workspace matches. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: CustomFieldNotFound | WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -30915,6 +31410,10 @@ export type ContactsAutocompleteErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -30943,7 +31442,7 @@ export type ContactsBulkData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -30968,6 +31467,10 @@ export type ContactsBulkErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -31001,7 +31504,7 @@ export type ContactsDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -31031,6 +31534,10 @@ export type ContactsDeleteErrors = {
      * No contact of this workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: ContactNotFound | WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -31087,6 +31594,10 @@ export type ContactsGetErrors = {
      */
     404: ContactNotFound | WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -31115,7 +31626,7 @@ export type ContactsUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -31145,6 +31656,10 @@ export type ContactsUpdateErrors = {
      * No contact of this workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: ContactNotFound | WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -31205,6 +31720,10 @@ export type ContactsChannelsErrors = {
      */
     404: ContactNotFound | WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -31233,7 +31752,7 @@ export type ContactsDeleteFieldData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -31268,6 +31787,10 @@ export type ContactsDeleteFieldErrors = {
      */
     404: ContactNotFound | WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -31296,7 +31819,7 @@ export type ContactsSetFieldData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -31330,6 +31853,10 @@ export type ContactsSetFieldErrors = {
      * No contact of this workspace has this id. | No custom field definition of this workspace matches. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: ContactNotFound | CustomFieldNotFound | WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -31385,6 +31912,10 @@ export type CustomFieldsListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -31413,7 +31944,7 @@ export type CustomFieldsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -31439,9 +31970,9 @@ export type CustomFieldsCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * A custom field with this slug already exists in this workspace.
+     * A custom field with this slug already exists in this workspace. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: CustomFieldSlugExists;
+    409: CustomFieldSlugExists | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -31475,7 +32006,7 @@ export type CustomFieldsDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -31506,6 +32037,10 @@ export type CustomFieldsDeleteErrors = {
      */
     404: CustomFieldNotFound | WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -31534,7 +32069,7 @@ export type CustomFieldsUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -31564,6 +32099,10 @@ export type CustomFieldsUpdateErrors = {
      * No custom field definition of this workspace matches. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: CustomFieldNotFound | WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -31637,6 +32176,10 @@ export type BroadcastsListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -31665,7 +32208,7 @@ export type BroadcastsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -31690,6 +32233,10 @@ export type BroadcastsCreateErrors = {
      * No social account of the workspace has this id. | No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: SocialAccountNotFound | WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -31723,7 +32270,7 @@ export type BroadcastsDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -31754,9 +32301,9 @@ export type BroadcastsDeleteErrors = {
      */
     404: BroadcastNotFound | WorkspaceNotFound;
     /**
-     * Only draft or scheduled broadcasts can be modified or have recipients added.
+     * Only draft or scheduled broadcasts can be modified or have recipients added. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: BroadcastNotEditable;
+    409: BroadcastNotEditable | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -31813,6 +32360,10 @@ export type BroadcastsGetErrors = {
      */
     404: BroadcastNotFound | WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -31841,7 +32392,7 @@ export type BroadcastsUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -31872,9 +32423,9 @@ export type BroadcastsUpdateErrors = {
      */
     404: BroadcastNotFound | WorkspaceNotFound;
     /**
-     * Only draft or scheduled broadcasts can be modified or have recipients added.
+     * Only draft or scheduled broadcasts can be modified or have recipients added. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: BroadcastNotEditable;
+    409: BroadcastNotEditable | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -31948,6 +32499,10 @@ export type BroadcastsListRecipientsErrors = {
      */
     404: BroadcastNotFound | WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -31976,7 +32531,7 @@ export type BroadcastsAddRecipientsData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -32007,9 +32562,9 @@ export type BroadcastsAddRecipientsErrors = {
      */
     404: BroadcastNotFound | WorkspaceNotFound;
     /**
-     * Only draft or scheduled broadcasts can be modified or have recipients added.
+     * Only draft or scheduled broadcasts can be modified or have recipients added. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: BroadcastNotEditable;
+    409: BroadcastNotEditable | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -32043,7 +32598,7 @@ export type BroadcastsSendData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -32074,9 +32629,9 @@ export type BroadcastsSendErrors = {
      */
     404: BroadcastNotFound | WorkspaceNotFound;
     /**
-     * This broadcast cannot be sent or scheduled in its current state.
+     * This broadcast cannot be sent or scheduled in its current state. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: BroadcastNotSendable;
+    409: BroadcastNotSendable | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -32106,7 +32661,7 @@ export type BroadcastsScheduleData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -32137,9 +32692,9 @@ export type BroadcastsScheduleErrors = {
      */
     404: BroadcastNotFound | WorkspaceNotFound;
     /**
-     * This broadcast cannot be sent or scheduled in its current state.
+     * This broadcast cannot be sent or scheduled in its current state. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: BroadcastNotSendable;
+    409: BroadcastNotSendable | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -32173,7 +32728,7 @@ export type BroadcastsCancelData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -32204,9 +32759,9 @@ export type BroadcastsCancelErrors = {
      */
     404: BroadcastNotFound | WorkspaceNotFound;
     /**
-     * Only draft or scheduled broadcasts can be cancelled.
+     * Only draft or scheduled broadcasts can be cancelled. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: BroadcastNotCancellable;
+    409: BroadcastNotCancellable | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -32270,6 +32825,10 @@ export type AutomationsListTemplatesErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -32298,7 +32857,7 @@ export type AutomationsCreateTemplateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -32324,9 +32883,9 @@ export type AutomationsCreateTemplateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused;
+    409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -32360,7 +32919,7 @@ export type AutomationsRemoveTemplateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -32388,9 +32947,9 @@ export type AutomationsRemoveTemplateErrors = {
      */
     404: WorkspaceNotFound | AutomationTemplateNotFound;
     /**
-     * Built-in Peal automation templates are read-only and cannot be modified or deleted.
+     * Built-in Peal automation templates are read-only and cannot be modified or deleted. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: BuiltInTemplateImmutable;
+    409: BuiltInTemplateImmutable | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -32444,6 +33003,10 @@ export type AutomationsGetTemplateErrors = {
      */
     404: WorkspaceNotFound | AutomationTemplateNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -32472,7 +33035,7 @@ export type AutomationsUpdateTemplateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -32500,9 +33063,9 @@ export type AutomationsUpdateTemplateErrors = {
      */
     404: WorkspaceNotFound | AutomationTemplateNotFound;
     /**
-     * Built-in Peal automation templates are read-only and cannot be modified or deleted.
+     * Built-in Peal automation templates are read-only and cannot be modified or deleted. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: BuiltInTemplateImmutable;
+    409: BuiltInTemplateImmutable | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -32536,7 +33099,7 @@ export type AutomationsInstallTemplateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -32563,6 +33126,10 @@ export type AutomationsInstallTemplateErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No automation template with this id exists in this workspace.
      */
     404: WorkspaceNotFound | AutomationTemplateNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -32622,6 +33189,10 @@ export type AutomationsControlsErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -32650,7 +33221,7 @@ export type AutomationsUpdateControlsData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -32675,6 +33246,10 @@ export type AutomationsUpdateControlsErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -32708,7 +33283,7 @@ export type AutomationsUpdateAdAccountControlsData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -32733,6 +33308,10 @@ export type AutomationsUpdateAdAccountControlsErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -32766,7 +33345,7 @@ export type AutomationsBacktestSpecData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -32791,6 +33370,10 @@ export type AutomationsBacktestSpecErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -32849,6 +33432,10 @@ export type AutomationsCatalogErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -32910,6 +33497,10 @@ export type AutomationsActionsErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -32938,7 +33529,7 @@ export type AutomationsPreviewSpecData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -32963,6 +33554,10 @@ export type AutomationsPreviewSpecErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -33033,6 +33628,10 @@ export type AutomationsListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -33061,7 +33660,7 @@ export type AutomationsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -33087,9 +33686,9 @@ export type AutomationsCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused;
+    409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -33127,7 +33726,7 @@ export type AutomationsRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -33154,6 +33753,10 @@ export type AutomationsRemoveErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.
      */
     404: WorkspaceNotFound | AutomationNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -33207,6 +33810,10 @@ export type AutomationsGetErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -33235,7 +33842,7 @@ export type AutomationsUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
         /**
@@ -33266,6 +33873,10 @@ export type AutomationsUpdateErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.
      */
     404: WorkspaceNotFound | AutomationNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The `If-Match` version does not match the automation's current version (`actual`): read the latest version and retry.
      */
@@ -33307,7 +33918,7 @@ export type AutomationsActivateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -33334,6 +33945,10 @@ export type AutomationsActivateErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.
      */
     404: WorkspaceNotFound | AutomationNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -33363,7 +33978,7 @@ export type AutomationsPauseData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -33390,6 +34005,10 @@ export type AutomationsPauseErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.
      */
     404: WorkspaceNotFound | AutomationNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -33452,6 +34071,10 @@ export type AutomationsListRunsErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -33504,6 +34127,10 @@ export type AutomationsGetRunErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace. | No automation run of the workspace has this id.
      */
     404: WorkspaceNotFound | AutomationNotFound | AutomationRunNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -33566,6 +34193,10 @@ export type AutomationsListChecksErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -33618,6 +34249,10 @@ export type AutomationsTestSampleErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -33646,7 +34281,7 @@ export type AutomationsTestData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -33673,6 +34308,10 @@ export type AutomationsTestErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.
      */
     404: WorkspaceNotFound | AutomationNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -33706,7 +34345,7 @@ export type AutomationsPreviewData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -33733,6 +34372,10 @@ export type AutomationsPreviewErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.
      */
     404: WorkspaceNotFound | AutomationNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -33766,7 +34409,7 @@ export type AutomationsBacktestData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -33793,6 +34436,10 @@ export type AutomationsBacktestErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No comment automation with this id exists in this workspace.
      */
     404: WorkspaceNotFound | AutomationNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -33864,6 +34511,10 @@ export type AutomationsListApprovalsErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -33917,6 +34568,10 @@ export type AutomationsGetApprovalErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound | AutomationApprovalNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -33945,7 +34600,7 @@ export type AutomationsApproveRequestData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -33974,9 +34629,9 @@ export type AutomationsApproveRequestErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound | AutomationApprovalNotFound;
     /**
-     * This automation approval request was already approved, rejected, or expired. | This automation approval request has expired and can no longer be approved.
+     * This automation approval request was already approved, rejected, or expired. | This automation approval request has expired and can no longer be approved. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AutomationApprovalAlreadyDecided | AutomationApprovalExpired;
+    409: AutomationApprovalAlreadyDecided | AutomationApprovalExpired | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -34010,7 +34665,7 @@ export type AutomationsRejectRequestData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -34039,9 +34694,9 @@ export type AutomationsRejectRequestErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound | AutomationApprovalNotFound;
     /**
-     * This automation approval request was already approved, rejected, or expired.
+     * This automation approval request was already approved, rejected, or expired. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AutomationApprovalAlreadyDecided;
+    409: AutomationApprovalAlreadyDecided | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -34107,6 +34762,10 @@ export type SequencesListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -34135,7 +34794,7 @@ export type SequencesCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -34161,9 +34820,9 @@ export type SequencesCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused;
+    409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -34201,7 +34860,7 @@ export type SequencesRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -34228,6 +34887,10 @@ export type SequencesRemoveErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No drip sequence of the workspace has this id.
      */
     404: WorkspaceNotFound | SequenceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -34281,6 +34944,10 @@ export type SequencesGetErrors = {
      */
     404: WorkspaceNotFound | SequenceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -34309,7 +34976,7 @@ export type SequencesUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
         /**
@@ -34340,6 +35007,10 @@ export type SequencesUpdateErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No drip sequence of the workspace has this id.
      */
     404: WorkspaceNotFound | SequenceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The `If-Match` version does not match the automation's current version (`actual`): read the latest version and retry.
      */
@@ -34381,7 +35052,7 @@ export type SequencesActivateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -34408,6 +35079,10 @@ export type SequencesActivateErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No drip sequence of the workspace has this id.
      */
     404: WorkspaceNotFound | SequenceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -34437,7 +35112,7 @@ export type SequencesPauseData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -34464,6 +35139,10 @@ export type SequencesPauseErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No drip sequence of the workspace has this id.
      */
     404: WorkspaceNotFound | SequenceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -34493,7 +35172,7 @@ export type SequencesEnrollData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -34521,9 +35200,9 @@ export type SequencesEnrollErrors = {
      */
     404: WorkspaceNotFound | SequenceNotFound;
     /**
-     * Contacts can only be enrolled while the drip sequence is active.
+     * Contacts can only be enrolled while the drip sequence is active. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: SequenceNotActive;
+    409: SequenceNotActive | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -34557,7 +35236,7 @@ export type SequencesUnenrollData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -34585,6 +35264,10 @@ export type SequencesUnenrollErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No drip sequence of the workspace has this id. | No active enrollment for this contact exists in the drip sequence.
      */
     404: WorkspaceNotFound | SequenceNotFound | EnrollmentNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -34648,6 +35331,10 @@ export type SequencesListEnrollmentsErrors = {
      */
     404: WorkspaceNotFound | SequenceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -34709,6 +35396,10 @@ export type WorkflowsListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -34737,7 +35428,7 @@ export type WorkflowsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -34763,9 +35454,9 @@ export type WorkflowsCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused;
+    409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -34803,7 +35494,7 @@ export type WorkflowsRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -34830,6 +35521,10 @@ export type WorkflowsRemoveErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No chat workflow of the workspace has this id.
      */
     404: WorkspaceNotFound | WorkflowNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -34883,6 +35578,10 @@ export type WorkflowsGetErrors = {
      */
     404: WorkspaceNotFound | WorkflowNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -34911,7 +35610,7 @@ export type WorkflowsUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
         /**
@@ -34943,9 +35642,9 @@ export type WorkflowsUpdateErrors = {
      */
     404: WorkspaceNotFound | WorkflowNotFound;
     /**
-     * Cannot edit or restore a chat workflow while it is active: pause the workflow first, update it, then reactivate.
+     * Cannot edit or restore a chat workflow while it is active: pause the workflow first, update it, then reactivate. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: WorkflowActiveEditRefused;
+    409: WorkflowActiveEditRefused | IdempotencyKeyInUse;
     /**
      * The `If-Match` version does not match the automation's current version (`actual`): read the latest version and retry.
      */
@@ -34987,7 +35686,7 @@ export type WorkflowsActivateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -35014,6 +35713,10 @@ export type WorkflowsActivateErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No chat workflow of the workspace has this id.
      */
     404: WorkspaceNotFound | WorkflowNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The chat workflow graph failed static validation: `violations` lists each broken structural or platform rule.
      */
@@ -35047,7 +35750,7 @@ export type WorkflowsPauseData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -35074,6 +35777,10 @@ export type WorkflowsPauseErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No chat workflow of the workspace has this id.
      */
     404: WorkspaceNotFound | WorkflowNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -35103,7 +35810,7 @@ export type WorkflowsDuplicateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -35131,9 +35838,9 @@ export type WorkflowsDuplicateErrors = {
      */
     404: WorkspaceNotFound | WorkflowNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused;
+    409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -35191,6 +35898,10 @@ export type WorkflowsListVersionsErrors = {
      */
     404: WorkspaceNotFound | WorkflowNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -35244,6 +35955,10 @@ export type WorkflowsGetVersionErrors = {
      */
     404: WorkspaceNotFound | WorkflowNotFound | WorkflowVersionNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -35272,7 +35987,7 @@ export type WorkflowsRestoreVersionData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -35301,9 +36016,9 @@ export type WorkflowsRestoreVersionErrors = {
      */
     404: WorkspaceNotFound | WorkflowNotFound | WorkflowVersionNotFound;
     /**
-     * Cannot edit or restore a chat workflow while it is active: pause the workflow first, update it, then reactivate.
+     * Cannot edit or restore a chat workflow while it is active: pause the workflow first, update it, then reactivate. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: WorkflowActiveEditRefused;
+    409: WorkflowActiveEditRefused | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -35366,6 +36081,10 @@ export type WorkflowsListExecutionsErrors = {
      */
     404: WorkspaceNotFound | WorkflowNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -35394,7 +36113,7 @@ export type WorkflowsRunTestData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -35421,6 +36140,10 @@ export type WorkflowsRunTestErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No chat workflow of the workspace has this id.
      */
     404: WorkspaceNotFound | WorkflowNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -35454,7 +36177,7 @@ export type WorkflowsTriggerData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -35481,6 +36204,10 @@ export type WorkflowsTriggerErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No chat workflow of the workspace has this id.
      */
     404: WorkspaceNotFound | WorkflowNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -35538,6 +36265,10 @@ export type WorkflowsListExecutionEventsErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No chat workflow of the workspace has this id. | No workflow execution with this id exists.
      */
     404: WorkspaceNotFound | WorkflowNotFound | WorkflowExecutionNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -35601,6 +36332,10 @@ export type AdRulesListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -35629,7 +36364,7 @@ export type AdRulesCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -35655,9 +36390,9 @@ export type AdRulesCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: IdempotencyKeyReused;
+    409: IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -35728,6 +36463,10 @@ export type AdRulesListActivityErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -35756,7 +36495,7 @@ export type AdRulesUndoActivityData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -35784,9 +36523,9 @@ export type AdRulesUndoActivityErrors = {
      */
     404: WorkspaceNotFound | AdRuleActivityNotFound;
     /**
-     * This ad rule activity entry cannot be undone (already undone, alert-only, or blocked).
+     * This ad rule activity entry cannot be undone (already undone, alert-only, or blocked). | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: AdRuleActivityNotUndoable;
+    409: AdRuleActivityNotUndoable | IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -35816,7 +36555,7 @@ export type AdRulesRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -35843,6 +36582,10 @@ export type AdRulesRemoveErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No automated ad rule of the workspace has this id.
      */
     404: WorkspaceNotFound | AdRuleNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -35896,6 +36639,10 @@ export type AdRulesGetErrors = {
      */
     404: WorkspaceNotFound | AdRuleNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -35924,7 +36671,7 @@ export type AdRulesUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
         /**
@@ -35955,6 +36702,10 @@ export type AdRulesUpdateErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No automated ad rule of the workspace has this id.
      */
     404: WorkspaceNotFound | AdRuleNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The `If-Match` version does not match the automation's current version (`actual`): read the latest version and retry.
      */
@@ -35996,7 +36747,7 @@ export type AdRulesActivateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -36023,6 +36774,10 @@ export type AdRulesActivateErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No automated ad rule of the workspace has this id.
      */
     404: WorkspaceNotFound | AdRuleNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -36052,7 +36807,7 @@ export type AdRulesPauseData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -36079,6 +36834,10 @@ export type AdRulesPauseErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No automated ad rule of the workspace has this id.
      */
     404: WorkspaceNotFound | AdRuleNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -36135,6 +36894,10 @@ export type AuditLogsListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -36184,6 +36947,10 @@ export type WebhooksEventTypesErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -36244,6 +37011,10 @@ export type WebhooksListErrors = {
      */
     404: WorkspaceNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -36272,7 +37043,7 @@ export type WebhooksCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -36298,9 +37069,9 @@ export type WebhooksCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * The workspace keeps as many of these as it may (`maximum`): remove one first. | A webhook endpoint was created under this `Idempotency-Key` already (`webhookId`), and nothing was made. Its secret was shown in that first answer only: read the endpoint, and rotate its secret if that answer was lost. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * The workspace keeps as many of these as it may (`maximum`): remove one first. | A webhook endpoint was created under this `Idempotency-Key` already (`webhookId`), and nothing was made. Its secret was shown in that first answer only: read the endpoint, and rotate its secret if that answer was lost. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: LimitReached | WebhookAlreadyCreated | IdempotencyKeyReused;
+    409: LimitReached | WebhookAlreadyCreated | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -36338,7 +37109,7 @@ export type WebhooksDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -36365,6 +37136,10 @@ export type WebhooksDeleteErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No webhook endpoint of the workspace has this id.
      */
     404: WorkspaceNotFound | WebhookNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -36418,6 +37193,10 @@ export type WebhooksGetErrors = {
      */
     404: WorkspaceNotFound | WebhookNotFound;
     /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
+    /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
     429: RateLimited;
@@ -36446,7 +37225,7 @@ export type WebhooksUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -36473,6 +37252,10 @@ export type WebhooksUpdateErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No webhook endpoint of the workspace has this id.
      */
     404: WorkspaceNotFound | WebhookNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * The request's body is larger than this endpoint takes.
      */
@@ -36510,7 +37293,7 @@ export type WebhooksTestData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -36543,9 +37326,9 @@ export type WebhooksTestErrors = {
      */
     404: WorkspaceNotFound | WebhookNotFound;
     /**
-     * The webhook endpoint is disabled: enable it first. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
+     * The webhook endpoint is disabled: enable it first. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
      */
-    409: WebhookNotEnabled | IdempotencyKeyReused;
+    409: WebhookNotEnabled | IdempotencyKeyReused | IdempotencyKeyInUse;
     /**
      * The workspace sent all the test events and resends it may this hour. Try again after `retryAfterSeconds`. | Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */
@@ -36575,7 +37358,7 @@ export type WebhooksRotateSecretData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
          */
         'idempotency-key'?: string;
     };
@@ -36602,6 +37385,10 @@ export type WebhooksRotateSecretErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No webhook endpoint of the workspace has this id.
      */
     404: WorkspaceNotFound | WebhookNotFound;
+    /**
+     * A request with this `Idempotency-Key` and the same payload is still running, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer.
+     */
+    409: IdempotencyKeyInUse;
     /**
      * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
      */

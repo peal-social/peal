@@ -1,0 +1,105 @@
+import * as Context from "effect/Context";
+import * as HttpApi from "effect/http-api/HttpApi";
+import type * as HttpApiGroup from "effect/http-api/HttpApiGroup";
+
+/**
+ * How the server answers a request that changes something, sent again
+ * under the same `Idempotency-Key` with the same payload, where it does not
+ * give the first answer back:
+ *
+ * - `runsAgain`: the server checks the payload against the key and holds
+ *   the key while the first request runs, but keeps no answer, because the
+ *   answer holds a secret, a value that works once, or an address that
+ *   expires. Sent again, the operation runs again and answers from what is
+ *   there now.
+ * - `unguarded`: the server keeps nothing for the key. The operation has a
+ *   key of its own (a bulk import's `importKey`), or runs each time by
+ *   design (a secret's rotation).
+ *
+ * Every other operation that changes something gives the first answer
+ * back. The OpenAPI document marks each exception with
+ * {@link replayExtension}, which the SDK reads to know what it must not
+ * send again by itself.
+ */
+export type ReplayRule = "runsAgain" | "unguarded";
+
+/** An endpoint's {@link ReplayRule}, and why, for the reader of the contract. */
+export interface ReplayException {
+  readonly rule: ReplayRule;
+  readonly reason: string;
+}
+
+/** The annotation an endpoint that does not give its first answer back carries. */
+export class Replay extends Context.Service<Replay, ReplayException>()("peal-contract/Replay") {}
+
+/** The OpenAPI operation field that names a {@link ReplayRule}. */
+export const replayExtension = "x-peal-replay";
+
+/** The annotations of an endpoint that does not give its first answer back: `.annotateMerge(notReplayed(...))`. */
+export const notReplayed = (rule: ReplayRule, reason: string) =>
+  Context.make(Replay, { rule, reason });
+
+/** One endpoint's exception, by method and OpenAPI path (`/api/v1/webhooks/{webhookId}`). */
+export interface ReplayEntry extends ReplayException {
+  readonly method: string;
+  readonly path: string;
+}
+
+const openApiPathOf = (path: string): string => path.replaceAll(/:([^/]+)/gu, "{$1}");
+
+/** Every endpoint of `api` that does not give its first answer back. */
+export const replayExceptions = <Id extends string, Groups extends HttpApiGroup.Constraint>(
+  api: HttpApi.HttpApi<Id, Groups>,
+): ReadonlyArray<ReplayEntry> => {
+  const found: Array<ReplayEntry> = [];
+  HttpApi.reflect(api, {
+    onGroup: () => {},
+    onEndpoint: ({ endpoint, mergedAnnotations }) => {
+      const exception = Context.getOption(mergedAnnotations, Replay);
+      if (exception._tag === "None") return;
+      found.push({
+        method: endpoint.method,
+        path: openApiPathOf(endpoint.path),
+        ...exception.value,
+      });
+    },
+  });
+  return found;
+};
+
+/** What an operation's description says of its rule, before the reason. */
+const ruleSentence: Record<ReplayRule, string> = {
+  runsAgain:
+    "Sent again under the same `Idempotency-Key`, it runs again rather than give back its first answer.",
+  unguarded: "No answer is kept for an `Idempotency-Key` here.",
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * Marks each exception's operation in the OpenAPI document with
+ * {@link replayExtension}, and ends its description with the rule and why.
+ */
+export const applyReplayExceptions = <
+  Id extends string,
+  Groups extends HttpApiGroup.Constraint,
+  S extends Record<string, unknown>,
+>(
+  api: HttpApi.HttpApi<Id, Groups>,
+  spec: S,
+): S => {
+  const paths = spec["paths"];
+  if (!isRecord(paths)) return spec;
+  for (const entry of replayExceptions(api)) {
+    const pathItem = paths[entry.path];
+    const operation = isRecord(pathItem) ? pathItem[entry.method.toLowerCase()] : undefined;
+    if (!isRecord(operation)) {
+      throw new Error(`No OpenAPI operation for ${entry.method} ${entry.path}`);
+    }
+    operation[replayExtension] = entry.rule;
+    const said = typeof operation["description"] === "string" ? `${operation["description"]} ` : "";
+    operation["description"] = `${said}${ruleSentence[entry.rule]} ${entry.reason}`;
+  }
+  return spec;
+};

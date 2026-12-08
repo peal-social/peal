@@ -48,6 +48,7 @@ import { eraseArticles } from "../Blogs/Cleanup.ts";
 import { legalRetention } from "../Legal/Journaling.ts";
 import { ProductAnalytics } from "../ProductAnalytics/ProductAnalytics.ts";
 import { billingAccountSubject, workspaceSubject } from "../ProductAnalytics/ProductEvent.ts";
+import { IdempotencyKeys } from "../Public/Idempotency.ts";
 
 const done: Outcome = "done";
 const wait: Outcome = "wait";
@@ -86,7 +87,9 @@ const wait: Outcome = "wait";
  *   `EraseShelf` on each person's own skills (`erase:<desk>`) and
  *   `EraseCatalogue` on the workspace's (`erase:<workspace>`), from its
  *   `Desks`; each is then removed by the agent's own policies;
- * - audit logs: the workspace's entries; short links: nothing yet (see the report).
+ * - audit logs: the workspace's entries; short links: nothing yet (see the report);
+ * - idempotency: the public API's records of the workspace's requests,
+ *   with the answers they keep (`Public/Idempotency.ts`).
  *
  * What a closing account's forgetting reaches, in the workspaces it
  * leaves: notifications (`ForgetPerson`), and the agent: the person's
@@ -110,6 +113,7 @@ export const erasureCalls = Effect.gen(function* () {
   const automations = yield* AutomationsInternalApi.Client;
   const keyRows = yield* KeyRows;
   const entries = yield* EntryIndex;
+  const idempotencyKeys = yield* IdempotencyKeys;
   const handle = yield* AuthHandle;
   const productAnalytics = yield* ProductAnalytics;
   const context = yield* Effect.context<
@@ -270,6 +274,9 @@ export const erasureCalls = Effect.gen(function* () {
         return done;
       }
       case "shortLinks":
+        return done;
+      case "idempotency":
+        yield* idempotencyKeys.removeWorkspace(workspaceId);
         return done;
     }
   });

@@ -3,134 +3,179 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Cookies from "effect/http/Cookies";
 import type { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
+import * as Schedule from "effect/Schedule";
+import { retentionPeriods } from "peal-contract/data-processing";
+import { PublicApi } from "peal-contract/PublicApi";
+import { type ReplayRule, replayExceptions } from "peal-contract/Replay";
 import type { Actor } from "peal-domain-shared/Actor";
 import { dateAt } from "../Dates.ts";
 import { canonical } from "./Domain.ts";
 
-/** Pending lease duration while a request is in flight (60 seconds). */
+/**
+ * How long a request in flight holds its key without news: 60 seconds.
+ * The guard renews it every {@link leaseRenewMs} while the request runs,
+ * so it lapses only when the process that runs the request is gone.
+ */
 export const pendingLeaseMs = 60_000;
 
-/** Completed idempotency record retention (30 days, matching `@alchemy.run/domain` receipts). */
-export const completedRetentionMs = 30 * 24 * 60 * 60 * 1000;
+/** How often a running request renews its lease: 20 seconds, a third of it. */
+export const leaseRenewMs = 20_000;
+
+/**
+ * How long a finished request's record is kept, its answer with it: the
+ * registry's `apiIdempotency` (24 hours), then the hourly purge deletes it
+ * (`Jobs.ts`, `idempotencyPurge`).
+ */
+export const completedRetentionMs = retentionPeriods.apiIdempotency.hours * 60 * 60 * 1000;
+
+/** The largest answer body kept to give back: 256 KiB. A larger answer is not kept, and a repeat runs again. */
+export const maxStoredBodyBytes = 256 * 1024;
+
+/** The header of an answer given back from an earlier request under the same key. */
+export const replayHeader = "peal-idempotent-replay";
+
+/** What `IdempotencyKeyInUse` tells the caller to wait, in seconds. */
+export const inUseRetryAfterSeconds = 2;
+
+/**
+ * The answer of a request that succeeded, kept to give back to the same
+ * request sent again under its key: its status, body and content type, and
+ * a digest of who sent it (`principalOf`), since it is given back only to
+ * the same credential with the same permissions.
+ */
+export interface StoredAnswer {
+  readonly status: number;
+  readonly contentType: string;
+  readonly body: string;
+  readonly principal: string;
+}
 
 /** Outcome of claiming an `Idempotency-Key` slot for a canonicalized request fingerprint. */
 export type IdempotencyClaim =
   | { readonly _tag: "Claimed"; readonly token: string }
-  | { readonly _tag: "Matched"; readonly pending: boolean }
+  /** The same request is still running elsewhere. */
+  | { readonly _tag: "InFlight" }
+  /** The same request finished: its answer, when one was kept. */
+  | { readonly _tag: "Completed"; readonly answer: StoredAnswer | undefined }
   | { readonly _tag: "Conflict" };
 
 /**
- * Durable store of `Idempotency-Key` payload fingerprints for public API
- * mutations (`api.idempotency_keys` on Postgres, or in memory in tests).
+ * Durable store of `Idempotency-Key` records for public API mutations
+ * (`api.idempotency_keys` on Postgres, or in memory in tests): the
+ * request's fingerprint, whether it is running or finished, and a
+ * finished request's answer.
  *
- * Ensures that reusing an `Idempotency-Key` with a different request payload
- * on the same operation & target entity is rejected with `409
- * IdempotencyKeyReused` consistently across `Domain.Aggregate` commands,
- * `Domain.Decision` commands (whose two-phase commit does not compare command
- * fingerprints), mixed multi-command handlers, and store-backed mutations,
- * while identical retries proceed idempotently.
+ * - `claim` takes a free (or expired) slot for a request, or says what holds it.
+ * - `renew` keeps a running request's slot while it runs.
+ * - `complete` marks it finished, with the answer to keep, if any.
+ * - `release` frees a running request's slot, so a failed request never poisons the key.
+ * - `purge` deletes what expired; `removeWorkspace` deletes a workspace's records.
+ *
+ * Every write that names a `token` acts only on the claim that drew it.
  */
 export class IdempotencyKeys extends Context.Service<
   IdempotencyKeys,
   {
-    readonly claim: (
-      scopeKey: string,
-      requestHash: string,
-      now: Date,
-      pendingUntil: Date,
-    ) => Effect.Effect<IdempotencyClaim>;
+    readonly claim: (input: {
+      readonly scopeKey: string;
+      readonly requestHash: string;
+      readonly workspaceId: string;
+      readonly now: Date;
+      readonly pendingUntil: Date;
+    }) => Effect.Effect<IdempotencyClaim>;
+    readonly renew: (scopeKey: string, token: string, pendingUntil: Date) => Effect.Effect<void>;
     readonly complete: (
       scopeKey: string,
       token: string,
       completedUntil: Date,
-    ) => Effect.Effect<void>;
-    readonly markCompleted: (
-      scopeKey: string,
-      requestHash: string,
-      now: Date,
-      completedUntil: Date,
+      answer: StoredAnswer | undefined,
     ) => Effect.Effect<void>;
     readonly release: (scopeKey: string, token: string) => Effect.Effect<void>;
+    /** Deletes every record expired at `now`, and says how many went. */
+    readonly purge: (now: Date) => Effect.Effect<number>;
+    readonly removeWorkspace: (workspaceId: string) => Effect.Effect<void>;
   }
 >()("Peal/Public/IdempotencyKeys") {}
 
 interface MemoryRecord {
   readonly requestHash: string;
-  readonly status: "pending" | "pending_shared" | "completed";
+  readonly workspaceId: string | undefined;
+  readonly status: "pending" | "completed";
   readonly token: string;
   readonly expiresAt: number;
+  readonly answer: StoredAnswer | undefined;
 }
 
 /** In-memory {@link IdempotencyKeys} for tests and local runs. */
 export const MemoryIdempotencyKeys = Layer.sync(IdempotencyKeys, () => {
   const records = new Map<string, MemoryRecord>();
   return IdempotencyKeys.of({
-    claim: (scopeKey, requestHash, now, pendingUntil) =>
+    claim: ({ scopeKey, requestHash, workspaceId, now, pendingUntil }) =>
       Effect.sync(() => {
-        const nowMs = now.getTime();
         const existing = records.get(scopeKey);
-        if (existing !== undefined && existing.expiresAt > nowMs) {
-          if (existing.requestHash !== requestHash) {
-            return { _tag: "Conflict" } as const;
-          }
-          if (existing.status === "completed") {
-            return { _tag: "Matched", pending: false } as const;
-          }
-          records.set(scopeKey, {
-            ...existing,
-            status: "pending_shared",
-            expiresAt: Math.max(existing.expiresAt, pendingUntil.getTime()),
-          });
-          return { _tag: "Matched", pending: true } as const;
+        if (existing !== undefined && existing.expiresAt > now.getTime()) {
+          if (existing.requestHash !== requestHash) return { _tag: "Conflict" } as const;
+          return existing.status === "completed"
+            ? ({ _tag: "Completed", answer: existing.answer } as const)
+            : ({ _tag: "InFlight" } as const);
         }
         const token = randomUUID();
         records.set(scopeKey, {
           requestHash,
+          workspaceId,
           status: "pending",
           token,
           expiresAt: pendingUntil.getTime(),
+          answer: undefined,
         });
         return { _tag: "Claimed", token } as const;
       }),
-    complete: (scopeKey, token, completedUntil) =>
+    renew: (scopeKey, token, pendingUntil) =>
       Effect.sync(() => {
         const existing = records.get(scopeKey);
-        if (existing !== undefined && existing.token === token) {
+        if (existing?.token === token && existing.status === "pending") {
+          records.set(scopeKey, { ...existing, expiresAt: pendingUntil.getTime() });
+        }
+      }),
+    complete: (scopeKey, token, completedUntil, answer) =>
+      Effect.sync(() => {
+        const existing = records.get(scopeKey);
+        if (existing?.token === token && existing.status === "pending") {
           records.set(scopeKey, {
             ...existing,
             status: "completed",
-            expiresAt: Math.max(existing.expiresAt, completedUntil.getTime()),
-          });
-        }
-      }),
-    markCompleted: (scopeKey, requestHash, now, completedUntil) =>
-      Effect.sync(() => {
-        const nowMs = now.getTime();
-        const existing = records.get(scopeKey);
-        if (
-          existing === undefined ||
-          existing.expiresAt <= nowMs ||
-          existing.requestHash === requestHash
-        ) {
-          records.set(scopeKey, {
-            requestHash,
-            status: "completed",
-            token: existing?.token ?? randomUUID(),
-            expiresAt:
-              existing !== undefined && existing.requestHash === requestHash
-                ? Math.max(existing.expiresAt, completedUntil.getTime())
-                : completedUntil.getTime(),
+            expiresAt: completedUntil.getTime(),
+            answer,
           });
         }
       }),
     release: (scopeKey, token) =>
       Effect.sync(() => {
         const existing = records.get(scopeKey);
-        if (existing !== undefined && existing.token === token && existing.status === "pending") {
+        if (existing?.token === token && existing.status === "pending") {
           records.delete(scopeKey);
+        }
+      }),
+    purge: (now) =>
+      Effect.sync(() => {
+        let removed = 0;
+        for (const [scopeKey, record] of records) {
+          if (record.expiresAt <= now.getTime()) {
+            records.delete(scopeKey);
+            removed += 1;
+          }
+        }
+        return removed;
+      }),
+    removeWorkspace: (workspaceId) =>
+      Effect.sync(() => {
+        for (const [scopeKey, record] of records) {
+          if (record.workspaceId === workspaceId) records.delete(scopeKey);
         }
       }),
   });
@@ -154,8 +199,20 @@ const canonicalQuery = (params: URLSearchParams): string =>
 const isMutatingMethod = (method: string): boolean =>
   method === "POST" || method === "PUT" || method === "PATCH" || method === "DELETE";
 
-// Routes that own their own domain-level idempotency error contract & dryRun semantics.
-const selfManagedPaths = new Set(["/api/v1/posts/bulk-import"]);
+/** The endpoints that do not give their first answer back, read from the contract's `Replay` annotations. */
+let exceptions:
+  | ReadonlyArray<{ readonly method: string; readonly path: RegExp; readonly rule: ReplayRule }>
+  | undefined;
+
+/** The rule of the endpoint at `method` and `path`, or `undefined` for one that gives its first answer back. */
+export const replayRuleOf = (method: string, path: string): ReplayRule | undefined => {
+  exceptions ??= replayExceptions(PublicApi).map((entry) => ({
+    method: entry.method,
+    path: new RegExp(`^${entry.path.replaceAll(/\{[^}]+\}/gu, "[^/]+")}$`, "u"),
+    rule: entry.rule,
+  }));
+  return exceptions.find((entry) => entry.method === method && entry.path.test(path))?.rule;
+};
 
 // POST routes that support a read-only `validateOnly: true` preview flag in their JSON request body.
 const validateOnlyPaths = new Set([
@@ -187,18 +244,90 @@ const parseRequestBody = (raw: string): ParsedBody => {
 };
 
 /**
- * Verifies `Idempotency-Key` payload consistency on mutating public API
- * requests before the route handler runs.
+ * Who sent a request, as far as the answer it may be given goes: the
+ * member, the credential they came with, and the permissions it holds,
+ * as a digest. A kept answer is given back only to the same principal:
+ * another member, another key, or the same one with other permissions
+ * runs the request, and the endpoint judges it.
+ */
+export const principalOf = (actor: Extract<Actor, { readonly _tag: "Member" }>): string =>
+  sha256(
+    canonical({
+      userId: actor.userId,
+      via: actor.via ?? null,
+      permissions: actor.permissions.toSorted(),
+    }),
+  );
+
+const isSuccess = (response: HttpServerResponse.HttpServerResponse): boolean =>
+  response.status >= 200 && response.status < 300;
+
+const decoder = new TextDecoder("utf-8", { fatal: true });
+
+/**
+ * What to keep of a successful answer, or `undefined` to keep none: a JSON
+ * or text body of at most {@link maxStoredBodyBytes}, or none, with no
+ * cookie. An answer kept for an endpoint that holds a secret never gets
+ * here: those keep none (`runsAgain`).
+ */
+const storable = (
+  response: HttpServerResponse.HttpServerResponse,
+  principal: string,
+): StoredAnswer | undefined => {
+  if (!Cookies.isEmpty(response.cookies)) return undefined;
+  const { body } = response;
+  if (body._tag === "Empty") {
+    return { status: response.status, contentType: "", body: "", principal };
+  }
+  if (body._tag !== "Uint8Array") return undefined;
+  const type = body.contentType.toLowerCase();
+  if (!(type.startsWith("application/json") || type.startsWith("text/"))) return undefined;
+  if (body.contentLength > maxStoredBodyBytes) return undefined;
+  try {
+    return {
+      status: response.status,
+      contentType: body.contentType,
+      body: body.text ?? decoder.decode(body.body),
+      principal,
+    };
+  } catch {
+    return undefined;
+  }
+};
+
+/** The kept answer, given back, marked as such. */
+const replayed = (answer: StoredAnswer): HttpServerResponse.HttpServerResponse =>
+  answer.contentType === ""
+    ? HttpServerResponse.empty({ status: answer.status, headers: { [replayHeader]: "true" } })
+    : HttpServerResponse.text(answer.body, {
+        status: answer.status,
+        contentType: answer.contentType,
+        headers: { [replayHeader]: "true" },
+      });
+
+/**
+ * Runs a request that changes something under its `Idempotency-Key`, once:
  *
- * - Skips read-only methods, missing/invalid keys, unauthenticated/non-member
- *   callers, multipart bodies, `validateOnly: true` previews on ads endpoints
- *   that support them, and routes with their own idempotency contract
- *   (`POST /api/v1/posts/bulk-import`).
- * - Returns `409 IdempotencyKeyReused` when the same key is reused on the same
- *   `(workspaceId, method, path)` with a different canonical query or body.
- * - Releases an unshared pending claim on non-2xx responses, failures, or
- *   interruption so rejected requests never poison the key; commits for 30
- *   days on 2xx (including when a concurrent identical request succeeded).
+ * - The guard keeps a record per workspace, method, path and key, with the
+ *   request's fingerprint (its query and canonical JSON body).
+ * - The same request again, once the first succeeded (2xx) less than
+ *   {@link completedRetentionMs} ago, gets the first answer back, with
+ *   {@link replayHeader}, and the endpoint does not run, if the answer was
+ *   kept and the caller is the same principal (`principalOf`). Otherwise
+ *   (an answer too large, none kept for the endpoint, another caller, a
+ *   record from before answers were kept) the endpoint runs again.
+ * - The same request while the first still runs: `409
+ *   IdempotencyKeyInUse`, with `Retry-After`. The first renews its lease
+ *   every {@link leaseRenewMs} while it runs.
+ * - Another payload under the key: `409 IdempotencyKeyReused`.
+ * - A request that fails, answers other than 2xx, or is interrupted frees
+ *   the key: the same request then runs as new.
+ *
+ * Skips read-only methods, missing or over-long keys, callers who are not
+ * members of a workspace, multipart bodies, `validateOnly: true` previews
+ * on the ads endpoints that take them, and the endpoints the contract
+ * marks `unguarded`. An endpoint marked `runsAgain` is guarded, but keeps
+ * no answer.
  */
 export const withIdempotencyGuard = <E, R>(
   store: IdempotencyKeys["Service"],
@@ -220,7 +349,8 @@ export const withIdempotencyGuard = <E, R>(
     }
     const url = new URL(request.url, "http://localhost");
     const path = normalizePath(url.pathname);
-    if (selfManagedPaths.has(path)) {
+    const rule = replayRuleOf(request.method, path);
+    if (rule === "unguarded") {
       return yield* httpEffect;
     }
     const bodyResult = yield* Effect.result(request.text);
@@ -234,35 +364,66 @@ export const withIdempotencyGuard = <E, R>(
 
     const scopeKey = sha256(actor.workspaceId, request.method, path, key);
     const requestHash = sha256(canonicalQuery(url.searchParams), canonicalBody);
-    const nowMs = yield* Clock.currentTimeMillis;
-    const claim = yield* store.claim(
-      scopeKey,
-      requestHash,
-      dateAt(nowMs),
-      dateAt(nowMs + pendingLeaseMs),
-    );
-    if (claim._tag === "Conflict") {
-      return HttpServerResponse.jsonUnsafe({ _tag: "IdempotencyKeyReused" }, { status: 409 });
-    }
-    if (claim._tag === "Matched") {
-      if (!claim.pending) {
-        return yield* httpEffect;
-      }
-      return yield* Effect.onExit(httpEffect, (exit) =>
-        Exit.isSuccess(exit) && exit.value.status >= 200 && exit.value.status < 300
-          ? store.markCompleted(
-              scopeKey,
-              requestHash,
-              dateAt(nowMs),
-              dateAt(nowMs + completedRetentionMs),
-            )
-          : Effect.void,
-      );
-    }
+    const principal = principalOf(actor);
+    const keepsAnswer = rule === undefined;
 
-    return yield* Effect.onExit(httpEffect, (exit) =>
-      Exit.isSuccess(exit) && exit.value.status >= 200 && exit.value.status < 300
-        ? store.complete(scopeKey, claim.token, dateAt(nowMs + completedRetentionMs))
-        : store.release(scopeKey, claim.token),
+    return yield* Effect.uninterruptibleMask((restore) =>
+      Effect.gen(function* () {
+        const nowMs = yield* Clock.currentTimeMillis;
+        const claim = yield* store.claim({
+          scopeKey,
+          requestHash,
+          workspaceId: actor.workspaceId,
+          now: dateAt(nowMs),
+          pendingUntil: dateAt(nowMs + pendingLeaseMs),
+        });
+        switch (claim._tag) {
+          case "Conflict":
+            return HttpServerResponse.jsonUnsafe({ _tag: "IdempotencyKeyReused" }, { status: 409 });
+          case "InFlight":
+            return HttpServerResponse.jsonUnsafe(
+              { _tag: "IdempotencyKeyInUse", retryAfterSeconds: inUseRetryAfterSeconds },
+              { status: 409, headers: { "retry-after": String(inUseRetryAfterSeconds) } },
+            );
+          case "Completed": {
+            const answer = claim.answer;
+            if (keepsAnswer && answer !== undefined && answer.principal === principal) {
+              yield* Effect.annotateCurrentSpan("peal.idempotent_replay", true);
+              yield* Effect.logDebug("Answered from an earlier request under the same key");
+              return replayed(answer);
+            }
+            return yield* restore(httpEffect);
+          }
+          case "Claimed": {
+            const renewing = yield* Effect.forkChild(
+              Clock.currentTimeMillis.pipe(
+                Effect.flatMap((now) =>
+                  store.renew(scopeKey, claim.token, dateAt(now + pendingLeaseMs)),
+                ),
+                Effect.delay(leaseRenewMs),
+                Effect.repeat(Schedule.forever),
+              ),
+            );
+            return yield* restore(httpEffect).pipe(
+              Effect.onExit((exit) =>
+                Fiber.interrupt(renewing).pipe(
+                  Effect.andThen(
+                    Exit.isSuccess(exit) && isSuccess(exit.value)
+                      ? Effect.flatMap(Clock.currentTimeMillis, (doneMs) =>
+                          store.complete(
+                            scopeKey,
+                            claim.token,
+                            dateAt(doneMs + completedRetentionMs),
+                            keepsAnswer ? storable(exit.value, principal) : undefined,
+                          ),
+                        )
+                      : store.release(scopeKey, claim.token),
+                  ),
+                ),
+              ),
+            );
+          }
+        }
+      }),
     );
   });

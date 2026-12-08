@@ -8,6 +8,7 @@ import { errorCodeOf, generalErrors } from "../src/ErrorCodes.ts";
 import { foldAnnotationMembers, plainNonEmptyArrays } from "../src/OpenApiShape.ts";
 import { isRefusedPath } from "../src/PathSpelling.ts";
 import { PublicApi } from "../src/PublicApi.ts";
+import { replayExtension } from "../src/Replay.ts";
 import { webhookEventSchemaName } from "../src/WebhookEvents.ts";
 import { type WebhookEventNameSchema, webhookEventTypes } from "../src/WebhooksGroup.ts";
 
@@ -154,6 +155,81 @@ const answeredEverywhere = generalErrors.filter(({ status }) => [400, 500, 503].
 const answeredWithBody = generalErrors.filter(({ status }) => status === 413);
 /** Those it states with no envelope required: they may come from the edge, without a body. */
 const unenveloped = new Set(["ServiceUnavailable"]);
+
+/** Every property name a schema holds, through references, unions and arrays. */
+const propertyNames = (
+  schema: unknown,
+  seen = new Set<unknown>(),
+  found = new Set<string>(),
+): Set<string> => {
+  if (schema === null || typeof schema !== "object" || seen.has(schema)) return found;
+  seen.add(schema);
+  const node = schema as Record<string, unknown>;
+  if (typeof node["$ref"] === "string") {
+    const name = node["$ref"].split("/").at(-1) ?? "";
+    return propertyNames(document.components.schemas[name], seen, found);
+  }
+  for (const [name, property] of Object.entries((node["properties"] ?? {}) as object)) {
+    found.add(name);
+    propertyNames(property, seen, found);
+  }
+  for (const key of ["items", "additionalProperties"]) propertyNames(node[key], seen, found);
+  for (const key of ["anyOf", "oneOf", "allOf", "prefixItems"]) {
+    for (const member of (node[key] ?? []) as ReadonlyArray<unknown>) {
+      propertyNames(member, seen, found);
+    }
+  }
+  return found;
+};
+
+describe("the document's idempotent replays", () => {
+  const changing = operations.filter(({ method }) => method !== "get");
+
+  it("marks every changing operation whose answer holds a secret or a token as one that gives no answer back", () => {
+    const secretLike = (name: string) =>
+      /secret/iu.test(name) || /token$/iu.test(name) || name === "selection";
+    for (const { path, method, operation } of changing) {
+      const held = Object.entries(operation.responses ?? {})
+        .filter(([status]) => status.startsWith("2"))
+        .flatMap(([, response]) =>
+          Object.values((response as { content?: object }).content ?? {}).flatMap((content) => [
+            ...propertyNames((content as { schema?: unknown }).schema),
+          ]),
+        )
+        .filter(secretLike);
+      if (held.length === 0) continue;
+      expect(
+        Reflect.get(operation, replayExtension),
+        `${method.toUpperCase()} ${path} answers ${held.join(", ")}`,
+      ).toBeDefined();
+    }
+  });
+
+  it("names each operation that gives no answer back, and says why in its description", () => {
+    const marked = changing.flatMap(({ path, method, operation }) => {
+      const rule = Reflect.get(operation, replayExtension);
+      if (rule === undefined) return [];
+      expect(operation.description, `${method} ${path}`).toContain("Idempotency-Key");
+      return [`${method.toUpperCase()} ${path} ${String(rule)}`];
+    });
+    expect(marked.toSorted()).toStrictEqual(
+      [
+        // Answers that hold a secret, a one-time value or an address that expires.
+        "POST /api/v1/webhooks runsAgain",
+        "POST /api/v1/connect-links runsAgain",
+        "POST /api/v1/media runsAgain",
+        "POST /api/v1/connect/{platform} runsAgain",
+        "POST /api/v1/connect/{platform}/callback runsAgain",
+        "POST /api/v1/connect/{platform}/accounts runsAgain",
+        "POST /api/v1/connect/{platform}/secret runsAgain",
+        "POST /api/v1/ads/preview runsAgain",
+        // A key of their own, or a new value each call.
+        "POST /api/v1/posts/bulk-import unguarded",
+        "POST /api/v1/webhooks/{webhookId}/rotate-secret unguarded",
+      ].toSorted(),
+    );
+  });
+});
 
 describe("the document's errors", () => {
   it("names every error after its tag and requires the envelope the server fills", () => {

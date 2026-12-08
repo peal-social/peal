@@ -25,6 +25,7 @@ import { SignInStore } from "./Platforms/Connect/SignInStore.ts";
 import { QuotaLedgerFromConfig } from "./Platforms/Google/DrizzleQuotaLedger.ts";
 import { QuotaLedger } from "./Platforms/Google/Quota.ts";
 import { conversationsBucket } from "./Platforms/Meta/MetaInbox.ts";
+import { IdempotencyKeys } from "./Public/Idempotency.ts";
 import { settleAll as settleWebhookSecrets } from "./Webhooks/Issue.ts";
 
 /**
@@ -50,6 +51,21 @@ const purgeSignIns = (now: DateTime.Utc) =>
     const store = yield* SignInStore;
     return yield* store.purge(now);
   });
+
+/**
+ * The public API's idempotency records past their time, deleted hourly: a
+ * finished request's answer 24 hours on, a lease its process left behind.
+ */
+const purgeIdempotencyKeys = (now: DateTime.Utc) =>
+  Effect.flatMap(IdempotencyKeys, (store) =>
+    store.purge(new Date(DateTime.toEpochMillis(now))),
+  ).pipe(
+    Effect.tap((removed) =>
+      Effect.logInfo("The expired idempotency records were deleted").pipe(
+        Effect.annotateLogs({ removed }),
+      ),
+    ),
+  );
 
 /**
  * The server's quota ledger past what it still counts, pruned hourly: the
@@ -127,6 +143,11 @@ export const jobs = {
   }),
   signInsPurge: job({ cron: "11 * * * *", skipIfOlderThan: "1 hour", run: purgeSignIns }),
   quotaPrune: job({ cron: "13 * * * *", skipIfOlderThan: "1 hour", run: pruneQuotas }),
+  idempotencyPurge: job({
+    cron: "17 * * * *",
+    skipIfOlderThan: "1 hour",
+    run: purgeIdempotencyKeys,
+  }),
   /** The webhooks' vault, settled with the model daily: what a server that draws nothing left pending (`Webhooks/Issue.ts`). */
   webhooksSettle: job({ cron: "37 3 * * *", skipIfOlderThan: "1 day", run: () => settleWebhooks }),
   /** Scheduled automations, sequence steps, workflow timers, and ad rules evaluated every 5 minutes. */

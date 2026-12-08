@@ -21,6 +21,7 @@ import {
   workspaceHeaders,
 } from "./Errors.ts";
 import { pageOf, pageQuery } from "./Page.ts";
+import { notReplayed } from "./Replay.ts";
 
 // A workspace's webhook endpoints, `/api/v1/webhooks`: the addresses Peal
 // sends the workspace's events to, signed with each one's secret. The
@@ -352,12 +353,19 @@ export class WebhooksGroup extends HttpApiGroup.make("webhooks")
         WebhookAlreadyCreated,
         IdempotencyKeyReused,
       ],
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Create a webhook endpoint",
-        description: `Registers an endpoint that Peal sends the workspace's events of the types named, and answers it with its signing secret, shown this once. Peal checks that the address's host resolves to public addresses, now and before every delivery. A workspace has ${maxWebhooks} endpoints at most. Under an \`Idempotency-Key\`, the endpoint's id is drawn from the key, which never expires for this route: sent again, the request makes nothing and is refused with \`WebhookAlreadyCreated\`, which names the endpoint, since its secret is never shown twice; once that endpoint is deleted, with \`IdempotencyKeyReused\`. ${signing} Needs webhooks:manage.`,
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Create a webhook endpoint",
+          description: `Registers an endpoint that Peal sends the workspace's events of the types named, and answers it with its signing secret, shown this once. Peal checks that the address's host resolves to public addresses, now and before every delivery. A workspace has ${maxWebhooks} endpoints at most. Under an \`Idempotency-Key\`, the endpoint's id is drawn from the key, which never expires for this route: sent again, the request makes nothing and is refused with \`WebhookAlreadyCreated\`, which names the endpoint, since its secret is never shown twice; once that endpoint is deleted, with \`IdempotencyKeyReused\`. ${signing} Needs webhooks:manage.`,
+        }),
+      )
+      .annotateMerge(
+        notReplayed(
+          "runsAgain",
+          "Its answer holds the endpoint's signing secret, which Peal never keeps: sent again, the request is refused with `WebhookAlreadyCreated`.",
+        ),
+      ),
   )
   .add(
     HttpApiEndpoint.get("get", "/:webhookId", {
@@ -422,12 +430,14 @@ export class WebhooksGroup extends HttpApiGroup.make("webhooks")
       params: webhookId,
       success: WebhookWithSecretSchema,
       error: webhookErrors,
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Rotate a webhook endpoint's secret",
-        description: `Gives an endpoint a new signing secret, shown in this answer only. The previous one still signs beside it for 24 hours, and so does each one before it still inside its own 24 hours, up to 10 secrets: each delivery carries one signature per secret until then. Each call rotates again, \`Idempotency-Key\` or not. ${signing} Needs webhooks:manage.`,
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Rotate a webhook endpoint's secret",
+          description: `Gives an endpoint a new signing secret, shown in this answer only. The previous one still signs beside it for 24 hours, and so does each one before it still inside its own 24 hours, up to 10 secrets: each delivery carries one signature per secret until then. Each call rotates again, \`Idempotency-Key\` or not. ${signing} Needs webhooks:manage.`,
+        }),
+      )
+      .annotateMerge(notReplayed("unguarded", "Each call draws a new signing secret.")),
   )
   .annotateMerge(
     OpenApi.annotations({
