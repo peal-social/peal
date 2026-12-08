@@ -1327,7 +1327,7 @@ export declare class AdsCreatives extends HeyApiClient {
     /**
      * Generate an ad preview
      *
-     * Generates a placement preview for a creative specification before launching an ad. Needs ads:read. Sent again under the same `Idempotency-Key`, it runs again rather than give back its first answer. The ad network's preview address expires, and a preview changes nothing. The SDK does not send this request again by itself after a timeout or a `5xx`: the ad network may have acted on the first request, and running it again could act twice. Read what is there before you send it again.
+     * Generates a placement preview for a creative specification before launching an ad. Needs ads:read. Sent again under the same `Idempotency-Key`, it runs again rather than give back its first answer. The ad network's preview address expires, and a preview changes nothing. The SDK does not send this request again by itself after a timeout or a `5xx`.
      */
     generateAdPreview<ThrowOnError extends boolean = false>(options: Options<AdsCreativesGenerateAdPreviewData, ThrowOnError>): RequestResult<AdsCreativesGenerateAdPreviewResponses, AdsCreativesGenerateAdPreviewErrors, ThrowOnError>;
     /**

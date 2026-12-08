@@ -173,9 +173,13 @@ export const applyReplayExceptions = <
   for (const entry of resendExceptions(api)) {
     const operation = operationAt(paths, entry.method, entry.path);
     operation[resendExtension] = "never";
+    // An operation that runs again has said why already, and its own
+    // reason, not the group's, is the one that holds.
     describe(
       operation,
-      `The SDK does not send this request again by itself after a timeout or a \`5xx\`: ${entry.reason} Read what is there before you send it again.`,
+      operation[replayExtension] === undefined
+        ? `The SDK does not send this request again by itself after a timeout or a \`5xx\`: ${entry.reason} Read what is there before you send it again.`
+        : "The SDK does not send this request again by itself after a timeout or a `5xx`.",
     );
   }
   for (const operation of keyless(api, paths)) withoutKeyInUse(operation);

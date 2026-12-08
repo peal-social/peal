@@ -273,6 +273,11 @@ describe("the document's writes a client does not send again", () => {
       expect(operation.description, where(method, path)).toContain(
         "The SDK does not send this request again by itself",
       );
+      // One that runs again has given its own reason, such as a preview's,
+      // which changes nothing: the group's would contradict it.
+      if (Reflect.get(operation, replayExtension) !== undefined) {
+        expect(operation.description, where(method, path)).not.toContain("act twice");
+      }
     }
   });
 });
